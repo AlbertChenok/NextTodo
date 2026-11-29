@@ -14,7 +14,7 @@ import { DayBlock, keyOf } from "./timegrid";
 /** A title's line, `.tg-label`'s with the gap above it. */
 const TITLE_LINE = 20;
 
-/** `days`, six weeks, `month` the one of them shown; `picked` outlined, which a tap on a day changes and
+/** `days`, whole weeks, `month` the one of them shown; `picked` outlined, which a tap on a day changes and
  * the arrow keys move from it (`onMove`). On a phone a day is all one tap, its titles too small to aim
  * at; on a computer a title opens its task. With `fill`, in the panel and the desktop widgets, the weeks
  * share the height there is, each day with as many titles as fit, and how many more opens the day in the
@@ -45,20 +45,22 @@ export function MonthTitles({
   const blocks = weekBlocks(board, days, now);
   const grid = useRef<HTMLDivElement>(null);
   // As many lines as there is room for under a day's number, one at least: the days are as high as each
-  // other. The first is another one in another month, the grid the same.
-  const [fits, setFits] = useState(1);
+  // other. The first is another one in another month, the grid the same. With more or fewer weeks, the
+  // days are measured again with one line: more might make them higher than the room they share.
+  const weeks = days.length / 7;
+  const [fits, setFits] = useState({ weeks, lines: 1 });
   useLayoutEffect(() => {
     if (!fill) return;
     const g = grid.current!;
     const watch = new ResizeObserver(() => {
       const day = g.firstElementChild!;
       const under = day.getBoundingClientRect().bottom - day.querySelector(".cal-titled-day")!.getBoundingClientRect().bottom;
-      setFits(Math.max(1, Math.floor(under / TITLE_LINE)));
+      setFits({ weeks, lines: Math.max(1, Math.floor(under / TITLE_LINE)) });
     });
     watch.observe(g);
     return () => watch.disconnect();
-  }, [fill]);
-  const room = fill ? fits : precise ? 4 : 3;
+  }, [fill, weeks]);
+  const room = fill ? (fits.weeks === weeks ? fits.lines : 1) : precise ? 4 : 3;
   return (
     <div ref={grid} className="cal-titles">
       {days.map((d) => {

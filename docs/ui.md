@@ -36,7 +36,8 @@
 | seg-on | `#FFFFFF` | `#3A413D` | 分段控件选中项 |
 | error | `#BA1A1A` | `#FFB4AB` | 逾期、删除 |
 | error-container | `#FFDAD6` | `#93000A` | 时间轴里逾期的块，上面的字用 error |
-| warn | `#8A5100` | `#FFB870` | 今天到期 |
+| warn | `#8A5100` | `#FFB870` | 今天到期、补班 |
+| on-warn | `#FFFFFF` | `#4A2800` | warn 底上的字 |
 | inverse-surface / on / primary | `#2C322E` / `#ECF2ED` / `#8BD6B6` | `#DEE4DF` / `#2C322E` / `#1B6B51` | 底部提示条 |
 
 主题可选跟随系统、浅色、深色。切换时整页淡入淡出 0.3 秒（View Transitions），不让各元素的过渡各自播放。

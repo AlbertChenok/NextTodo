@@ -80,16 +80,23 @@
 .cal-lunar { margin-left: 8px; font-size: 14px; font-weight: 400; color: var(--on-surface-variant); }
 /* Festivals, solar terms, 休 and 班 (docs/ui/calendar.md). */
 :is(.cal-grid, .cal-days, .tg-day, .cal-titled) small.day-note, .cal-date .day-note { color: var(--primary); }
-.day-mark { position: absolute; top: 3px; right: 4px; font-size: 9px; line-height: 1; font-weight: 700; font-style: normal; }
-.cal-days .day-mark { top: 2px; right: 3px; }
-/* By the number, not in the corner of a column that may be wide. */
-.tg-day .day-mark { top: 17px; right: auto; left: calc(50% + 11px); }
+/* In a circle of its colour: the letter alone, coloured, is easily missed. Over the tile's corner, as a
+   badge: inside it, it would cover two figures in a narrow tile. */
+.day-mark { position: absolute; top: -3px; right: -3px; width: 13px; height: 13px; border-radius: 50%; display: grid; place-items: center; font-size: 9px; line-height: 1; font-weight: 700; font-style: normal; }
+/* A day with titles has no tile, and hides what goes over its edges. */
+.cal-titled .day-mark { top: 2px; right: 2px; }
+/* Beside the weekday, above the number: not in the corner of a column that may be wide, nor out of it. */
+.tg-day .day-mark { top: 3px; right: auto; left: min(50% + 10px, 100% - 14px); }
+.day-mark.off { background: var(--primary); color: var(--on-primary); }
+.day-mark.work { background: var(--warn); color: var(--on-warn); }
+.cal-days [aria-pressed="true"] .day-mark.off { background: var(--on-primary); color: var(--primary); }
+:is(.cal-grid .out, .cal-days .out, .cal-titled.out) .day-mark { opacity: .5; }
 .cal-holiday { margin-left: 8px; font-size: 14px; }
-:is(.day-mark, .cal-holiday).off { color: var(--primary); }
-:is(.day-mark, .cal-holiday).work { color: var(--warn); }
-.cal-grid .out :is(small.day-note, .day-mark), .cal-days :is(.out, [aria-pressed="true"], :disabled) :is(small.day-note, .day-mark) { color: inherit; }
-/* The primary colour and the amber, small, are too faint on the two deepest tints. */
-.cal-grid :is(.heat-3, .heat-4) :is(small.day-note, .day-mark) { color: var(--on-primary-container); }
+.cal-holiday.off { color: var(--primary); }
+.cal-holiday.work { color: var(--warn); }
+.cal-grid .out small.day-note, .cal-days :is(.out, [aria-pressed="true"], :disabled) small.day-note { color: inherit; }
+/* The primary colour, small, is too faint on the two deepest tints. */
+.cal-grid :is(.heat-3, .heat-4) small.day-note { color: var(--on-primary-container); }
 /* The month with titles: a day a cell, edge to edge as the time grid, a line over each week. */
 .cal-page.titles .cal-week { margin: 0; }
 .cal-titles { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -99,13 +106,13 @@
 .cal-titled.picked::after { content: ""; position: absolute; inset: 1px; border-radius: 10px; box-shadow: inset 0 0 0 2px var(--primary); pointer-events: none; }
 /* What is written with the day under its number: a phone's cells, and a computer's beside both side
    panes, are too narrow for “国庆节” beside “15”. */
-.cal-titled-day { display: flex; flex-direction: column; align-items: flex-start; padding: 0 3px; min-width: 0; outline: none; font-variant-numeric: tabular-nums; }
+.cal-titled-day { display: flex; flex-direction: column; align-items: center; padding: 0 3px; min-width: 0; outline: none; font-variant-numeric: tabular-nums; }
 .cal-titled-day:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); border-radius: 4px; }
 .cal-titled .cal-num { font-size: 13px; line-height: 16px; font-weight: 600; }
 .cal-titled small { max-width: 100%; font-size: 10px; line-height: 12px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; }
 .cal-titled.today .cal-num { color: var(--primary); font-weight: 700; }
 .cal-titled.out { color: var(--outline); }
-.cal-titled.out :is(small, .day-mark) { color: inherit; }
+.cal-titled.out small { color: inherit; }
 .cal-titled .tg-label { flex: none; text-align: start; }
 /* The panel's and the desktop widgets', as Android's month widget: the weeks share the window's height,
    what is written with a day beside its number, so that six weeks with a title each fit as they open. */
@@ -113,7 +120,7 @@
 .cal-page.fill .cal-bar { margin-top: 4px; }
 .cal-page.fill .cal-week span { height: 22px; }
 .cal-page.fill .cal-swipe { flex: 1; display: flex; flex-direction: column; }
-.cal-page.fill .cal-titles { flex: 1; grid-template-rows: repeat(6, minmax(40px, 1fr)); }
+.cal-page.fill .cal-titles { flex: 1; grid-auto-rows: minmax(40px, 1fr); }
 .cal-page.fill .cal-titled { height: auto; }
 .cal-page.fill .cal-titled-day { flex-direction: row; align-items: baseline; gap: 2px; }
 .cal-page.fill .cal-titled-day :is(.cal-num, .day-mark) { flex: none; }
@@ -186,7 +193,8 @@
 .time-menu > .menu-item:hover, .time-menu > .menu-item:focus-visible, .until-menu > .menu-item:hover, .until-menu > .menu-item:focus-visible { background: var(--press); }
 /* The month to pick the last day of a repeat in, in a menu of its own. */
 .until-menu { width: 300px; max-width: calc(100vw - 16px); padding: 6px; }
-.until-menu .cal { margin: 0; padding: 4px 0 2px; background: none; }
+/* Room at the sides for the 休 and 班 over the tiles' corners, which the group would cut. */
+.until-menu .cal { margin: 0; padding: 4px 3px 2px; background: none; }
 
 /* The days of the week or month a repeat falls on, seven a line. */
 .days { display: grid; grid-template-columns: repeat(7, 30px); gap: 4px; }

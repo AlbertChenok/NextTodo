@@ -7,7 +7,7 @@ import { flushSync } from "react-dom";
 import { useLocation, useSearchParams } from "wouter";
 import { completionKey } from "../domain/apply";
 import { type DoneOn, type DueOn, agenda, doneByDay, droppedByDay, dueBetween, heat, lateness, overdue } from "../domain/calendar";
-import { day, dueKind, formatToday, isoDate, monthGrid } from "../domain/dates";
+import { day, dueKind, formatToday, isoDate, monthGrid, weeksOf } from "../domain/dates";
 import type { Task } from "../api/types/Task";
 import { lunarDate, lunarText } from "../domain/lunar";
 import { useKept } from "../kept";
@@ -131,7 +131,7 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick }, co
     view === "week" || view === "time"
       ? Array.from({ length: 7 }, (_, i) => new Date(shown.getFullYear(), shown.getMonth(), shown.getDate() - ((shown.getDay() + 6) % 7) + i))
       : view === "month"
-        ? monthGrid(shown.getFullYear(), shown.getMonth())
+        ? monthGrid(shown.getFullYear(), shown.getMonth(), weeksOf(shown.getFullYear(), shown.getMonth()))
         : [];
   const isoDays = days.map(isoDate);
   // The year shows only what was done; the time grid finds what it shows itself.

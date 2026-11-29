@@ -1,6 +1,6 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { Remind } from "../api/types/Remind";
-import { deadline, dueIn, dueKind, formatDue, inOrder, nextFive, parseTime, remindAt, remindAtLabel, remindLabel, remindersLabel, timesInOrder } from "./dates";
+import { deadline, dueIn, dueKind, formatDue, inOrder, nextFive, parseTime, remindAt, remindAtLabel, remindLabel, remindersLabel, timesInOrder, weeksOf } from "./dates";
 
 // Monday 2 November 2026, 10:30
 const now = new Date(2026, 10, 2, 10, 30);
@@ -81,4 +81,12 @@ test("times typed", () => {
     "09:07", "09:07", "09:07", "09:07", "09:07", "09:07", "21:30", "09:00", "00:00", "23:59",
   ]);
   expect(["", "24:00", "9:60", "9:7", "12345", "9点", "a"].map(parseTime)).toEqual([null, null, null, null, null, null, null]);
+});
+
+test("a month's calendar has as many weeks as its days reach into", () => {
+  // February 2027 starts on a Monday; December 2026 on a Tuesday; November 2026 on a Sunday; August 2027
+  // on a Sunday, with 31 days.
+  expect([weeksOf(2027, 1), weeksOf(2026, 11), weeksOf(2026, 10), weeksOf(2027, 7)]).toEqual([4, 5, 6, 6]);
+  // March 2027 starts on a Monday, with 31 days.
+  expect(weeksOf(2027, 2)).toBe(5);
 });

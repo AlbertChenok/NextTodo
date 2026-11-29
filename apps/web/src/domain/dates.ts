@@ -110,11 +110,18 @@ export function startBeforeLabel(days: number, time: string | undefined): string
   return time ? `${back} ${time}` : back;
 }
 
-/** The 42 days a month's calendar shows: six weeks from the Monday on or before its first day. */
-export function monthGrid(year: number, month: number): Date[] {
-  const start = 1 - ((new Date(year, month, 1).getDay() + 6) % 7);
-  return Array.from({ length: 42 }, (_, i) => new Date(year, month, start + i));
+/** The day of the month, 1 or before, of the Monday its calendar starts on. */
+const firstMonday = (year: number, month: number) => 1 - ((new Date(year, month, 1).getDay() + 6) % 7);
+
+/** The days a month's calendar shows: `weeks` weeks from the Monday on or before its first day, six by
+ * default, which every month fits in. */
+export function monthGrid(year: number, month: number, weeks = 6): Date[] {
+  const start = firstMonday(year, month);
+  return Array.from({ length: weeks * 7 }, (_, i) => new Date(year, month, start + i));
 }
+
+/** How many weeks a month's days reach into, from four to six. */
+export const weeksOf = (year: number, month: number) => Math.ceil((new Date(year, month + 1, 0).getDate() - firstMonday(year, month) + 1) / 7);
 
 /** `11月2日 星期一` */
 export const formatToday = (now: Date) => `${now.getMonth() + 1}月${now.getDate()}日 星期${WEEK[now.getDay()]}`;
