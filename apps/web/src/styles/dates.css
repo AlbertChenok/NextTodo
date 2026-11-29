@@ -152,7 +152,9 @@
 .tg-mark { position: absolute; width: 1px; height: 1px; }
 .tg-block, .tg-label { position: relative; overflow: hidden; font-size: 11px; font-weight: 500; }
 .tg-block { position: absolute; z-index: 2; display: grid; place-items: center; padding: 0 3px; border-radius: 6px; line-height: 13px; }
-.tg-block span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+/* Two lines, cut where they end: a “…” would take the place of a character, a third of a line on a phone. */
+.tg-block span { display: block; max-height: 26px; overflow: hidden; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.tg-block span.cut { text-wrap: wrap; }
 .tg-block.merged { font-weight: 700; }
 .tg-label { height: 18px; padding: 0 4px; border-radius: 5px; line-height: 18px; white-space: nowrap; text-overflow: ellipsis; text-align: center; }
 .tg-label.more { background: var(--surface-container); color: var(--on-surface-variant); font-weight: 700; }

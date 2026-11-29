@@ -231,9 +231,23 @@ export function DayBlock({
 function BlockButton({ block, label, onOpen, ...rest }: { block: Block; label: boolean; onOpen(): void } & ComponentProps<"button">) {
   return (
     <button {...rest} type="button" className={`${label ? "tg-label" : "tg-block"} ${block.look}`} title={block.task.title} onClick={(e) => (e.stopPropagation(), onOpen())}>
-      <span>{block.task.title}</span>
+      <span key={block.task.title} ref={label ? undefined : fitTitle}>
+        {block.task.title}
+      </span>
     </button>
   );
+}
+
+/** A block's title in balanced lines when it fits in the two, else in lines as full as they go, cut
+ * after the second: balanced over all its lines, the two shown would hold fewer characters. Again as
+ * the block's size changes; a new title is a new `span`. */
+function fitTitle(span: HTMLSpanElement) {
+  const watch = new ResizeObserver(() => {
+    span.classList.remove("cut");
+    span.classList.toggle("cut", span.scrollHeight > span.clientHeight);
+  });
+  watch.observe(span.parentElement!);
+  return () => watch.disconnect();
 }
 
 /** The task's menu around `children`, on a right click. */
