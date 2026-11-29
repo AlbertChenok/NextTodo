@@ -151,20 +151,65 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick }, co
     flushSync(() => setPicked(to));
     focus(to);
   };
-  // Swiped sideways across the days, the view turns as with the arrows, and what it began on takes no
-  // click from it; a browser may send none, so a key's click (`detail` 0) still counts. Not in what the
-  // days open, a panel or a menu, whose events come by React's tree.
-  const swipe = useRef<{ x: number; y: number } | null>(null);
+  // Turned, the days come in from the side they are on, from `from` px that way (docs/ui/calendar.md):
+  // from beside the ones turned away from, or, as a swipe leaves them, from where that would put them.
+  const slideIn = (from: number) => {
+    const el = grid.current!;
+    el.getAnimations().forEach((a) => a.cancel());
+    if (from === 0 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    el.animate([{ transform: `translateX(${from}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2, .8, .2, 1)" });
+  };
+  const step = (by: number, from: number) => {
+    flushSync(() => turn(by));
+    slideIn(from);
+  };
+  // Swiped sideways across the days, they follow the finger. Let go a quarter of the way across, or
+  // flicked, the view turns as with the arrows, the next days coming in where they would be beside
+  // these; else these go back. What it began on takes no click from it; a browser may send none, so a
+  // key's click (`detail` 0) still counts. Not in what the days open, a panel or a menu, whose events
+  // come by React's tree. Up and down, the page scrolls. One finger, or pen, at a time: once sideways,
+  // that one. Taken up while the days still slide, they go on from where they are (`from`), the turn
+  // going by the finger alone.
+  type Swipe = { id: number; x: number; y: number; at: number; from: number; dx: number; sideways: boolean };
+  const swipe = useRef<Swipe | null>(null);
   const swept = useRef(false);
-  const swiped = (e: React.PointerEvent) => {
-    const from = swipe.current;
-    swipe.current = null;
-    if (!from || e.pointerType === "mouse") return;
-    const [dx, dy] = [e.clientX - from.x, e.clientY - from.y];
-    if (Math.abs(dx) > 48 && Math.abs(dx) > 2 * Math.abs(dy)) {
-      swept.current = true;
-      turn(dx < 0 ? 1 : -1);
+  const mine = (e: React.PointerEvent) => (swipe.current?.id === e.pointerId ? swipe.current : null);
+  const dragged = (e: React.PointerEvent) => {
+    const s = mine(e);
+    if (!s) return;
+    const [dx, dy] = [e.clientX - s.x, e.clientY - s.y];
+    if (!s.sideways) {
+      // A pen let go outside the days, and back over them unpressed.
+      if (e.buttons === 0) {
+        swipe.current = null;
+        return;
+      }
+      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) swipe.current = null;
+      if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
+      s.sideways = true;
+      const el = grid.current!;
+      // A pen let go outside the days still lets go here.
+      el.setPointerCapture(e.pointerId);
+      s.from = new DOMMatrix(getComputedStyle(el).transform).m41;
+      el.getAnimations().forEach((a) => a.cancel());
     }
+    s.dx = dx;
+    grid.current!.style.transform = `translateX(${s.from + dx}px)`;
+  };
+  const released = (e: React.PointerEvent) => {
+    const s = mine(e);
+    if (!s) return;
+    swipe.current = null;
+    if (!s.sideways) return;
+    swept.current = true;
+    const el = grid.current!;
+    el.style.transform = "";
+    const width = el.offsetWidth;
+    const fast = Math.abs(s.dx) > 30 && Math.abs(s.dx) / (e.timeStamp - s.at) > 0.5;
+    if (Math.abs(s.dx) > width / 4 || fast) {
+      const by = s.dx < 0 ? 1 : -1;
+      step(by, by * width + s.from + s.dx);
+    } else slideIn(s.from + s.dx);
   };
   // Another view, in the same scroll as the one before, which may have been far down (the time grid
   // opens at an hour), starts with its month and arrows in sight: by where they start, as they may
@@ -191,12 +236,12 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick }, co
           </button>
         )}
         <Tip label={view === "year" ? "上一年" : view === "month" ? "上个月" : "上一周"}>
-          <button type="button" className="icon-btn sm" onClick={() => turn(-1)}>
+          <button type="button" className="icon-btn sm" onClick={() => step(-1, -grid.current!.offsetWidth / 4)}>
             <Icon of={ChevronLeft} size={18} />
           </button>
         </Tip>
         <Tip label={view === "year" ? "下一年" : view === "month" ? "下个月" : "下一周"}>
-          <button type="button" className="icon-btn sm" onClick={() => turn(1)}>
+          <button type="button" className="icon-btn sm" onClick={() => step(1, grid.current!.offsetWidth / 4)}>
             <Icon of={ChevronRight} size={18} />
           </button>
         </Tip>
@@ -205,11 +250,21 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick }, co
         ref={grid}
         className="cal-swipe"
         onPointerDown={(e) => {
+          // Not yet sideways, a pen may have been let go outside unseen: the new one is the one.
+          if (swipe.current?.sideways) return;
           swept.current = false;
-          swipe.current = grid.current!.contains(e.target as Node) ? { x: e.clientX, y: e.clientY } : null;
+          if (e.pointerType !== "mouse" && grid.current!.contains(e.target as Node))
+            swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, from: 0, dx: 0, sideways: false };
         }}
-        onPointerUp={swiped}
-        onPointerCancel={() => (swipe.current = null)}
+        onPointerMove={dragged}
+        onPointerUp={released}
+        onPointerCancel={(e) => {
+          const s = mine(e);
+          if (!s) return;
+          swipe.current = null;
+          grid.current!.style.transform = "";
+          if (s.sideways) slideIn(s.from + s.dx);
+        }}
         onClickCapture={(e) => {
           if (swept.current && e.detail > 0) e.stopPropagation();
           swept.current = false;
