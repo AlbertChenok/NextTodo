@@ -2,6 +2,9 @@ package cn.juniexd.nexttodo.widget
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.util.TypedValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -90,8 +93,16 @@ internal fun blockOf(state: State): Triple<ImageProvider, ColorProvider, ColorPr
     return Triple(ImageProvider(if (state == State.LATER) R.drawable.widget_block_line else R.drawable.widget_block), ground, text)
 }
 
-/** The hours' column, on the left. */
-private val GUTTER = 30.dp
+/** The hours' column, on the left: as wide as the widest hour drawn bold, in the size it is drawn at,
+ * which grows with the system's font size too (not in step, from Android 14), and then its margin. */
+private fun gutter(context: Context, scale: Float): Dp {
+    val metrics = context.resources.displayMetrics
+    val paint = Paint().apply {
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f * scale, metrics)
+        typeface = Typeface.DEFAULT_BOLD
+    }
+    return (paint.measureText("20:00") / metrics.density).dp + 6.dp
+}
 
 /** The quick add card, adding to `day`, at `hour` should there be one. */
 private fun add(context: Context, day: LocalDate, hour: Int?): Action {
@@ -113,7 +124,9 @@ private fun TimelineContent(context: Context, week: Week) {
             Note("打开 NextTodo 登录", open(context, "nexttodo://home"))
             return@Card
         }
-        val gutter = GUTTER * scale
+        val gutter = gutter(context, scale)
+        // Heights in dp as the text in them grows, with the system's font size too, as in the month.
+        val grow = scale * context.resources.configuration.fontScale
         // No day is picked: the grid shows all seven, and a widget redrawn opens at its list's top.
         Days(week, null, today, scale, { open(context, "nexttodo://calendar/time/$it") }, dots = false, gutter = gutter to grid)
         val (allDay, timed) = week.days.map { d -> week.due[d].orEmpty().partition { it.due.time == null } }.unzip()
@@ -129,14 +142,14 @@ private fun TimelineContent(context: Context, week: Week) {
             LazyColumn(GlanceModifier.fillMaxWidth()) {
                 if (allDay.any { it.isNotEmpty() }) {
                     item {
-                        Row(GlanceModifier.fillMaxWidth().height(22.dp * scale)) {
+                        Row(GlanceModifier.fillMaxWidth().height(22.dp * grow)) {
                             Hour("全天", false, gutter, grid, scale)
                             week.days.forEachIndexed { i, d -> Cell(GlanceModifier.defaultWeight(), context, d, null, allDay[i], d == today, now, scale) }
                         }
                     }
                 }
                 items((first..last).toList()) { hour ->
-                    Row(line.fillMaxWidth().height(40.dp * scale)) {
+                    Row(line.fillMaxWidth().height(40.dp * grow)) {
                         Hour("$hour:00", hour == now.hour, gutter, grid, scale)
                         week.days.forEachIndexed { i, d ->
                             Cell(GlanceModifier.defaultWeight(), context, d, hour, timed[i].filter { it.due.time?.hour == hour }, d == today, now, scale)
