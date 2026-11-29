@@ -19,6 +19,7 @@ import { useWide } from "../ui/hooks";
 import { Box, Check } from "../ui/controls";
 import { Icon, Inbound, Outbound } from "../ui/icons";
 import { ContextMenu, type MenuItem } from "../ui/menu";
+import { useKept } from "../kept";
 import { useChoice } from "./batch";
 import { nearest, useRowDrag } from "./drag";
 import { FolderContextMenu } from "./FolderMenu";
@@ -171,7 +172,10 @@ export function TaskRow({
   const choosing = !!batchable && choice.on;
   const chosen = choosing && choice.has(t.id);
   const inner = useRef<HTMLDivElement>(null);
-  const swiped = useSwipe(inner, choosing ? null : (dx) => (dx > 0 ? actions.toggle(t) : actions.remove(t)));
+  const [left] = useSwipeAction("left");
+  const [right] = useSwipeAction("right");
+  const act = (a: SwipeAction | null) => a && (() => (a === "done" ? actions.toggle(t) : actions.remove(t)));
+  const swiped = useSwipe(inner, choosing ? null : { left: act(left), right: act(right) });
   const { menu, picker } = useTaskMenu(t, now, actions, { selected, path });
   const cls = ["row", "task", status, marks.flash.has(t.id) && "unlocked", leaving && "leaving", selected && "selected", chosen && "chosen", chain?.open && "chain-open"].filter(Boolean).join(" ");
   const tap = (e: React.MouseEvent) => {
@@ -187,14 +191,8 @@ export function TaskRow({
       <ContextMenu items={menu} off={choosing}>
         <div ref={row} className={cls} data-task={t.id} onClick={tap}>
           <div className="swipe-bg">
-            <span>
-              <Icon of={CheckIcon} size={18} />
-              完成
-            </span>
-            <span>
-              删除
-              <Icon of={Trash2} size={18} />
-            </span>
+            <span className={right ?? undefined}>{right && <SwipeLabel action={right} />}</span>
+            <span className={left ?? undefined}>{left && <SwipeLabel action={left} />}</span>
           </div>
           <div className="row-inner" ref={inner}>
             <Check
@@ -284,13 +282,35 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   return { menu, picker };
 }
 
-/** Right swipe past 90px to complete, left to delete; none without `done`. Returns whether a swipe
- * just ended, which is then not also a tap. */
-function useSwipe(inner: React.RefObject<HTMLDivElement | null>, done: ((dx: number) => void) | null) {
+/** What swiping a task row each way does, as set on this device: nothing until set, as a row is easily
+ * swiped by mistake (docs/ui.md#交互细节). */
+export type SwipeAction = "done" | "delete";
+export function useSwipeAction(side: "left" | "right"): [SwipeAction | null, (a: SwipeAction | null) => void] {
+  const [kept, keep] = useKept(side === "left" ? "nexttodo.swipeLeft" : "nexttodo.swipeRight");
+  return [kept === "done" || kept === "delete" ? kept : null, (a) => keep(a ?? "none")];
+}
+
+function SwipeLabel({ action }: { action: SwipeAction }) {
+  return action === "done" ? (
+    <>
+      <Icon of={CheckIcon} size={18} />
+      完成
+    </>
+  ) : (
+    <>
+      <Icon of={Trash2} size={18} />
+      删除
+    </>
+  );
+}
+
+/** A swipe past 90px to the left or the right does what is given for that side; none on a side without.
+ * Returns whether a swipe just ended, which is then not also a tap. */
+function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: (() => void) | null; right: (() => void) | null } | null) {
   const swiped = useRef(false);
-  const latest = useRef(done);
+  const latest = useRef(sides);
   useEffect(() => {
-    latest.current = done;
+    latest.current = sides;
   });
   useEffect(() => {
     const el = inner.current!;
@@ -301,17 +321,25 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, done: ((dx: num
     };
     const move = (e: TouchEvent) => {
       // A row picked up to be dragged elsewhere doesn't swipe.
-      if (!s || !latest.current || "lifted" in row.dataset) return;
-      const dx = e.touches[0].clientX - s.x;
+      const sides = latest.current;
+      if (!s || !sides || "lifted" in row.dataset) return;
+      let dx = e.touches[0].clientX - s.x;
       if (!s.active) {
         if (Math.abs(e.touches[0].clientY - s.y) > 10) {
           s = null;
           return;
         }
         if (Math.abs(dx) < 12) return;
+        // Nothing that way: a swipe there is no swipe.
+        if (!(dx > 0 ? sides.right : sides.left)) {
+          s = null;
+          return;
+        }
         s.active = true;
         row.classList.add("swiping");
       }
+      // Not over to the side that does nothing.
+      if (!(dx > 0 ? sides.right : sides.left)) dx = 0;
       s.dx = dx;
       el.style.transform = `translateX(${dx}px)`;
     };
@@ -323,7 +351,7 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, done: ((dx: num
       setTimeout(() => (swiped.current = false), 50);
       row.classList.remove("swiping");
       el.style.transform = "";
-      if (Math.abs(ended.dx) > 90) latest.current?.(ended.dx);
+      if (Math.abs(ended.dx) > 90) (ended.dx > 0 ? latest.current?.right : latest.current?.left)?.();
     };
     row.addEventListener("touchstart", start, { passive: true });
     row.addEventListener("touchmove", move, { passive: true });

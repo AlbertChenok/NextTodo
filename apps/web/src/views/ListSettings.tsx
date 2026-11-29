@@ -1,19 +1,23 @@
-// How lists behave (docs/ui/settings.md): done tasks kept, where quick add puts tasks, and the keys that send.
+// How lists behave (docs/ui/settings.md): done tasks kept, where quick add puts tasks, what swiping a task
+// does, and the keys that send.
 
 import { useState } from "react";
 import { phoneApp } from "../api/http";
 import type { FolderId } from "../api/types/FolderId";
 import { usePrefs, useSetPrefs, useView } from "../session";
 import { Action, Seg, Stepper } from "../ui/controls";
+import { useMedia } from "../ui/hooks";
 import { useEnterSends } from "../ui/keys";
 import { fixedAddTo, pickAddTo, unpickAddTo, useAddTo } from "./add-to";
 import { FolderPicker } from "./pickers";
+import { type SwipeAction, useSwipeAction } from "./rows";
 
-/** How the lists keep what is done, where quick add puts a task, and which keys send AI organizing's
- * text. */
+/** How the lists keep what is done, where quick add puts a task, what swiping a task does where there is
+ * touch, and which keys send AI organizing's text. */
 export function Lists() {
   const keepDone = usePrefs().keep_done ?? 0;
   const setPrefs = useSetPrefs();
+  const touch = useMedia("(any-pointer: coarse)");
   return (
     <>
       <h2 className="group-title">已完成的事项</h2>
@@ -30,8 +34,47 @@ export function Lists() {
       </div>
       <h2 className="group-title">快速添加</h2>
       <AddTo />
+      {touch && <Swipes />}
       {!phoneApp && <SendKeys />}
     </>
+  );
+}
+
+/** What swiping a task row to the left and to the right does, on this device (docs/ui.md#交互细节). */
+function Swipes() {
+  return (
+    <>
+      <h2 className="group-title">滑动事项</h2>
+      <div className="group">
+        <SwipeRow side="left" name="左滑" />
+        <SwipeRow side="right" name="右滑" />
+      </div>
+      <p className="group-note">在列表里左右滑过事项时做什么，默认都不用，免得误触。</p>
+    </>
+  );
+}
+
+function SwipeRow({ side, name }: { side: "left" | "right"; name: string }) {
+  const [action, setAction] = useSwipeAction(side);
+  return (
+    <div className="row">
+      <div className="row-inner controls">
+        {name}
+        <span className="row-value">
+          <Seg<SwipeAction | "none">
+            small
+            label={`${name}事项`}
+            items={[
+              ["none", "不用"],
+              ["done", "完成"],
+              ["delete", "删除"],
+            ]}
+            value={action ?? "none"}
+            onChange={(to) => setAction(to === "none" ? null : to)}
+          />
+        </span>
+      </div>
+    </div>
   );
 }
 

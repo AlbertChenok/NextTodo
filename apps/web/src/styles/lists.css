@@ -22,9 +22,13 @@
 .row-value { margin-left: auto; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
 /* After .row-value, which it greys. */
 .muted { color: var(--outline); }
-.swipe-bg { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-size: 14px; font-weight: 600; }
-.swipe-bg span { display: inline-flex; align-items: center; gap: 6px; }
-.row.swiping .swipe-bg { background: linear-gradient(90deg, var(--primary) 50%, var(--error) 50%); color: var(--on-primary); }
+/* Under a row swiped, the left half what a swipe to the right does, the right half the other. */
+.swipe-bg { position: absolute; inset: 0; display: flex; font-size: 14px; font-weight: 600; }
+.swipe-bg span { flex: 1; display: inline-flex; align-items: center; gap: 6px; padding: 0 20px; }
+.swipe-bg span + span { flex-direction: row-reverse; }
+.row.swiping .swipe-bg { color: var(--on-primary); }
+.row.swiping .swipe-bg .done { background: var(--primary); }
+.row.swiping .swipe-bg .delete { background: var(--error); }
 .row.swiping .row-inner { transition: none; }
 :root[data-theme="dark"] .row.swiping .swipe-bg { color: var(--surface); }
 
