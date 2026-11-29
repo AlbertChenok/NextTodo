@@ -100,6 +100,11 @@
 
 网页用 HttpOnly Cookie，脚本拿不到令牌。登录和注册页面提交后服务端设置 Cookie；请求 `/me` 返回 401 时回到登录页。设备名取自浏览器和系统，如“Chrome · macOS”。
 
+## 密码管理器
+
+- 搜索框用 `type="search"`：KeePassXC-Browser 默认按位置把 password 输入框前面最近的文本框当用户名框，跳过 search 类型的；给输入框加普通的 `name`、`id` 改变不了这种配对。没写类型时，左栏的搜索框会被填进用户名，页面就成了搜索结果。
+- 本账号的密码用 password 输入框，带对应的 `autocomplete`（登录、注册、修改密码、用账号密码解锁）。AI 整理的 API 密钥、网盘同步的 WebDAV 密码和 S3 Secret 也用 password 输入框，`autocomplete="off"`，保留它对读屏和输入法的保护。代价：KeePassXC-Browser 的这种配对不看 `autocomplete="off"`，开了自动填充时仍可能把本账号的密码填进去、用户名填进前面的“接口地址”或“用户名”，要用户自己删掉；别的密码管理器按各自的规则。
+
 ## 经 HTTP 打开
 
 服务器[直接用 HTTP](design.md#直接用-http) 时，网页经 `http://` 打开（`localhost` 除外），不是安全上下文。浏览器只给安全上下文的接口这时都没有：

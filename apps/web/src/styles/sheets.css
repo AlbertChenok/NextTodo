@@ -179,7 +179,8 @@
 /* What went wrong as a button below was pressed: in the footer, as the content may have scrolled it out of sight. */
 .modal-foot .form-error { flex-basis: 100%; margin: 0; }
 .search { margin: 0 16px 12px; height: 40px; border-radius: 12px; background: var(--surface-container); display: flex; align-items: center; gap: 8px; padding: 0 12px; color: var(--on-surface-variant); }
-.search input { flex: 1; border: 0; background: none; outline: none; font-size: 16px; color: var(--on-surface); min-width: 0; }
+.search input { flex: 1; border: 0; background: none; outline: none; font-size: 16px; color: var(--on-surface); min-width: 0; appearance: none; }
+.search input::-webkit-search-cancel-button { appearance: none; }
 .picker .row:disabled { opacity: .45; }
 .danger .row-inner { color: var(--error); justify-content: center; font-weight: 500; }
 .token-ic { width: 30px; height: 30px; border-radius: 8px; background: var(--surface-container); display: grid; place-items: center; color: var(--on-surface-variant); flex: none; }

@@ -319,7 +319,7 @@ function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "ca
         </div>
         <label className="search">
           <Icon of={Search} size={18} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索" autoComplete="off" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索" autoComplete="off" />
         </label>
         <div className="sb-scroll" ref={scroll}>
           <button className={`sb-item${at === "next" ? " on" : ""}`} onClick={() => go("/")}>

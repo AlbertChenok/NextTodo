@@ -284,7 +284,7 @@ function FolderScreen({ folder, anim, now }: { folder: FolderId | null; anim: st
       ) : (
         <label className="search" style={{ marginTop: 12 }}>
           <Icon of={Search} size={18} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索全部事项" autoComplete="off" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索全部事项" autoComplete="off" />
         </label>
       )}
       {graph ? (
