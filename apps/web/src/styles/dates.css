@@ -25,10 +25,14 @@
 .cal-swipe { touch-action: pan-y pinch-zoom; }
 /* As high with “今天” as without it. */
 .cal-bar { display: flex; align-items: center; gap: 4px; height: 40px; margin: 14px 16px 6px; scroll-margin-top: 14px; }
-/* Over the time grid, the month and its arrows stay on top too, the days under them. */
-.cal-page.time { --bar: 60px; }
-.cal-page.time .cal-bar { position: sticky; top: 0; z-index: 6; height: var(--bar); margin: 0; padding: 14px 16px 6px; background: var(--surface); }
+/* Over the time grid and the window's month with titles, the month and its arrows stay on top too, the
+   days of the week under them; a day the arrow keys move to, below them. Not in a widget, whose own
+   colours are behind it. */
+.cal-page:is(.time, .titles:not(.fill)) { --bar: 60px; }
+.cal-page:is(.time, .titles:not(.fill)) .cal-bar { position: sticky; top: 0; z-index: 6; height: var(--bar); margin: 0; padding: 14px 16px 6px; background: var(--surface); }
 .cal-page.time .tg-head { top: var(--bar); }
+.cal-page.titles:not(.fill) .cal-week { position: sticky; top: var(--bar); z-index: 5; background: var(--surface); }
+.cal-page.titles:not(.fill) .cal-titled-day { scroll-margin-top: calc(var(--bar) + 28px); }
 .cal-bar > span { flex: 1; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cal-page .cal-week, .cal-grid { margin: 0 12px; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -92,7 +96,7 @@
 .cal-titled { position: relative; min-width: 0; height: 92px; display: flex; flex-direction: column; gap: 2px; padding: 2px 2px 0; border-top: 1px solid var(--outline-variant); overflow: hidden; cursor: pointer; }
 .desk .cal-titled { height: 112px; }
 .cal-titled.today::before { content: ""; position: absolute; inset: 0; background: var(--primary); opacity: .05; pointer-events: none; }
-.cal-titled.picked::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--primary); pointer-events: none; }
+.cal-titled.picked::after { content: ""; position: absolute; inset: 1px; border-radius: 10px; box-shadow: inset 0 0 0 2px var(--primary); pointer-events: none; }
 /* What is written with the day under its number: a phone's cells, and a computer's beside both side
    panes, are too narrow for “国庆节” beside “15”. */
 .cal-titled-day { display: flex; flex-direction: column; align-items: flex-start; padding: 0 3px; min-width: 0; outline: none; font-variant-numeric: tabular-nums; }

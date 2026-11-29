@@ -35,7 +35,7 @@ const TITLES_KEY = "nexttodo.monthTitles";
 export const useTimeGridOn = () => usePrefs().time_grid !== false;
 
 /** Whether the month shows the titles of what is on each day, rather than dots, as picked on this device. */
-function useMonthTitles(): [boolean, (on: boolean) => void] {
+export function useMonthTitles(): [boolean, (on: boolean) => void] {
   const [on, keep] = useKept(TITLES_KEY);
   return [on === "on", (v) => keep(v ? "on" : "off")];
 }
@@ -167,14 +167,16 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick }, co
     }
   };
   // Another view, in the same scroll as the one before, which may have been far down (the time grid
-  // opens at an hour), starts with its month and arrows in sight.
-  const bar = useRef<HTMLDivElement>(null);
+  // opens at an hour), starts with its month and arrows in sight: by where they start, as they may
+  // stay on top.
+  const top = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (view !== "time") bar.current!.scrollIntoView({ block: "nearest" });
+    if (view !== "time") top.current!.scrollIntoView({ block: "nearest" });
   }, [view]);
   return (
     <div className={`cal-page${view === "time" ? " time" : titles ? " titles" : ""}${titles && compact ? " fill" : ""}`}>
-      <div ref={bar} className="cal-bar">
+      <div ref={top} className="cal-top" />
+      <div className="cal-bar">
         <span aria-live="polite">{view === "year" ? `${shown.getFullYear()}年` : `${shown.getFullYear()}年${shown.getMonth() + 1}月`}</span>
         {view === "month" && !compact && (
           <Tip label="显示标题">

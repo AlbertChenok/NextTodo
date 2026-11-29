@@ -14,7 +14,7 @@ import { Sheet } from "../ui/Sheet";
 import { app } from "../api/http";
 import { BackgroundTip } from "./Background";
 import { BatchBar, BatchHead, useBatch } from "./batch";
-import { CalendarBody, CalendarViewSeg, useCalendarPick, useCalendarView } from "./calendar";
+import { CalendarBody, CalendarViewSeg, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar";
 import { Detail } from "./Detail";
 import { FolderMenu } from "./FolderMenu";
 import { FolderGlyph, styled } from "./folder-look";
@@ -181,9 +181,10 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
 
 function CalendarScreen({ anim, now }: { anim: string; now: Date }) {
   const [view, setView] = useCalendarView();
+  const [titled] = useMonthTitles();
   const pick = useCalendarPick(now, view);
   return (
-    <Screen title="日历" anim={anim} pinned={view === "time"} after={<QuickAdd key="calendar" on={pick.picked} at={pick.at} hide={view === "year"} />}>
+    <Screen title="日历" anim={anim} pinned={view === "time" || (view === "month" && titled)} after={<QuickAdd key="calendar" on={pick.picked} at={pick.at} hide={view === "year"} />}>
       <div className="hero">
         <h1 className="large-title">日历</h1>
         <span className="hero-actions">
