@@ -127,7 +127,7 @@
 .color-fields input:focus { border-color: var(--primary); }
 .folder-glyph { display: inline-flex; flex: none; color: var(--fc-accent, currentColor); }
 /* In a list, where a task's tick is, so that the names start alike. */
-:is(.folder-row, .picker) .folder-glyph { width: 24px; justify-content: center; }
+:is(.folder-row, .add-row, .picker) .folder-glyph { width: 24px; justify-content: center; }
 /* Centred on the title's characters, whose middle is about .36em above the baseline (Chinese ones, in PingFang
    and Noto Sans CJK alike); the icon stands on its bottom edge, half its height below its middle. */
 .title-ic { vertical-align: calc(.36em - 14px); margin-right: 8px; }

@@ -269,7 +269,9 @@ function FolderList({ folder, folders }: { folder: FolderId | null; folders: Fol
       {folder === null && (
         <button className="row add-row" onClick={() => newFolder(null)}>
           <div className="row-inner">
-            <Icon of={FolderPlus} />
+            <span className="folder-glyph">
+              <Icon of={FolderPlus} size={22} />
+            </span>
             新建文件夹
           </div>
         </button>
