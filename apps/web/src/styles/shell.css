@@ -19,9 +19,10 @@
 .cal-bar .icon-btn[aria-pressed="true"] { background: var(--secondary-container); color: var(--on-secondary-container); }
 
 .scroll { flex: 1; overflow-y: auto; padding-top: calc(var(--nav-h) + var(--safe-top)); padding-bottom: calc(var(--tabbar-h) + 84px); scroll-padding-top: calc(var(--nav-h) + var(--safe-top)); }
-/* The time grid's page keeps its title and views at the top, with the month and days under them. */
+/* The time grid's page keeps its title and views at the top, with the month and days under them. The
+   bar is opaque at once: fading in, it would show the grid scrolled to the hour under it. */
 .screen.pinned { --hero: 46px; }
-.screen.pinned .nav { background: var(--surface); }
+.screen.pinned .nav { background: var(--surface); transition: none; }
 .screen.pinned .hero { position: sticky; top: 0; z-index: 7; height: var(--hero); padding-bottom: 4px; background: var(--surface); }
 .screen.pinned .cal-page.time .cal-bar { top: var(--hero); }
 .screen.pinned .cal-page.time .tg-head { top: calc(var(--hero) + var(--bar)); }
