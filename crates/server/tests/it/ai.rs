@@ -174,7 +174,7 @@ async fn a_job_becomes_tasks_and_undoing_that_gives_it_back() {
 }
 
 #[tokio::test]
-async fn calendar_dates_and_times_are_only_for_organizing_and_times_need_dates() {
+async fn calendar_dates_are_for_organizing_applying_is_for_tidying_and_times_need_dates() {
     let fake = Arc::new(Fake::default());
     let t = TestApp::with_ai(Ai::new(Some(SecretKey::from_base64(KEY).unwrap()), fake.clone()));
     let s = t.admin().await;
@@ -187,6 +187,7 @@ async fn calendar_dates_and_times_are_only_for_organizing_and_times_need_dates()
         (json!({ "time": "13:00" }), Some("time")),
         (json!({ "kind": "tidy", "day": "2026-11-30" }), Some("day")),
         (json!({ "kind": "tidy", "day": "2026-11-30", "time": "13:00" }), Some("day")),
+        (json!({ "apply": true }), Some("apply")),
     ] {
         let mut op = create(&id(), "寄发票", None);
         op.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
@@ -371,12 +372,14 @@ async fn a_tidying_suggests_and_what_is_taken_goes_with_it_in_one_change() {
     let job = id();
     let mut op = create(&job, "整理一下", Some(&folder));
     op["kind"] = "tidy".into();
+    op["apply"] = true.into();
     assert_eq!(t.mutate(&s, json!([op])).await.status, StatusCode::OK);
     let snap = until(&t, &s, |s| job_state(s, &job).is_some_and(|(state, _)| state == "ready")).await;
     // Nothing changed yet: the suggestions wait on the job.
     assert_eq!(titles(&snap), ["写官网文档", "官网"]);
     let j = snap["ai_jobs"][0].clone();
     assert_eq!(j["kind"], "tidy");
+    assert_eq!(j["apply"], true);
     assert_eq!(j["suggestions"][0]["task"], site);
     assert_eq!(j["suggestions"][0]["title"], "建好官网");
     assert_eq!(j["suggestions"][1]["after"], json!([site]));
@@ -397,11 +400,22 @@ async fn a_tidying_suggests_and_what_is_taken_goes_with_it_in_one_change() {
     let snap = t.snapshot(&s).await;
     assert_eq!(titles(&snap), ["写官网文档", "建好官网"]);
     assert!(snap["ai_jobs"].as_array().unwrap().is_empty());
+    t.advance(1000);
     t.mutate(&s, json!([{ "op": "undo", "mutation": take }])).await;
     let snap = t.snapshot(&s).await;
     assert_eq!(titles(&snap), ["写官网文档", "官网"]);
     assert!(snap["dependencies"].as_array().unwrap().is_empty());
     assert_eq!(snap["ai_jobs"][0]["suggestions"], j["suggestions"]);
+    // Back for the user to look at, not to be taken again by whichever device sees it.
+    assert_eq!(snap["ai_jobs"][0].get("apply"), None);
+    // Taken again as seen before the undo, as another device might have, it is turned down whole.
+    let stale = json!([
+        { "op": "task.update", "id": site, "title": "建好官网" },
+        { "op": "ai_job.delete", "id": job, "if_updated_at": j["updated_at"] },
+    ]);
+    let r = t.mutate(&s, stale).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert_eq!(titles(&t.snapshot(&s).await), ["写官网文档", "官网"]);
 
     // Tidied again, its suggestions go until the new ones come; still asked for something.
     assert_eq!(t.mutate(&s, json!([{ "op": "ai_job.retry", "id": job, "text": " \n" }])).await.body["message"], "要求不能为空");

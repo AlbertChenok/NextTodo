@@ -382,7 +382,7 @@ impl Cx<'_> {
                 let (a, side) = self.attachment(*id)?;
                 self.delete_attachment(a, side)
             }
-            Op::AiJobCreate { id, kind, text, local_time, folder_id, reminders, day, time } => {
+            Op::AiJobCreate { id, kind, text, local_time, folder_id, reminders, day, time, apply } => {
                 if store::job_id_taken(self.c, *id)? {
                     return Err(ApiError::conflict("请求 ID 已存在"));
                 }
@@ -392,6 +392,9 @@ impl Cx<'_> {
                 }
                 if time.is_some() && day.is_none() {
                     return Err(ApiError::invalid("指定日历钟点时也要指定日期", Some("time".into())));
+                }
+                if *apply && kind != JobKind::Tidy {
+                    return Err(ApiError::invalid("只有整理文件夹的请求可以直接应用", Some("apply".into())));
                 }
                 asks(kind, text)?;
                 if let Some(f) = folder_id {
@@ -405,6 +408,7 @@ impl Cx<'_> {
                     local_time: local_time.clone(),
                     day: day.clone(),
                     time: time.clone(),
+                    apply: *apply,
                     reminders: reminders.clone(),
                     state: JobState::Waiting,
                     error: None,
@@ -435,8 +439,11 @@ impl Cx<'_> {
                 let user = self.user;
                 self.update_job(before, j, user)
             }
-            Op::AiJobDelete { id } => {
+            Op::AiJobDelete { id, if_updated_at } => {
                 let j = self.job(*id)?;
+                if if_updated_at.is_some_and(|t| t != j.updated_at) {
+                    return Err(ApiError::conflict("整理结果已更新"));
+                }
                 let user = self.user;
                 self.delete_job(j, user)
             }

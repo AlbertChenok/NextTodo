@@ -622,7 +622,7 @@ fn added(
         plan.ops.push(Op::AttachmentUpdate { id: a.id, name: None, task_id: Some(task) });
     }
     let mut ops = plan.ops;
-    ops.push(Op::AiJobDelete { id: job });
+    ops.push(Op::AiJobDelete { id: job, if_updated_at: None });
     let done = mutate::run(c, actor, &ops, now, &local)?;
     Ok(Some((ops, done)))
 }

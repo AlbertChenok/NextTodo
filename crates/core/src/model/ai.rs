@@ -237,6 +237,11 @@ pub struct AiJob {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub time: Option<Time>,
+    /// A tidying whose suggestions are to be taken as they come, by whichever of the user's devices
+    /// sees them first (docs/ai.md#整理文件夹).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub apply: bool,
 }
 
 #[cfg(test)]

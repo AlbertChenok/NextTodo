@@ -28,6 +28,7 @@ import { MarksProvider } from "./marks";
 import { Panel } from "./Panel";
 import { Phone } from "./Phone";
 import { settingsUrl, useSelection } from "./nav";
+import { Tidied } from "./suggestions";
 
 export function Main({ session, onSignedOut }: { session: Session; onSignedOut(notice?: string): void }) {
   const wide = useWide();
@@ -59,6 +60,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
           {!inPanel && !inCard && (
             <>
               <LocalRunner />
+              <Tidied />
               <Updates />
               <WhatsNew outside={outside} />
               {(session.user.is_admin || app) && !inLocalMode() && <ServerVersions admin={session.user.is_admin} />}

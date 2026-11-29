@@ -538,15 +538,15 @@ test("AI jobs: only a failed one is retried, they go with their folder, and one 
   expect(d.jobs.get(id(2))).toMatchObject({ state: "failed", error: "已撤销", folder_id: id(1) });
 });
 
-test("AI jobs: a tidying with suggestions is tidied again from scratch, and comes back as it was once taken and undone", () => {
+test("AI jobs: a tidying with suggestions is tidied again from scratch, and comes back as it was once taken and undone, to be looked at", () => {
   const d = empty();
   run(d, 120, [
     { op: "task.create", id: id(1), title: "官网" },
-    { op: "ai_job.create", id: id(2), kind: "tidy", text: "整理一下", local_time: "2026-11-07 10:00 星期六" },
+    { op: "ai_job.create", id: id(2), kind: "tidy", text: "整理一下", local_time: "2026-11-07 10:00 星期六", apply: true },
   ]);
-  expect(d.jobs.get(id(2))).toMatchObject({ kind: "tidy", state: "waiting", suggestions: null });
+  expect(d.jobs.get(id(2))).toMatchObject({ kind: "tidy", state: "waiting", suggestions: null, apply: true });
   // As the server has it by now: ready, with what AI suggests.
-  const ready = { ...d.jobs.get(id(2))!, state: "ready" as const, suggestions: [{ task: id(1), title: "建好官网", after: [], reason: "以动作开头", was: { title: "官网", description: "", due: null } }] };
+  const ready = { ...d.jobs.get(id(2))!, state: "ready" as const, updated_at: 900, suggestions: [{ task: id(1), title: "建好官网", after: [], reason: "以动作开头", was: { title: "官网", description: "", due: null } }] };
   d.jobs.set(id(2), ready);
   run(d, 121, [
     { op: "task.update", id: id(1), title: "建好官网" },
@@ -556,6 +556,12 @@ test("AI jobs: a tidying with suggestions is tidied again from scratch, and come
   run(d, 122, [{ op: "undo", mutation: id(121) }]);
   expect(d.tasks.get(id(1))!.title).toBe("官网");
   expect(d.jobs.get(id(2))).toMatchObject({ state: "ready", suggestions: ready.suggestions });
+  expect(d.jobs.get(id(2))!.apply).toBeUndefined();
+  // Taken again as seen before the undo, as another device might have, it is turned down whole.
+  expect(() =>
+    apply(d, [{ op: "task.update", id: id(1), title: "建好官网" }, { op: "ai_job.delete", id: id(2), if_updated_at: ready.updated_at }], cx),
+  ).toThrow("整理结果已更新");
+  expect(d.tasks.get(id(1))!.title).toBe("官网");
   run(d, 123, [{ op: "ai_job.retry", id: id(2) }]);
   expect(d.jobs.get(id(2))).toMatchObject({ state: "waiting", suggestions: null });
 });

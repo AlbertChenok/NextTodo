@@ -270,6 +270,10 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         time: Option<Time>,
+        /// A tidying's suggestions to be taken as they come.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[ts(optional, as = "Option<bool>")]
+        apply: bool,
     },
     /// Puts a failed job, or a tidying with suggestions, back in the queue, with its text or folder
     /// changed if given.
@@ -289,7 +293,14 @@ pub enum Op {
         reminders: Option<DefaultReminders>,
     },
     #[serde(rename = "ai_job.delete")]
-    AiJobDelete { id: AiJobId },
+    AiJobDelete {
+        id: AiJobId,
+        /// Only while the job is as last changed then: what was seen of a tidying is taken only if it
+        /// is still what it suggests, not brought back by an undo or tidied again since.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        if_updated_at: Option<i64>,
+    },
     /// Shares a folder with someone, by the username they sign in with; only its owner can.
     #[serde(rename = "share.add")]
     ShareAdd { folder_id: FolderId, username: String },

@@ -31,4 +31,9 @@ error: string | null,
 /**
  * Only when ready.
  */
-suggestions: Array<Suggestion> | null, created_at: number, updated_at: number, day?: Date, time?: Time, };
+suggestions: Array<Suggestion> | null, created_at: number, updated_at: number, day?: Date, time?: Time, 
+/**
+ * A tidying whose suggestions are to be taken as they come, by whichever of the user's devices
+ * sees them first (docs/ai.md#整理文件夹).
+ */
+apply?: boolean, };

@@ -491,6 +491,7 @@ class Applier {
           local_time: op.local_time,
           ...(op.day && { day: op.day }),
           ...(op.time && { time: op.time }),
+          ...(op.apply && { apply: true }),
           ...(op.reminders && { reminders: op.reminders }),
           state: "waiting",
           error: null,
@@ -514,9 +515,12 @@ class Applier {
         this.updateJob(before, j);
         return;
       }
-      case "ai_job.delete":
-        this.deleteJob(this.job(op.id));
+      case "ai_job.delete": {
+        const j = this.job(op.id);
+        if (op.if_updated_at !== undefined && op.if_updated_at !== j.updated_at) throw new Rejected("conflict", "整理结果已更新");
+        this.deleteJob(j);
         return;
+      }
       case "share.add":
       case "share.remove":
         throw new Rejected("offline", "添加、移除成员需要联网");
@@ -1008,8 +1012,9 @@ class Applier {
           if (this.d.jobs.has(j.id)) continue;
           if (j.folder_id !== null && !this.d.folders.has(j.folder_id)) throw new Rejected("not_found", "AI 整理请求原所在的文件夹已删除");
           // What it was being organized into was thrown away, or is undone now.
-          const back: AiJob = j.state === "running" ? { ...j, state: "failed", error: "已撤销" } : j;
-          this.createJob({ ...back, updated_at: now });
+          const { apply: _, ...rest } = j.state === "running" ? { ...j, state: "failed" as const, error: "已撤销" } : j;
+          // Its suggestions come back for the user to look at, not to be taken again.
+          this.createJob({ ...rest, updated_at: now });
         }
         // Starting, failing and retrying are the job's own course, not undone.
       } else if (e.kind === "share") {

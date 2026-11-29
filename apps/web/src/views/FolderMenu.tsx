@@ -2,6 +2,7 @@
 // the buttons on its page, or by right-clicking it on a computer.
 
 import { Copy, FolderInput, FolderPlus, ListChecks, NotebookPen, Palette, Pencil, Trash2, Users, WandSparkles } from "lucide-react";
+import { Switch as Toggle } from "radix-ui";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
@@ -12,6 +13,7 @@ import type { Op } from "../api/types/Op";
 import { aiReady } from "../ai";
 import { MAX_OPS, lastKey } from "../domain/apply";
 import { copyFolder, copyName, copyPlace } from "../domain/copy";
+import { useKept } from "../kept";
 import { inLocalMode } from "../local";
 import { localTime } from "../domain/dates";
 import { rekey } from "../domain/reorder";
@@ -137,7 +139,7 @@ function useTidy(folder: FolderId | null): { start(): void; panel: ReactNode } {
     }
     setAsking(tasks ? TIDY : "");
   };
-  const submit = (text: string) => {
+  const submit = (text: string, apply: boolean) => {
     const reminders = jobReminders(store.getView().board);
     const op = {
       op: "ai_job.create",
@@ -147,15 +149,23 @@ function useTidy(folder: FolderId | null): { start(): void; panel: ReactNode } {
       local_time: localTime(new Date()),
       ...(folder && { folder_id: folder }),
       ...(reminders && { reminders }),
+      ...(apply && { apply }),
     } as const;
-    if (commit([op])) snack("已提交整理，完成后在列表顶部确认建议");
+    if (commit([op])) snack(apply ? "已提交整理，完成后直接应用" : "已提交整理，完成后在列表顶部确认建议");
   };
   return { start, panel: asking !== null && <TidyRequest initial={asking} onSubmit={submit} onClose={() => setAsking(null)} /> };
 }
 
+/** Whether tidyings are asked to be applied as they come, as last picked on this device. */
+function useTidyApply(): [boolean, (on: boolean) => void] {
+  const [on, keep] = useKept("nexttodo.tidyApply");
+  return [on === "on", (v) => keep(v ? "on" : "off")];
+}
+
 /** The request for a tidying, in a box of many lines, sent by the keys set on the device. */
-function TidyRequest({ initial, onSubmit, onClose }: { initial: string; onSubmit(text: string): void; onClose(): void }) {
+function TidyRequest({ initial, onSubmit, onClose }: { initial: string; onSubmit(text: string, apply: boolean): void; onClose(): void }) {
   const [text, setText] = useState(initial);
+  const [apply, setApply] = useTidyApply();
   const [enterSends] = useEnterSends();
   const [error, setError] = useState("");
   const area = useRef<HTMLTextAreaElement>(null);
@@ -166,7 +176,7 @@ function TidyRequest({ initial, onSubmit, onClose }: { initial: string; onSubmit
     const c = checkJobText(text);
     if (!c.ok) return setError(c.error);
     if (!c.value.trim()) return setError("要求不能为空");
-    onSubmit(c.value);
+    onSubmit(c.value, apply);
     onClose();
   };
   const form = useId();
@@ -208,8 +218,17 @@ function TidyRequest({ initial, onSubmit, onClose }: { initial: string; onSubmit
               {error}
             </span>
           ) : (
-            <span className="hint">可新建、修改、完成、删除、移动事项，调整先后和顺序，设置文件夹的颜色和图标，执行前逐条确认</span>
+            <span className="hint">可新建、修改、完成、删除、移动事项，调整先后和顺序，设置文件夹的颜色和图标{apply ? "" : "，执行前逐条确认"}</span>
           )}
+        </label>
+        <label className="field">
+          整理完直接应用
+          <span className="field-switch">
+            <span className="hint">不逐条确认，应用后可撤销</span>
+            <Toggle.Root className="switch" checked={apply} onCheckedChange={setApply}>
+              <Toggle.Thumb />
+            </Toggle.Root>
+          </span>
         </label>
       </form>
     </Modal>

@@ -351,7 +351,8 @@ impl Cx<'_> {
                         } else {
                             *j
                         };
-                        self.create_job(AiJob { updated_at: self.now, ..j })?;
+                        // Its suggestions come back for the user to look at, not to be taken again.
+                        self.create_job(AiJob { apply: false, updated_at: self.now, ..j })?;
                     }
                 }
                 // Starting, failing and retrying are the job's own course, not undone; nor are names and

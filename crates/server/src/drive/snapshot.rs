@@ -271,7 +271,7 @@ mod tests {
         super::unpack(&super::take(&db, &dir).unwrap(), &snapshot).unwrap();
         let c = Connection::open(&snapshot).unwrap();
         let version: i64 = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-        assert_eq!(version, 33);
+        assert_eq!(version, 34);
         c.pragma_update(None, "user_version", version + 1).unwrap();
         assert!(crate::backup::convert(&snapshot, None).unwrap_err().is::<crate::db::Newer>());
         c.pragma_update(None, "user_version", version).unwrap();

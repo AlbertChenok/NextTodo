@@ -1,14 +1,53 @@
 // A tidying's suggestions, each change to be taken or left, and those taken applied as one change
 // that can be undone. See docs/ai.md#整理文件夹.
 
-import { useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { AiJob } from "../api/types/AiJob";
+import type { AiJobId } from "../api/types/AiJobId";
 import type { Board } from "../domain/board";
 import { type Group, type LookChange, type Part, groups, ops } from "../domain/tidy";
-import { useCommit, useUndo } from "../session";
+import { useCommit, useConnection, useSession, useUndo, useView } from "../session";
 import { Box } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
 import { LookValue } from "./folder-look";
+
+/** Takes the suggestions of tidyings asked to be applied as they come (docs/ai.md#整理文件夹), as
+ * "应用" would with what it ticks: online and in front, so that the user sees it and another device
+ * of theirs seldom takes them too, and each result once here. Any changed since are left to be looked
+ * at; so is a result undone or tidied again by the time the change gets to the server. */
+export function Tidied() {
+  const { store } = useSession();
+  const ready = useView().board.snapshot.ai_jobs.filter((j) => j.apply && j.state === "ready");
+  const online = useConnection() === "online";
+  const shown = useSyncExternalStore(onVisibility, () => document.visibilityState === "visible");
+  const commit = useCommit();
+  const undo = useUndo();
+  const { snack } = useFeedback();
+  // The result tried, by when it came.
+  const tried = useRef(new Map<AiJobId, number>());
+  useEffect(() => {
+    if (!online || !shown) return;
+    for (const { id, updated_at } of ready) {
+      if (tried.current.get(id) === updated_at) continue;
+      tried.current.set(id, updated_at);
+      // As it is after those taken before it.
+      const board = store.getView().board;
+      const j = board.snapshot.ai_jobs.find((j) => j.id === id && j.updated_at === updated_at);
+      if (!j) continue;
+      const parts = groups(j, board, (_, p) => p.now === undefined).flatMap((g) => g.parts);
+      if (parts.some((p) => p.now !== undefined)) continue;
+      const taking = ops(parts, j, board).map((o) => (o.op === "ai_job.delete" ? { ...o, if_updated_at: updated_at } : o));
+      const r = commit(taking);
+      if (r) snack({ text: parts.length ? `AI 整理已应用 ${parts.length} 处修改` : "AI 整理完成，无需修改", action: "撤销", onAction: () => undo(r.id) });
+    }
+  });
+  return null;
+}
+
+const onVisibility = (l: () => void) => {
+  document.addEventListener("visibilitychange", l);
+  return () => document.removeEventListener("visibilitychange", l);
+};
 
 export function Suggestions({ job: j, board, onRetry, onClose }: { job: AiJob; board: Board; onRetry(): void; onClose(): void }) {
   const commit = useCommit();
