@@ -8,7 +8,7 @@ vi.stubGlobal("addEventListener", (type: string, f: () => void) => heard.set(typ
 vi.stubGlobal("document", { activeElement: null, addEventListener: (type: string, f: () => void) => heard.set(type, f) });
 vi.stubGlobal("HTMLElement", class {});
 
-const { isCode, isLocked, lockNow, onLock, setCode, setIdle, setPin, privacyLock, tryPin, turnOff, turnOn, startLock, unlock, wrongTries } = await import("./lock");
+const { checkPin, isCode, isLocked, lockNow, onLock, setCode, setIdle, setPin, privacyLock, tryPin, turnOff, turnOn, startLock, unlock, wrongTries } = await import("./lock");
 
 const MINUTE = 60_000;
 const CODE = "7KQ2-M9XD-4TPW-H3RC";
@@ -72,6 +72,53 @@ test("after five wrong PINs only the recovery code unlocks, typed as it may be",
   expect([isLocked(), wrongTries()]).toEqual([true, 5]);
   expect(await isCode(lock, "7kq2 m9xd 4tpw h3rc")).toBe(true);
   expect(await isCode(lock, "7KQ2-M9XD-4TPW-H3RD")).toBe(false);
+});
+
+test("the PIN checked before the lock is changed counts with the lock screen's tries", { timeout: 30_000 }, async () => {
+  const lock = privacyLock()!;
+  expect(await checkPin(lock, "1111")).toBe(false);
+  expect(await checkPin(lock, "2580")).toBe(true);
+  expect(wrongTries()).toBe(0);
+  for (const pin of ["1111", "2222", "0000", "2581", "8520"]) expect(await checkPin(lock, pin)).toBe(false);
+  expect(await checkPin(lock, "2580")).toBe(false);
+  lockNow();
+  expect(await tryPin(lock, "2580")).toBe(false);
+});
+
+test("a PIN or code changed in another tab is no longer the lock's, before this one hears of it", { timeout: 30_000 }, async () => {
+  const lock = privacyLock()!;
+  localStorage.setItem("nexttodo.lock", JSON.stringify({ ...lock, pin: "another" }));
+  expect(privacyLock()).toBe(lock);
+  expect(await checkPin(lock, "2580")).toBe(false);
+  expect(await isCode(lock, CODE)).toBe(false);
+});
+
+test("a new code for one changed meanwhile in another window is not saved, and says so", { timeout: 30_000 }, async () => {
+  const old = privacyLock()!;
+  await setCode(old, "AAAA-BBBB-CCCC-DDDD");
+  await expect(setCode(old, "EEEE-FFFF-GGGG-HHHH")).rejects.toThrow("别的窗口");
+  await expect(setPin(old, "1357")).resolves.toBeUndefined();
+  expect(await isCode(privacyLock()!, "AAAA-BBBB-CCCC-DDDD")).toBe(true);
+});
+
+test("a PIN set after five wrong ones, the recovery code given, unlocks", { timeout: 30_000 }, async () => {
+  const lock = privacyLock()!;
+  for (const pin of ["1111", "2222", "0000", "2581", "8520"]) expect(await checkPin(lock, pin)).toBe(false);
+  expect(await isCode(lock, CODE)).toBe(true);
+  await setPin(lock, "1357");
+  lockNow();
+  expect(await tryPin(privacyLock()!, "1357")).toBe(true);
+  expect(isLocked()).toBe(false);
+});
+
+test("a PIN or code checked as another tab sets the lock up anew counts for nothing", { timeout: 30_000 }, async () => {
+  const lock = privacyLock()!;
+  const right = checkPin(lock, "2580");
+  const wrong = checkPin(lock, "1111");
+  const code = isCode(lock, CODE);
+  turnOff();
+  await turnOn("2580", CODE);
+  expect([await right, await wrong, await code, wrongTries()]).toEqual([false, false, false, 0]);
 });
 
 test("locked in another tab, it is locked here; and leaves what is being edited first", () => {

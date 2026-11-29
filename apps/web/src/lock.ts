@@ -51,7 +51,10 @@ const changed = () => {
   for (const l of listeners) l();
 };
 
-export const privacyLock = (): PrivacyLock | null => (lock !== undefined ? lock : (lock = JSON.parse(localStorage.getItem(LOCK) ?? "null")));
+/** As stored now, also by another tab that has not been heard yet. */
+const stored = (): PrivacyLock | null => JSON.parse(localStorage.getItem(LOCK) ?? "null");
+
+export const privacyLock = (): PrivacyLock | null => (lock !== undefined ? lock : (lock = stored()));
 
 export const isLocked = () => privacyLock() !== null && localStorage.getItem(LOCKED) === "1";
 
@@ -102,19 +105,26 @@ export function turnOff() {
   save(null);
 }
 
-/** Puts `part` in place in the lock as it is by then: another tab may have changed it while the hash
- * was derived. Not in one set up again since, with another salt. */
-function update(salt: string, part: Partial<PrivacyLock>) {
-  const l = privacyLock();
-  if (l?.salt === salt) save({ ...l, ...part });
+/** Puts `part` in place in the lock as it is by then, if what it replaces is still as in `l`: another tab
+ * may have changed the rest while the hash was derived, kept as it is, or that very part, or set up
+ * another lock, with another salt. */
+function update(l: PrivacyLock, part: Partial<PrivacyLock>) {
+  const now = stored();
+  if (now?.salt !== l.salt || (Object.keys(part) as (keyof PrivacyLock)[]).some((k) => now[k] !== l[k])) throw new Error("隐私锁已在别的窗口修改，请重新操作");
+  save({ ...now, ...part });
 }
 
-export const setIdle = (l: PrivacyLock, idle: Idle) => update(l.salt, { idle });
+export const setIdle = (l: PrivacyLock, idle: Idle) => update(l, { idle });
 
-export const setPin = async (l: PrivacyLock, pin: string) => update(l.salt, { length: pin.length, pin: await derive(pin, l.salt) });
+/** With no wrong tries: those were of the old PIN. */
+export async function setPin(l: PrivacyLock, pin: string) {
+  update(l, { length: pin.length, pin: await derive(pin, l.salt) });
+  localStorage.removeItem(TRIES);
+  changed();
+}
 
 /** In place of the recovery code, which no longer unlocks. */
-export const setCode = async (l: PrivacyLock, code: string) => update(l.salt, { code: await derive(plain(code), l.salt) });
+export const setCode = async (l: PrivacyLock, code: string) => update(l, { code: await derive(plain(code), l.salt) });
 
 /** The edits being made are saved as what they are made in loses the focus, before the page goes. */
 function leaveEdits() {
@@ -139,20 +149,35 @@ export function unlock() {
 
 /** Unlocks if `pin` is the PIN; after `MAX_TRIES` wrong ones, none is. */
 export async function tryPin(l: PrivacyLock, pin: string): Promise<boolean> {
-  if (wrongTries() >= MAX_TRIES) return false;
   const right = (await derive(pin, l.salt)) === l.pin;
   // Unlocked meanwhile, in another tab say: no try of this time.
   if (!isLocked()) return true;
-  if (right) {
-    unlock();
-    return true;
-  }
-  localStorage.setItem(TRIES, String(wrongTries() + 1));
-  changed();
-  return false;
+  if (!counted(l, right)) return false;
+  unlock();
+  return true;
 }
 
-export const isCode = async (l: PrivacyLock, code: string) => (await derive(plain(code), l.salt)) === l.code;
+/** Whether `pin` is the PIN, as the lock screen counts it, before the lock is changed or turned off. */
+export const checkPin = async (l: PrivacyLock, pin: string) => counted(l, (await derive(pin, l.salt)) === l.pin);
+
+/** A PIN's answer, counted with the others: none once `MAX_TRIES` wrong ones have come, also while this
+ * one was derived, or once `l` is no longer the lock. */
+function counted(l: PrivacyLock, right: boolean) {
+  if (!isCurrent(l) || wrongTries() >= MAX_TRIES) return false;
+  if (right) localStorage.removeItem(TRIES);
+  else localStorage.setItem(TRIES, String(wrongTries() + 1));
+  changed();
+  return right;
+}
+
+/** Whether `l` is still the lock: another tab may have changed, turned off or set up another while a
+ * PIN or code was checked against it. */
+export function isCurrent(l: PrivacyLock) {
+  const now = stored();
+  return now?.salt === l.salt && now.pin === l.pin && now.code === l.code;
+}
+
+export const isCode = async (l: PrivacyLock, code: string) => (await derive(plain(code), l.salt)) === l.code && isCurrent(l);
 
 /** Locks the app once it has had no input for the time set, also when it opens: having been closed,
  * or the computer asleep, counts; and with the other tabs and windows. Started before the app shows
