@@ -167,9 +167,15 @@ export function DescriptionSection({
   onFiles(files: File[]): Adding;
   onAttachment(a: Attachment): void;
 }) {
-  const [draft, setDraft] = useState<Draft | null>(null);
+  // An empty one opens for writing: there is nothing to preview.
+  const [draft, setDraft] = useState<Draft | null>(() => (task.description === "" ? { text: "", base: "" } : null));
   // How many times another's description was taken instead of the draft: undo starts again from it.
   const [taken, setTaken] = useState(0);
+  // Untouched, it follows the description as written elsewhere meanwhile.
+  if (draft && draft.text === draft.base && task.description !== draft.base) {
+    setDraft({ text: task.description, base: task.description });
+    setTaken(taken + 1);
+  }
   const area = useRef<HTMLTextAreaElement>(null);
   const { snack } = useFeedback();
   const keep = useKeepEdit("description", "描述");
