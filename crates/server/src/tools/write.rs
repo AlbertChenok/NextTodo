@@ -233,7 +233,7 @@ impl Folders<'_, '_> {
 
 /// The date and time `w` stands for `now`, of a task repeating `monthly` if it is; `field` is where it
 /// was given.
-fn when(w: WhenText, now: &Now, monthly: Option<Monthly>, field: &str) -> Result<(Date, Option<Time>), ApiError> {
+pub(crate) fn when(w: WhenText, now: &Now, monthly: Option<Monthly>, field: &str) -> Result<(Date, Option<Time>), ApiError> {
     Ok((w.date(now, monthly).map_err(|m| ApiError::invalid(m, Some(field.into())))?, w.time))
 }
 

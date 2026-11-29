@@ -71,9 +71,9 @@ struct Case {
 }
 
 enum Kind {
-    Organize(Expect),
+    Organize(Box<Expect>),
     /// The folder the input shows, and the job tidying it.
-    Tidy(TidyExpect, Box<(Snapshot, AiJob)>),
+    Tidy(Box<TidyExpect>, Box<(Snapshot, AiJob)>),
 }
 
 /// What a good answer does. Whatever is left out is not checked.
@@ -162,7 +162,7 @@ const TIMEOUT: Duration = Duration::from_secs(300);
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct TidyExpect {
-    /// What may be done at all, of `title`, `description`, `due`, `done`, `reopen`, `folder`,
+    /// What may be done at all, of `title`, `description`, `start`, `due`, `done`, `reopen`, `folder`,
     /// `after`, `unlink`, `delete`, `create`, `order` and `style`.
     allowed: Option<Vec<String>>,
     /// The tasks deleted, done and opened again: exactly these.
@@ -179,6 +179,8 @@ struct TidyExpect {
     moved: Option<Vec<(i64, String)>>,
     /// The due dates changed, exactly these, as `due_text` writes them; empty for one cleared.
     due: Option<Vec<(i64, String)>>,
+    /// The start dates changed, exactly these, `2026-11-13` or `2026-11-13 09:00`; empty for one cleared.
+    start: Option<Vec<(i64, String)>>,
     /// New tasks' due dates, a word in the title for each.
     #[serde(default)]
     new_due: Vec<(String, String)>,
@@ -249,9 +251,9 @@ fn main() -> anyhow::Result<()> {
                 // So that the case is what the server would send.
                 let sent = tidy::prompt(&data.1, data.0.clone(), ME, notes(&c.input)).0.user;
                 anyhow::ensure!(sent == organize::chat("", &c.input).user, "{}：服务端发给模型的会是\n{sent}", c.id);
-                Kind::Tidy(serde_json::from_value(c.expect).map_err(|e| anyhow::anyhow!("{}：{e}", c.id))?, Box::new(data))
+                Kind::Tidy(Box::new(serde_json::from_value(c.expect).map_err(|e| anyhow::anyhow!("{}：{e}", c.id))?), Box::new(data))
             } else {
-                Kind::Organize(serde_json::from_value(c.expect).map_err(|e| anyhow::anyhow!("{}：{e}", c.id))?)
+                Kind::Organize(Box::new(serde_json::from_value(c.expect).map_err(|e| anyhow::anyhow!("{}：{e}", c.id))?))
             };
             cases.push(Case { id: c.id, input: c.input, expect });
         }
@@ -927,8 +929,8 @@ fn check_tidy(e: &TidyExpect, snap: &Snapshot, input: &Value, s: &[Suggestion]) 
         }
     }
     let mut kinds = BTreeSet::new();
-    let (mut deleted, mut done, mut reopened, mut moved, mut due, mut new_due, mut touched) =
-        (vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
+    let (mut deleted, mut done, mut reopened, mut moved, mut due, mut starts, mut new_due, mut touched) =
+        (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
     let mut texts: HashMap<TaskId, (String, String)> =
         snap.tasks.iter().map(|t| (t.id, (t.title.as_str().into(), t.description.as_str().into()))).collect();
     let mut edges: HashSet<(TaskId, TaskId)> = snap.dependencies.iter().map(|d| (d.before, d.after)).collect();
@@ -945,6 +947,7 @@ fn check_tidy(e: &TidyExpect, snap: &Snapshot, input: &Value, s: &[Suggestion]) 
                 for (kind, on) in [
                     ("title", t.title.is_some()),
                     ("description", t.description.is_some()),
+                    ("start", t.start.is_some()),
                     ("due", t.due.is_some() || t.start_reminders.is_some() || t.remind_at.is_some()),
                     ("done", matches!(t.done, Some(CompletionMark::State(true) | CompletionMark::Date(_)))),
                     ("reopen", t.done == Some(CompletionMark::State(false))),
@@ -963,12 +966,20 @@ fn check_tidy(e: &TidyExpect, snap: &Snapshot, input: &Value, s: &[Suggestion]) 
                     text.1 = x.as_str().into();
                     rewritten.push(x.as_str().to_owned());
                 }
+                let now = b.task(t.task).expect("edits are of tasks there");
+                let start_time = match &t.start {
+                    Some(_) => t.start_time.clone().flatten(),
+                    None => now.start_time.clone(),
+                };
+                if let Some(start) = &t.start {
+                    let time = start_time.as_ref().map_or(String::new(), |t| format!(" {}", t.as_str()));
+                    starts.push((n, start.as_ref().map_or(String::new(), |d| format!("{}{time}", d.as_str()))));
+                }
                 if t.due.is_some() || t.start_reminders.is_some() || t.remind_at.is_some() {
-                    let now = b.task(t.task).expect("edits are of tasks there");
                     let d = t.due.as_ref().map_or(now.due.as_ref(), Option::as_ref);
                     let by_start = t.start_reminders.as_ref().unwrap_or(&now.start_reminders);
                     let at = t.remind_at.as_ref().unwrap_or(&now.remind_at);
-                    due.push((n, format!("{}{}", due_text(d), more_text(now.start_time.as_ref(), by_start, at)).trim().to_owned()));
+                    due.push((n, format!("{}{}", due_text(d), more_text(start_time.as_ref(), by_start, at)).trim().to_owned()));
                 }
                 match t.done {
                     Some(CompletionMark::State(true) | CompletionMark::Date(_)) => done.push(n),
@@ -1039,7 +1050,7 @@ fn check_tidy(e: &TidyExpect, snap: &Snapshot, input: &Value, s: &[Suggestion]) 
     {
         problems.push(format!("删除了 {} 项，应为 {n} 项", deleted.len()));
     }
-    for (what, want, got) in [("移动", &e.moved, &moved), ("截止时间", &e.due, &due)] {
+    for (what, want, got) in [("移动", &e.moved, &moved), ("截止时间", &e.due, &due), ("开始时间", &e.start, &starts)] {
         if let Some(want) = want
             && sorted(want.iter().cloned()) != sorted(got.iter().cloned())
         {

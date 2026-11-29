@@ -13,7 +13,7 @@ import type { Remind } from "../api/types/Remind";
 import type { RemindAt } from "../api/types/RemindAt";
 import type { Suggestion } from "../api/types/Suggestion";
 import type { TaskId } from "../api/types/TaskId";
-import type { TaskFields } from "./apply";
+import { dueAfter, type TaskFields } from "./apply";
 import { Board } from "./board";
 import { dueAfterLabel, formatDue, formatMoment, isoDate, remindAtLabel, remindLabel, startRemindLabel } from "./dates";
 import { arrange } from "./reorder";
@@ -51,21 +51,29 @@ const sameDue = (a: Due | null, b: Due | null) =>
   !a?.repeat?.legal === !b?.repeat?.legal &&
   a?.repeat?.until === b?.repeat?.until;
 
+/** The same start date and time, none being as many as unset. */
+type Starting = { start?: string | null; start_time?: string | null };
+const sameStart = (a: Starting, b: Starting) => (a.start ?? null) === (b.start ?? null) && (a.start_time ?? null) === (b.start_time ?? null);
+
 const sameAfter = (a: DueAfter | undefined, b: DueAfter | undefined) =>
   a?.days === b?.days && a?.time === b?.time && JSON.stringify(a?.reminders) === JSON.stringify(b?.reminders);
 
 /** A task's due date, its reminders of all three kinds and its repeat, as a part shows them: `11月20日 18:00 ·
  * 前一天 20:00、开始前 30 分钟 · 每周`; a due date its prerequisites give with them, `前置完成后 3 天内`,
- * once they are done `11月20日 18:00（前置完成后 3 天内 18:00）`; `无` for none of it. */
-type Timing = { due: Due | null; due_after?: DueAfter; start_reminders?: Remind[]; remind_at?: RemindAt[] };
-function timingText({ due, due_after: after, start_reminders, remind_at }: Timing, now: Date): string {
+ * once they are done `11月20日 18:00（前置完成后 3 天内 18:00）`; `无` for none of it. With `start`, the
+ * start date first (`starting`), and which is which: `开始 11月13日 · 截止 11月20日 18:00`. */
+type Timing = { starting?: { date: string | null; time?: string | null }; due: Due | null; due_after?: DueAfter; start_reminders?: Remind[]; remind_at?: RemindAt[] };
+function timingText({ starting, due, due_after: after, start_reminders, remind_at }: Timing, now: Date): string {
   const when = !after ? due && formatDue(due, now) : due ? `${formatDue(due, now)}（${dueAfterLabel(after)}）` : dueAfterLabel(after);
   const reminders = [
     ...((after ?? due)?.reminders ?? []).map(remindLabel),
     ...(start_reminders ?? []).map(startRemindLabel),
     ...(remind_at ?? []).map((r) => remindAtLabel(r, now)),
   ];
-  return [when, reminders.join("、"), due?.repeat && repeatText(due.repeat, due.date, now)].filter(Boolean).join(" · ") || "无";
+  const dates = starting
+    ? [`开始 ${starting.date ? formatDue({ date: starting.date, time: starting.time ?? undefined }, now) : "无"}`, when && `截止 ${when}`]
+    : [when];
+  return [...dates, reminders.join("、"), due?.repeat && repeatText(due.repeat, due.date, now)].filter(Boolean).join(" · ") || "无";
 }
 
 /** Lists the same, none being as many as empty. */
@@ -112,7 +120,9 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
       s.title,
       s.description,
       s.done && (s.done === true ? "已完成" : `完成于 ${formatDue({ date: s.done }, now)}`),
-      (s.due || s.remind_at) && `${s.due ? "截止" : "提醒"}：${timingText({ due: s.due ?? null, remind_at: s.remind_at }, now)}`,
+      s.start && `开始：${formatDue({ date: s.start, time: s.start_time }, now)}`,
+      (s.due || s.start_reminders || s.remind_at) &&
+        `${s.due ? "截止" : "提醒"}：${timingText({ due: s.due ?? null, start_reminders: s.start_reminders, remind_at: s.remind_at }, now)}`,
       s.after.length && `前置：${s.after.map(name).join("、")}`,
       s.before.length && `后续：${s.before.map(name).join("、")}`,
     ]
@@ -128,11 +138,12 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
     const changed =
       t.title !== s.was.title ||
       t.description !== s.was.description ||
+      !sameStart(t, s.was) ||
       !sameDue(t.due, s.was.due) ||
       !sameAfter(t.due_after, s.was.due_after) ||
       !sameList(t.start_reminders, s.was.start_reminders) ||
       !sameList(t.remind_at, s.was.remind_at);
-    const current = JSON.stringify([t.title, t.description, t.due, t.due_after, t.start_reminders, t.remind_at]);
+    const current = JSON.stringify([t.title, t.description, t.start, t.start_time, t.due, t.due_after, t.start_reminders, t.remind_at]);
     const part: Part = { key: "delete", label: "删除", text: "删除这个事项", act: { remove: id }, ...(changed && { now: "整理后改过这个事项", current }) };
     return { key: id, heading: heading!, reason: s.reason, parts: [part] };
   }
@@ -155,33 +166,60 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
   // The due date, the reminders and the repeat are one part, as the reminders given take the place of
   // all three kinds (docs/ai.md#整理文件夹); of those by the start, those its start still has what they go by for.
   // A date the prerequisites gave, set as a date of its own, is a change too.
+  // A start date is with them too: the reminders by it go by the one it is to have.
+  const starts = s.start !== undefined;
+  const start = starts ? { start: s.start, start_time: s.start_time } : t;
   const given = s.start_reminders;
-  const fits = given && t.start ? given.filter((r) => t.start_time || "days" in r) : undefined;
+  const fits = given && start.start ? given.filter((r) => start.start_time || "days" in r) : undefined;
   // None left of some given is no change, not clearing those it has.
   const byStart = fits && (fits.length || !given?.length) ? fits : undefined;
+  // Those by the start it has that its new start leaves nothing to go by for go with it, as the change
+  // has it: then they are changed too, and what they were is checked as given ones are.
+  const kept = !starts ? t.start_reminders : start.start ? t.start_reminders?.filter((r) => start.start_time || "days" in r) : undefined;
+  const reminding = byStart !== undefined || !sameList(kept, t.start_reminders);
   // As it was for what it sets, as it is for the rest.
   const from: Timing = {
+    ...(starts && { starting: { date: s.was.start ?? null, time: s.was.start_time } }),
     due: s.due === undefined ? t.due : s.was.due,
     due_after: s.due === undefined ? t.due_after : s.was.due_after,
-    start_reminders: byStart ? s.was.start_reminders : t.start_reminders,
+    start_reminders: reminding ? s.was.start_reminders : t.start_reminders,
     remind_at: s.remind_at ? s.was.remind_at : t.remind_at,
   };
   const to: Timing = {
-    due: s.due === undefined ? t.due : s.due,
+    ...(starts && { starting: { date: s.start ?? null, time: s.start_time } }),
+    // One due some days after its prerequisites counts them from its start, when later.
+    due: s.due !== undefined ? s.due : starts ? dueAfter({ ...t, start: s.start ?? null }).due : t.due,
     due_after: s.due === undefined ? t.due_after : undefined,
-    start_reminders: byStart ?? t.start_reminders,
+    start_reminders: byStart ?? kept,
     remind_at: s.remind_at ?? t.remind_at,
   };
-  if ((s.due !== undefined && (!sameDue(t.due, s.due) || t.due_after)) || !sameList(to.start_reminders, t.start_reminders) || !sameList(to.remind_at, t.remind_at)) {
+  if (
+    (starts && !sameStart(t, start)) ||
+    (s.due !== undefined && (!sameDue(t.due, s.due) || t.due_after)) ||
+    !sameList(to.start_reminders, t.start_reminders) ||
+    !sameList(to.remind_at, t.remind_at)
+  ) {
     // Of what it sets, what has changed since.
     const changed =
+      (starts && !sameStart(t, s.was)) ||
       (s.due !== undefined && (!sameDue(t.due, s.was.due) || !sameAfter(t.due_after, s.was.due_after))) ||
-      (byStart !== undefined && !sameList(t.start_reminders, s.was.start_reminders)) ||
+      (reminding && !sameList(t.start_reminders, s.was.start_reminders)) ||
       (s.remind_at !== undefined && !sameList(t.remind_at, s.was.remind_at));
-    const current = JSON.stringify([s.due !== undefined && [t.due, t.due_after], byStart !== undefined && t.start_reminders, s.remind_at !== undefined && t.remind_at]);
-    const was = changed && { now: `整理后已改为：${timingText(t, now)}`, current };
-    const fields = { ...(s.due !== undefined && { due: s.due }), ...(byStart && { start_reminders: byStart }), ...(s.remind_at && { remind_at: s.remind_at }) };
-    parts.push({ key: "due", label: s.due === undefined ? "提醒" : "截止", text: `${timingText(from, now)} → ${timingText(to, now)}`, act: { update: id, fields }, ...was });
+    const current = JSON.stringify([
+      starts && [t.start, t.start_time],
+      s.due !== undefined && [t.due, t.due_after],
+      reminding && t.start_reminders,
+      s.remind_at !== undefined && t.remind_at,
+    ]);
+    const was = changed && { now: `整理后已改为：${timingText({ ...t, ...(starts && { starting: { date: t.start, time: t.start_time } }) }, now)}`, current };
+    const fields = {
+      ...(starts && { start: s.start ?? null, start_time: s.start_time ?? null }),
+      ...(s.due !== undefined && { due: s.due }),
+      ...(byStart && { start_reminders: byStart }),
+      ...(s.remind_at && { remind_at: s.remind_at }),
+    };
+    const label = starts ? (s.due === undefined ? "开始" : "开始和截止") : s.due === undefined ? "提醒" : "截止";
+    parts.push({ key: "due", label, text: `${timingText(from, now)} → ${timingText(to, now)}`, act: { update: id, fields }, ...was });
   }
   const done = typeof s.done === "boolean" ? s.done : date && t.done_at === null ? true : undefined;
   const done_at = date ? completionAt(j, date) : undefined;
@@ -226,7 +264,7 @@ export function ops(parts: Part[], j: AiJob, board: Board): Op[] {
     if ("create" in a) {
       const c = a.create;
       made.add(c.create);
-      creates.push({ op: "task.create", id: c.create, title: c.title, ...(c.description && { description: c.description }), ...(c.due && { due: c.due }), ...(c.remind_at && { remind_at: c.remind_at }), ...(c.done && { done: true, ...(typeof c.done === "string" && { done_at: completionAt(j, c.done) }) }), ...(j.folder_id && { folder_id: j.folder_id }) });
+      creates.push({ op: "task.create", id: c.create, title: c.title, ...(c.description && { description: c.description }), ...(c.start && { start: c.start, start_time: c.start_time }), ...(c.due && { due: c.due }), ...(c.start_reminders && { start_reminders: c.start_reminders }), ...(c.remind_at && { remind_at: c.remind_at }), ...(c.done && { done: true, ...(typeof c.done === "string" && { done_at: completionAt(j, c.done) }) }), ...(j.folder_id && { folder_id: j.folder_id }) });
       links.push(...c.after.map((b): [TaskId, TaskId] => [b, c.create]), ...c.before.map((x): [TaskId, TaskId] => [c.create, x]));
     } else if ("update" in a) updates.set(a.update, { ...updates.get(a.update), ...a.fields });
     else if ("remove" in a) removed.add(a.remove);

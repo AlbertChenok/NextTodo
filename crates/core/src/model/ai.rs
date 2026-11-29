@@ -65,6 +65,14 @@ pub struct TaskEdit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub description: Option<Description>,
+    /// `null` clears the start date, with its time and the reminders by it.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start: Option<Option<Date>>,
+    /// With `start`: `null` starts at the start of the day.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start_time: Option<Option<Time>>,
     /// `null` clears the due date.
     #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -114,7 +122,16 @@ pub struct NewTask {
     pub description: Option<Description>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
+    pub start: Option<Date>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start_time: Option<Time>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub due: Option<Due>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Remind>>", optional)]
+    pub start_reminders: Vec<Remind>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<RemindAt>>", optional)]
     pub remind_at: Vec<RemindAt>,
@@ -165,6 +182,12 @@ pub struct FolderLook {
 pub struct Was {
     pub title: Title,
     pub description: Description,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start: Option<Date>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub start_time: Option<Time>,
     pub due: Option<Due>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

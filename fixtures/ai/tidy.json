@@ -18,6 +18,18 @@
     "expect": { "allowed": ["due"], "due": [[31, "s!30"]], "untouched": [32] }
   },
   {
+    "id": "start-days-before-due",
+    "note": "按各自的截止日期往前数设开始时间，提醒换成开始那天中午，原来的提醒去掉；没有截止的不动",
+    "input": { "local_time": "2026-11-28 10:00 星期六", "folder": "/工作", "request": "帮我把这里面的事项的开始时间都设为截止时间的前七天，然后提醒也设为开始当天的中午12点，不需要其他的提醒时间", "subfolders": [], "open_tasks": [{ "number": 41, "title": "写年终总结", "due": "2026-12-20 18:00", "remind": 60 }, { "number": 42, "title": "交报销单", "due": "2026-12-05" }, { "number": 43, "title": "整理照片" }, { "number": 44, "title": "交房租", "due": "2026-12-10", "repeat": "1m" }], "done_tasks": [], "looks": [{ "folder": "/工作" }] },
+    "expect": { "allowed": ["start", "due"], "start": [[41, "2026-12-13"], [42, "2026-11-28"], [44, "2026-12-03"]], "due": [[41, "2026-12-20 18:00 s!0d12:00"], [42, "2026-12-05 s!0d12:00"], [44, "2026-12-10 ~1m s!0d12:00"]], "untouched": [43] }
+  },
+  {
+    "id": "start-clear",
+    "note": "清除开始时间，截止时间留着",
+    "input": { "local_time": "2026-11-28 10:00 星期六", "folder": "/学习", "request": "开始时间都不要了，清掉", "subfolders": [], "open_tasks": [{ "number": 51, "title": "复习线代", "start": "2026-12-01", "due": "2026-12-10" }, { "number": 52, "title": "听讲座", "start": "2026-12-02 19:00" }, { "number": 53, "title": "借参考书", "due": "2026-12-05" }], "done_tasks": [], "looks": [{ "folder": "/学习" }] },
+    "expect": { "allowed": ["start"], "start": [[51, ""], [52, ""]], "untouched": [53] }
+  },
+  {
     "id": "reverse",
     "note": "把先后反过来：去掉原来的前置，加上反向的",
     "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/旅行/东京", "request": "改成先订酒店再订机票：酒店定了日期才知道哪天飞", "subfolders": [], "open_tasks": [{ "number": 31, "title": "订机票" }, { "number": 32, "title": "订酒店", "requires": [31] }, { "number": 33, "title": "办签证" }], "done_tasks": [], "looks": [{ "folder": "/旅行/东京" }] },

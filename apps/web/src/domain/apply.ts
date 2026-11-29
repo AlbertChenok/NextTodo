@@ -1124,7 +1124,7 @@ const bothDue = () => new Rejected("invalid", "due 和 due_after 只能给一个
 
 /** `t` with the due date its `due_after` gives it, when it has that: none while its prerequisites are
  * not all done, then counting from the day they were, or its start if later (docs/design/dates.md#前置完成后的截止). */
-function dueAfter(t: Task): Task {
+export function dueAfter(t: Task): Task {
   if (!t.due_after) return t;
   const on = t.unlocked_on;
   if (!on) return { ...t, due: null };

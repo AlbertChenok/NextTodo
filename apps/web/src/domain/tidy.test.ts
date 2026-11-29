@@ -221,6 +221,49 @@ test("a due date and the reminders of all kinds are one part; those by a start i
   ]);
 });
 
+test("a start date goes with the reminders by it as one part, which go by the start it is to have", () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 12, 10, 0) });
+  onTestFinished(() => void vi.useRealTimers());
+  const noon: Remind[] = [{ days: 0, time: "12:00" }];
+  const { shown, after, picked } = tidy(
+    [task(1, "交报告", { due: { date: "2026-12-20" } }), task(2, "抢票", { start: "2026-12-01", start_time: "20:00", start_reminders: [{ before: 10 }] })],
+    [],
+    [
+      { task: id(1), start: "2026-12-13", start_reminders: noon, after: [], reason: "", was: was("交报告") },
+      { task: id(2), start: null, after: [], reason: "", was: { ...was("抢票"), start: "2026-12-01", start_time: "20:00", start_reminders: [{ before: 10 }] } },
+      { create: id(3), title: "订酒店", start: "2026-12-05", start_time: "09:00", start_reminders: [{ before: 30 }], after: [], before: [], reason: "" },
+    ],
+  );
+  expect(shown.map((g) => g.parts.map((p) => [p.label, p.text]))).toEqual([
+    [["开始", "开始 无 · 截止 12月20日 → 开始 12月13日 · 截止 12月20日 · 开始当天 12:00"]],
+    [["开始", "开始 12月1日 20:00 · 开始前 10 分钟 → 开始 无"]],
+    [["新建", "订酒店\n开始：12月5日 09:00\n提醒：开始前 30 分钟"]],
+  ]);
+  const t = (n: number) => after.task(id(n))!;
+  expect([t(1).start, t(1).start_time, t(1).start_reminders]).toEqual(["2026-12-13", undefined, noon]);
+  expect([t(2).start, t(2).start_time, t(2).start_reminders]).toEqual([null, undefined, undefined]);
+  expect(picked.find((o) => o.op === "task.create")).toMatchObject({ start: "2026-12-05", start_time: "09:00", start_reminders: [{ before: 30 }] });
+});
+
+test("reminders a new start drops are checked for changes since, and a due date counted from the start moves with it", () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 12, 10, 0) });
+  onTestFinished(() => void vi.useRealTimers());
+  const seen = { ...was("抢票"), start: "2026-12-01", start_time: "09:00", start_reminders: [{ before: 30 }] };
+  const clearing = (start_reminders: Remind[]) =>
+    tidy([task(1, "抢票", { start: "2026-12-01", start_time: "09:00", start_reminders })], [], [{ task: id(1), start: null, after: [], reason: "", was: seen }]).shown[0].parts[0];
+  expect(clearing([{ before: 30 }]).now).toBeUndefined();
+  expect(clearing([{ before: 60 }]).now).toBeDefined();
+  expect(clearing([{ before: 60 }]).current).not.toBe(clearing([{ before: 90 }]).current);
+  const after = { days: 7 };
+  const { shown, picked } = tidy(
+    [task(2, "写总结", { start: "2026-12-10", unlocked_on: "2026-11-28", due_after: after, due: { date: "2026-12-17" } })],
+    [],
+    [{ task: id(2), start: "2026-12-03", after: [], reason: "", was: { ...was("写总结"), start: "2026-12-10", due: { date: "2026-12-17" }, due_after: after } }],
+  );
+  expect(shown[0].parts[0].text).toMatch(/→ 开始 12月3日 · 截止 12月10日（/);
+  expect(picked.find((o) => o.op === "task.update")).toMatchObject({ start: "2026-12-03" });
+});
+
 test("a date for a task due some days after its prerequisites shows what it was, and is a change also when the same", () => {
   const { shown, after } = tidy(
     [task(1, "报销", { due_after: { days: 7 } }), task(2, "复诊", { due: { date: "2026-12-02" }, due_after: { days: 7 }, unlocked_on: "2026-11-25" })],

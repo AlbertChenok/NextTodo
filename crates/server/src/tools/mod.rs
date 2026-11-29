@@ -6,7 +6,7 @@ mod read;
 pub(crate) mod text;
 pub(crate) mod write;
 
-pub(crate) use write::{Edit, RepeatGiven, edit_fields, new_due, others};
+pub(crate) use write::{Edit, RepeatGiven, edit_fields, new_due, others, when};
 pub(crate) use write::{PlannedTask, plan_into};
 
 use std::sync::Arc;

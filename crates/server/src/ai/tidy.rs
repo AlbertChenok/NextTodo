@@ -22,7 +22,7 @@ use crate::tools::args::{
     EditArgs, LEGAL_WORKDAYS, PeriodText, PlanRef, RemindText, RepeatText, TaskRef, WhenText, due_after_text, remind_text,
     start_remind_text, task_ref,
 };
-use crate::tools::{Edit, RepeatGiven, edit_fields, new_due, others, text};
+use crate::tools::{Edit, RepeatGiven, edit_fields, new_due, others, text, when};
 
 /// How many of the folder's open tasks the model is shown, and of its done ones, the latest.
 const SHOWN: usize = 50;
@@ -55,21 +55,22 @@ pub const SYSTEM: &str = r#"你负责按用户的要求整理一个文件夹里�
 1. 修改已有的事项：写 number，再只写要改的字段，不改的省略，不要写空字符串或 null。同一个事项的几处修改写在同一条里，每个事项最多出现一次：
    - title：新标题，一行，简短（最好不超过 30 个字），以动作开头；原标题没说是什么动作的，不要为了以动作开头而猜一个动作或删词。
    - description：新描述，是改好后的完整内容，不是修改说明；Markdown，步骤可以写成清单“- [ ] ”。
+   - start：开始时间，没到这时事项不出现在“接下来”里，写法同 due；只在 request 要求设或改开始时间时写，不能晚于截止时间。“截止前 3 天开始”按事项的截止日期算出那天，每个事项各算各的；没说几点的不加几点。
    - due：截止时间，"YYYY-MM-DD" 或 "YYYY-MM-DD HH:MM"。request 按农历说的日子（“腊月二十三”“中秋”“除夕”），不要自己换算成公历，写农历日期，如 "农历八月十五"、"农历腊月廿三 18:00"，会换算成今天起最近的那一天；request 说了更晚的年份、或从以后某天起算的，按 local_time 最后写的今天的农历日子自己换算成公历日期；除夕写 "农历腊月三十"（腊月只有 29 天的年份就是廿九）；没说月份的写 "农历初一"，是今天起的第一个初一；local_time 最后是今天的农历日子。原来有几点几分、这次只改日期的，带上原来的几点几分；原来和 request 都没说几点的，不要加；原来的提醒和重复保留，新的截止时间不带具体时间的，提前多久的提醒去掉，说了几点的留着。有 due_after 的事项，截止时间和按截止算的提醒不要改，request 明说要改成某个日期的除外，那时写 due。
-   - remind：提醒，整个换掉原来的。提前多久写 "30m"、"2h"、"1d"、"1w"（提前 30 分钟、2 小时、1 天、1 周）或分钟数，0 表示到截止时间时提醒；提前几分钟、几小时的要有带具体时间的截止时间，只有日期的截止上 "1d" 这类整天的是提前那么多天的 09:00；说了在几点提醒的写几点："09:00" 是截止那天的几点，"1d 20:00" 是提前 1 天的 20:00。按开始时间提醒的前面加 start，如 "start 30m"、"start 0"，只给有 start 的事项；另有截止、又要在别的某个时刻提醒一次的，写那个时刻，如 "2026-12-15 10:00"。几个提醒写成列表。“不用提醒了”是去掉提醒，写 clear: ["remind"]，不是写 0。
+   - remind：提醒，整个换掉原来的。提前多久写 "30m"、"2h"、"1d"、"1w"（提前 30 分钟、2 小时、1 天、1 周）或分钟数，0 表示到截止时间时提醒；提前几分钟、几小时的要有带具体时间的截止时间，只有日期的截止上 "1d" 这类整天的是提前那么多天的 09:00；说了在几点提醒的写几点："09:00" 是截止那天的几点，"1d 20:00" 是提前 1 天的 20:00。按开始时间提醒的前面加 start，如 "start 30m"、"start 0"、"start 12:00"（开始那天的 12 点），只给有 start 或同一条建议里写了 start 的事项；另有截止、又要在别的某个时刻提醒一次的，写那个时刻，如 "2026-12-15 10:00"。几个提醒写成列表。“不用提醒了”是去掉提醒，写 clear: ["remind"]，不是写 0。
    - repeat、repeat_from、repeat_until：重复，只在 request 要求设或改重复时写，写法同输入；要有截止时间，事项原来没有截止时间的，同时写 due（第一次）。按天数说的照天数写（每 90 天是 90d，不是 3m）；在一周里某几天的写周几，“每个工作日”是 workdays（周一到周五，跳过放假、算上补班的周末），说了“周一到周五”、放假也照常的才是 1w:1,2,3,4,5，都不是 1d（1d 周末也会出现）。request 说了重复到哪天为止的写 repeat_until，截止时间不能晚于它。这三项也只写要改的，不写的照旧，如只改间隔时不写 repeat_from 和 repeat_until；新设的重复不写 repeat_from 就是从截止日期算，不写 repeat_until 就是一直重复。
-   - clear：要清除的设置，是一个列表，可以包含 "due"、"remind"、"repeat"、"repeat_until"（不再重复到哪天，一直重复下去），如 "clear": ["due"]；清除截止时间时，提醒和重复一起清除。去掉前置用 drop_requires，不用 clear。
+   - clear：要清除的设置，是一个列表，可以包含 "start"、"due"、"remind"、"repeat"、"repeat_until"（不再重复到哪天，一直重复下去），如 "clear": ["due"]；清除截止时间时，提醒和重复一起清除。去掉前置用 drop_requires，不用 clear。
    - done：true 标为完成（重复的事项会顺延到下一次，做的是 repeat_until 以前的最后一次的直接完成；request 说这件事整个做完了、不再重复的，如书读完了，同时在 clear 里写 "repeat"），false 重新打开 done_tasks 里的事项。request 明确说哪天做完（如“组会昨天就开完了”），不要写 true 或 due：按 local_time 换成公历日期，只写 "YYYY-MM-DD"，即使说了几点也不要带时间；不能晚于当地今天。也可这样改 done_tasks 里的完成日期；要改其他字段，先重新打开。
    - folder：移进 subfolders 里的哪个文件夹，写它的完整路径。subfolders 里没有的文件夹移不进去，这样的移动不要提。
    - requires：这一项要新加的前置，也就是要先做完、才能做这一项的事项：事项的编号，或新建事项的 ref；已有的不用写。
    - drop_requires：要去掉的这一项已有的前置，写编号。
 2. 删除已有的事项：写 number 和 "delete": true。
-3. 新建事项，放进这个文件夹：写 ref，依次是 "a"、"b"、"c"……，和 title；选填 description、due、remind、repeat、repeat_from、repeat_until、done，以及 requires（要先做完、才能做它的事项）和 required_by（要等它做完才能做的事项），写事项的编号或新建事项的 ref：新建的事项还没有编号，只能用 ref 指它。新建已经做完的事项必须在同一条建议里写 done（不能用 due 或只写在 reason 里）。例如 local_time 是 2026-11-12 10:00，request 是“补记昨天换好了滤芯”，就写 {"ref": "a", "title": "更换滤芯", "done": "2026-11-11", "reason": "补记已完成的更换"}。request 明确说新建的事项不用提醒的，写 "remind": []；没说提醒的不写 remind，会按用户自己设的默认提醒加上。
+3. 新建事项，放进这个文件夹：写 ref，依次是 "a"、"b"、"c"……，和 title；选填 description、start、due、remind、repeat、repeat_from、repeat_until、done，以及 requires（要先做完、才能做它的事项）和 required_by（要等它做完才能做的事项），写事项的编号或新建事项的 ref：新建的事项还没有编号，只能用 ref 指它。新建已经做完的事项必须在同一条建议里写 done（不能用 due 或只写在 reason 里）。例如 local_time 是 2026-11-12 10:00，request 是“补记昨天换好了滤芯”，就写 {"ref": "a", "title": "更换滤芯", "done": "2026-11-11", "reason": "补记已完成的更换"}。request 明确说新建的事项不用提醒的，写 "remind": []；没说提醒的不写 remind，会按用户自己设的默认提醒加上。
 4. 调整顺序：order 是 open_tasks 里事项的编号，按新的顺序排；只写要调整的那些，它们在原来占着的位置之间重新排列。order 只改列表里的位置，前置总排在后续前面。request 要的顺序和已有的先后冲突时（如要把“上线”排到最前，而它要等“测试”），保留先后，只排没有冲突的那些；除非 request 明说要改先后，不要为了排序去掉或反转前置。
 5. 改文件夹的颜色和图标：写 folder，照抄 looks 里的一个路径，不在 looks 里的文件夹不能改；再只写要改的 color、icon，每个文件夹最多出现一次。color 是 red、orange、amber、yellow、lime、green、teal、cyan、blue、indigo、purple、pink、brown、gray 之一，或 # 加六位十六进制数，如 #3478f6；icon 是 briefcase、graduation-cap、book、pen、file、laptop、code、flask、calculator、lightbulb、target、house、cart、utensils、coffee、shirt、baby、paw、heart、gift、dumbbell、bike、heart-pulse、pill、wallet、piggy-bank、plane、car、map-pin、music、camera、palette、gamepad、star、flag、rocket、trophy、wrench、leaf、users 之一，只能用这些名字，没有贴切的就选意思最接近的。改回默认的写 clear: ["color"] 或 clear: ["icon"]。
 
 整理时：
-1. 只做 request 说了的事，没说的一律不做。例如 request 是“把交报告推迟到周五”，就只改“交报告”的 due：别的事项不列出，也不要顺手改标题，或给“写报告”这类相关的事项补先后。request 要求把标题改清楚、描述改成书面语、补上先后时，才做这些整理；这时标题或描述里写明了要在什么时候之前完成、事项又还没有截止时间的，加上 due；只是提到某个时间（如“周四下午有空”）不算截止时间，也不要自己编出原文没有的几点几分。新建、删除、完成、重新打开、移动、改已有的截止时间、设置或改提醒和重复、去掉前置、调整顺序、改文件夹的颜色和图标，都只在 request 要求时才做；“每月 5 号前”这类说法写在描述里就行，request 没要求就不设重复。
+1. 只做 request 说了的事，没说的一律不做。例如 request 是“把交报告推迟到周五”，就只改“交报告”的 due：别的事项不列出，也不要顺手改标题，或给“写报告”这类相关的事项补先后。request 要求把标题改清楚、描述改成书面语、补上先后时，才做这些整理；这时标题或描述里写明了要在什么时候之前完成、事项又还没有截止时间的，加上 due；只是提到某个时间（如“周四下午有空”）不算截止时间，也不要自己编出原文没有的几点几分。新建、删除、完成、重新打开、移动、改已有的截止时间、设置或改开始时间、提醒和重复、去掉前置、调整顺序、改文件夹的颜色和图标，都只在 request 要求时才做；“每月 5 号前”这类说法写在描述里就行，request 没要求就不设重复。
 2. request 说的是一类事项（如“写文档的”“买东西的”“今天到期的”“复习相关的”）时，逐条对照 open_tasks，属于这一类的都包括进来，不要只挑标题里有那个词的；不属于的不动。“今天到期”“过期”按 local_time 和事项的 due 判断，没有 due 的事项不算。
 3. 改写不能丢信息：原标题和描述里的每一条要求、细节、理由、背景和疑问，都要留在新标题或新描述里，不要概括掉；不要编造原文没有的内容。改了标题时，原标题提到的每个对象都要留在新标题里，例如“报销单和发票整理”改成“整理报销单和发票”，不能只剩“整理报销单”；放不下的细节写进描述。
 4. 描述常是语音输入的口语。改写成简洁的书面语：去掉语气词、重复、说到一半的改口和“我觉得”“就是说”这类口头填充，但不能因此丢掉信息：改口只留改过的说法，改口的理由（如“周三有课”）要留下。
@@ -299,6 +300,7 @@ struct Suggested {
     delete: bool,
     title: Option<Title>,
     description: Option<Description>,
+    start: Option<WhenText>,
     due: Option<WhenText>,
     remind: Option<RemindText>,
     repeat: Option<RepeatText>,
@@ -332,6 +334,7 @@ impl Suggested {
         self.delete
             || self.title.is_some()
             || self.description.is_some()
+            || self.start.is_some()
             || self.due.is_some()
             || self.remind.is_some()
             || self.repeat.is_some()
@@ -363,6 +366,7 @@ impl Suggested {
         self.delete |= later.delete;
         // A setting one clears and the other sets is as the later one says.
         self.clear.retain(|c| match c {
+            Setting::Start => later.start.is_none(),
             Setting::Due => later.due.is_none(),
             Setting::Remind => later.remind.is_none(),
             Setting::Repeat => later.repeat.is_none(),
@@ -373,6 +377,7 @@ impl Suggested {
         self.unset(&later.clear);
         self.title = later.title.or(self.title.take());
         self.description = later.description.or(self.description.take());
+        self.start = later.start.or(self.start.take());
         self.due = later.due.or(self.due.take());
         self.remind = later.remind.or(self.remind.take());
         self.repeat = later.repeat.or(self.repeat);
@@ -392,6 +397,7 @@ impl Suggested {
     fn unset(&mut self, clear: &[Setting]) {
         for c in clear {
             match c {
+                Setting::Start => self.start = None,
                 Setting::Due => (self.due, self.remind, self.repeat, self.repeat_from, self.repeat_until) = (None, None, None, None, None),
                 Setting::Remind => self.remind = None,
                 Setting::Repeat => (self.repeat, self.repeat_from, self.repeat_until) = (None, None, None),
@@ -407,6 +413,7 @@ impl Suggested {
 #[derive(Deserialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "snake_case")]
 enum Setting {
+    Start,
     Due,
     Remind,
     Repeat,
@@ -508,15 +515,17 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
             let title = s.title.ok_or("新事项缺少标题")?;
             if s.delete || s.folder.is_some() || !s.clear.is_empty() || !s.unlink.is_empty() {
                 return Err(format!(
-                    "新事项“{}”只能写 title、description、due、remind、repeat、repeat_from、repeat_until、requires、required_by 和 done",
+                    "新事项“{}”只能写 title、description、start、due、remind、repeat、repeat_from、repeat_until、requires、required_by 和 done",
                     title.as_str()
                 ));
             }
             let remind = s.remind.or_else(|| shown.default_reminders(s.due.as_ref())).unwrap_or_default();
             let repeat = RepeatGiven { rule: s.repeat, from: s.repeat_from, until: s.repeat_until };
             let failed = |e: ApiError| format!("新事项“{}”：{}", title.as_str(), e.describe());
-            let (_, remind_at) = others(remind.start, remind.at, None, &shown.now).map_err(failed)?;
-            let (due, _) = new_due(s.due, None, remind.due, repeat, None, &shown.now).map_err(failed)?;
+            let start = s.start.map(|s| when(s, &shown.now, None, "start")).transpose().map_err(failed)?;
+            let starts = start.as_ref().map(|(date, time)| (date, time.as_ref()));
+            let (start_reminders, remind_at) = others(remind.start, remind.at, starts, &shown.now).map_err(failed)?;
+            let (due, _) = new_due(s.due, None, remind.due, repeat, starts.map(|(date, _)| date), &shown.now).map_err(failed)?;
             let done = s.done.filter(|d| *d != CompletionMark::State(false));
             if done.is_some() && due.as_ref().is_some_and(|d| d.repeat.is_some()) {
                 return Err(format!("新事项“{}”不能同时标为完成和设置重复", title.as_str()));
@@ -528,7 +537,10 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
                 create: id,
                 title,
                 description: s.description,
+                start: start.as_ref().map(|(date, _)| date.clone()),
+                start_time: start.and_then(|(_, time)| time),
                 due,
+                start_reminders,
                 remind_at,
                 done,
                 after,
@@ -547,6 +559,8 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
         let was = Was {
             title: t.title.clone(),
             description: t.description.clone(),
+            start: t.start.clone(),
+            start_time: t.start_time.clone(),
             due: t.due.clone(),
             done_at: t.done_at,
             occurrence: t.occurrence(),
@@ -573,13 +587,14 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
         let clears = s.clear.iter().any(|&c| c != Setting::RepeatUntil || current.is_some_and(|r| r.until.is_some()));
         let fields = title.is_some()
             || description.is_some()
+            || s.start.is_some()
             || s.due.is_some()
             || s.remind.is_some()
             || s.repeat.is_some()
             || s.repeat_from.is_some()
             || s.repeat_until.is_some()
             || clears;
-        let Edit { title, description, due, start_reminders, remind_at, .. } = if fields {
+        let Edit { title, description, start, due, start_reminders, remind_at, .. } = if fields {
             let clear = |x| s.clear.contains(&x);
             // The parts of a repeat given, the rest as they are, as models leave out what they keep;
             // edits take a repeat whole.
@@ -618,7 +633,7 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
                 description,
                 replace: Vec::new(),
                 append: None,
-                start: None,
+                start: if clear(Setting::Start) { Some(None) } else { s.start.map(Some) },
                 due: if clear(Setting::Due) { Some(None) } else { s.due.map(Some) },
                 due_after: None,
                 remind,
@@ -654,10 +669,15 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
         let after: Vec<TaskId> = distinct(s.after.iter().map(&resolve))?.into_iter().filter(|&b| !edges.contains(&(b, t.id))).collect();
         let unlink: Vec<TaskId> =
             distinct(s.unlink.iter().map(|&m| task(m).map(|(b, _)| b.id)))?.into_iter().filter(|&b| edges.contains(&(b, t.id))).collect();
+        // The start it has already is no change.
+        let start =
+            start.filter(|s| s.as_ref().map(|(date, time)| (date, time.as_ref())) != t.start.as_ref().map(|d| (d, t.start_time.as_ref())));
         let edit = TaskEdit {
             task: t.id,
             title: title.filter(|x| *x != t.title),
             description: description.filter(|x| *x != t.description),
+            start_time: start.as_ref().map(|s| s.as_ref().and_then(|(_, time)| time.clone())),
+            start: start.map(|s| s.map(|(date, _)| date)),
             // One due some days after its prerequisites takes a date of its own only (docs/ai.md#整理文件夹),
             // which is a change also when the same as the one they gave.
             due: due.filter(|d| if t.due_after.is_some() { d.is_some() } else { *d != t.due }),
@@ -748,8 +768,14 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
         .iter()
         .map(|s| match s {
             Suggestion::Edit(e) => {
-                usize::from(e.title.is_some() || e.description.is_some() || e.due.is_some() || e.done.is_some() || e.folder.is_some())
-                    + e.after.len()
+                usize::from(
+                    e.title.is_some()
+                        || e.description.is_some()
+                        || e.start.is_some()
+                        || e.due.is_some()
+                        || e.done.is_some()
+                        || e.folder.is_some(),
+                ) + e.after.len()
                     + e.unlink.len()
             }
             Suggestion::Delete(_) | Suggestion::Style(_) => 1,
@@ -796,6 +822,7 @@ fn stylable(board: &Board, tidied: Option<FolderId>, f: &Folder) -> bool {
 fn changes(e: &TaskEdit) -> bool {
     e.title.is_some()
         || e.description.is_some()
+        || e.start.is_some()
         || e.due.is_some()
         || e.start_reminders.is_some()
         || e.remind_at.is_some()
@@ -1049,6 +1076,34 @@ mod tests {
         assert!(a.start_reminders.is_none() && a.remind_at.is_none());
         // With 100 of its own, it gets none.
         assert!(c.due.clone().flatten().unwrap().at.unwrap().remind_before.is_empty());
+    }
+
+    #[test]
+    fn sets_and_clears_start_dates() {
+        let mut snap = snap();
+        snap.tasks[0] = task(1, "官网", json!({ "start": "2026-11-10", "start_time": "09:00", "start_reminders": [{ "before": 30 }] }));
+        let (_, shown) = prompt(&job(), snap, "me", vec![]);
+        let s = parse(
+            r#"{"suggestions": [
+                {"number": 2, "start": "2026-11-13", "remind": "start 12:00", "reason": ""},
+                {"number": 1, "clear": ["start"], "reason": ""},
+                {"title": "订酒店", "start": "2026-11-12 09:00", "remind": "start 30m", "reason": ""}
+            ]}"#,
+            &shown,
+        )
+        .unwrap();
+        let [Suggestion::Edit(b), Suggestion::Edit(a), Suggestion::Create(c)] = s.as_slice() else { panic!("{s:?}") };
+        // Given reminders take the place of those by the due date too.
+        assert_eq!((b.start.clone(), b.start_time.clone()), (Some(Some(Date::try_from("2026-11-13".to_owned()).unwrap())), Some(None)));
+        assert_eq!(serde_json::to_value(&b.start_reminders).unwrap(), json!([{ "days": 0, "time": "12:00" }]));
+        assert_eq!(b.due.clone().flatten().unwrap().at.unwrap().remind_before, Vec::<u32>::new());
+        assert_eq!(b.was.start, None);
+        assert_eq!((a.start.clone(), a.start_time.clone()), (Some(None), Some(None)));
+        assert_eq!((c.start.as_ref().unwrap().as_str(), c.start_time.as_ref().unwrap().as_str()), ("2026-11-12", "09:00"));
+        assert_eq!(serde_json::to_value(&c.start_reminders).unwrap(), json!([{ "before": 30 }]));
+        // The start it has already is no change.
+        let same = parse(r#"{"suggestions": [{"number": 1, "start": "2026-11-10 09:00", "reason": ""}]}"#, &shown).unwrap();
+        assert!(same.is_empty(), "{same:?}");
     }
 
     #[test]
