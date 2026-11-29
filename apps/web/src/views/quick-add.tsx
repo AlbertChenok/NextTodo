@@ -3,7 +3,7 @@
 
 import { ArrowUp, ChevronDown, ChevronUp, Folder as FolderIcon, Paperclip, Sparkles } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation, useSearchParams } from "wouter";
 import { NextTodo, inCard } from "../mobile";
@@ -196,14 +196,27 @@ export function QuickAdd({
     resized.observe(el);
     return () => resized.disconnect();
   }, []);
-  // In use from when the focus comes in, or a tap, until it or a tap goes elsewhere in the page: not to a
-  // menu or a dialog the bar opened. Away from the page, to choose a file say, does not count. A tap
-  // elsewhere may leave the focus in the field, and one on it again then brings no focus to take.
+  // In use from when the focus comes in. With nothing in it, until a tap, or the focus, goes elsewhere in
+  // the page (not to a menu or a dialog the bar opened; away from the page, to choose a file say, does
+  // not count), or the keyboard goes down: then the field loses the focus too, so that on a phone the
+  // keyboard and the buttons come and go together. With something in it, the buttons stay anyway. Not
+  // in use on the tap itself: the buttons coming in would move the field from under the finger, and
+  // the tap, landing beside it, send the keyboard down.
   const [active, setActive] = useState(false);
+  const idle = !title && !staged.length;
+  // The quick add card is in use whenever it is up.
+  const layered = narrow || inCard;
+  const folds = narrow && !inCard;
+  const shut = folds && !active && idle;
+  const leave = useEffectEvent(() => {
+    if (!idle) return;
+    setActive(false);
+    area.current!.blur();
+  });
   useEffect(() => {
     if (!active) return;
     const away = (e: Event) =>
-      e.target instanceof Element && !form.current!.contains(e.target) && !e.target.closest('[role="menu"], [role="dialog"]') && setActive(false);
+      e.target instanceof Element && !form.current!.contains(e.target) && !e.target.closest('[role="menu"], [role="dialog"]') && leave();
     addEventListener("pointerdown", away, true);
     addEventListener("focusin", away, true);
     return () => {
@@ -211,9 +224,21 @@ export function QuickAdd({
       removeEventListener("focusin", away, true);
     };
   }, [active]);
-  // The quick add card is in use whenever it is up.
-  const layered = narrow || inCard;
-  const shut = narrow && !inCard && !active && !title && !staged.length;
+  // The keyboard gone down, where the buttons fold: the page has back the height it had as the field
+  // took the focus, after the keyboard took some of it. Turned meanwhile, it can't tell, and leaves it.
+  useEffect(() => {
+    if (!active || !folds) return;
+    const view = visualViewport!;
+    const { width, height } = view;
+    let up = false;
+    const resized = () => {
+      if (view.width !== width) return view.removeEventListener("resize", resized);
+      if (view.height < height - 100) up = true;
+      else if (up && document.activeElement === area.current) leave();
+    };
+    view.addEventListener("resize", resized);
+    return () => view.removeEventListener("resize", resized);
+  }, [active, folds]);
   // Android's quick add card opens with `?add` to type a new task straight away, and so does the
   // desktop app's panel each time it opens: on Android with the keyboard up, which focusing alone does
   // not bring.
@@ -368,7 +393,6 @@ export function QuickAdd({
         hidden={hide}
         onSubmit={submit}
         onFocus={() => setActive(true)}
-        onPointerDown={() => setActive(true)}
       >
         {dropping && <div className="drop-cover">松开添加附件</div>}
         <div className="qa-field">
