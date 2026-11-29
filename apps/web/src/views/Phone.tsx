@@ -179,13 +179,24 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
   );
 }
 
+/** Keeps the pinned title's height on its parent as `--hero`, where what sticks under it sits: it grows
+ * with the system's font size and with the views going on a line of their own. From the start, before
+ * the time grid scrolls to the hour under it. */
+function heroHeight(el: HTMLDivElement) {
+  const keep = () => el.parentElement!.style.setProperty("--hero", `${el.getBoundingClientRect().height}px`);
+  keep();
+  const watch = new ResizeObserver(keep);
+  watch.observe(el, { box: "border-box" });
+  return () => watch.disconnect();
+}
+
 function CalendarScreen({ anim, now }: { anim: string; now: Date }) {
   const [view, setView] = useCalendarView();
   const [titled] = useMonthTitles();
   const pick = useCalendarPick(now, view);
   return (
     <Screen title="日历" anim={anim} pinned={view === "time" || (view === "month" && titled)} after={<QuickAdd key="calendar" on={pick.picked} at={pick.at} hide={view === "year"} />}>
-      <div className="hero">
+      <div ref={heroHeight} className="hero cal-hero">
         <h1 className="large-title">日历</h1>
         <span className="hero-actions">
           <CalendarViewSeg />

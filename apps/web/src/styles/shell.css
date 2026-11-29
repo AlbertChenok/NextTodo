@@ -22,9 +22,8 @@
 /* The time grid's page, and the month's with titles, keep their title and views at the top, with the
    month and days under them. The bar is opaque at once: fading in, it would show the grid scrolled
    to the hour under it. */
-.screen.pinned { --hero: 46px; }
 .screen.pinned .nav { background: var(--surface); transition: none; }
-.screen.pinned .hero { position: sticky; top: 0; z-index: 7; height: var(--hero); padding-bottom: 4px; background: var(--surface); }
+.screen.pinned .hero { position: sticky; top: 0; z-index: 7; background: var(--surface); }
 .screen.pinned .cal-page:is(.time, .titles) .cal-bar { top: var(--hero); }
 .screen.pinned .cal-top { scroll-margin-top: var(--hero); }
 .screen.pinned .cal-page.time .tg-head, .screen.pinned .cal-page.titles .cal-week { top: calc(var(--hero) + var(--bar)); }
@@ -33,6 +32,12 @@
 /* Nothing scrolls here, so a long folder name keeps to two lines and leaves the graph its room. */
 .scroll.fill .large-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .hero { display: flex; align-items: flex-end; justify-content: space-between; padding: 4px 16px 0; }
+/* The calendar's views go on a line below its short title where they don't fit beside it, as with a
+   large system font, and then shrink to the screen's width rather than squeeze the title. */
+.cal-hero { flex-wrap: wrap; gap: 6px 8px; padding-bottom: 4px; }
+.cal-hero .hero-actions { max-width: 100%; margin-left: auto; }
+.cal-hero .seg { min-width: 0; grid-auto-columns: minmax(0, 1fr); }
+.cal-hero .seg button { min-width: 0; }
 /* A long name breaks anywhere, before it would push the buttons beside it off the screen. */
 .large-title { margin: 0; font-size: 32px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; min-width: 0; overflow-wrap: anywhere; }
 .subtitle { margin: 4px 16px 6px; font-size: 15px; color: var(--on-surface-variant); }
