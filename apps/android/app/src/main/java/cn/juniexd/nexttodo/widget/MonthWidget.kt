@@ -50,7 +50,7 @@ import cn.juniexd.nexttodo.R
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** The home-screen month: six weeks of days and the titles of what is due on them, this month's or the
+/** The home-screen month: the weeks of its days and the titles of what is due on them, this month's or the
  * next. See docs/android/widgets.md#月历. */
 class MonthWidget : GlanceAppWidget() {
     // One copy, as the time grid's: the launcher takes the whole widget at once, and this one has much in
@@ -81,7 +81,7 @@ private val NEXT_ON = stringPreferencesKey("next_on")
 
 private val NextKey = ActionParameters.Key<Boolean>("next")
 
-/** Below the six weeks. */
+/** Below the weeks. */
 private val BOTTOM = 6.dp
 
 @Composable
@@ -112,17 +112,19 @@ private fun MonthContent(context: Context, week: Week, next: Boolean) {
         }
         // As many lines as there is room for under a day's number, up to three, as many views as there are;
         // none, a dot each, as the app's month, should there be room for them.
-        val row = (height() - headerHeight(look, look.add) - WEEKDAYS * grow - BOTTOM) / 6
+        val start = first.minusDays(first.dayOfWeek.value - 1L)
+        // Four to six, as the app's month.
+        val weeks = (first.dayOfWeek.value - 1 + first.lengthOfMonth() + 6) / 7
+        val row = (height() - headerHeight(look, look.add) - WEEKDAYS * grow - BOTTOM) / weeks
         val room = row - (DAY_LINE + 4.dp) * grow
         val lines = (room / (LINE * grow)).toInt().coerceIn(0, 3)
         val dots = room >= DOTS * grow
         val line = GlanceModifier.background(ImageProvider(R.drawable.widget_hour), colorFilter = ColorFilter.tint(LocalColors.current.divider))
-        val start = first.minusDays(first.dayOfWeek.value - 1L)
         Column(GlanceModifier.defaultWeight().fillMaxWidth().padding(bottom = BOTTOM)) {
-            for (w in 0L..5L) {
+            for (w in 0 until weeks) {
                 Row(line.defaultWeight().fillMaxWidth()) {
                     for (d in 0L..6L) {
-                        val day = start.plusDays(7 * w + d)
+                        val day = start.plusDays(7L * w + d)
                         Cell(GlanceModifier.defaultWeight(), context, day, day.month == first.month, day == today, week.due[day].orEmpty(), week.labels[day], lines, dots, now, scale)
                     }
                 }
@@ -217,7 +219,7 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
                     style = TextStyle(color = if (!inMonth) colors.done else if (label.note) colors.primary else colors.secondary, fontSize = 8.sp * scale),
                     maxLines = 1,
                 )
-                label.holiday?.let { HolidayText(it, if (inMonth) null else colors.done, scale) }
+                label.holiday?.let { HolidayMark(it, false, !inMonth, scale) }
             }
         }
         val states = entries.map { stateOf(it, now) }

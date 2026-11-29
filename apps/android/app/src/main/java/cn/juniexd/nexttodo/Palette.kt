@@ -25,6 +25,7 @@ class Palette(
     val error: Color,
     val errorContainer: Color,
     val warn: Color,
+    val onWarn: Color,
     /** Fainter than outline-variant: the widget can't draw the app's half-pixel lines. */
     val divider: Color,
 ) {
@@ -49,6 +50,7 @@ class Palette(
             error = Color(0xFFBA1A1A),
             errorContainer = Color(0xFFFFDAD6),
             warn = Color(0xFF8A5100),
+            onWarn = Color(0xFFFFFFFF),
             divider = Color(0xFFDDE4DF),
         )
 
@@ -72,6 +74,7 @@ class Palette(
             error = Color(0xFFFFB4AB),
             errorContainer = Color(0xFF93000A),
             warn = Color(0xFFFFB870),
+            onWarn = Color(0xFF4A2800),
             divider = Color(0xFF2A302D),
         )
     }

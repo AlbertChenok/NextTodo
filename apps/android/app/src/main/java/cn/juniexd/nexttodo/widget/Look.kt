@@ -164,6 +164,19 @@ internal class Colors(look: Look) {
     val overdue = of { error }
     val today = of { warn }
 
+    /** The circle of 休 (`off`) or 班 and the letter in it, as the app's: on the picked day, of the
+     * primary colour, 休 the other way round; on another month's day, the circle half as opaque. The letter
+     * stays as it is, of about the background's colour: half as opaque over the circle, it would hardly
+     * show. */
+    fun holiday(off: Boolean, picked: Boolean, faint: Boolean) = run {
+        val a = if (faint) 0.5f else 1f
+        when {
+            off && picked -> of { onPrimary } to of { primary }
+            off -> of { primary.copy(alpha = a) } to of { onPrimary }
+            else -> of { warn.copy(alpha = a) } to of { onWarn }
+        }
+    }
+
     /** The time grid's blocks, by state, as the app's: the ground of one to do and the text on it, of one
      * overdue (in `overdue`), and of one waiting; a later time is in the primary colour, `rail` around it. */
     val ready = of { primaryContainer }

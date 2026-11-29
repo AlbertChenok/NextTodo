@@ -2,6 +2,7 @@ package cn.juniexd.nexttodo.widget
 
 import android.content.Context
 import android.content.Intent
+import android.util.TypedValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -15,6 +16,7 @@ import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
@@ -28,8 +30,10 @@ import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.lazy.LazyColumn
 import androidx.glance.appwidget.lazy.itemsIndexed
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.glance.background
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -46,7 +50,6 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import cn.juniexd.nexttodo.QuickAddActivity
 import cn.juniexd.nexttodo.R
 import java.time.LocalDate
@@ -151,7 +154,7 @@ internal fun Days(week: Week, picked: LocalDate?, today: LocalDate, scale: Float
                 )
                 Box(GlanceModifier.fillMaxWidth().height(box).padding(top = 2.dp), contentAlignment = Alignment.Center) {
                     if (chosen) Image(ImageProvider(R.drawable.widget_day), null, GlanceModifier.fillMaxSize(), colorFilter = ColorFilter.tint(colors.primary))
-                    week.labels[d]?.holiday?.let { HolidayMark(it, if (chosen) colors.onPrimary else null, scale) }
+                    week.labels[d]?.holiday?.let { Box(GlanceModifier.fillMaxSize().padding(top = 2.dp, end = 2.dp), contentAlignment = Alignment.TopEnd) { HolidayMark(it, chosen, false, scale) } }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             "${d.dayOfMonth}",
@@ -179,19 +182,22 @@ internal fun Days(week: Week, picked: LocalDate?, today: LocalDate, scale: Float
     }
 }
 
-/** 休 or 班 in the top corner of a day, over what the day's box has. */
+/** 休 or 班, as `holiday` has it, in a circle as the app's (docs/ui/calendar.md#日历); `picked` and `faint`
+ * as `Colors.holiday` has them. One view, as the letter alone was, its padding making it round: the month
+ * has few to spare, and a fixed size or an image would take more. Square before Android 12, where
+ * `cornerRadius` does nothing. */
 @Composable
-internal fun HolidayMark(holiday: String, color: ColorProvider?, scale: Float) {
-    Box(GlanceModifier.fillMaxSize().padding(top = 1.dp, end = 3.dp), contentAlignment = Alignment.TopEnd) { HolidayText(holiday, color, scale) }
-}
-
-/** 休 or 班, as `holiday` has it (docs/ui/calendar.md#日历), in `color` or else in the primary colour or the amber. */
-@Composable
-internal fun HolidayText(holiday: String, color: ColorProvider?, scale: Float) {
-    val colors = LocalColors.current
+internal fun HolidayMark(holiday: String, picked: Boolean, faint: Boolean, scale: Float) {
+    val off = holiday == "off"
+    val (ground, letter) = LocalColors.current.holiday(off, picked, faint)
+    // The letter's size in dp, as the system's font size has it: the padding grows with it, and the
+    // circle stays round.
+    val metrics = LocalContext.current.resources.displayMetrics
+    val em = (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 8f * scale, metrics) / metrics.density).dp
     Text(
-        if (holiday == "off") "休" else "班",
-        style = TextStyle(color = color ?: if (holiday == "off") colors.primary else colors.today, fontSize = 8.sp * scale, fontWeight = FontWeight.Bold),
+        if (off) "休" else "班",
+        GlanceModifier.background(ground).cornerRadius(em).padding(horizontal = em * 5 / 16, vertical = em / 16),
+        style = TextStyle(color = letter, fontSize = 8.sp * scale, fontWeight = FontWeight.Bold),
     )
 }
 
