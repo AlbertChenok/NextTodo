@@ -13,11 +13,13 @@ import { NextTodo, inCard } from "./mobile";
 
 export type Theme = "system" | "light" | "dark";
 
-/** The accents besides the default, emerald, by their HCT hue. */
-export const PRESETS = { lime: 120, cyan: 210, blue: 260, indigo: 285, purple: 310, pink: 350 } as const;
+/** An accent's HCT hue; none for gray, whose colours have no chroma. */
+type Hue = number | null;
+/** The accents besides the default, emerald, by their hue. */
+export const PRESETS = { lime: 120, cyan: 210, blue: 260, indigo: 285, purple: 310, pink: 350, gray: null } as const satisfies Record<string, Hue>;
 export type Preset = keyof typeof PRESETS;
 /** The default, emerald, is the colours `:root` has; the others are made from a hue: a preset's, or
- * that of a colour of the user's own. */
+ * that of a colour of the user's own, which makes gray when it has next to no chroma. */
 export type Accent = "emerald" | Preset | Hex;
 
 const KEY = "nexttodo.theme";
@@ -33,7 +35,11 @@ export function accent(): Accent {
 }
 export const isDark = () => theme() === "dark" || (theme() === "system" && dark.matches);
 
-export const hueOf = (a: Preset | Hex) => (isPreset(a) ? PRESETS[a] : Hct.fromInt(argbFromHex(a)).hue);
+export function hueOf(a: Preset | Hex): Hue {
+  if (isPreset(a)) return PRESETS[a];
+  const hct = Hct.fromInt(argbFromHex(a));
+  return hct.chroma < 8 ? null : hct.hue;
+}
 
 const hex = (argb: number): Hex => `#${(argb & 0xffffff).toString(16).padStart(6, "0")}`;
 const rgba = (argb: number, alpha: number) => `rgba(${redFromArgb(argb)}, ${greenFromArgb(argb)}, ${blueFromArgb(argb)}, ${alpha})`;
@@ -41,11 +47,12 @@ const rgba = (argb: number, alpha: number) => `rgba(${redFromArgb(argb)}, ${gree
 /** The chromas of the primary palette, the secondary, the neutral and the neutral variant. */
 const CHROMAS = [36, 16, 6, 8];
 const primaryTone = (dark: boolean) => (dark ? 80 : 40);
+const palette = (hue: Hue, chroma: number) => TonalPalette.fromHueAndChroma(hue ?? 0, hue === null ? 0 : chroma);
 
 /** The colours of the accent of `hue`, as Material 3's Tonal Spot makes them, at the tones emerald's
  * are; what all accents share, such as white groups in the light theme, is left to `:root`. */
-export function colors(hue: number, dark: boolean): Record<string, string> {
-  const [p, s, n, v] = CHROMAS.map((chroma) => TonalPalette.fromHueAndChroma(hue, chroma));
+export function colors(hue: Hue, dark: boolean): Record<string, string> {
+  const [p, s, n, v] = CHROMAS.map((chroma) => palette(hue, chroma));
   const at = (palette: TonalPalette, tone: number) => hex(palette.tone(tone));
   const on = n.tone(dark ? 90 : 10);
   if (dark)
@@ -101,7 +108,7 @@ export function colors(hue: number, dark: boolean): Record<string, string> {
 }
 
 /** `a`'s primary colour, as its swatch shows it. */
-export const primaryOf = (a: Preset | Hex, dark: boolean) => hex(TonalPalette.fromHueAndChroma(hueOf(a), CHROMAS[0]).tone(primaryTone(dark)));
+export const primaryOf = (a: Preset | Hex, dark: boolean) => hex(palette(hueOf(a), CHROMAS[0]).tone(primaryTone(dark)));
 
 /** Where a colour of the user's own starts, to change a little: the primary the page shows now. */
 export function startOwn(): Hex {

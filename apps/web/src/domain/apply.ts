@@ -534,6 +534,7 @@ class Applier {
           accent: to(was.accent, op.accent),
           time_grid: to(was.time_grid, op.time_grid),
           holidays: to(was.holidays, op.holidays),
+          task_colors: to(was.task_colors, op.task_colors),
           keep_done: to(was.keep_done, op.keep_done),
           add_to: to(was.add_to, op.add_to),
         };

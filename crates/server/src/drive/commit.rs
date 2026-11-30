@@ -19,7 +19,8 @@ use crate::ai::Synced;
 /// 11: completion times and dates can be edited, and AI can suggest a completion date.
 /// 12: an organizing job may have a calendar date and time, and the settings that go with the account
 /// and AI settings are synced.
-/// 13: a tidying may be applied as it comes, and its suggestions may set a task's start.
+/// 13: a tidying may be applied as it comes, and its suggestions may set a task's start; the accent
+/// may be gray, and tasks' marks may go without their folder's colour.
 pub(crate) const FORMAT: i64 = 13;
 
 #[derive(Debug, Serialize, Deserialize)]

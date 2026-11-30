@@ -466,13 +466,14 @@ impl Cx<'_> {
                 }
                 self.remove_member(&f, &owner, user_id)
             }
-            Op::PrefsSet { reminders, accent, time_grid, holidays, keep_done, add_to, if_unset } => {
+            Op::PrefsSet { reminders, accent, time_grid, holidays, task_colors, keep_done, add_to, if_unset } => {
                 let before = store::prefs(self.c, self.user)?;
                 let mut p = before.clone();
                 set(&mut p.reminders, reminders, *if_unset);
                 set(&mut p.accent, accent, *if_unset);
                 set(&mut p.time_grid, time_grid, *if_unset);
                 set(&mut p.holidays, holidays, *if_unset);
+                set(&mut p.task_colors, task_colors, *if_unset);
                 set(&mut p.keep_done, keep_done, *if_unset);
                 set(&mut p.add_to, add_to, *if_unset);
                 if p == before {

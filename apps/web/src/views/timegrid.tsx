@@ -12,7 +12,9 @@ import { Modal } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { ContextMenu } from "../ui/menu";
+import { blockTint } from "../ui/tint";
 import { useTaskActions } from "./actions";
+import { useTaskColor } from "./folder-look";
 import { DayNote, daySpoken, useHolidayMarks } from "./daynote";
 import { WEEKDAYS } from "./due";
 import { useSelection } from "./nav";
@@ -229,8 +231,10 @@ export function DayBlock({
 
 /** A block or a label; `rest`, where it goes and what a menu around it adds. */
 function BlockButton({ block, label, onOpen, ...rest }: { block: Block; label: boolean; onOpen(): void } & ComponentProps<"button">) {
+  const color = useTaskColor();
+  const look = blockTint(`${label ? "tg-label" : "tg-block"} ${block.look}`, color(block.task));
   return (
-    <button {...rest} type="button" className={`${label ? "tg-label" : "tg-block"} ${block.look}`} title={block.task.title} onClick={(e) => (e.stopPropagation(), onOpen())}>
+    <button {...rest} type="button" className={look.className} style={{ ...rest.style, ...look.style }} title={block.task.title} onClick={(e) => (e.stopPropagation(), onOpen())}>
       <span key={block.task.title} ref={label ? undefined : fitTitle}>
         {block.task.title}
       </span>

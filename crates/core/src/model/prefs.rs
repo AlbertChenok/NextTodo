@@ -26,6 +26,10 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub holidays: Option<bool>,
+    /// Whether tasks' marks are drawn in their folder's colour (docs/ui.md#事项的颜色).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub task_colors: Option<bool>,
     /// How many of a folder's most recently completed tasks stay in its list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -38,7 +42,7 @@ pub struct Prefs {
 
 text_enum!(
     /// An accent from the presets (docs/ui.md#颜色).
-    AccentPreset { Emerald = "emerald", Lime = "lime", Cyan = "cyan", Blue = "blue", Indigo = "indigo", Purple = "purple", Pink = "pink" }
+    AccentPreset { Emerald = "emerald", Lime = "lime", Cyan = "cyan", Blue = "blue", Indigo = "indigo", Purple = "purple", Pink = "pink", Gray = "gray" }
 );
 
 /// The accent colour: a preset by its name, or one of the user's own, `#rrggbb`.

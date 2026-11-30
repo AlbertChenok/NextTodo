@@ -98,12 +98,16 @@
 
 .folder-row .row-inner { gap: 12px; }
 /* A folder's colour (docs/ui.md#文件夹的颜色和图标): what it draws comes with it, from folder-look.tsx; drawn
-   on the page, its icon is the one for the theme. */
-.fc { --fc-accent: var(--fc-light); }
-:root[data-theme="dark"] .fc { --fc-accent: var(--fc-dark); }
+   on the page, its icon is the one for the theme, as are the blocks of its tasks (--tc). */
+.fc { --fc-accent: var(--fc-light); --tc: var(--tc-l); --tc-on: var(--tc-on-l); --tc-text: var(--tc-text-l); }
+:root[data-theme="dark"] .fc { --fc-accent: var(--fc-dark); --tc: var(--tc-d); --tc-on: var(--tc-on-d); --tc-text: var(--tc-text-d); }
+/* A task's marks in its folder's colour (docs/ui.md#事项的颜色). */
+:is(.check, .dot, .rail circle, .cal-dots i).fc { --primary: var(--fc-accent); --on-primary: var(--fc-on); }
+.node.ready.fc { --ring: var(--tc); background: var(--tc); color: var(--tc-on); }
 /* Colours to choose from: a folder's, the accent. Ringed when chosen, the gap showing what is behind. */
 .color-choices { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin: 0 12px; }
-.color-choices.accents { margin: 0 16px; }
+/* Nine in a row, even on a 320 wide phone, where the swatches meet the gaps. */
+.color-choices.accents { grid-template-columns: repeat(9, minmax(0, 1fr)); margin: 0 16px; }
 .color-choice { height: 36px; display: grid; place-items: center; border-radius: 50%; }
 .color-choice .swatch { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--swatch); color: var(--swatch-on, var(--surface)); }
 .color-choice[aria-pressed="true"] .swatch { outline: 2px solid var(--swatch); outline-offset: 2px; }

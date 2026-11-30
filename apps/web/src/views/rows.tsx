@@ -26,7 +26,8 @@ import { FolderContextMenu } from "./FolderMenu";
 import { useFolderView } from "./nav";
 import { useMarks } from "./marks";
 import { FolderPicker } from "./pickers";
-import { FolderGlyph, styled } from "./folder-look";
+import { FolderGlyph, styled, useTaskColor } from "./folder-look";
+import { tint } from "../ui/tint";
 import { Avatars, FolderName } from "./share";
 
 export interface RowActions {
@@ -169,6 +170,7 @@ export function TaskRow({
     if (leaving) row.current!.style.setProperty("--h", `${row.current!.offsetHeight}px`);
   }, [leaving]);
   const choice = useChoice();
+  const color = useTaskColor();
   const choosing = !!batchable && choice.on;
   const chosen = choosing && choice.has(t.id);
   const inner = useRef<HTMLDivElement>(null);
@@ -197,6 +199,7 @@ export function TaskRow({
           <div className="row-inner" ref={inner}>
             <Check
               status={status}
+              color={color(t)}
               pop={marks.pop === t.id}
               left={railX === undefined ? undefined : railX - 12}
               onToggle={() => (choosing ? choice.tap(t.id, false) : actions.toggle(t))}
@@ -242,10 +245,11 @@ export function TaskRow({
 /** A time a repeating task is due later, or was `done`: not a task to tick, but one to open. */
 export function Occurrence({ task, meta, done, time, onOpen }: { task: Task; meta: string; done?: boolean; time?: string | null; onOpen(): void }) {
   const { board } = useView();
+  const color = useTaskColor();
   return (
     <div className="row task occurrence" onClick={onOpen}>
       <div className="row-inner">
-        <span className={`check ${done ? "done" : "waiting"}`} aria-hidden>
+        <span {...tint(`check ${done ? "done" : "waiting"}`, color(task))} aria-hidden>
           <Icon of={CheckIcon} size={15} width={2.6} />
         </span>
         <button type="button" className="task-main">

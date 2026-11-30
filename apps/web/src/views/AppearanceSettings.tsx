@@ -1,6 +1,7 @@
-// The look (docs/ui/settings.md): the theme, the accent colour, the calendar and, in the desktop app, the zoom.
+// The look (docs/ui/settings.md): the theme, the accent colour, tasks in their folder's, the calendar and,
+// in the desktop app, the zoom.
 
-import { useSetPrefs, useView } from "../session";
+import { usePrefs, useSetPrefs, useView } from "../session";
 import { useState } from "react";
 import { app, desktopOs } from "../api/http";
 import { type Hex } from "../domain/color";
@@ -26,6 +27,7 @@ const ACCENTS: ["emerald" | Preset, string][] = [
   ["indigo", "靛蓝"],
   ["purple", "紫"],
   ["pink", "粉"],
+  ["gray", "灰"],
 ];
 
 /** The last colour of the user's own dragged to, kept in the account a moment later: dragging makes one
@@ -36,6 +38,7 @@ export function Appearance() {
   const theme = useTheme();
   const grid = useTimeGridOn();
   const marks = useHolidayMarks();
+  const taskColors = usePrefs().task_colors !== false;
   const setPrefs = useSetPrefs();
   const setAccent = (accent: string) => {
     clearTimeout(resting);
@@ -86,6 +89,9 @@ export function Appearance() {
           {hue !== null && hue >= 10 && hue <= 100 && <p className="group-note">与逾期的红色、今天到期的琥珀色相近，可能难以区分</p>}
         </div>
       )}
+      <div className="group settings">
+        <Switch label="事项用文件夹的颜色" sub="勾选圆圈和日历中的事项用所在文件夹的颜色" on={taskColors} onChange={(on) => setPrefs({ task_colors: on })} />
+      </div>
       {app === "desktop" && <Zooms />}
       <h2 className="group-title">日历</h2>
       <div className="group settings">

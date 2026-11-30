@@ -21,6 +21,10 @@ time_grid?: boolean,
  */
 holidays?: boolean, 
 /**
+ * Whether tasks' marks are drawn in their folder's colour (docs/ui.md#事项的颜色).
+ */
+task_colors?: boolean, 
+/**
  * How many of a folder's most recently completed tasks stay in its list.
  */
 keep_done?: KeepDone, 

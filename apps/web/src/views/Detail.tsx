@@ -21,10 +21,11 @@ import { Check } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Icon } from "../ui/icons";
+import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useAddFiles, useAttachments } from "./attachments";
 import { Calendar as DatePicker, DueEditor, StartEditor, TimeRow } from "./due";
-import { FolderGlyph, styled } from "./folder-look";
+import { FolderGlyph, styled, useTaskColor } from "./folder-look";
 import { useMarks } from "./marks";
 import { folderUrl, useSelection } from "./nav";
 import { FolderPicker, TaskPicker } from "./pickers";
@@ -50,6 +51,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   const { board } = useView();
   const t = board.task(id);
   const actions = useTaskActions();
+  const color = useTaskColor();
   const commit = useCommit();
   const { snack } = useFeedback();
   const { pop } = useMarks();
@@ -100,7 +102,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
     <div className="detail" {...dropping.handlers}>
       {dropping.on && <div className="drop-cover">松开添加附件</div>}
       <div className="d-head" data-drag>
-        <Check status={status} large pop={pop === t.id} onToggle={() => actions.toggle(t)} />
+        <Check status={status} color={color(t)} large pop={pop === t.id} onToggle={() => actions.toggle(t)} />
         <div className="d-title-wrap">
           <Title key={t.id} task={t} onSave={(title) => update({ title })} />
           <div className="d-status">
@@ -526,6 +528,7 @@ function useFileDrop(task: TaskId, add: (files: File[]) => unknown) {
 }
 
 function Links({ board, list, onOpen, onRemove, onAdd, add }: { board: Board; list: Task[]; onOpen(t: Task): void; onRemove(t: Task): void; onAdd(): void; add: string }) {
+  const color = useTaskColor();
   return (
     <div className="group">
       {list.map((o) => {
@@ -533,7 +536,7 @@ function Links({ board, list, onOpen, onRemove, onAdd, add }: { board: Board; li
         return (
           <div key={o.id} className={`row dep ${status}`} onClick={() => onOpen(o)}>
             <div className="row-inner">
-              <span className={`dot ${status}`} />
+              <span {...tint(`dot ${status}`, color(o))} />
               <button type="button" className="dep-main">
                 <span className="dep-title">{o.title}</span>
                 <span className="dep-path">{board.place(o.folder_id)}</span>

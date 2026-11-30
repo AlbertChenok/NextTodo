@@ -3,4 +3,4 @@
 /**
  * An accent from the presets (docs/ui.md#颜色).
  */
-export type AccentPreset = "emerald" | "lime" | "cyan" | "blue" | "indigo" | "purple" | "pink";
+export type AccentPreset = "emerald" | "lime" | "cyan" | "blue" | "indigo" | "purple" | "pink" | "gray";

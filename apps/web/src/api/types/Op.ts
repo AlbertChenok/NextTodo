@@ -122,7 +122,7 @@ reminders?: DefaultReminders, } | { "op": "ai_job.delete", id: AiJobId,
  * Only while the job is as last changed then: what was seen of a tidying is taken only if it
  * is still what it suggests, not brought back by an undo or tidied again since.
  */
-if_updated_at?: number, } | { "op": "share.add", folder_id: FolderId, username: string, } | { "op": "share.remove", folder_id: FolderId, user_id: string, } | { "op": "prefs.set", reminders?: DefaultReminders | null, accent?: Accent | null, time_grid?: boolean | null, holidays?: boolean | null, keep_done?: KeepDone | null, add_to?: AddTo | null, 
+if_updated_at?: number, } | { "op": "share.add", folder_id: FolderId, username: string, } | { "op": "share.remove", folder_id: FolderId, user_id: string, } | { "op": "prefs.set", reminders?: DefaultReminders | null, accent?: Accent | null, time_grid?: boolean | null, holidays?: boolean | null, task_colors?: boolean | null, keep_done?: KeepDone | null, add_to?: AddTo | null, 
 /**
  * Only those not set yet: a device's own settings going into the account
  * (docs/ui/settings.md#跟着账号的设置).

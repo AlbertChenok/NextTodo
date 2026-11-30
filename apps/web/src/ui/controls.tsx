@@ -2,18 +2,35 @@ import { Check as CheckIcon, ChevronRight, ChevronsUpDown, Copy, type LucideIcon
 import { Select as Choice, DropdownMenu, RadioGroup, Switch as Toggle } from "radix-ui";
 import { type ReactNode, useContext, useState } from "react";
 import type { Status } from "../domain/board";
+import type { Hex } from "../domain/color";
 import { useBack } from "./back";
 import { useCopy } from "./clipboard";
 import { RootContext, Tip } from "./feedback";
 import { Icon } from "./icons";
+import { tint } from "./tint";
 
-/** The round check box of a task: solid ring when ready, dashed while waiting, filled when done, and
- * crossed when given up. */
-export function Check({ status, large, pop, left, onToggle }: { status: Status; large?: boolean; pop?: boolean; left?: number; onToggle(): void }) {
+/** The round check box of a task, in `color`, its folder's, or the theme's: solid ring when ready, dashed
+ * while waiting, filled when done, and crossed when given up. */
+export function Check({
+  status,
+  color,
+  large,
+  pop,
+  left,
+  onToggle,
+}: {
+  status: Status;
+  color: Hex | null;
+  large?: boolean;
+  pop?: boolean;
+  left?: number;
+  onToggle(): void;
+}) {
+  const look = tint(`check ${status}${large ? " lg" : ""}${pop ? " pop" : ""}`, color);
   return (
     <button
-      className={`check ${status}${large ? " lg" : ""}${pop ? " pop" : ""}`}
-      style={left === undefined ? undefined : { left }}
+      className={look.className}
+      style={left === undefined ? look.style : { ...look.style, left }}
       aria-label={status === "done" || status === "dropped" ? "标为待办" : "标为完成"}
       onClick={(e) => {
         e.stopPropagation();

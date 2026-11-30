@@ -16,7 +16,9 @@ import { usePrefs, useView } from "../session";
 import { Seg } from "../ui/controls";
 import { Tip } from "../ui/feedback";
 import { Icon } from "../ui/icons";
+import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
+import { useTaskColor } from "./folder-look";
 import { DayNote, DayNotes, daySpoken, useHolidayMarks } from "./daynote";
 import { useMarks } from "./marks";
 import { MonthTitles } from "./monthtitles";
@@ -110,6 +112,7 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick }, co
   const on = params.get("on");
   const timeGrid = useTimeGridOn();
   const marks = useHolidayMarks();
+  const color = useTaskColor();
   const [titled, setTitled] = useMonthTitles();
   // The panel's and the desktop widgets' month is written with titles, filling the window, as Android's
   // month widget, with no list under it: a title opens its task, and a day is picked to add to.
@@ -327,9 +330,9 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick }, co
                       <span className="cal-num">{d.getDate()}</span>
                       <DayNote date={iso} marks={marks} />
                       <span className="cal-dots">
-                        {dots.slice(0, 3).map((o, j) => (
-                          <i key={j} className={!o.later && dueKind(o.task.due!, now) === "overdue" ? "overdue" : undefined} />
-                        ))}
+                        {dots.slice(0, 3).map((o, j) =>
+                          !o.later && dueKind(o.task.due!, now) === "overdue" ? <i key={j} className="overdue" /> : <i key={j} {...tint("", color(o.task))} />,
+                        )}
                       </span>
                     </span>
                   </button>

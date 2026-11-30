@@ -9,6 +9,8 @@ import { dueAfterLabel, formatDue, startLabel } from "../domain/dates";
 import { plainRail, type RailRow, railLayout } from "../domain/rail";
 import { useKept } from "../kept";
 import { useWide } from "../ui/hooks";
+import { tint } from "../ui/tint";
+import { useTaskColor } from "./folder-look";
 import { MAX_LANES, type RowActions, dueClass } from "./rows";
 
 /** How many are listed before “还有 N 项”. */
@@ -38,6 +40,7 @@ export function useChains(board: Board) {
 export function Chain({ task: t, board, now, selected, actions }: { task: Task; board: Board; now: Date; selected: TaskId | null; actions: RowActions }) {
   const [all, setAll] = useState(false);
   const wide = useWide();
+  const color = useTaskColor();
   const after = board.order([t, ...board.openAfter(t)], () => false).slice(1);
   const shown = all ? after : after.slice(0, MOST);
   // The task's own row is above; its lines leave from the top, bending within the first item's height.
@@ -67,7 +70,7 @@ export function Chain({ task: t, board, now, selected, actions }: { task: Task; 
           <path d={`M${plainRail.x} 0 V${ITEM / 2}`} className="live" />
         )}
         {shown.map((a, i) => (
-          <circle key={a.id} cx={rail.x(a)} cy={i * ITEM + ITEM / 2} r={6} className={board.status(a)} />
+          <circle key={a.id} cx={rail.x(a)} cy={i * ITEM + ITEM / 2} r={6} {...tint(board.status(a), color(a))} />
         ))}
       </svg>
       {shown.map((a) => (

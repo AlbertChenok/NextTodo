@@ -436,13 +436,15 @@ pub struct SetPrefsArgs {
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
         with = "Option<String>",
-        description = "主题色：预设的 emerald（默认）、lime、cyan、blue、indigo、purple、pink，或自己调的 #rrggbb；null 改回默认；不给就不改"
+        description = "主题色：预设的 emerald（默认）、lime、cyan、blue、indigo、purple、pink、gray，或自己调的 #rrggbb；null 改回默认；不给就不改"
     )]
     pub accent: Option<Option<Accent>>,
     #[schemars(description = "日历里有没有时间轴视图，默认 true")]
     pub time_grid: Option<bool>,
     #[schemars(description = "日历里标不标国家规定的放假和补班，默认 true")]
     pub holidays: Option<bool>,
+    #[schemars(description = "事项的勾选圆圈和日历里的事项块用不用所在文件夹的颜色，默认 true")]
+    pub task_colors: Option<bool>,
     #[schemars(with = "Option<u8>", description = "文件夹里最近完成的几项划掉后留在原处，0–20，默认 0")]
     pub keep_done: Option<KeepDone>,
     #[serde(default, deserialize_with = "nullable")]

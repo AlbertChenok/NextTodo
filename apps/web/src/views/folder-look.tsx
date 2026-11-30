@@ -1,5 +1,6 @@
-// A folder's colour, a preset or one of the user's own, and its icon, a preset, shown on its icon alone
-// (docs/ui.md#文件夹的颜色和图标); and the dialog that chooses them.
+// A folder's colour, a preset or one of the user's own, and its icon, a preset, shown on its icon and,
+// as the settings have it, on its tasks' marks (docs/ui.md#文件夹的颜色和图标); and the dialog that
+// chooses them.
 
 import {
   Baby,
@@ -47,19 +48,22 @@ import {
   Wallet,
   Wrench,
 } from "lucide-react";
-import { type CSSProperties, useState } from "react";
+import { useState } from "react";
 import type { ColorPreset } from "../api/types/ColorPreset";
 import type { Folder } from "../api/types/Folder";
 import type { FolderColor } from "../api/types/FolderColor";
 import type { FolderIcon } from "../api/types/FolderIcon";
 import type { FolderId } from "../api/types/FolderId";
+import type { Task } from "../api/types/Task";
 import type { Board } from "../domain/board";
 import { type Hex, parseHex, roles } from "../domain/color";
-import { useCommit, useUndo } from "../session";
+import { inWidget } from "../desktop";
+import { useCommit, usePrefs, useUndo, useView } from "../session";
 import { Modal, useFeedback } from "../ui/feedback";
 import { ColorPicker } from "../ui/color-picker";
 import { Swatch } from "../ui/controls";
 import { Icon } from "../ui/icons";
+import { tint } from "../ui/tint";
 
 /** Where a colour of one's own starts from, when the folder has none to start from. */
 const BLUE: Hex = "#2071f3";
@@ -139,11 +143,23 @@ const GLYPHS = new Map(ICONS.map(([key, icon]) => [key, icon]));
 const glyph = (look: Pick<Folder, "icon">, shared: boolean): LucideIcon =>
   (look.icon && GLYPHS.get(look.icon)) || (shared ? FolderUsers : FolderDefault);
 
-/** What gives an element of `className` the colour `hex` as `--fc-*`, its look as is for none. */
-function tint(className: string, hex: Hex | null): { className: string; style?: CSSProperties } {
-  if (!hex) return { className };
-  const r = roles(hex);
-  return { className: `${className} fc`, style: { "--fc-light": r.light, "--fc-dark": r.dark } };
+/** The colour tasks in folder `f` take: the nearest one chosen, up from it. */
+function folderColor(board: Board, f: FolderId | null): Hex | null {
+  for (let id = f; id; ) {
+    const folder = board.folder(id);
+    const hex = folder?.color && hexOfColor(folder.color);
+    if (hex) return hex;
+    id = folder?.parent_id ?? null;
+  }
+  return null;
+}
+
+/** The colour of a task's marks (docs/ui.md#事项的颜色): its folder's, unless the settings say not, or
+ * the theme's. Desktop widgets keep their own colours. */
+export function useTaskColor(): (t: Task) => Hex | null {
+  const { board } = useView();
+  const on = usePrefs().task_colors !== false && !inWidget;
+  return (t) => (on ? folderColor(board, t.folder_id) : null);
 }
 
 /** What gives an element of `className` folder `f`'s colour. */

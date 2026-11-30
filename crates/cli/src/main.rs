@@ -192,6 +192,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             no_accent,
             time_grid,
             holidays,
+            task_colors,
             keep_done,
             add_to,
             no_add_to,
@@ -206,6 +207,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             let set = [
                 ("time_grid", time_grid.map(Value::from)),
                 ("holidays", holidays.map(Value::from)),
+                ("task_colors", task_colors.map(Value::from)),
                 ("keep_done", keep_done.map(Value::from)),
             ];
             for (key, value, clear) in cleared.into_iter().chain(set.into_iter().map(|(k, v)| (k, v, false))) {

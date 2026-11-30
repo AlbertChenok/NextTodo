@@ -90,5 +90,7 @@ export default defineConfig({
   test: {
     include: ["src/**/*.test.ts"],
     setupFiles: ["src/test-setup.ts"],
+    // Its ES modules import each other without file extensions, which Node refuses: bundled as the app has it.
+    server: { deps: { inline: ["@material/material-color-utilities"] } },
   },
 });

@@ -19,7 +19,7 @@ import {
 } from "@xyflow/react";
 import "./graph.css";
 import { CalendarClock, Check as CheckIcon, Clock, Folder as FolderIcon, Link } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
@@ -29,7 +29,9 @@ import { useView } from "../session";
 import { useBack } from "../ui/back";
 import { useFeedback } from "../ui/feedback";
 import { Icon, Inbound } from "../ui/icons";
+import { blockTint } from "../ui/tint";
 import { useTaskActions } from "./actions";
+import { useTaskColor } from "./folder-look";
 import { useBatch } from "./batch";
 import { type Layout, type Size, edgeKey, layout, widest } from "./graph-layout";
 import { QuickAdd } from "./quick-add";
@@ -42,7 +44,7 @@ const NODE_HEIGHT = 60;
 /** How far the first view may zoom out to show everything, while titles stay readable. */
 const MIN_START_ZOOM = 0.8;
 
-type TaskNode = Node<{ task: Task; className: string; folder?: string; meta?: ReactNode; people?: ReactNode; onClick(): void }, "task">;
+type TaskNode = Node<{ task: Task; className: string; style?: CSSProperties; folder?: string; meta?: ReactNode; people?: ReactNode; onClick(): void }, "task">;
 type DepEdge = FlowEdge<{ d: string; marker: string }, "dep">;
 
 const nodeTypes = { task: TaskNodeView };
@@ -63,6 +65,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
   const [showing, revealed] = useShowing(folder);
   const batch = useBatch();
   const actions = useTaskActions();
+  const color = useTaskColor();
   const { selected } = useSelection();
   const { confirm } = useFeedback();
   const flow = useReactFlow();
@@ -221,7 +224,8 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
       .filter(Boolean)
       .join(" ");
     const folder = outside ? board.folderName(t.folder_id) : undefined;
-    nodes.push({ id: t.id, type: "task", position: at, ...laid!.node, handles, data: { task: t, className, folder, meta, people, onClick: () => tap(t) } });
+    const look = blockTint(className, outside ? null : color(t));
+    nodes.push({ id: t.id, type: "task", position: at, ...laid!.node, handles, data: { task: t, ...look, folder, meta, people, onClick: () => tap(t) } });
   }
   const edges: DepEdge[] = s.edges.flatMap((e) => {
     const d = laid?.paths.get(edgeKey(e));
@@ -327,7 +331,7 @@ function TaskNodeView({ data, width, height }: NodeProps<TaskNode>) {
   return (
     <>
       <Handle type="target" position={Position.Top} isConnectable={false} />
-      <button className={data.className} style={{ width, height }} onClick={data.onClick}>
+      <button className={data.className} style={{ ...data.style, width, height }} onClick={data.onClick}>
         {data.folder && (
           <span className="n-folder">
             <Icon of={FolderIcon} size={12} />

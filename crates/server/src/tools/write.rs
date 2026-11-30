@@ -1003,8 +1003,17 @@ pub fn style(w: &WriteCx, a: StyleArgs) -> Result<Write, ApiError> {
 /// Changes the settings that go with the account (docs/ui/settings.md#跟着账号的设置): those given.
 pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
     let invalid = |e: String| ApiError::invalid(e, None);
-    let some = [a.remind_timed.is_some(), a.remind_dated.is_some(), a.accent.is_some(), a.time_grid.is_some()];
-    if !some.contains(&true) && a.holidays.is_none() && a.keep_done.is_none() && a.add_to.is_none() {
+    let some = [
+        a.remind_timed.is_some(),
+        a.remind_dated.is_some(),
+        a.accent.is_some(),
+        a.time_grid.is_some(),
+        a.holidays.is_some(),
+        a.task_colors.is_some(),
+        a.keep_done.is_some(),
+        a.add_to.is_some(),
+    ];
+    if !some.contains(&true) {
         return Err(invalid("至少给一项设置".into()));
     }
     let reminders = if a.remind_timed.is_none() && a.remind_dated.is_none() {
@@ -1050,6 +1059,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         accent: a.accent,
         time_grid: a.time_grid.map(Some),
         holidays: a.holidays.map(Some),
+        task_colors: a.task_colors.map(Some),
         keep_done: a.keep_done.map(Some),
         add_to,
         if_unset: false,

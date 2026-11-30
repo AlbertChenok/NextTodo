@@ -83,6 +83,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         format!("主题色：{accent}"),
         format!("时间轴视图：{}", words(on(p.time_grid))),
         format!("放假和补班：{}", words(on(p.holidays))),
+        format!("事项用文件夹的颜色：{}", words(on(p.task_colors))),
         format!("保留最近完成的事项：{keep_done} 项"),
         format!("快速添加到：{}", if gone { "固定的文件夹已不在，改用默认位置" } else { add_to.as_deref().unwrap_or("上次选的文件夹") }),
     ];
@@ -92,6 +93,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "accent": accent,
         "time_grid": on(p.time_grid),
         "holidays": on(p.holidays),
+        "task_colors": on(p.task_colors),
         "keep_done": keep_done,
         "add_to": add_to,
     });

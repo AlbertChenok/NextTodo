@@ -10,8 +10,9 @@ import { useView } from "../session";
 import { Box } from "../ui/controls";
 import { Modal } from "../ui/feedback";
 import { Icon } from "../ui/icons";
+import { tint } from "../ui/tint";
 import { Crumbs } from "./crumbs";
-import { FolderGlyph } from "./folder-look";
+import { FolderGlyph, useTaskColor } from "./folder-look";
 import { FolderName } from "./share";
 
 /** Picks a folder or the root, checking `current`: to add to, the one picked so far; to move to, where
@@ -143,6 +144,7 @@ export function TaskPicker({
   const at = board.hasFolder(nav.folder) && (board.sharedRoot(nav.folder) ?? null) === top ? nav.folder : top;
   const go = (folder: FolderId | null, move: "forth" | "back") => setNav({ folder, move });
   const field = useRef<HTMLLabelElement>(null);
+  const color = useTaskColor();
   const searching = query.trim() !== "";
   // Another folder, or back at the root as this one went, and the results or the folder again, from
   // the top: of the modal's body, which scrolls, and nothing around it, the panel still sliding in.
@@ -159,7 +161,7 @@ export function TaskPicker({
     return (
       <button key={t.id} className={`row dep ${status}`} disabled={!!loop} onClick={() => (onPick(t), onClose())}>
         <div className="row-inner">
-          <span className={`dot ${status}`} />
+          <span {...tint(`dot ${status}`, color(t))} />
           <span className="dep-main">
             <span className="dep-title">{t.title}</span>
             {note && <span className="dep-path">{note}</span>}

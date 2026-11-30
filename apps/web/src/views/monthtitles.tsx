@@ -7,8 +7,10 @@ import { openMain } from "../desktop";
 import { cmp } from "../domain/board";
 import { fit, weekBlocks } from "../domain/timegrid";
 import { useWide } from "../ui/hooks";
+import { blockTint } from "../ui/tint";
 import { DayNote, daySpoken, useHolidayMarks } from "./daynote";
 import { useTaskActions } from "./actions";
+import { useTaskColor } from "./folder-look";
 import { DayBlock, keyOf } from "./timegrid";
 
 /** A title's line, `.tg-label`'s with the gap above it. */
@@ -42,6 +44,7 @@ export function MonthTitles({
   const precise = useWide() || fill;
   const actions = useTaskActions();
   const marks = useHolidayMarks();
+  const color = useTaskColor();
   const blocks = weekBlocks(board, days, now);
   const grid = useRef<HTMLDivElement>(null);
   // As many lines as there is room for under a day's number, one at least: the days are as high as each
@@ -98,7 +101,7 @@ export function MonthTitles({
                 // Tab goes through the picked day's alone, the arrow keys to the others.
                 <DayBlock key={keyOf(b)} block={b} now={now} actions={actions} label tabIndex={d === picked ? 0 : -1} />
               ) : (
-                <span key={keyOf(b)} className={`tg-label ${b.look}`}>
+                <span key={keyOf(b)} {...blockTint(`tg-label ${b.look}`, color(b.task))}>
                   {b.task.title}
                 </span>
               ),
