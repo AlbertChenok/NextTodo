@@ -3,7 +3,7 @@
 
 import { ChevronLeft, ChevronRight, LetterText } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useLocation, useSearchParams } from "wouter";
 import { completionKey } from "../domain/apply";
 import { type DoneOn, type DueOn, agenda, doneByDay, droppedByDay, dueBetween, heat, lateness, overdue } from "../domain/calendar";
@@ -100,8 +100,24 @@ function turned(date: string, view: CalendarView, by: number): string {
   return isoDate(new Date(y, m, Math.min(d.getDate(), last)));
 }
 
-/** The calendar in `view`, which the year turns into the month of a day picked in it. */
-export function CalendarBody({ now, view, onView, pick: { picked, at, pick }, compact = false }: { now: Date; view: CalendarView; onView(v: CalendarView): void; pick: CalendarPick; compact?: boolean }) {
+/** The calendar in `view`, which the year turns into the month of a day picked in it. In the main
+ * window on a computer, its month and the buttons beside it go into the page's `head`, once there, and
+ * the month written with titles fills the height. */
+export function CalendarBody({
+  now,
+  view,
+  onView,
+  pick: { picked, at, pick },
+  compact = false,
+  head,
+}: {
+  now: Date;
+  view: CalendarView;
+  onView(v: CalendarView): void;
+  pick: CalendarPick;
+  compact?: boolean;
+  head?: HTMLElement | null;
+}) {
   const { board } = useView();
   // A view and a day in it, as the “时间轴” widget and the panel link to them (`?view=time&on=2026-11-26`):
   // taken once, the link then put away.
@@ -221,34 +237,39 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick }, co
   useLayoutEffect(() => {
     if (view !== "time") top.current!.scrollIntoView({ block: "nearest" });
   }, [view]);
+  const headed = head !== undefined;
+  const classes = ["cal-page", view === "time" ? "time" : titles && "titles", titles && compact && "fill", titles && headed && "stretch", headed && "headed"].filter(Boolean).join(" ");
+  const bar = (
+    <div className="cal-bar">
+      <span aria-live="polite">{view === "year" ? `${shown.getFullYear()}年` : `${shown.getFullYear()}年${shown.getMonth() + 1}月`}</span>
+      {view === "month" && !compact && (
+        <Tip label="显示标题">
+          <button type="button" className="icon-btn sm" aria-pressed={titled} onClick={() => setTitled(!titled)}>
+            <Icon of={LetterText} size={18} />
+          </button>
+        </Tip>
+      )}
+      {!current && (
+        <button type="button" className="text-btn" onClick={() => setPicked(today)}>
+          今天
+        </button>
+      )}
+      <Tip label={view === "year" ? "上一年" : view === "month" ? "上个月" : "上一周"}>
+        <button type="button" className="icon-btn sm" onClick={() => step(-1, -grid.current!.offsetWidth / 4)}>
+          <Icon of={ChevronLeft} size={18} />
+        </button>
+      </Tip>
+      <Tip label={view === "year" ? "下一年" : view === "month" ? "下个月" : "下一周"}>
+        <button type="button" className="icon-btn sm" onClick={() => step(1, grid.current!.offsetWidth / 4)}>
+          <Icon of={ChevronRight} size={18} />
+        </button>
+      </Tip>
+    </div>
+  );
   return (
-    <div className={`cal-page${view === "time" ? " time" : titles ? " titles" : ""}${titles && compact ? " fill" : ""}`}>
+    <div className={classes}>
       <div ref={top} className="cal-top" />
-      <div className="cal-bar">
-        <span aria-live="polite">{view === "year" ? `${shown.getFullYear()}年` : `${shown.getFullYear()}年${shown.getMonth() + 1}月`}</span>
-        {view === "month" && !compact && (
-          <Tip label="显示标题">
-            <button type="button" className="icon-btn sm" aria-pressed={titled} onClick={() => setTitled(!titled)}>
-              <Icon of={LetterText} size={18} />
-            </button>
-          </Tip>
-        )}
-        {!current && (
-          <button type="button" className="text-btn" onClick={() => setPicked(today)}>
-            今天
-          </button>
-        )}
-        <Tip label={view === "year" ? "上一年" : view === "month" ? "上个月" : "上一周"}>
-          <button type="button" className="icon-btn sm" onClick={() => step(-1, -grid.current!.offsetWidth / 4)}>
-            <Icon of={ChevronLeft} size={18} />
-          </button>
-        </Tip>
-        <Tip label={view === "year" ? "下一年" : view === "month" ? "下个月" : "下一周"}>
-          <button type="button" className="icon-btn sm" onClick={() => step(1, grid.current!.offsetWidth / 4)}>
-            <Icon of={ChevronRight} size={18} />
-          </button>
-        </Tip>
-      </div>
+      {!headed ? bar : head && createPortal(bar, head)}
       <div
         ref={grid}
         className="cal-swipe"
@@ -297,7 +318,7 @@ export function CalendarBody({ now, view, onView, pick: { picked, at, pick }, co
                 <span key={w}>{w}</span>
               ))}
             </div>
-            <MonthTitles days={isoDays} month={shown.getMonth()} today={today} picked={picked} now={now} fill={compact} onPick={setPicked} onMove={(e, d) => move(e, day(d))} />
+            <MonthTitles days={isoDays} month={shown.getMonth()} today={today} picked={picked} now={now} fill={compact || headed} onPick={setPicked} onMove={(e, d) => move(e, day(d))} />
           </>
         ) : (
           <>

@@ -33,6 +33,13 @@
 .cal-page.time .tg-head { top: var(--bar); }
 .cal-page.titles:not(.fill) .cal-week { position: sticky; top: var(--bar); z-index: 5; background: var(--surface); }
 .cal-page.titles:not(.fill) .cal-titled-day { scroll-margin-top: calc(var(--bar) + 28px); }
+/* On a computer the month and its buttons are beside the page's title (docs/ui/calendar.md), and what
+   stays on top while the calendar scrolls stays at its top. */
+.cal-page.headed:is(.time, .titles) { --bar: 0px; }
+.head-bar { flex: 1 0 auto; display: flex; }
+.head-bar .cal-bar { flex: 1; margin: 0; }
+/* In the views no wider than the settings, a line of its own under the title, which has no room for it. */
+.main-head.narrow .head-bar { order: 1; flex-basis: 100%; }
 .cal-bar > span { flex: 1; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cal-page .cal-week, .cal-grid { margin: 0 12px; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -101,7 +108,6 @@
 .cal-page.titles .cal-week { margin: 0; }
 .cal-titles { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .cal-titled { position: relative; min-width: 0; height: 92px; display: flex; flex-direction: column; gap: 2px; padding: 2px 2px 0; border-top: 1px solid var(--outline-variant); overflow: hidden; cursor: pointer; }
-.desk .cal-titled { height: 112px; }
 .cal-titled.today::before { content: ""; position: absolute; inset: 0; background: var(--primary); opacity: .05; pointer-events: none; }
 .cal-titled.picked::after { content: ""; position: absolute; inset: 1px; border-radius: 10px; box-shadow: inset 0 0 0 2px var(--primary); pointer-events: none; }
 /* What is written with the day under its number: a phone's cells, and a computer's beside both side
@@ -121,7 +127,11 @@
 .cal-page.fill .cal-week span { height: 22px; }
 .cal-page.fill .cal-swipe { flex: 1; display: flex; flex-direction: column; }
 .cal-page.fill .cal-titles { flex: 1; grid-auto-rows: minmax(40px, 1fr); }
-.cal-page.fill .cal-titled { height: auto; }
+.cal-page:is(.fill, .stretch) .cal-titled { height: auto; }
+/* The weeks share the height of the page, the list of the day picked under it, out of sight. */
+.cal-page.stretch { height: 100%; }
+.cal-page.stretch .cal-swipe { min-height: 100%; display: flex; flex-direction: column; }
+.cal-page.stretch .cal-titles { flex: 1; grid-auto-rows: minmax(92px, 1fr); }
 .cal-page.fill .cal-titled-day { flex-direction: row; align-items: baseline; gap: 2px; }
 .cal-page.fill .cal-titled-day :is(.cal-num, .day-mark) { flex: none; }
 .cal-page.fill .cal-titled-day .day-mark { position: static; margin-left: auto; }

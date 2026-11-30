@@ -19,7 +19,7 @@ import { Crumbs } from "./crumbs";
 import { Detail } from "./Detail";
 import { useTreeDrag } from "./drag";
 import { FolderContextMenu, FolderMenu, usePlaceFolder } from "./FolderMenu";
-import { CalendarBody, CalendarViewSeg, useCalendarPick, useCalendarView } from "./calendar";
+import { CalendarBody, CalendarViewSeg, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar";
 import { setClosedFolders, setFolderClosed, useClosedFolders } from "./closed-folders";
 import { DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, NextFilter, SearchResults } from "./lists";
 import { QuickAdd } from "./quick-add";
@@ -201,18 +201,24 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
 function CalendarPage({ now }: { now: Date }) {
   const [view, setView] = useCalendarView();
   const pick = useCalendarPick(now, view);
+  const [titled] = useMonthTitles();
+  // Where the month and the buttons beside it go: beside the title, to leave the calendar the height.
+  const [head, setHead] = useState<HTMLDivElement | null>(null);
   return (
     <Page
       title="日历"
       actions={
-        <div className="head-actions">
-          <CalendarViewSeg />
-        </div>
+        <>
+          <div ref={setHead} className="head-bar" />
+          <div className="head-actions">
+            <CalendarViewSeg />
+          </div>
+        </>
       }
       add={<QuickAdd key="calendar" on={pick.picked} at={pick.at} hide={view === "year"} />}
-      narrow={view !== "time"}
+      narrow={view !== "time" && !(view === "month" && titled)}
     >
-      <CalendarBody now={now} view={view} onView={setView} pick={pick} />
+      <CalendarBody now={now} view={view} onView={setView} pick={pick} head={head} />
     </Page>
   );
 }
