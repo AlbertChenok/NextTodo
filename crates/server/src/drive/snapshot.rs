@@ -77,7 +77,7 @@ const TABLES: &[(&str, Kept)] = &[
     // A new one is given by whoever reads the snapshot.
     ("epoch", Kept::Partly(&[("id", None), ("value", Some("''"))])),
     ("server_settings", Kept::Partly(&[("id", None), ("compress_images", Some("1"))])),
-    ("ai_settings", Kept::Shared),
+    ("ai_configs", Kept::Shared),
     ("deliveries", Kept::Own),
     ("invites", Kept::Own),
     ("sync_runs", Kept::Own),

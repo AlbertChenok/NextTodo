@@ -2,10 +2,17 @@
 
 use super::{
     AiJobId, Date, DefaultReminders, Description, Due, DueAfter, FolderColor, FolderIcon, FolderId, JobText, LocalTime, Occurrence, Remind,
-    RemindAt, TaskId, Time, Title, nullable,
+    RemindAt, TaskId, Time, Title, line, nullable,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
+
+text_type!(
+    /// What the user calls one of their model configs (docs/ai.md#模型配置); without one, it goes by
+    /// its provider's name.
+    AiConfigName,
+    |s| line(s, "名字", 20)
+);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]

@@ -110,7 +110,7 @@ impl Local {
                 // Not syncing, as after a restore of a whole database, no settings are synced through a drive
                 // (docs/ai.md#保存位置和安全): none to be changed here, nor left organizing.
                 if !syncing {
-                    c.execute("DELETE FROM ai_settings", [])?;
+                    c.execute("DELETE FROM ai_configs", [])?;
                 }
                 Ok((user, db::epoch(c)?))
             },
@@ -243,7 +243,7 @@ pub(crate) fn local_user(c: &mut Connection, now: i64) -> Result<String, ApiErro
     )?;
     tx.execute("DELETE FROM invites", [])?;
     // Sealed with a server's key, which the app doesn't have.
-    tx.execute("DELETE FROM ai_settings WHERE sealed", [])?;
+    tx.execute("DELETE FROM ai_configs WHERE sealed", [])?;
     tx.commit()?;
     Ok(id)
 }

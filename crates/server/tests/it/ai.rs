@@ -71,6 +71,21 @@ fn config() -> Value {
     json!({ "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "model-a", "thinking": "off", "api_key": "sk-test-1234" })
 }
 
+/// The id `one` gives a config, and another.
+const CONFIG: &str = "01900000-0000-7000-8000-000000000001";
+const OTHER: &str = "01900000-0000-7000-8000-000000000002";
+
+/// `c` as one of the user's configs, by `CONFIG`.
+fn one(mut c: Value) -> Value {
+    c["id"] = CONFIG.into();
+    c
+}
+
+/// The user's configs: `c` alone, in use.
+fn settings(c: Value) -> Value {
+    json!({ "configs": [one(c)], "active": CONFIG })
+}
+
 /// A server keeping keys with its own, and organizing jobs.
 fn server() -> (TestApp, Arc<Fake>) {
     let fake = Arc::new(Fake::default());
@@ -116,9 +131,9 @@ async fn a_job_becomes_tasks_and_undoing_that_gives_it_back() {
     let s = t.admin().await;
     t.ok(&s, "add", json!({ "title": "买材料", "folder": "/手工", "due": "2026-11-06" })).await;
     let folder = t.snapshot(&s).await["folders"][0]["id"].as_str().unwrap().to_owned();
-    let put = t.call("PUT", "/ai/settings", Some(&s), Some(config())).await;
+    let put = t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
     assert_eq!(put.status, StatusCode::OK, "{}", put.body);
-    assert_eq!(put.body["key_end"], "1234");
+    assert_eq!(put.body["configs"][0]["key_end"], "1234");
 
     fake.answer(Ok(r#"```json
 {"tasks": [{"ref": "a", "title": "写初稿", "description": "- [ ] 引言", "after": [1]},
@@ -178,7 +193,7 @@ async fn calendar_dates_are_for_organizing_applying_is_for_tidying_and_times_nee
     let fake = Arc::new(Fake::default());
     let t = TestApp::with_ai(Ai::new(Some(SecretKey::from_base64(KEY).unwrap()), fake.clone()));
     let s = t.admin().await;
-    t.call("PUT", "/ai/settings", Some(&s), Some(config())).await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
     for (fields, field) in [
         (json!({ "day": "2026-02-29" }), None),
         (json!({ "day": "2026-11-4" }), None),
@@ -205,7 +220,7 @@ async fn calendar_dates_are_for_organizing_applying_is_for_tidying_and_times_nee
 async fn a_calendar_job_keeps_its_day_and_time_when_retried() {
     let (t, fake) = server();
     let s = t.admin().await;
-    t.call("PUT", "/ai/settings", Some(&s), Some(config())).await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
     for (time, expected) in [(None, "2026-11-30 星期一"), (Some("13:00"), "2026-11-30 星期一 13:00")] {
         let job = id();
         let mut op = create(&job, "寄发票", None);
@@ -240,7 +255,7 @@ async fn a_calendar_job_keeps_its_day_and_time_when_retried() {
 async fn a_jobs_attachments_go_to_its_task_and_back_with_undo() {
     let (t, fake) = server();
     let s = t.admin().await;
-    t.call("PUT", "/ai/settings", Some(&s), Some(config())).await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
     let attachments = |snap: &Value| -> Vec<(Value, Value)> {
         snap["attachments"].as_array().unwrap().iter().map(|a| (a["task_id"].clone(), a["job_id"].clone())).collect()
     };
@@ -273,7 +288,7 @@ async fn a_model_that_sees_pictures_is_shown_the_jobs_and_puts_its_attachments_u
     let s = t.admin().await;
     let mut seeing = config();
     seeing["vision"] = true.into();
-    assert_eq!(t.call("PUT", "/ai/settings", Some(&s), Some(seeing)).await.body["vision"], true);
+    assert_eq!(t.call("PUT", "/ai/settings", Some(&s), Some(settings(seeing))).await.body["configs"][0]["vision"], true);
     let job = id();
     // Added in this order; the PDF and the AVIF are not shown, only named.
     let files = [("图片 1.png", "image/png"), ("合同.pdf", "application/pdf"), ("图片 2.avif", "image/avif")];
@@ -311,7 +326,7 @@ async fn pictures_alone_are_organized_and_with_none_shown_the_job_fails_unasked(
     let s = t.admin().await;
     let mut seeing = config();
     seeing["vision"] = true.into();
-    t.call("PUT", "/ai/settings", Some(&s), Some(seeing)).await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(seeing))).await;
     let with_picture = async |job: &str| {
         let a = id();
         t.upload(&s, &a, "image/png", b"png").await;
@@ -324,7 +339,7 @@ async fn pictures_alone_are_organized_and_with_none_shown_the_job_fails_unasked(
     assert_eq!(titles(&snap), ["交报销"]);
     assert_eq!(fake.pictures()[0].len(), 1);
 
-    t.call("PUT", "/ai/settings", Some(&s), Some(config())).await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
     let job = id();
     with_picture(&job).await;
     until(&t, &s, |s| job_state(s, &job) == Some(("failed".into(), json!("没有原文，模型又看不到图片")))).await;
@@ -335,7 +350,7 @@ async fn pictures_alone_are_organized_and_with_none_shown_the_job_fails_unasked(
 async fn testing_says_whether_the_model_sees_pictures() {
     let (t, fake) = server();
     let s = t.admin().await;
-    let test = async || t.call("POST", "/ai/test", Some(&s), Some(config())).await.body;
+    let test = async || t.call("POST", "/ai/test", Some(&s), Some(one(config()))).await.body;
     fake.answer(Ok(r#"{"ok": true}"#));
     fake.answer(Ok(r#"{"color": "红色"}"#));
     assert_eq!(test().await["vision"], true);
@@ -363,7 +378,7 @@ async fn a_tidying_suggests_and_what_is_taken_goes_with_it_in_one_change() {
     let folder = snap["folders"][0]["id"].as_str().unwrap().to_owned();
     let task = |title: &str| snap["tasks"].as_array().unwrap().iter().find(|t| t["title"] == title).unwrap()["id"].clone();
     let (site, doc) = (task("官网"), task("写官网文档"));
-    t.call("PUT", "/ai/settings", Some(&s), Some(config())).await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
 
     fake.answer(Ok(r#"{"suggestions": [
         {"number": 1, "title": "建好官网", "description": "做一个官网。", "reason": "标题以动作开头，描述改成书面语"},
@@ -429,7 +444,7 @@ async fn a_tidying_suggests_and_what_is_taken_goes_with_it_in_one_change() {
 async fn a_failed_job_says_why_and_can_be_retried() {
     let (t, fake) = server();
     let s = t.admin().await;
-    t.call("PUT", "/ai/settings", Some(&s), Some(config())).await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
     let job = id();
     let failed = |reason: &'static str| {
         let job = job.clone();
@@ -466,7 +481,7 @@ async fn what_a_job_asks_of_tasks_there_are_is_left_with_it_for_tidying() {
     let (t, fake) = server();
     let s = t.admin().await;
     t.ok(&s, "add", json!({ "title": "买牛奶" })).await;
-    t.call("PUT", "/ai/settings", Some(&s), Some(config())).await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
     let left = |job: &str| {
         let job = job.to_owned();
         move |s: &Value| job_state(s, &job) == Some(("failed".into(), json!("这里只能新建事项，修改已有事项请用 AI 整理事项")))
@@ -551,7 +566,7 @@ async fn what_a_job_asks_of_tasks_there_are_is_left_with_it_for_tidying() {
 async fn tasks_given_a_due_date_and_no_reminders_get_the_asking_devices_defaults() {
     let (t, fake) = server();
     let s = t.admin().await;
-    t.call("PUT", "/ai/settings", Some(&s), Some(config())).await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
     let mut beyond = create(&id(), "交报告", None);
     beyond["reminders"] = json!({ "timed": [], "dated": [{ "days": 31, "time": "09:00" }] });
     let r = t.mutate(&s, json!([beyond])).await;
@@ -605,7 +620,7 @@ async fn a_tidying_gives_the_defaults_to_new_tasks_and_ones_it_first_gives_a_due
     t.ok(&s, "add", json!({ "title": "交房租", "folder": "/工作", "due": "2026-11-10" })).await;
     t.ok(&s, "add", json!({ "title": "报销", "folder": "/工作", "due_after": "7d 18:00", "remind": 60, "after": ["#1"] })).await;
     let folder = t.snapshot(&s).await["folders"][0]["id"].as_str().unwrap().to_owned();
-    t.call("PUT", "/ai/settings", Some(&s), Some(config())).await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
     fake.answer(Ok(r#"{"suggestions": [
         {"number": 1, "due": "2026-11-08 17:00", "reason": "周五交"},
         {"number": 2, "due": "2026-11-12", "reason": "推迟"},
@@ -669,7 +684,7 @@ async fn a_device_hands_its_settings_over_for_one_job() {
 async fn deleting_a_job_being_organized_throws_its_result_away() {
     let (t, fake) = server();
     let s = t.admin().await;
-    t.call("PUT", "/ai/settings", Some(&s), Some(config())).await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
     let release = fake.hold();
     fake.answer(Ok(r#"{"tasks": [{"title": "甲"}]}"#));
     fake.answer(Ok(r#"{"tasks": [{"title": "乙"}]}"#));
@@ -755,7 +770,7 @@ async fn settings_are_each_users_own_and_the_key_stays_sealed() {
     let plain = TestApp::new();
     let s = plain.admin().await;
     assert_eq!(plain.call("GET", "/ai/providers", Some(&s), None).await.body["sync"], Value::Null);
-    assert_eq!(plain.call("PUT", "/ai/settings", Some(&s), Some(config())).await.status, StatusCode::CONFLICT);
+    assert_eq!(plain.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await.status, StatusCode::CONFLICT);
 
     let (t, _) = server();
     let alice = t.admin().await;
@@ -763,26 +778,100 @@ async fn settings_are_each_users_own_and_the_key_stays_sealed() {
     let providers = t.call("GET", "/ai/providers", Some(&alice), None).await.body;
     assert_eq!(providers["sync"], "server");
     assert_eq!(providers["providers"][0]["id"], "deepseek");
-    t.call("PUT", "/ai/settings", Some(&alice), Some(config())).await;
+    t.call("PUT", "/ai/settings", Some(&alice), Some(settings(config()))).await;
     assert_eq!(t.call("GET", "/ai/settings", Some(&bob), None).await.body, Value::Null);
-    let without_key = json!({ "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "model-b", "thinking": "high" });
-    assert_eq!(t.call("PUT", "/ai/settings", Some(&bob), Some(without_key.clone())).await.status, StatusCode::BAD_REQUEST);
-    let responses = json!({ "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "model-b", "thinking": "high", "format": "responses" });
-    assert_eq!(t.call("PUT", "/ai/settings", Some(&alice), Some(responses)).await.status, StatusCode::BAD_REQUEST);
-    let kept = t.call("PUT", "/ai/settings", Some(&alice), Some(without_key)).await.body;
+    let without_key =
+        json!({ "id": CONFIG, "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "model-b", "thinking": "high" });
+    let both = |first: Value, active: &str| {
+        let second = json!({ "id": OTHER, "name": "贵的", "provider": "openai", "base_url": "https://api.openai.com/v1", "model": "gpt-x", "thinking": "off", "api_key": "sk-other-5678" });
+        json!({ "configs": [first, second], "active": active })
+    };
+    // Bob has no key kept for it.
+    assert_eq!(t.call("PUT", "/ai/settings", Some(&bob), Some(both(without_key.clone(), OTHER))).await.status, StatusCode::BAD_REQUEST);
+    let responses = json!({ "id": CONFIG, "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "model-b", "thinking": "high", "format": "responses" });
+    assert_eq!(t.call("PUT", "/ai/settings", Some(&alice), Some(both(responses, OTHER))).await.status, StatusCode::BAD_REQUEST);
+    // Not a list to keep: the one in use not among them, one twice, none at all.
+    for bad in [
+        json!({ "configs": [one(config())], "active": OTHER }),
+        json!({ "configs": [one(config()), one(config())], "active": CONFIG }),
+        json!({ "configs": [], "active": CONFIG }),
+    ] {
+        assert_eq!(t.call("PUT", "/ai/settings", Some(&alice), Some(bad.clone())).await.status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let kept = t.call("PUT", "/ai/settings", Some(&alice), Some(both(without_key, OTHER))).await.body;
     assert_eq!(
         kept,
-        json!({ "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "model-b", "thinking": "high", "vision": false, "format": "chat", "key_end": "1234" })
+        json!({ "configs": [
+            { "id": CONFIG, "name": null, "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "model-b", "thinking": "high", "vision": false, "format": "chat", "key_end": "1234" },
+            { "id": OTHER, "name": "贵的", "provider": "openai", "base_url": "https://api.openai.com/v1", "model": "gpt-x", "thinking": "off", "vision": false, "format": "chat", "key_end": "5678" },
+        ], "active": OTHER })
     );
-    // Listed with the key kept, and before a model is picked.
-    let models = t.call("POST", "/ai/models", Some(&alice), Some(json!({ "base_url": "https://api.deepseek.com" }))).await;
+    assert_eq!(t.call("GET", "/ai/settings", Some(&alice), None).await.body, kept);
+    // Listed with the key kept for the config, and before a model is picked; without one, a key is needed.
+    let models = t.call("POST", "/ai/models", Some(&alice), Some(json!({ "base_url": "https://api.deepseek.com", "id": CONFIG }))).await;
     assert_eq!(models.body["models"], json!(["model-a", "model-b"]));
+    let unkept = t.call("POST", "/ai/models", Some(&alice), Some(json!({ "base_url": "https://api.deepseek.com" }))).await;
+    assert_eq!(unkept.status, StatusCode::BAD_REQUEST);
 
-    let sealed: Vec<u8> = t.state.db.call(|c| Ok(c.query_row("SELECT api_key FROM ai_settings", [], |r| r.get(0))?)).await.unwrap();
+    let sealed: Vec<u8> =
+        t.state.db.call(|c| Ok(c.query_row("SELECT api_key FROM ai_configs WHERE id = ?1", [CONFIG], |r| r.get(0))?)).await.unwrap();
     assert!(!sealed.windows(4).any(|w| w == b"1234"));
 
     assert_eq!(t.call("DELETE", "/ai/settings", Some(&alice), None).await.status, StatusCode::NO_CONTENT);
     assert_eq!(t.call("GET", "/ai/settings", Some(&alice), None).await.body, Value::Null);
+}
+
+/// The server's key changed: the keys it can't open are given again one config at a time, and the
+/// others can be changed or deleted meanwhile.
+#[tokio::test]
+async fn keys_the_server_cannot_open_are_given_again_one_config_at_a_time() {
+    let (t, _) = server();
+    let s = t.admin().await;
+    let me = t.me(&s).await;
+    let other = json!({ "id": OTHER, "provider": "openai", "base_url": "https://api.openai.com/v1", "model": "gpt-x", "thinking": "off" });
+    let mut keyed = other.clone();
+    keyed["api_key"] = "sk-other-5678".into();
+    t.call("PUT", "/ai/settings", Some(&s), Some(json!({ "configs": [one(config()), keyed], "active": CONFIG }))).await;
+    let old = SecretKey::from_base64("ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=").unwrap();
+    t.state.db.call(move |c| Ok(c.execute("UPDATE ai_configs SET api_key = ?1", [old.seal(&me, "sk-old-0000")])?)).await.unwrap();
+    let ends = |v: &Value| v["configs"].as_array().unwrap().iter().map(|c| c["key_end"].clone()).collect::<Vec<_>>();
+    assert_eq!(ends(&t.call("GET", "/ai/settings", Some(&s), None).await.body), [Value::Null, Value::Null]);
+
+    let given = t.call("PUT", "/ai/settings", Some(&s), Some(json!({ "configs": [one(config()), other], "active": CONFIG }))).await;
+    assert_eq!(given.status, StatusCode::OK);
+    assert_eq!(ends(&given.body), [json!("1234"), Value::Null]);
+    let mut first = one(config());
+    first.as_object_mut().unwrap().remove("api_key");
+    let left = t.call("PUT", "/ai/settings", Some(&s), Some(json!({ "configs": [first], "active": CONFIG }))).await;
+    assert_eq!(ends(&left.body), [json!("1234")]);
+}
+
+#[tokio::test]
+async fn jobs_are_organized_with_the_config_in_use() {
+    let (t, fake) = server();
+    let s = t.admin().await;
+    let other = |key: Option<&str>| {
+        let mut c = json!({ "id": OTHER, "provider": "custom", "base_url": "https://x.test/v1", "model": "big", "thinking": "off" });
+        if let Some(key) = key {
+            c["api_key"] = key.into();
+        }
+        c
+    };
+    let put = json!({ "configs": [one(config()), other(Some("sk-other"))], "active": OTHER });
+    assert_eq!(t.call("PUT", "/ai/settings", Some(&s), Some(put)).await.status, StatusCode::OK);
+    let organize = async |text: &str| {
+        fake.answer(Ok(r#"{"tasks": [{"title": "甲"}]}"#));
+        t.mutate(&s, json!([create(&id(), text, None)])).await;
+        until(&t, &s, |s| s["ai_jobs"].as_array().unwrap().is_empty()).await;
+    };
+    organize("甲").await;
+    // The other put in use, without the keys given: those kept go on.
+    let mine =
+        json!({ "id": CONFIG, "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "model-a", "thinking": "off" });
+    let put = json!({ "configs": [mine, other(None)], "active": CONFIG });
+    assert_eq!(t.call("PUT", "/ai/settings", Some(&s), Some(put)).await.status, StatusCode::OK);
+    organize("乙").await;
+    assert_eq!(fake.asked().iter().map(|(key, _)| key.as_str()).collect::<Vec<_>>(), ["sk-other", "sk-test-1234"]);
 }
 
 #[tokio::test]
@@ -836,7 +925,7 @@ async fn agents_see_the_jobs_and_how_they_stand() {
 async fn an_answer_too_big_for_one_change_fails() {
     let (t, fake) = server();
     let s = t.admin().await;
-    t.call("PUT", "/ai/settings", Some(&s), Some(config())).await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
     let tasks: Vec<Value> = (0..1000).map(|i| json!({ "title": format!("第 {i} 项") })).collect();
     fake.answer(Ok(&json!({ "tasks": tasks }).to_string()));
     let job = id();
@@ -851,7 +940,7 @@ async fn the_tasks_the_model_saw_are_kept_to_when_their_numbers_change_meanwhile
     let (t, fake) = server();
     let alice = t.admin().await;
     let bob = t.user(&alice, "bob").await;
-    t.call("PUT", "/ai/settings", Some(&bob), Some(config())).await;
+    t.call("PUT", "/ai/settings", Some(&bob), Some(settings(config()))).await;
     // Alice's #1 in the folder she shares with Bob, and Bob's #1 in a folder of his own.
     t.ok(&alice, "add", json!({ "title": "无关", "folder": "/装修" })).await;
     t.ok(&alice, "share", json!({ "folder": "/装修", "users": ["bob"] })).await;
@@ -887,7 +976,7 @@ async fn a_job_is_given_the_users_own_notes_from_the_root_down_to_its_folder() {
     {
         assert_eq!(t.call("PUT", "/ai/notes", Some(&s), Some(note(f, text))).await.status, StatusCode::NO_CONTENT);
     }
-    assert_eq!(t.call("PUT", "/ai/settings", Some(&s), Some(config())).await.status, StatusCode::OK);
+    assert_eq!(t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await.status, StatusCode::OK);
 
     fake.answer(Ok(r#"{"tasks": [{"ref": "a", "title": "Write the home page"}]}"#));
     t.mutate(&s, json!([create(&id(), "写首页", folder("官网").as_str())])).await;
@@ -924,7 +1013,7 @@ async fn a_job_is_given_the_users_own_notes_from_the_root_down_to_its_folder() {
 async fn organizing_a_completed_task_shifts_the_creation_timestamp_by_local_days() {
     let (t, fake) = server();
     let s = t.admin().await;
-    t.call("PUT", "/ai/settings", Some(&s), Some(config())).await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
     fake.answer(Ok(r#"{"tasks":[{"title":"开组会","done":"2025-11-01"}]}"#));
     let job = id();
     let mut op = create(&job, "记一下昨天开了组会", None);

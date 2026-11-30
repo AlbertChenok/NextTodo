@@ -57,6 +57,9 @@ export function checkJobText(s: string): Checked {
 /** The most quick instructions there may be: `MAX_TIDY_PROMPTS` in crates/core/src/model/prefs.rs. */
 export const MAX_TIDY_PROMPTS = 50;
 
+/** What the user calls one of their model configs. */
+export const checkConfigName = (s: string) => line(s, "名字", 20);
+
 /** A quick instruction's name, on its chip. */
 export const checkPromptName = (s: string) => line(s, "名字", 20);
 

@@ -14,7 +14,8 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use nexttodo_core::board::{Board, Now};
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, CompletionMark, Date, FolderId, Holder, JobKind, JobState, JobText, MutationId, NoteText, Suggestion, Time,
+    AiConfigId, AiConfigName, AiJob, AiJobId, Attachment, CompletionMark, Date, FolderId, Holder, JobKind, JobState, JobText, MutationId,
+    NoteText, Suggestion, Time,
 };
 use nexttodo_core::ops::Op;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, ValueRef};
@@ -122,8 +123,10 @@ impl FromSql for Thinking {
     }
 }
 
-/// Settings kept on the server.
+/// One of a user's model configs kept on the server (docs/ai.md#模型配置).
 struct Kept {
+    id: AiConfigId,
+    name: Option<AiConfigName>,
     provider: String,
     base_url: String,
     model: String,
@@ -131,6 +134,7 @@ struct Kept {
     vision: bool,
     format: Format,
     api_key: KeptKey,
+    active: bool,
 }
 
 enum KeptKey {
@@ -141,79 +145,135 @@ enum KeptKey {
     Plain(String),
 }
 
+const KEPT: &str =
+    "SELECT id, name, provider, base_url, model, thinking, vision, format, api_key, sealed, active FROM ai_configs WHERE user_id = ?1";
+
+fn kept_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Kept> {
+    let key: Vec<u8> = r.get(8)?;
+    let api_key = if r.get(9)? {
+        KeptKey::Sealed(key)
+    } else {
+        KeptKey::Plain(
+            String::from_utf8(key).map_err(|e| rusqlite::Error::FromSqlConversionFailure(8, rusqlite::types::Type::Blob, e.into()))?,
+        )
+    };
+    Ok(Kept {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        provider: r.get(2)?,
+        base_url: r.get(3)?,
+        model: r.get(4)?,
+        thinking: r.get(5)?,
+        vision: r.get(6)?,
+        format: r.get(7)?,
+        api_key,
+        active: r.get(10)?,
+    })
+}
+
+/// The config `owner` uses now.
 fn kept(c: &Connection, owner: &str) -> rusqlite::Result<Option<Kept>> {
-    c.query_row(
-        "SELECT provider, base_url, model, thinking, vision, api_key, sealed, format FROM ai_settings WHERE user_id = ?1",
-        [owner],
-        |r| {
-            let key: Vec<u8> = r.get(5)?;
-            let api_key = if r.get(6)? {
-                KeptKey::Sealed(key)
-            } else {
-                KeptKey::Plain(
-                    String::from_utf8(key)
-                        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(5, rusqlite::types::Type::Blob, e.into()))?,
-                )
-            };
-            Ok(Kept {
-                provider: r.get(0)?,
-                base_url: r.get(1)?,
-                model: r.get(2)?,
-                thinking: r.get(3)?,
-                vision: r.get(4)?,
-                format: r.get(7)?,
-                api_key,
-            })
-        },
-    )
-    .optional()
+    c.query_row(&format!("{KEPT} AND active"), [owner], kept_row).optional()
 }
 
-/// Settings synced through a drive, as they go in a commit.
+/// All of `owner`'s configs, as listed.
+fn kept_all(c: &Connection, owner: &str) -> rusqlite::Result<Vec<Kept>> {
+    c.prepare_cached(&format!("{KEPT} ORDER BY rowid"))?.query_map([owner], kept_row)?.collect()
+}
+
+/// A user's configs synced through a drive, as they go in a commit: all of them, and the one in use.
 #[derive(Clone, Serialize, Deserialize)]
-pub(crate) struct Synced {
-    config: Config,
-    at: i64,
+#[serde(untagged)]
+pub(crate) enum Synced {
+    All {
+        configs: Vec<Named>,
+        active: AiConfigId,
+        at: i64,
+    },
+    /// The one there was in commits from before there could be more.
+    One {
+        config: Config,
+        at: i64,
+    },
 }
 
-/// Without the key, which is not to go in a log.
+/// One of the configs synced, by its id.
+#[derive(Clone, Serialize, Deserialize)]
+pub(crate) struct Named {
+    id: AiConfigId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<AiConfigName>,
+    config: Config,
+}
+
+/// Without the keys, which are not to go in a log.
 impl std::fmt::Debug for Synced {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Synced").field("model", &self.config.model).field("at", &self.at).finish_non_exhaustive()
+        let (models, at): (Vec<_>, _) = match self {
+            Synced::All { configs, at, .. } => (configs.iter().map(|n| &n.config.model).collect(), at),
+            Synced::One { config, at } => (vec![&config.model], at),
+        };
+        f.debug_struct("Synced").field("models", &models).field("at", at).finish_non_exhaustive()
     }
 }
 
-/// Puts `user`'s settings synced through a drive in place, or clears them with none, as made here: with
-/// the key kept then when `keep_key`, which another device may have changed since they were asked for.
-/// What was put in place, for the drive.
-pub(crate) fn put_synced(c: &Connection, user: &str, settings: Option<&Synced>, keep_key: bool) -> Result<Option<Synced>, ApiError> {
+/// Puts `user`'s configs synced through a drive in place, or clears them with none, as made here: those
+/// given without a key with the one kept for them then, which another device may have changed since
+/// they were asked for. What was put in place, for the drive.
+pub(crate) fn put_synced(c: &Connection, user: &str, settings: Option<&Synced>) -> Result<Option<Synced>, ApiError> {
     let mut settings = settings.cloned();
-    if let Some(s) = &mut settings
-        && keep_key
-    {
-        s.config.api_key =
-            kept(c, user)?.and_then(|k| k.key(None, user)).ok_or_else(|| ApiError::invalid("请填写 API 密钥", Some("api_key".into())))?;
-    }
-    if let Some(s) = &settings {
-        s.config.check().map_err(|m| ApiError::invalid(m, None))?;
+    if let Some(Synced::All { configs, .. }) = &mut settings {
+        let kept = kept_all(c, user)?;
+        for n in configs {
+            if n.config.api_key.is_empty() {
+                n.config.api_key = kept_key(&kept, None, user, Some(n.id))?;
+            }
+            n.config.check().map_err(|m| ApiError::invalid(m, None))?;
+        }
     }
     keep_synced(c, user, settings.as_ref())?;
     Ok(settings)
 }
 
-/// Puts `user`'s settings synced through a drive in place, or clears them with none: as read in from
+/// Puts `user`'s configs synced through a drive in place, or clears them with none: as read in from
 /// the drive.
 pub(crate) fn keep_synced(c: &Connection, user: &str, synced: Option<&Synced>) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM ai_configs WHERE user_id = ?1", [user])?;
     match synced {
-        Some(Synced { config: k, at }) => c.execute(
-            "INSERT INTO ai_settings (user_id, provider, base_url, model, thinking, vision, api_key, sealed, updated_at, format)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?9)
-             ON CONFLICT (user_id) DO UPDATE SET provider = ?2, base_url = ?3, model = ?4, thinking = ?5, vision = ?6, api_key = ?7, sealed = 0, updated_at = ?8, format = ?9",
-            params![user, k.provider, k.base_url, k.model, k.thinking, k.vision, k.api_key.as_bytes(), at, k.format],
-        )?,
-        None => c.execute("DELETE FROM ai_settings WHERE user_id = ?1", [user])?,
-    };
+        Some(Synced::All { configs, active, at }) => {
+            for n in configs {
+                insert(c, user, n, n.config.api_key.as_bytes(), false, n.id == *active, *at)?;
+            }
+        }
+        Some(Synced::One { config, at }) => {
+            // As the one kept on the server then became (migration 037).
+            let id = Uuid::parse_str(user).ok().and_then(|u| AiConfigId::try_from(u).ok()).expect("a user's id is a UUIDv7");
+            insert(c, user, &Named { id, name: None, config: config.clone() }, config.api_key.as_bytes(), false, true, *at)?;
+        }
+        None => {}
+    }
     Ok(())
+}
+
+/// Writes one of `user`'s configs with its key as kept: sealed with the server's key, or as given.
+fn insert(c: &Connection, user: &str, n: &Named, key: &[u8], sealed: bool, active: bool, at: i64) -> rusqlite::Result<()> {
+    let k = &n.config;
+    c.execute(
+        "INSERT INTO ai_configs (id, user_id, name, provider, base_url, model, thinking, vision, format, api_key, sealed, active, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+        params![n.id, user, n.name, k.provider, k.base_url, k.model, k.thinking, k.vision, k.format, key, sealed, active, at],
+    )?;
+    Ok(())
+}
+
+impl KeptKey {
+    /// As it is written: the bytes, and whether they are sealed.
+    fn stored(&self) -> (Vec<u8>, bool) {
+        match self {
+            KeptKey::Sealed(sealed) => (sealed.clone(), true),
+            KeptKey::Plain(key) => (key.as_bytes().to_vec(), false),
+        }
+    }
 }
 
 impl Kept {
@@ -297,7 +357,7 @@ async fn start_waiting(st: &AppState, owner: Option<String>) -> Result<(), ApiEr
         .call(move |c| {
             let rows = c
                 .prepare_cached(
-                    "SELECT j.owner_id, j.id FROM ai_jobs j JOIN ai_settings s ON s.user_id = j.owner_id
+                    "SELECT j.owner_id, j.id FROM ai_jobs j JOIN ai_configs s ON s.user_id = j.owner_id AND s.active
                      WHERE j.state = 'waiting' AND (?1 IS NULL OR j.owner_id = ?1) ORDER BY j.id",
                 )?
                 .query_map([owner], |r| Ok((r.get::<_, String>(0)?, r.get::<_, AiJobId>(1)?)))?
@@ -714,11 +774,15 @@ async fn sync_to(st: &AppState) -> Option<SyncTo> {
     }
 }
 
-/// Settings to keep on the server or to try out; without a key, with the one kept.
+/// One config to keep or to try out; without a key, with the one kept for it.
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
-#[ts(export, rename = "AiSettingsInput")]
-pub struct SettingsInput {
+#[ts(export, rename = "AiConfigInput")]
+pub struct ConfigInput {
+    id: AiConfigId,
+    #[serde(default)]
+    #[ts(optional)]
+    name: Option<AiConfigName>,
     provider: String,
     base_url: String,
     model: String,
@@ -733,10 +797,53 @@ pub struct SettingsInput {
     api_key: Option<String>,
 }
 
-/// Settings kept on the server, as shown: the key by its last characters.
+impl ConfigInput {
+    /// As it goes with `api_key`; not checked yet.
+    fn named(self, api_key: String) -> Named {
+        let config = Config {
+            provider: self.provider,
+            base_url: self.base_url,
+            model: self.model,
+            thinking: self.thinking,
+            vision: self.vision,
+            format: self.format,
+            api_key,
+        };
+        Named { id: self.id, name: self.name, config }
+    }
+}
+
+const MAX_CONFIGS: usize = 20;
+
+/// The configs to keep, as listed, and the one to use.
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export, rename = "AiSettingsInput")]
+pub struct SettingsInput {
+    configs: Vec<ConfigInput>,
+    active: AiConfigId,
+}
+
+impl SettingsInput {
+    /// Whether it is a list to keep: one at least, each once, the one to use among them.
+    fn check(&self) -> Result<(), ApiError> {
+        let ids: HashSet<_> = self.configs.iter().map(|c| c.id).collect();
+        if self.configs.len() > MAX_CONFIGS {
+            return Err(ApiError::invalid(format!("模型配置最多 {MAX_CONFIGS} 套"), None));
+        }
+        if ids.len() < self.configs.len() || !ids.contains(&self.active) {
+            return Err(ApiError::invalid("模型配置的列表有误：每套的 id 不同，正在用的那套在其中", None));
+        }
+        Ok(())
+    }
+}
+
+/// One config kept, as shown: the key by its last characters.
 #[derive(Serialize, TS)]
-#[ts(export, rename = "AiSettings")]
-pub struct SettingsView {
+#[ts(export, rename = "AiConfigView")]
+pub struct ConfigView {
+    id: AiConfigId,
+    name: Option<AiConfigName>,
     provider: String,
     base_url: String,
     model: String,
@@ -747,16 +854,39 @@ pub struct SettingsView {
     key_end: Option<String>,
 }
 
-fn view(k: &Kept, key: Option<&str>) -> SettingsView {
-    SettingsView {
-        provider: k.provider.clone(),
-        base_url: k.base_url.clone(),
-        model: k.model.clone(),
-        thinking: k.thinking,
-        vision: k.vision,
-        format: k.format,
-        key_end: key.map(key_end),
+/// The configs kept on the server or synced through a drive, as listed, and the one in use.
+#[derive(Serialize, TS)]
+#[ts(export, rename = "AiSettings")]
+pub struct SettingsView {
+    configs: Vec<ConfigView>,
+    active: AiConfigId,
+}
+
+fn view(id: AiConfigId, name: Option<AiConfigName>, c: &Config, key_end: Option<String>) -> ConfigView {
+    ConfigView {
+        id,
+        name,
+        provider: c.provider.clone(),
+        base_url: c.base_url.clone(),
+        model: c.model.clone(),
+        thinking: c.thinking,
+        vision: c.vision,
+        format: c.format,
+        key_end,
     }
+}
+
+/// The configs `kept`, as shown; none when there are none.
+fn listed(kept: Vec<Kept>, secret: Option<&SecretKey>, owner: &str) -> Option<SettingsView> {
+    let active = kept.iter().find(|k| k.active)?.id;
+    let configs = kept
+        .into_iter()
+        .map(|k| {
+            let (id, name, key) = (k.id, k.name.clone(), k.key(secret, owner));
+            view(id, name, &k.config(String::new()), key.as_deref().map(key_end))
+        })
+        .collect();
+    Some(SettingsView { configs, active })
 }
 
 fn key_end(key: &str) -> String {
@@ -768,32 +898,23 @@ fn checked(c: Config) -> Result<Config, ApiError> {
     Ok(c)
 }
 
-/// The key `given`, or the one kept on the server when none is.
-async fn key(st: &AppState, owner: String, given: Option<String>) -> Result<String, ApiError> {
+/// The key kept for config `id`.
+fn kept_key(kept: &[Kept], secret: Option<&SecretKey>, owner: &str, id: Option<AiConfigId>) -> Result<String, ApiError> {
+    let k = kept.iter().find(|k| Some(k.id) == id).ok_or_else(no_key)?;
+    k.key(secret, owner).ok_or_else(|| ApiError::conflict(UNOPENED))
+}
+
+fn no_key() -> ApiError {
+    ApiError::invalid("请填写 API 密钥", Some("api_key".into()))
+}
+
+/// The key `given`, or the one kept on the server for config `id` when none is.
+async fn key(st: &AppState, owner: String, id: Option<AiConfigId>, given: Option<String>) -> Result<String, ApiError> {
     if let Some(key) = given {
         return Ok(key);
     }
     let ai = st.ai.clone();
-    st.db
-        .call(move |c| {
-            let k = kept(c, &owner)?.ok_or_else(|| ApiError::invalid("请填写 API 密钥", Some("api_key".into())))?;
-            k.key(ai.secret.as_ref(), &owner).ok_or_else(|| ApiError::conflict(UNOPENED))
-        })
-        .await
-}
-
-/// The config `input` gives, with the key kept on the server when it gives none.
-async fn resolve(st: &AppState, owner: String, input: SettingsInput) -> Result<Config, ApiError> {
-    let api_key = key(st, owner, input.api_key).await?;
-    checked(Config {
-        provider: input.provider,
-        base_url: input.base_url,
-        model: input.model,
-        thinking: input.thinking,
-        vision: input.vision,
-        format: input.format,
-        api_key,
-    })
+    st.db.call(move |c| kept_key(&kept_all(c, &owner)?, ai.secret.as_ref(), &owner, id)).await
 }
 
 pub async fn get_settings(State(st): State<AppState>, auth: Auth) -> Result<Json<Option<SettingsView>>, ApiError> {
@@ -802,19 +923,22 @@ pub async fn get_settings(State(st): State<AppState>, auth: Auth) -> Result<Json
     st.db
         .call(move |c| {
             let owner = auth.user_id;
-            Ok(kept(c, &owner)?.map(|k| view(&k, k.key(ai.secret.as_ref(), &owner).as_deref())))
+            Ok(listed(kept_all(c, &owner)?, ai.secret.as_ref(), &owner))
         })
         .await
         .map(Json)
 }
 
+/// Keeps the configs given in place of the user's, each without a key with the one kept for it.
 pub async fn put_settings(
     State(st): State<AppState>,
     auth: Auth,
     Json(input): Json<SettingsInput>,
 ) -> Result<Json<SettingsView>, ApiError> {
     auth.require_device()?;
+    input.check()?;
     let now = st.clock.now();
+    let SettingsInput { configs, active } = input;
     if st.ai.secret.is_none() {
         let (Some(_), Route::Drive(drive)) = (&st.local, st.drive.route().await) else {
             return Err(ApiError::conflict(if st.local.is_some() {
@@ -823,46 +947,57 @@ pub async fn put_settings(
                 "服务器没有设置 NEXTTODO_SECRET_KEY，AI 整理的配置只能保存在本机"
             }));
         };
-        // Checked, the key that is kept taken, as they are put in place: this device may not have read in
-        // the latest yet.
-        let SettingsInput { provider, base_url, model, thinking, vision, format, api_key } = input;
-        let keep_key = api_key.is_none();
-        let config = Config { provider, base_url, model, thinking, vision, format, api_key: api_key.unwrap_or_default() };
+        // Checked, the keys that are kept taken, as they are put in place: this device may not have
+        // read in the latest yet.
+        let configs = configs
+            .into_iter()
+            .map(|mut i| {
+                let key = i.api_key.take().unwrap_or_default();
+                i.named(key)
+            })
+            .collect();
         let owner = auth.user_id.clone();
-        drive.ai_settings(auth.into(), Some(Synced { config, at: now }), keep_key, Some(tokio::time::Instant::now() + drive::WAIT)).await?;
-        let put = st.db.call(move |c| Ok(kept(c, &owner)?.map(|k| view(&k, k.key(None, &owner).as_deref())))).await?;
+        let synced = Synced::All { configs, active, at: now };
+        drive.ai_settings(auth.into(), Some(synced), Some(tokio::time::Instant::now() + drive::WAIT)).await?;
+        let put = st.db.call(move |c| Ok(listed(kept_all(c, &owner)?, None, &owner))).await?;
         return put.map(Json).ok_or_else(|| ApiError::conflict("配置刚在另一台设备上被清除"));
     }
-    let config = resolve(&st, auth.user_id.clone(), input).await?;
-    let shown = shown(&config);
     let (ai, hub, owner) = (st.ai.clone(), st.hub.clone(), auth.user_id);
     st.db
         .call(move |c| {
-            let sealed = ai.secret.as_ref().expect("checked above").seal(&owner, &config.api_key);
-            c.execute(
-                "INSERT INTO ai_settings (user_id, provider, base_url, model, thinking, vision, api_key, sealed, updated_at, format)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?9)
-                 ON CONFLICT (user_id) DO UPDATE SET provider = ?2, base_url = ?3, model = ?4, thinking = ?5, vision = ?6, api_key = ?7, sealed = 1, updated_at = ?8, format = ?9",
-                params![owner, config.provider, config.base_url, config.model, config.thinking, config.vision, sealed, now, config.format],
-            )?;
+            let secret = ai.secret.as_ref().expect("checked above");
+            let kept = kept_all(c, &owner)?;
+            // One given without a key keeps the one kept for it as it is, unopened: one this server can
+            // no longer open, its key changed, keeps none of the others from being changed meanwhile.
+            let rows = configs
+                .into_iter()
+                .map(|mut i| {
+                    let given = i.api_key.take();
+                    let n = i.named(given.clone().unwrap_or_default());
+                    let key = match given {
+                        Some(key) => {
+                            n.config.check().map_err(|m| ApiError::invalid(m, None))?;
+                            (secret.seal(&owner, &key), true)
+                        }
+                        None => {
+                            n.config.check_but_key().map_err(|m| ApiError::invalid(m, None))?;
+                            kept.iter().find(|k| k.id == n.id).ok_or_else(no_key)?.api_key.stored()
+                        }
+                    };
+                    Ok((n, key))
+                })
+                .collect::<Result<Vec<_>, ApiError>>()?;
+            let tx = c.transaction()?;
+            tx.execute("DELETE FROM ai_configs WHERE user_id = ?1", [&owner])?;
+            for (n, (key, sealed)) in &rows {
+                insert(&tx, &owner, n, key, *sealed, n.id == active, now)?;
+            }
+            tx.commit()?;
             // The queue hears of it too, and starts the jobs that were waiting for settings.
             hub.changed(&owner);
-            Ok(())
+            Ok(Json(listed(kept_all(c, &owner)?, Some(secret), &owner).expect("one is in use")))
         })
-        .await?;
-    Ok(Json(shown))
-}
-
-fn shown(c: &Config) -> SettingsView {
-    SettingsView {
-        provider: c.provider.clone(),
-        base_url: c.base_url.clone(),
-        model: c.model.clone(),
-        thinking: c.thinking,
-        vision: c.vision,
-        format: c.format,
-        key_end: Some(key_end(&c.api_key)),
-    }
+        .await
 }
 
 /// Of the user's `notes`, those from the root to `folder`, outermost first, as the model is given them.
@@ -932,14 +1067,14 @@ pub async fn delete_settings(State(st): State<AppState>, auth: Auth) -> Result<S
     auth.require_device()?;
     let _direct = match st.drive.route().await {
         Route::Drive(d) => {
-            d.ai_settings(auth.into(), None, false, Some(tokio::time::Instant::now() + drive::WAIT)).await?;
+            d.ai_settings(auth.into(), None, Some(tokio::time::Instant::now() + drive::WAIT)).await?;
             return Ok(StatusCode::NO_CONTENT);
         }
         Route::Direct(held) => held,
     };
     st.db
         .call(move |c| {
-            c.execute("DELETE FROM ai_settings WHERE user_id = ?1", [auth.user_id])?;
+            c.execute("DELETE FROM ai_configs WHERE user_id = ?1", [auth.user_id])?;
             Ok(StatusCode::NO_CONTENT)
         })
         .await
@@ -954,11 +1089,12 @@ pub struct TestResult {
     vision: Option<bool>,
 }
 
-/// Sends a minimal chat with the settings given, as a job would; then, once that reaches the model,
-/// one with a picture.
-pub async fn test(State(st): State<AppState>, auth: Auth, Json(input): Json<SettingsInput>) -> Result<Json<TestResult>, ApiError> {
+/// Sends a minimal chat with the config given, as a job would; then, once that reaches the model, one
+/// with a picture.
+pub async fn test(State(st): State<AppState>, auth: Auth, Json(mut input): Json<ConfigInput>) -> Result<Json<TestResult>, ApiError> {
     auth.require_device()?;
-    let config = resolve(&st, auth.user_id, input).await?;
+    let api_key = key(&st, auth.user_id, Some(input.id), input.api_key.take()).await?;
+    let config = checked(input.named(api_key).config)?;
     let api = st.ai.api.clone();
     let (answer, secs, vision) = tokio::task::spawn_blocking(move || {
         let began = Instant::now();
@@ -988,8 +1124,8 @@ pub struct Models {
     models: Vec<String>,
 }
 
-/// Where to list the models from; without a key, with the one kept. No model: the list is often
-/// what one is picked from.
+/// Where to list the models from; without a key, with the one kept for config `id`. No model: the list
+/// is often what one is picked from.
 #[derive(Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export, rename = "AiModelsInput")]
@@ -997,11 +1133,14 @@ pub struct ModelsInput {
     base_url: String,
     #[ts(optional)]
     api_key: Option<String>,
+    #[serde(default)]
+    #[ts(optional)]
+    id: Option<AiConfigId>,
 }
 
 pub async fn models(State(st): State<AppState>, auth: Auth, Json(input): Json<ModelsInput>) -> Result<Json<Models>, ApiError> {
     auth.require_device()?;
-    let api_key = key(&st, auth.user_id, input.api_key).await?;
+    let api_key = key(&st, auth.user_id, input.id, input.api_key).await?;
     Endpoint { base_url: &input.base_url, api_key: &api_key }.check().map_err(|m| ApiError::invalid(m, None))?;
     let api = st.ai.api.clone();
     let listed = tokio::task::spawn_blocking(move || api.models(Endpoint { base_url: &input.base_url, api_key: &api_key }))

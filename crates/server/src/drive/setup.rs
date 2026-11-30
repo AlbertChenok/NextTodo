@@ -308,7 +308,7 @@ pub(crate) async fn resume(st: &AppState, dir: &Path) -> anyhow::Result<()> {
 /// with should it stop in between.
 pub(crate) async fn forget(db: &Db, dir: &Path) -> Result<(), ApiError> {
     // The AI settings synced through it with them (docs/ai.md#保存位置和安全): the drive keeps them.
-    db.call(|c| Ok(c.execute_batch("DELETE FROM sync_state; DELETE FROM sync_runs; DELETE FROM ai_settings;")?)).await?;
+    db.call(|c| Ok(c.execute_batch("DELETE FROM sync_state; DELETE FROM sync_runs; DELETE FROM ai_configs;")?)).await?;
     match std::fs::remove_file(dir.join(CONFIG)) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
         _ => Ok(()),

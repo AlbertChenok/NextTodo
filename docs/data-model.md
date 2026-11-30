@@ -211,13 +211,15 @@
 | run | TEXT，可空 | 借网盘同步时正在整理的这一轮：开始那次改动的 ID，只在 `running` 时有，见[运行](local/drive.md#运行) |
 | created_at / updated_at | INTEGER | |
 
-### ai_settings
+### ai_configs
 
-同步到服务器或[网盘](ai.md#保存位置和安全)的 AI 整理配置，每个用户最多一份。
+同步到服务器或[网盘](ai.md#保存位置和安全)的 AI 整理的[模型配置](ai.md#模型配置)，每个用户可以有几套，正在用的一套 `active` 为 1。按写入的先后（rowid）排列，就是设置里列出的顺序：改动时整组删掉重写。
 
 | 列 | 类型 | 说明 |
 |---|---|---|
-| user_id | TEXT PK → users | |
+| id | TEXT PK | 客户端生成；从只能存一套的版本升级来的那套是用户 ID |
+| user_id | TEXT → users | 有索引 |
+| name | TEXT | 名字，不超过 20 字；为空时显示服务商名 |
 | provider | TEXT | 预设服务商（`deepseek`、`qwen`、`openai`）或 `custom` |
 | base_url | TEXT | 接口地址，`https://` 开头 |
 | model | TEXT | |
@@ -226,6 +228,7 @@
 | format | TEXT | 接口格式，`chat`（Chat Completions）或 `responses`，见 [AI 整理](ai.md#模型配置)；预设的服务商只能是 `chat` |
 | api_key | BLOB | API 密钥。`sealed` 为 1 时加密：24 字节随机 nonce 加 XChaCha20-Poly1305 密文，附加数据是用户 ID，所以换到别人名下解不开；为 0 时是 UTF-8 原文 |
 | sealed | INTEGER | 1：服务器用 `NEXTTODO_SECRET_KEY` 加密；0：本机模式同步到网盘，不加密 |
+| active | INTEGER | 1：正在用的那套，每个用户至多一套（唯一索引） |
 | updated_at | INTEGER | |
 
 ### ai_notes

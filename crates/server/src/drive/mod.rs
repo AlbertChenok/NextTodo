@@ -296,11 +296,10 @@ enum Work {
         text: NoteText,
         answer: Answer<()>,
     },
-    /// AI settings synced through the drive, or none to clear them.
+    /// AI configs synced through the drive, or none to clear them; those without a key take the one
+    /// kept for them as they are put in place.
     AiSettings {
         settings: Option<ai::Synced>,
-        /// With the key kept as it is put in place, none being given.
-        keep_key: bool,
         answer: Answer<()>,
     },
     /// Clearing the files no attachment has used since before `before`.
@@ -467,16 +466,15 @@ impl Drive {
         self.queue(maker, |answer| Work::Note { folder_id, text, answer }).answered(deadline)
     }
 
-    /// Queues putting AI settings synced through the drive in place of `maker`'s, with the key kept
-    /// then when `keep_key`, or clearing them with none, as `mutate` does.
+    /// Queues putting AI configs synced through the drive in place of `maker`'s, those without a key
+    /// with the one kept for them then, or clearing them with none, as `mutate` does.
     pub(crate) fn ai_settings(
         &self,
         maker: Maker,
         settings: Option<ai::Synced>,
-        keep_key: bool,
         deadline: Option<Instant>,
     ) -> impl Future<Output = Result<(), ApiError>> + use<> {
-        self.queue(maker, |answer| Work::AiSettings { settings, keep_key, answer }).answered(deadline)
+        self.queue(maker, |answer| Work::AiSettings { settings, answer }).answered(deadline)
     }
 
     /// Queues clearing the files no attachment has used since before `before`, on every device.
@@ -1305,8 +1303,8 @@ fn try_out(tx: &mut Transaction, r: &Request, files: &Files, now: i64) -> Result
             point.commit()?;
             return Ok(Tried::Made(Item::Note(Note { folder_id: *folder_id, text: text.clone(), at: now })));
         }
-        Work::AiSettings { settings, keep_key, .. } => {
-            let kept = ai::put_synced(&point, actor.user, settings.as_ref(), *keep_key)?;
+        Work::AiSettings { settings, .. } => {
+            let kept = ai::put_synced(&point, actor.user, settings.as_ref())?;
             point.commit()?;
             return Ok(Tried::Made(Item::AiSettings(kept)));
         }

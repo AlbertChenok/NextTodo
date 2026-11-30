@@ -5,6 +5,7 @@ import { Preferences } from "@capacitor/preferences";
 import { useCallback, useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { ApiError, OFFLINE, api } from "./api/http";
 import type { AiConfig } from "./api/types/AiConfig";
+import type { AiConfigId } from "./api/types/AiConfigId";
 import type { AiJobId } from "./api/types/AiJobId";
 import type { AiSettings } from "./api/types/AiSettings";
 import type { Store } from "./sync/store";
@@ -13,23 +14,45 @@ const PREFIX = "ai:";
 /** Tells the runner of this tab that the settings here changed; other tabs hear `storage`. */
 const CHANGED = "nexttodo:ai-config";
 
-/** The settings kept on this device for the user. */
-export const localAiConfig = (userId: string) => parsed(localStorage.getItem(PREFIX + userId));
+/** One of the user's model configs kept on this device (docs/ai.md#模型配置); its key is empty until
+ * given here, moved from the server, which does not hand keys back. */
+export type LocalConfig = { id: AiConfigId; name: string | null; config: AiConfig };
 
-function parsed(kept: string | null): AiConfig | null {
-  if (!kept) return null;
-  // Kept before the model could be shown pictures, or before there was a choice of format: it is not
-  // shown them, and takes Chat Completions.
-  const c: AiConfig = { vision: false, format: "chat", ...JSON.parse(kept) };
-  // ECNU is no longer a preset; as on the server (migration 003), it goes on as a custom provider.
-  return c.provider === "ecnu" ? { ...c, provider: "custom" } : c;
+/** The configs kept on this device, as listed, and the one in use. */
+export type LocalSettings = { configs: LocalConfig[]; active: AiConfigId };
+
+/** The settings kept on this device for the user. */
+export const localAiSettings = (userId: string) => parsed(localStorage.getItem(PREFIX + userId), userId);
+
+/** The config in use kept on this device, once it has its key. */
+export const localAiConfig = (userId: string) => inUse(localAiSettings(userId));
+
+function inUse(s: LocalSettings | null): AiConfig | null {
+  const c = s?.configs.find((c) => c.id === s.active)?.config;
+  return c?.api_key ? c : null;
 }
 
-export function keepAiConfig(userId: string, c: AiConfig | null) {
-  if (c) localStorage.setItem(PREFIX + userId, JSON.stringify(c));
+function parsed(kept: string | null, userId: string): LocalSettings | null {
+  if (!kept) return null;
+  const v: LocalSettings | (Omit<AiConfig, "vision" | "format"> & Partial<AiConfig>) = JSON.parse(kept);
+  if ("configs" in v) return v;
+  // Kept before there could be more than one, it takes the user's id, as on the server (migration 037);
+  // before the model could be shown pictures, or before there was a choice of format, it is not shown
+  // them, and takes Chat Completions.
+  const c: AiConfig = { vision: false, format: "chat", ...v };
+  // ECNU is no longer a preset; as on the server (migration 003), it goes on as a custom provider.
+  const config = c.provider === "ecnu" ? { ...c, provider: "custom" } : c;
+  return { configs: [{ id: userId, name: null, config }], active: userId };
+}
+
+export function keepAiSettings(userId: string, s: LocalSettings | null) {
+  if (s) localStorage.setItem(PREFIX + userId, JSON.stringify(s));
   else localStorage.removeItem(PREFIX + userId);
   dispatchEvent(new Event(CHANGED));
 }
+
+/** The config in use of those kept on the server. */
+export const serverInUse = (s: AiSettings | null) => s?.configs.find((c) => c.id === s.active);
 
 /** Calls `f` when the settings kept here for the user change, in this window or another. */
 function onConfig(userId: string, f: () => void): () => void {
@@ -99,7 +122,7 @@ export async function setAiMode(on: boolean) {
 async function onServer(userId: string): Promise<boolean | undefined> {
   try {
     const settings = await api<AiSettings | null>("GET", "/ai/settings");
-    keepServerAiModel(userId, settings?.model ?? null);
+    keepServerAiModel(userId, serverInUse(settings)?.model ?? null);
     return settings !== null;
   } catch (e) {
     if (!(e instanceof ApiError)) throw e;
@@ -120,14 +143,14 @@ export const aiSetUp = async (userId: string) => localAiConfig(userId) !== null 
  * unknown until it answers, and when it cannot. */
 export function useAiVision(userId: string, asking: boolean): boolean | undefined {
   const watch = useCallback((changed: () => void) => onConfig(userId, changed), [userId]);
-  const local = parsed(useSyncExternalStore(watch, () => localStorage.getItem(PREFIX + userId)));
+  const local = inUse(parsed(useSyncExternalStore(watch, () => localStorage.getItem(PREFIX + userId)), userId));
   const here = local !== null;
   const [server, setServer] = useState<boolean>();
   useEffect(() => {
     if (!asking || here) return;
     let live = true;
     api<AiSettings | null>("GET", "/ai/settings").then(
-      (s) => live && setServer(s?.vision),
+      (s) => live && setServer(serverInUse(s)?.vision),
       (e) => {
         if (!(e instanceof ApiError)) throw e;
       },

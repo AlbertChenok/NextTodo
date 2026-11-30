@@ -155,8 +155,14 @@ fn word(s: &str, max: usize) -> bool {
 impl Config {
     /// The provider, once the rest is checked too.
     pub fn check(&self) -> Result<&'static Provider, String> {
+        check_key(&self.api_key)?;
+        self.check_but_key()
+    }
+
+    /// As `check`, but for the key: one kept as it is, checked when it was given.
+    pub fn check_but_key(&self) -> Result<&'static Provider, String> {
         let p = PROVIDERS.iter().find(|p| p.id == self.provider).ok_or("未知的服务商")?;
-        self.endpoint().check()?;
+        check_url(&self.base_url)?;
         if !word(&self.model, 100) {
             return Err("模型名称不能为空，不含空格，最多 100 个字符".into());
         }
@@ -180,18 +186,27 @@ pub struct Endpoint<'a> {
 
 impl Endpoint<'_> {
     pub fn check(self) -> Result<(), String> {
-        if !(self.base_url.starts_with("https://") || self.base_url.starts_with("http://")) || !word(self.base_url, 300) {
-            return Err("接口地址要以 http:// 或 https:// 开头，不含空格".into());
-        }
-        if !word(self.api_key, 500) {
-            return Err("API 密钥不能为空，不含空格".into());
-        }
-        Ok(())
+        check_url(self.base_url)?;
+        check_key(self.api_key)
     }
 
     fn url(self, path: &str) -> String {
         format!("{}{path}", self.base_url.trim_end_matches('/'))
     }
+}
+
+fn check_url(base_url: &str) -> Result<(), String> {
+    if !(base_url.starts_with("https://") || base_url.starts_with("http://")) || !word(base_url, 300) {
+        return Err("接口地址要以 http:// 或 https:// 开头，不含空格".into());
+    }
+    Ok(())
+}
+
+fn check_key(api_key: &str) -> Result<(), String> {
+    if !word(api_key, 500) {
+        return Err("API 密钥不能为空，不含空格".into());
+    }
+    Ok(())
 }
 
 /// A chat: the instructions, and what the user gives, with pictures after their words.

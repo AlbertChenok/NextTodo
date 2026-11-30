@@ -74,8 +74,8 @@ async fn a_database_from_a_server_becomes_the_local_users() {
     let alice: String = c.query_row("SELECT id FROM users", [], |r| r.get(0)).unwrap();
     c.execute("INSERT INTO invites (code, created_by, created_at) VALUES ('abc', ?1, 0)", [&alice]).unwrap();
     c.execute(
-        "INSERT INTO ai_settings (user_id, provider, base_url, model, thinking, api_key, updated_at)
-         VALUES (?1, 'openai', 'https://api.openai.com/v1', 'gpt', 'off', x'00', 0)",
+        "INSERT INTO ai_configs (id, user_id, provider, base_url, model, thinking, vision, format, api_key, sealed, active, updated_at)
+         VALUES (?1, ?1, 'openai', 'https://api.openai.com/v1', 'gpt', 'off', 0, 'chat', x'00', 1, 1, 0)",
         [&alice],
     )
     .unwrap();
@@ -94,7 +94,7 @@ async fn a_database_from_a_server_becomes_the_local_users() {
     let login = json!({ "username": "local", "password": "correct horse", "device": "浏览器" });
     assert_eq!(call(&local, "POST", "/auth/login", "", Some(login)).await.0, 401);
     assert_eq!(call(&local, "GET", "/me", &session, None).await.1["is_admin"], false);
-    assert_eq!((count(&dir, "invites"), count(&dir, "ai_settings")), (0, 0));
+    assert_eq!((count(&dir, "invites"), count(&dir, "ai_configs")), (0, 0));
     clean([dir]);
 }
 
@@ -105,8 +105,8 @@ async fn ai_settings_synced_through_a_drive_go_as_the_app_starts_without_one() {
     let state = existing(&dir, &["alice"]).await;
     let c = Connection::open(db_file(&dir)).unwrap();
     c.execute(
-        "INSERT INTO ai_settings (user_id, provider, base_url, model, thinking, api_key, sealed, updated_at)
-         SELECT id, 'openai', 'https://api.openai.com/v1', 'gpt', 'off', CAST('sk-synced' AS BLOB), 0, 0 FROM users",
+        "INSERT INTO ai_configs (id, user_id, provider, base_url, model, thinking, vision, format, api_key, sealed, active, updated_at)
+         SELECT id, id, 'openai', 'https://api.openai.com/v1', 'gpt', 'off', 0, 'chat', CAST('sk-synced' AS BLOB), 0, 1, 0 FROM users",
         [],
     )
     .unwrap();
@@ -116,8 +116,9 @@ async fn ai_settings_synced_through_a_drive_go_as_the_app_starts_without_one() {
     let session = local.session().await.unwrap();
     assert_eq!(call(&local, "GET", "/ai/settings", &session, None).await.1, Value::Null);
     assert_eq!(call(&local, "GET", "/ai/providers", &session, None).await.1["sync"], Value::Null);
-    let settings =
-        json!({ "provider": "openai", "base_url": "https://api.openai.com/v1", "model": "gpt", "thinking": "off", "api_key": "sk-new" });
+    let id = "01900000-0000-7000-8000-000000000001";
+    let one = json!({ "id": id, "provider": "openai", "base_url": "https://api.openai.com/v1", "model": "gpt", "thinking": "off", "api_key": "sk-new" });
+    let settings = json!({ "configs": [one], "active": id });
     assert_eq!(call(&local, "PUT", "/ai/settings", &session, Some(settings)).await.0, 409);
     clean([dir]);
 }
@@ -129,14 +130,14 @@ async fn a_database_with_more_users_is_not_opened() {
     Connection::open(db_file(&dir))
         .unwrap()
         .execute(
-            "INSERT INTO ai_settings (user_id, provider, base_url, model, thinking, api_key, sealed, updated_at)
-             SELECT id, 'openai', 'https://api.openai.com/v1', 'gpt', 'off', CAST('sk' AS BLOB), 0, 0 FROM users",
+            "INSERT INTO ai_configs (id, user_id, provider, base_url, model, thinking, vision, format, api_key, sealed, active, updated_at)
+             SELECT id, id, 'openai', 'https://api.openai.com/v1', 'gpt', 'off', 0, 'chat', CAST('sk' AS BLOB), 0, 1, 0 FROM users",
             [],
         )
         .unwrap();
     let e = Local::start(&dir).await.err().unwrap();
     assert_eq!(e.to_string(), "数据库里有多个用户，不能在本机使用");
-    assert_eq!((count(&dir, "users"), count(&dir, "ai_settings")), (2, 2), "left as it was");
+    assert_eq!((count(&dir, "users"), count(&dir, "ai_configs")), (2, 2), "left as it was");
     clean([dir]);
 }
 

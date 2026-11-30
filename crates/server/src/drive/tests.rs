@@ -72,7 +72,7 @@ pub(crate) const SHARED: &[&str] = &[
     "SELECT id, next_task_number, prefs FROM users",
     "SELECT id, owner_id, actor, ops, effects, created_at FROM mutations ORDER BY id",
     "SELECT * FROM ai_notes ORDER BY folder_id",
-    "SELECT * FROM ai_settings",
+    "SELECT * FROM ai_configs ORDER BY id",
 ];
 
 struct Device {
@@ -623,11 +623,13 @@ async fn a_tool_preview_changes_nothing_anywhere() {
 async fn ai_settings_synced_on_one_device_organize_on_another() {
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
-    let settings =
-        json!({ "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "m", "thinking": "off", "api_key": "sk-synced" });
+    let (cheap, dear) = (id(), id());
+    let config = |id: &str, model: &str| json!({ "id": id, "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": model, "thinking": "off", "api_key": "sk-synced" });
+    let settings = json!({ "configs": [config(&cheap, "m"), config(&dear, "m2")], "active": dear });
     ai::put_settings(State(a.st.clone()), a.session(), Json(serde_json::from_value(settings).unwrap())).await.unwrap();
     caught_up(&store, &devices).await;
     assert_same(&devices);
+    assert_eq!(dump(b.db(), "SELECT model FROM ai_configs WHERE active"), [[Value::Text("m2".into())]]);
     // Only `b` organizes in the background; `a` is closed, say.
     tokio::spawn(ai::run_queue(b.st.clone()));
     let job = id();
@@ -640,18 +642,21 @@ async fn ai_settings_synced_on_one_device_organize_on_another() {
 
     ai::delete_settings(State(a.st.clone()), a.session()).await.unwrap();
     caught_up(&store, &devices).await;
-    assert_eq!(dump(b.db(), "SELECT count(*) FROM ai_settings"), [[Value::Integer(0)]]);
+    assert_eq!(dump(b.db(), "SELECT count(*) FROM ai_configs"), [[Value::Integer(0)]]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn ai_settings_saved_without_a_key_keep_the_one_changed_elsewhere_meanwhile() {
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
+    let config = id();
     let put = |d: &Device, model: &str, key: Option<&str>| {
-        let mut settings = json!({ "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": model, "thinking": "off" });
+        let mut one =
+            json!({ "id": config, "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": model, "thinking": "off" });
         if let Some(key) = key {
-            settings["api_key"] = key.into();
+            one["api_key"] = key.into();
         }
+        let settings = json!({ "configs": [one], "active": config });
         ai::put_settings(State(d.st.clone()), d.session(), Json(serde_json::from_value(settings).unwrap()))
     };
     put(a, "m", Some("sk-old")).await.unwrap();
@@ -661,7 +666,7 @@ async fn ai_settings_saved_without_a_key_keep_the_one_changed_elsewhere_meanwhil
     put(b, "m2", None).await.unwrap();
     caught_up(&store, &devices).await;
     assert_same(&devices);
-    let kept = dump(b.db(), "SELECT model, CAST(api_key AS TEXT) FROM ai_settings");
+    let kept = dump(b.db(), "SELECT model, CAST(api_key AS TEXT) FROM ai_configs");
     assert_eq!(kept, [[Value::Text("m2".into()), Value::Text("sk-new".into())]]);
     // Read in as cleared, not yet as put in place again: the key put then is the one kept all the same.
     ai::delete_settings(State(a.st.clone()), a.session()).await.unwrap();
@@ -670,13 +675,26 @@ async fn ai_settings_saved_without_a_key_keep_the_one_changed_elsewhere_meanwhil
     put(b, "m3", None).await.unwrap();
     caught_up(&store, &devices).await;
     assert_same(&devices);
-    let kept = dump(b.db(), "SELECT model, CAST(api_key AS TEXT) FROM ai_settings");
+    let kept = dump(b.db(), "SELECT model, CAST(api_key AS TEXT) FROM ai_configs");
     assert_eq!(kept, [[Value::Text("m3".into()), Value::Text("sk-newer".into())]]);
 
     // Stopping, a device keeps them no more; the drive and the others do.
     assert_eq!(b.stop(true).await.unwrap(), StatusCode::NO_CONTENT);
-    assert_eq!(dump(b.db(), "SELECT count(*) FROM ai_settings"), [[Value::Integer(0)]]);
-    assert_eq!(dump(a.db(), "SELECT count(*) FROM ai_settings"), [[Value::Integer(1)]]);
+    assert_eq!(dump(b.db(), "SELECT count(*) FROM ai_configs"), [[Value::Integer(0)]]);
+    assert_eq!(dump(a.db(), "SELECT count(*) FROM ai_configs"), [[Value::Integer(1)]]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_config_synced_before_there_could_be_more_is_read_in_as_the_one_in_use() {
+    let (_store, devices) = devices(1).await;
+    let a = &devices[0];
+    let config =
+        json!({ "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "m", "thinking": "off", "api_key": "sk-old" });
+    let old: ai::Synced = serde_json::from_value(json!({ "config": config, "at": 1 })).unwrap();
+    let user = a.user.clone();
+    a.db().call(move |c| Ok(ai::keep_synced(c, &user, Some(&old))?)).await.unwrap();
+    let kept = dump(a.db(), "SELECT id = user_id, active, model, CAST(api_key AS TEXT) FROM ai_configs");
+    assert_eq!(kept, [[Value::Integer(1), Value::Integer(1), Value::Text("m".into()), Value::Text("sk-old".into())]]);
 }
 
 fn job_create(job: &str) -> serde_json::Value {

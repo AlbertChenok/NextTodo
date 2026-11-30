@@ -147,6 +147,9 @@
 .look-icon:hover { background: var(--press); }
 .look-icon[aria-pressed="true"] { background: var(--secondary-container); color: var(--on-secondary-container); }
 .folder-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* A model config's row: picking it, and its › apart, editing it. */
+.config-pick { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 12px; text-align: start; color: inherit; }
+.config-pick > svg { color: var(--primary); flex: none; }
 /* One line each, as in task rows: dragging takes the rows of a list to be as tall as each other. */
 .folder-main > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .folder-sub { font-size: 13px; color: var(--on-surface-variant); }

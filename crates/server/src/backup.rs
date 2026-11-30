@@ -54,7 +54,7 @@ fn pack(data: &Path, files: &Files, copy: &Path, to: &Path) -> anyhow::Result<()
     Connection::open(data.join(DB_FILE))?.execute("VACUUM INTO ?1", [name])?;
     // Not the AI settings synced through a drive, their key as given: a backup may be handed on, to a
     // server as it is imported say (docs/local/backup.md#备份). Vacuumed, not even in the free space.
-    Connection::open(copy)?.execute_batch("DELETE FROM ai_settings; VACUUM;")?;
+    Connection::open(copy)?.execute_batch("DELETE FROM ai_configs; VACUUM;")?;
     tar(copy, files, to)
 }
 
@@ -306,8 +306,8 @@ mod tests {
         db.hold(|c| {
             let user = crate::local::local_user(c, 1).unwrap();
             c.execute(
-                "INSERT INTO ai_settings (user_id, provider, base_url, model, thinking, api_key, sealed, updated_at)
-                 VALUES (?1, 'openai', 'https://api.openai.com/v1', 'gpt', 'off', CAST('sk-synced' AS BLOB), 0, 0)",
+                "INSERT INTO ai_configs (id, user_id, provider, base_url, model, thinking, vision, format, api_key, sealed, active, updated_at)
+                 VALUES (?1, ?1, 'openai', 'https://api.openai.com/v1', 'gpt', 'off', 0, 'chat', CAST('sk-synced' AS BLOB), 0, 1, 0)",
                 [user],
             )
             .unwrap();

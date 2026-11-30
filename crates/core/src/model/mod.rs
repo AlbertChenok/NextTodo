@@ -23,7 +23,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-id_type!(FolderId, TaskId, MutationId, AiJobId, AttachmentId);
+id_type!(FolderId, TaskId, MutationId, AiJobId, AiConfigId, AttachmentId);
 
 text_enum!(
     /// A folder's colour from the presets (docs/ui.md#文件夹的颜色和图标).

@@ -129,7 +129,7 @@ async fn an_export_is_the_accounts_own_data_and_restores_in_local_mode() {
     assert_eq!(column(&c, "SELECT DISTINCT created_by || updated_by FROM tasks"), [format!("{alice}{alice}")], "the one user there");
     assert_eq!(column(&c, "SELECT text FROM ai_jobs"), ["下周开会"]);
     assert_eq!(column(&c, "SELECT text FROM ai_notes ORDER BY text"), ["全局说明", "工作说明"]);
-    for table in ["members", "assignees", "tokens", "invites", "mutations", "ai_settings"] {
+    for table in ["members", "assignees", "tokens", "invites", "mutations", "ai_configs"] {
         assert_eq!(column(&c, &format!("SELECT count(*) || '' FROM {table}")), ["0"], "{table}");
     }
     drop(c);

@@ -694,3 +694,27 @@ table ai_settings:
         api_key BLOB NOT NULL,
         updated_at INTEGER NOT NULL
     , vision INTEGER NOT NULL DEFAULT 0 CHECK (vision IN (0, 1)), sealed INTEGER NOT NULL DEFAULT 1 CHECK (sealed IN (0, 1)), format TEXT NOT NULL DEFAULT 'chat' CHECK (format IN ('chat', 'responses'))) STRICT
+-- migration 37
+index ai_configs_active:
+    CREATE UNIQUE INDEX ai_configs_active ON ai_configs (user_id) WHERE active
+index ai_configs_user:
+    CREATE INDEX ai_configs_user ON ai_configs (user_id)
+index sqlite_autoindex_ai_configs_1: no sql
+table ai_configs:
+    CREATE TABLE ai_configs (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        name TEXT,
+        provider TEXT NOT NULL,
+        base_url TEXT NOT NULL,
+        model TEXT NOT NULL,
+        thinking TEXT NOT NULL CHECK (thinking IN ('off', 'low', 'high')),
+        vision INTEGER NOT NULL CHECK (vision IN (0, 1)),
+        format TEXT NOT NULL CHECK (format IN ('chat', 'responses')),
+        api_key BLOB NOT NULL,
+        sealed INTEGER NOT NULL CHECK (sealed IN (0, 1)),
+        active INTEGER NOT NULL CHECK (active IN (0, 1)),
+        updated_at INTEGER NOT NULL
+    ) STRICT
+index sqlite_autoindex_ai_settings_1: dropped
+table ai_settings: dropped
