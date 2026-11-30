@@ -19,9 +19,12 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::webview::NewWindowResponse;
 #[cfg(target_os = "macos")]
 use tauri::{ActivationPolicy, RunEvent};
-use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
+#[cfg(windows)]
+use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_global_shortcut::ShortcutState;
+#[cfg(not(windows))]
 use tauri_plugin_notification::{Action, ActionType, NotificationExt};
 use tracing_subscriber::EnvFilter;
 
@@ -52,10 +55,14 @@ fn links<R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) -> 
     })
 }
 
-/// The main window of tauri.conf.json, where it is left to be made here, for its links.
-fn window(app: &AppHandle) -> tauri::Result<()> {
-    let config = app.config().app.windows.iter().find(|w| w.label == "main").expect("the main window is in tauri.conf.json");
-    links(WebviewWindowBuilder::from_config(app, config)?).build()?;
+/// The main window of tauri.conf.json, where it is left to be made here, for its links; at `page` of the
+/// web app, if given.
+fn window(app: &AppHandle, page: Option<String>) -> tauri::Result<()> {
+    let mut config = app.config().app.windows.iter().find(|w| w.label == "main").expect("the main window is in tauri.conf.json").clone();
+    if let Some(page) = page {
+        config.url = WebviewUrl::App(page.into());
+    }
+    links(WebviewWindowBuilder::from_config(app, &config)?).build()?;
     Ok(())
 }
 
@@ -66,6 +73,13 @@ fn open_main(app: AppHandle, path: String) {
     show(&app);
     let _ = app.emit_to("main", "open", path);
     let _ = app.get_webview_window(panel::LABEL).expect("made as the app starts").hide();
+}
+
+/// On Windows reminders open their task by a link (`reminders::task_of`): the page of the web app it
+/// opens.
+#[cfg(windows)]
+fn linked(urls: &[tauri::Url]) -> Option<String> {
+    urls.first().map(|url| reminders::page(reminders::task_of(url)))
 }
 
 fn tray(app: &AppHandle) -> tauri::Result<()> {
@@ -110,11 +124,15 @@ pub fn run() {
         .with_writer(std::io::stderr)
         .with_ansi(std::io::stderr().is_terminal())
         .init();
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
+    let builder = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)));
+    // After the single instance, which hands it the links the app is started anew with.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_deep_link::init());
+    #[cfg(not(windows))]
+    let builder = builder.plugin(tauri_plugin_notification::init());
+    builder
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![HIDDEN])))
         .plugin(
@@ -158,21 +176,40 @@ pub fn run() {
         ])
         .setup(|app| {
             attachments::clear();
-            window(app.handle())?;
+            // On Windows the page of the link the app is started with.
+            #[cfg(windows)]
+            let start = app.deep_link().get_current()?.as_deref().and_then(linked);
+            #[cfg(not(windows))]
+            let start = None;
+            window(app.handle(), start)?;
             panel::build(app.handle())?;
             widget::start(app.handle());
             tray(app.handle())?;
             // A click on a reminder, or on its button, opens its task; on a daily digest, 接下来.
-            let open = Action::builder(reminders::OPEN, "打开").build();
-            app.notification().register_action_types(vec![ActionType::builder(reminders::KIND).actions(vec![open]).build()])?;
-            let handle = app.handle().clone();
-            app.notification().on_action(move |action| {
-                if !matches!(action.action_id(), "tap" | reminders::OPEN) {
-                    return;
-                }
-                let task = action.notification().and_then(|n| n.extra().get("task")).and_then(|t| t.as_str());
-                open_main(handle.clone(), task.map_or_else(|| "/".into(), |task| format!("/?open={task}")));
-            })?;
+            #[cfg(not(windows))]
+            {
+                let open = Action::builder(reminders::OPEN, "打开").build();
+                app.notification().register_action_types(vec![ActionType::builder(reminders::KIND).actions(vec![open]).build()])?;
+                let handle = app.handle().clone();
+                app.notification().on_action(move |action| {
+                    if !matches!(action.action_id(), "tap" | reminders::OPEN) {
+                        return;
+                    }
+                    let task = action.notification().and_then(|n| n.extra().get("task")).and_then(|t| t.as_str());
+                    open_main(handle.clone(), reminders::page(task));
+                })?;
+            }
+            // On Windows by its link, which the app started anew hands over. Not before both windows
+            // `open_main` uses are made: making one pumps messages, which may bring a link.
+            #[cfg(windows)]
+            {
+                let handle = app.handle().clone();
+                app.deep_link().on_open_url(move |event| {
+                    if let Some(page) = linked(&event.urls()) {
+                        open_main(handle.clone(), page);
+                    }
+                });
+            }
             // One that can't be read does nothing, and the settings tell.
             let _ = shortcut::register(app.handle());
             reminders::start(app.handle().clone());

@@ -36,7 +36,6 @@ tauri-plugin-dialog = "2.8.4"
 tauri-plugin-global-shortcut = "2.4.1"
 # Without the default cookie jar: the app signs in with its token only.
 tauri-plugin-http = { version = "2.8.3", default-features = false, features = ["rustls-tls", "http2", "charset", "system-proxy"] }
-tauri-plugin-notification = "2.8.0"
 # Started again on Windows, the app shows the window of the one running, as macOS does by itself.
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-updater = "2.14.1"
@@ -50,11 +49,19 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 objc2 = "0.6.5"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSApplication", "NSResponder", "NSRunningApplication", "NSWindow", "NSWorkspace"] }
 
+# Reminders, where Windows has its own (src/reminders.rs).
+[target.'cfg(not(windows))'.dependencies]
+tauri-plugin-notification = "2.8.0"
+
 # Putting the command line on the user's PATH, and seeing whether it is (src/cli.rs); the desktop's
-# window, which owns the desktop widget (src/widget.rs), the version Tauri takes its handle in.
+# window, which owns the desktop widget (src/widget.rs), the version Tauri takes its handle in; and
+# reminders that open their task by a `nexttodo://` link, also from the notification center or with
+# the app quit (src/reminders.rs): the link is the app's, and the app started anew hands it over.
 [target.'cfg(windows)'.dependencies]
 base64 = "0.22.1"
-windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+tauri-plugin-deep-link = "2.6.3"
+tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
+windows = { version = "0.62.2", features = ["Data_Xml_Dom", "UI_Notifications", "Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 windows-registry = "0.6.1"
 
 [lints.rust]

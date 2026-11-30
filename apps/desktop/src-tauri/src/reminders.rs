@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use tauri::{AppHandle, Manager, State};
+#[cfg(not(windows))]
 use tauri_plugin_notification::NotificationExt;
 
 /// The longest wait between looks at the clock. The wait's own clock stops while the computer sleeps, so
@@ -37,8 +38,57 @@ struct Queue {
 
 /// The kind of notification a reminder is: one with an 打开 button. Only with a button does macOS
 /// wait for a click on the notification and report it.
+#[cfg(not(windows))]
 pub const KIND: &str = "reminder";
+#[cfg(not(windows))]
 pub const OPEN: &str = "open";
+
+/// The page of the web app a click on a reminder opens: its task, or 接下来 for a daily digest.
+pub fn page(task: Option<&str>) -> String {
+    task.map_or_else(|| "/".into(), |task| format!("/?open={task}"))
+}
+
+/// The link a reminder opens on Windows, as on the phones (docs/android.md): `nexttodo://task/<id>`, or
+/// `nexttodo://home` for a daily digest. Windows hands it to the app, started anew when it has quit,
+/// also from the notification center, where a click no longer reaches the app that showed the toast.
+#[cfg(windows)]
+fn link(task: Option<&str>) -> String {
+    task.map_or_else(|| "nexttodo://home".into(), |task| format!("nexttodo://task/{task}"))
+}
+
+/// The task a `nexttodo://` link opens; none for any other, as a daily digest's. Anyone can start the
+/// app with a link: only an ID is taken from it.
+#[cfg(windows)]
+pub fn task_of(url: &tauri::Url) -> Option<&str> {
+    let id = url.path().trim_start_matches('/');
+    let is_id = id.len() == 36 && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-');
+    (url.host_str() == Some("task") && is_id).then_some(id)
+}
+
+/// Shows `r` as a notification whose 打开 button, and on Windows the notification itself, opens its
+/// task: on macOS the notification plugin hears the click (`lib.rs`).
+#[cfg(not(windows))]
+fn notify(app: &AppHandle, r: &Reminder) -> tauri_plugin_notification::Result<()> {
+    app.notification().builder().title(&r.title).body(&r.body).action_type_id(KIND).extra("task", &r.task).show()
+}
+
+#[cfg(windows)]
+fn notify(app: &AppHandle, r: &Reminder) -> windows::core::Result<()> {
+    use windows::Data::Xml::Dom::XmlDocument;
+    use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+    use windows::core::{HSTRING, h};
+    // The link is an ID's letters, digits and dashes; the title and body are set as text.
+    let link = link(r.task.as_deref());
+    let toast = XmlDocument::new()?;
+    toast.LoadXml(&HSTRING::from(format!(
+        r#"<toast launch="{link}" activationType="protocol"><visual><binding template="ToastGeneric"><text/><text/></binding></visual><actions><action content="打开" arguments="{link}" activationType="protocol"/></actions></toast>"#
+    )))?;
+    let texts = toast.GetElementsByTagName(h!("text"))?;
+    texts.Item(0)?.SetInnerText(&HSTRING::from(&r.title))?;
+    texts.Item(1)?.SetInnerText(&HSTRING::from(&r.body))?;
+    let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(&app.config().identifier))?;
+    notifier.Show(&ToastNotification::CreateToastNotification(&toast)?)
+}
 
 /// Takes over the reminders to come, and those due since the last handover that are still wanted.
 #[tauri::command]
@@ -81,9 +131,7 @@ pub fn start(app: AppHandle) {
             // Of the daily digests come due while the computer slept, the last: the others are of days gone.
             let digest = due.iter().filter(|r| r.task.is_none()).map(|r| r.at).max();
             for r in due.into_iter().filter(|r| r.task.is_some() || Some(r.at) == digest) {
-                if let Err(e) =
-                    app.notification().builder().title(&r.title).body(&r.body).action_type_id(KIND).extra("task", &r.task).show()
-                {
+                if let Err(e) = notify(&app, &r) {
                     eprintln!("提醒弹出失败：{e}");
                 }
             }
