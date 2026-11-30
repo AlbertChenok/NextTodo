@@ -180,7 +180,8 @@
 .tg-block span { display: block; max-height: 26px; overflow: hidden; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
 .tg-block span.cut { text-wrap: wrap; }
 .tg-block.merged { font-weight: 700; }
-.tg-label { height: 18px; padding: 0 4px; border-radius: 5px; line-height: 18px; white-space: nowrap; text-overflow: ellipsis; text-align: center; }
+/* Cut where it ends, as the blocks are. */
+.tg-label { height: 18px; padding: 0 4px; border-radius: 5px; line-height: 18px; white-space: nowrap; text-align: center; }
 .tg-label.more { background: var(--surface-container); color: var(--on-surface-variant); font-weight: 700; }
 /* By the state, as the details' label has it. */
 :is(.tg-block, .tg-label).ready { background: var(--primary-container); color: var(--on-primary-container); }
