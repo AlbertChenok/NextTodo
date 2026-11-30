@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -22,6 +23,7 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.LocalAppWidgetOptions
 import androidx.glance.appwidget.SizeMode
@@ -53,6 +55,9 @@ import cn.juniexd.nexttodo.R
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /** The home-screen month: the weeks of its days and the titles of what is due on them, done ones struck
  * through, from last month's to the month after next's. See docs/android/widgets.md#月历. */
@@ -71,13 +76,14 @@ class MonthWidget : GlanceAppWidget() {
             // turned off, it is this month again.
             val turned = currentState(TURNED_ON) == week.now.toLocalDate().toString()
             val by = if (week.look.title && turned) currentState(TURNED_BY) ?: 0 else 0
-            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(context, week, by) }
+            val height = currentState(HEIGHT)?.dp ?: height()
+            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(context, week, by, height) }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val week = Sample.week(context)
-        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(context, week, 0) }
+        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(context, week, 0, height()) }
     }
 }
 
@@ -91,11 +97,16 @@ private val MONTHS = -1..2
 
 private val ByKey = ActionParameters.Key<Int>("by")
 
+/** Its height as `height`, in dp, as the launcher gave it on resizing it since: Glance keeps the options it
+ * started drawing with, and draws one of one size (`SizeMode.Single`) again only as its state or what it
+ * shows changes. */
+private val HEIGHT = intPreferencesKey("height")
+
 /** Below the weeks. */
 private val BOTTOM = 6.dp
 
 @Composable
-private fun MonthContent(context: Context, week: Week, by: Int) {
+private fun MonthContent(context: Context, week: Week, by: Int, height: Dp) {
     val now = week.now
     val today = now.toLocalDate()
     val look = week.look
@@ -125,7 +136,7 @@ private fun MonthContent(context: Context, week: Week, by: Int) {
         val start = first.minusDays(first.dayOfWeek.value - 1L)
         // Four to six, as the app's month.
         val weeks = (first.dayOfWeek.value - 1 + first.lengthOfMonth() + 6) / 7
-        val row = (height() - headerHeight(look, look.add) - WEEKDAYS * grow - BOTTOM) / weeks
+        val row = (height - headerHeight(look, look.add) - WEEKDAYS * grow - BOTTOM) / weeks
         val room = row - (DAY_LINE + 4.dp) * grow
         val lines = (room / (LINE * grow)).toInt().coerceIn(0, 3)
         val dots = room >= DOTS * grow
@@ -157,8 +168,8 @@ private val LINE = 16.dp
 /** The dots under a day's number. */
 private val DOTS = 8.dp
 
-/** The widget's height on the home screen: the options' largest, which it has upright; before the
- * launcher has given any, the least it may be. */
+/** The widget's height on the home screen as Glance has its options, from when it started drawing it: their
+ * largest, which it has upright; before the launcher has given any, the least it may be. */
 @Composable
 private fun height() = LocalAppWidgetOptions.current.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 }?.dp ?: LocalSize.current.height
 
@@ -319,5 +330,25 @@ class MonthWidgetReceiver : GlanceAppWidgetReceiver() {
         super.onDisabled(context)
         Widget.unschedule(context)
         Agenda.placedChanged(context)
+    }
+
+    /** Resized, it is drawn again for its height (`HEIGHT`), while the broadcast lasts: not through Glance's
+     * handling of it, which holds the broadcast only for its own, nothing for one of one size. */
+    override fun onReceive(context: Context, intent: Intent) {
+        val options = intent.getBundleExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS)
+        val appWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (intent.action != AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED || options == null || appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+            return super.onReceive(context, intent)
+        }
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val id = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
+                updateAppWidgetState(context, id) { it[HEIGHT] = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) }
+                glanceAppWidget.update(context, id)
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }
