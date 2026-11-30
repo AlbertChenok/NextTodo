@@ -7,7 +7,7 @@ import { type ReactNode, useState } from "react";
 import type { Remind } from "../api/types/Remind";
 import { app } from "../api/http";
 import { DAY_REMINDERS, MAX_REMINDERS, REMINDERS, inOrder, remindLabel, remindersLabel } from "../domain/dates";
-import { setDailyDigest, setHideReminders, defaultReminders, useDailyDigest, useHideReminders } from "../remind-settings";
+import { setDailyDigest, setHideReminders, setRemindNotes, defaultReminders, useDailyDigest, useHideReminders, useRemindNotes } from "../remind-settings";
 import { MultiSelect, Switch } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
 import { TimeRow } from "./due";
@@ -70,6 +70,7 @@ export function RemindSettings() {
   const before = useRemindBefore();
   const on = useRemindOn();
   const hidden = useHideReminders();
+  const notes = useRemindNotes();
   const digest = useDailyDigest();
   return (
     <>
@@ -96,6 +97,7 @@ export function RemindSettings() {
       {app && (
         <>
           <div className="group settings">
+            <Switch label="显示描述" sub="通知里显示事项描述的第一行" on={notes && !hidden} disabled={hidden} onChange={setRemindNotes} />
             <Switch label="隐藏通知内容" sub="通知里不显示事项的标题和文件夹" on={hidden} onChange={setHideReminders} />
           </div>
           <div className="group settings">

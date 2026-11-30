@@ -79,15 +79,15 @@ export function Box({ checked }: { checked: boolean }) {
 }
 
 /** The whole row toggles it, as in the system's settings. */
-export function Switch({ label, sub, on, onChange }: { label: string; sub: string; on: boolean; onChange(on: boolean): void }) {
+export function Switch({ label, sub, on, disabled, onChange }: { label: string; sub: string; on: boolean; disabled?: boolean; onChange(on: boolean): void }) {
   return (
-    <label className="row">
+    <label className={`row${disabled ? " off" : ""}`}>
       <div className="row-inner">
         <span className="folder-main">
           <span>{label}</span>
           <span className="folder-sub full">{sub}</span>
         </span>
-        <Toggle.Root className="switch" checked={on} onCheckedChange={onChange}>
+        <Toggle.Root className="switch" checked={on} disabled={disabled} onCheckedChange={onChange}>
           <Toggle.Thumb />
         </Toggle.Root>
       </div>

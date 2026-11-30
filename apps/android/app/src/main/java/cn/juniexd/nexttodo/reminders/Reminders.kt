@@ -30,8 +30,9 @@ import org.json.JSONObject
 /** A task's reminder, as the app hands them over (`apps/web/src/mobile.ts`): at `at`, in
  * milliseconds; `occurrence`, the time it is of should the task repeat, the same for a task's reminders
  * of one time; `completable`, whether it can be done from the reminder, which a repeating task's at a
- * time of its own can't, being of none of its times; `waiting`, how many of its prerequisites are not
- * done; `start` and `startTime`, when it starts, at the start of the day without a time. */
+ * time of its own can't, being of none of its times; `note`, the line of the task's description it
+ * shows, when the settings say so; `waiting`, how many of its prerequisites are not done; `start` and
+ * `startTime`, when it starts, at the start of the day without a time. */
 data class Reminder(
     val task: String,
     val at: Long,
@@ -39,10 +40,14 @@ data class Reminder(
     val completable: Boolean,
     val title: String,
     val body: String,
+    val note: String?,
     val waiting: Int,
     val start: LocalDate?,
     val startTime: LocalTime?,
 ) {
+    /** What the notification says under the title, expanded. */
+    val text get() = listOfNotNull(body, note).joinToString("\n")
+
     /** Whether it can be done straight from the reminder `now`: it can be, and waits for nothing. */
     fun ready(now: LocalDateTime) = completable && waiting == 0 && toStart(now) == null
 
@@ -73,6 +78,7 @@ data class Reminder(
             o.optBoolean("completable", true),
             o.getString("title"),
             o.getString("body"),
+            o.optString("note").takeIf { it.isNotEmpty() },
             o.getInt("waiting"),
             if (o.isNull("start")) null else LocalDate.parse(o.getString("start")),
             o.optString("start_time").takeIf { it.isNotEmpty() }?.let(LocalTime::parse),
@@ -268,6 +274,7 @@ object Reminders {
             } else if (
                 extras.getCharSequence(Notification.EXTRA_TITLE).toString() != r.title ||
                 extras.getCharSequence(Notification.EXTRA_TEXT).toString() != r.body ||
+                extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() != r.text ||
                 extras.getBoolean(READY) != r.ready(now) ||
                 occurrence(extras) != r.occurrence
             ) {
@@ -352,7 +359,7 @@ object Reminders {
 
     private fun json(r: Reminder) = JSONObject().put("task", r.task).put("at", r.at).put("occurrence", r.occurrence?.json())
         .put("completable", r.completable).put("title", r.title)
-        .put("body", r.body).put("waiting", r.waiting).put("start", r.start?.toString()).put("start_time", r.startTime?.toString())
+        .put("body", r.body).put("note", r.note).put("waiting", r.waiting).put("start", r.start?.toString()).put("start_time", r.startTime?.toString())
 
     /** Signed out, or the data is gone: no reminders, none put off, none shown. */
     @Synchronized
@@ -458,6 +465,7 @@ object Reminders {
             .setColor(Palette.light.primary.toArgb())
             .setContentTitle(r.title)
             .setContentText(r.body)
+            .setStyle(Notification.BigTextStyle().bigText(r.text))
             .setCategory(Notification.CATEGORY_REMINDER)
             .setWhen(r.at)
             .setShowWhen(true)

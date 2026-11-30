@@ -15,8 +15,8 @@ import { type Board, nowOf } from "./domain/board";
 import { agenda } from "./domain/calendar";
 import { day as parseDay, isoDate, monthGrid } from "./domain/dates";
 import { dayLabel, holiday } from "./domain/holidays";
-import { digests, reminders } from "./domain/reminders";
-import { type Digest, dailyDigest, hideReminders, onRemindSettings } from "./remind-settings";
+import { type Telling, digests, reminders } from "./domain/reminders";
+import { type Digest, dailyDigest, onRemindSettings, telling } from "./remind-settings";
 import type { Started } from "./local";
 import type { Store } from "./sync/store";
 import type { WidgetLook } from "./domain/widget-look";
@@ -300,14 +300,15 @@ function widgetDays(from: string, marks: boolean) {
 /** What the device reminds of (docs/android/reminders.md): every reminder, past ones too, with its
  * time should the task repeat, whether the task waits for prerequisites as the reminder comes (a repeating one may
  * hold it up again by then), and for its start, which the device reads by its own clock. */
-export const deviceReminders = (board: Board, hide: boolean, now = Date.now()) =>
-  reminders(board, hide).map((r) => ({
+export const deviceReminders = (board: Board, says: Telling, now = Date.now()) =>
+  reminders(board, says).map((r) => ({
     task: r.task.id,
     at: r.at.getTime(),
     occurrence: r.occurrence,
     completable: r.completable,
     title: r.title,
     body: r.body,
+    note: r.note,
     // By the clock, not the board's moment, which may lag behind it.
     waiting: board.waitingOn(r.task, nowOf(new Date(Math.max(r.at.getTime(), now)))),
     start: r.task.start,
@@ -393,8 +394,8 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
         labelled = { from, marks };
       }
     }
-    const hide = hideReminders();
-    await NextTodo.setReminders({ reminders: JSON.stringify(deviceReminders(board, hide)), digest: JSON.stringify(deviceDigests(board, dailyDigest(), hide)), seq });
+    const says = telling(false);
+    await NextTodo.setReminders({ reminders: JSON.stringify(deviceReminders(board, says)), digest: JSON.stringify(deviceDigests(board, dailyDigest(), says === "hidden")), seq });
   };
   const calendar = () => NextTodo.updateCalendar({ events: JSON.stringify(calendarEvents(store.getView().board, calendarFolders(user))) });
   const takeOver = async () => {

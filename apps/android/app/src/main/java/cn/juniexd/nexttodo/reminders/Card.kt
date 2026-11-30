@@ -331,6 +331,7 @@ private fun ReminderCard(
                         textDecoration = if (done) TextDecoration.LineThrough else null,
                     )
                     Text(r.meta(now), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    r.note?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
                 if (more > 0) Text("还有 $more 项", Modifier.padding(top = 14.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 IconButton(close) { Icon(painterResource(R.drawable.ic_close), "关闭") }

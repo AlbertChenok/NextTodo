@@ -145,6 +145,9 @@
 /* Rows that only hold controls don't light up as clickable rows do. */
 .desk .settings > div.row:hover > .row-inner { background: var(--group-bg); }
 .row.pick:disabled { cursor: default; }
+/* A switch that does nothing while another is on. */
+label.row.off { cursor: default; }
+label.row.off > .row-inner { opacity: .5; }
 .row.pick:disabled > .row-inner { color: var(--outline); }
 .row.pick:disabled .row-value, .row.pick:disabled svg { color: var(--outline); opacity: .6; }
 

@@ -21,15 +21,62 @@ export interface Reminder {
   completable: boolean;
   title: string;
   body: string;
+  /** The first line of the task's description with words on it, when reminders show it. */
+  note?: string;
   task: Task;
 }
 
-/** What a reminder says when its content is hidden (docs/design/dates.md#提醒). */
+/** How much reminders say (docs/design/dates.md#提醒): only that something is due, what and when, or
+ * also the first line of what the task's description says. */
+export type Telling = "hidden" | "brief" | "described";
+
+/** What a reminder says when its content is hidden. */
 export const HIDDEN = "有事项提醒";
 
-/** The reminders of an unfinished task of the user's (docs/design/sharing.md), one at each moment;
- * `hide`, saying only that there is something. */
-export function remindersOf(board: Board, t: Task, hide: boolean): Reminder[] {
+/** The longest the line of a description a reminder shows may be, in characters. */
+const NOTE_MAX = 100;
+
+/** `s`, a part of a line outside code, without the marks of links, bold, struck and emphasized text;
+ * underscores within a word, `__init__`, are no marks. */
+const unmarked = (s: string) =>
+  s
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(\*\*|~~)(?=\S)(.+?)(?<=\S)\1/g, "$2")
+    .replace(/(?<![\p{L}\p{N}_])__(?=\S)(.+?)(?<=\S)__(?![\p{L}\p{N}_])/gu, "$1")
+    .replace(/\*(\S(?:[^*]*\S)?)\*/g, "$1");
+
+/** The first line of `description` with words on it, as a reminder shows it: without the Markdown marks
+ * of the line, links and emphasis, code as it is written, at most `NOTE_MAX` characters. None when
+ * there is none. */
+export function noteOf(description: string): string | undefined {
+  let fenced = false;
+  for (const raw of description.split("\n")) {
+    // A fence's own line, with the code's language, says nothing.
+    if (/^\s*(```|~~~)/.test(raw)) {
+      fenced = !fenced;
+      continue;
+    }
+    // Code in the line kept aside as it is, and put back once the marks around it are gone.
+    const code: string[] = [];
+    const line = fenced
+      ? raw.trim()
+      : unmarked(
+          raw
+            .replace(/^\s*(?:>\s*)*(?:#{1,6}\s+|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?/, "")
+            .replace(/(`+)(.+?)\1/g, (_, _ticks, c: string) => `\uE000${code.push(c) - 1}\uE001`),
+        )
+          .replace(/\uE000(\d+)\uE001/g, (_, i: string) => code[Number(i)])
+          .trim();
+    if (!/[\p{L}\p{N}]/u.test(line)) continue;
+    const chars = [...line];
+    return chars.length > NOTE_MAX ? `${chars.slice(0, NOTE_MAX).join("")}…` : line;
+  }
+  return undefined;
+}
+
+/** The reminders of an unfinished task of the user's (docs/design/sharing.md), one at each moment,
+ * saying as much as `telling` says. */
+export function remindersOf(board: Board, t: Task, telling: Telling): Reminder[] {
   if (t.done_at !== null || !board.mine(t)) return [];
   const due = t.due;
   const start = startOf(t);
@@ -47,9 +94,11 @@ export function remindersOf(board: Board, t: Task, hide: boolean): Reminder[] {
   for (const r of t.remind_at ?? []) add(remindAtTime(r), due ? until(due, "截止") : () => "", true);
   const where = t.folder_id ? board.place(t.folder_id) : "";
   const times = due?.repeat && t.completions ? `已完成 ${t.completions.count} 次` : "";
+  const note = telling === "described" ? noteOf(t.description) : undefined;
   return [...moments].map(([ms, { says: when, own }]) => {
     const at = new Date(ms);
-    const says = hide ? { title: HIDDEN, body: "" } : { title: t.title, body: [when(at), where, times].filter(Boolean).join(" · ") };
+    const says =
+      telling === "hidden" ? { title: HIDDEN, body: "" } : { title: t.title, body: [when(at), where, times].filter(Boolean).join(" · "), ...(note && { note }) };
     const completable = !(own && due?.repeat);
     return { at, occurrence: completable ? occurrence(t) : undefined, completable, task: t, ...says };
   });
@@ -73,8 +122,8 @@ export function reminderLabels(t: Task, now: Date): string[] {
 }
 
 /** Every reminder there is, those past too, earliest first. */
-export function reminders(board: Board, hide: boolean): Reminder[] {
-  return board.snapshot.tasks.flatMap((t) => remindersOf(board, t, hide)).sort((a, b) => a.at.getTime() - b.at.getTime());
+export function reminders(board: Board, telling: Telling): Reminder[] {
+  return board.snapshot.tasks.flatMap((t) => remindersOf(board, t, telling)).sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
 /** A daily digest (docs/design/dates.md#提醒): of a day, the tasks left to do by its end, each with its

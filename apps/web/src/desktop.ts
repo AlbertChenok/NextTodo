@@ -8,7 +8,7 @@ import { app } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
 import { digestText, digests, reminders } from "./domain/reminders";
 import { isLocked, lockNow, onLock, privacyLock } from "./lock";
-import { dailyDigest, hideReminders, onRemindSettings } from "./remind-settings";
+import { dailyDigest, onRemindSettings, telling } from "./remind-settings";
 import type { Store } from "./sync/store";
 
 /** Changes coming close together are handled once, at most this long after the first: a stream of
@@ -34,11 +34,11 @@ export function watch(store: Store, failed: (e: unknown) => void, widgetRemoved:
     since = now;
     const { board } = store.getView();
     // Locked, they say no more than that something is due (docs/design.md#隐私锁).
-    const hide = hideReminders() || isLocked();
+    const says = telling(isLocked());
     const { on, time } = dailyDigest();
     const list = [
-      ...reminders(board, hide).map((r) => ({ title: r.title, body: r.body, at: r.at, task: r.task.id })),
-      ...(on ? digests(board, time).map((d) => ({ at: d.at, ...digestText(d.tasks.map((t) => t.title), hide) })) : []),
+      ...reminders(board, says).map((r) => ({ title: r.title, body: [r.body, r.note].filter(Boolean).join("\n"), at: r.at, task: r.task.id })),
+      ...(on ? digests(board, time).map((d) => ({ at: d.at, ...digestText(d.tasks.map((t) => t.title), says === "hidden") })) : []),
     ];
     return hand(list.filter((r) => r.at > after).map((r) => ({ ...r, at: r.at.getTime() })));
   };

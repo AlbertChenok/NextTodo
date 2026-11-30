@@ -1,6 +1,6 @@
 // What is done about reminders (docs/design/dates.md#提醒): those a task gets as it is given a due date, which
 // go with the account (`prefs.ts`); and, which each device keeps its own of, as it does the theme,
-// whether reminders hide what they are of, and the daily digest.
+// whether reminders show the task's description or hide what they are of, and the daily digest.
 
 import { useSyncExternalStore } from "react";
 import type { DefaultReminders } from "./api/types/DefaultReminders";
@@ -9,11 +9,13 @@ import { inOrder } from "./domain/dates";
 import { keep, onKept } from "./kept";
 import type { Board } from "./domain/board";
 import { prefsOf } from "./prefs";
+import type { Telling } from "./domain/reminders";
 const HIDE = "nexttodo.hideReminders";
+const NOTES = "nexttodo.remindNotes";
 
 /** Calls `f` each time these settings change; returns how to stop. */
 export const onRemindSettings = (f: () => void) =>
-  onKept((key) => (key === null || key === HIDE || key === DIGEST) && f());
+  onKept((key) => (key === null || key === HIDE || key === NOTES || key === DIGEST) && f());
 
 /** Reads what is kept under `key`, or else `none`: the same object until what is kept changes, here
  * or in another window, as React wants of what it subscribes to. */
@@ -46,6 +48,14 @@ export const hideReminders = () => localStorage.getItem(HIDE) === "1";
 
 export const setHideReminders = (on: boolean) => keep(HIDE, on ? "1" : null);
 
+/** Whether reminders show the first line of the task's description, unless they hide what they are of. */
+export const remindNotes = () => localStorage.getItem(NOTES) === "1";
+
+export const setRemindNotes = (on: boolean) => keep(NOTES, on ? "1" : null);
+
+/** How much reminders say here; `hide`, as when the app is locked, only that something is due. */
+export const telling = (hide: boolean): Telling => (hide || hideReminders() ? "hidden" : remindNotes() ? "described" : "brief");
+
 /** The daily digest: whether on, and at what time of the day. */
 export interface Digest {
   on: boolean;
@@ -59,4 +69,5 @@ export const dailyDigest = kept<Digest>(DIGEST, '{"on":false,"time":"21:00"}');
 export const setDailyDigest = (d: Digest) => keep(DIGEST, JSON.stringify(d));
 
 export const useHideReminders = () => useSyncExternalStore(onRemindSettings, hideReminders);
+export const useRemindNotes = () => useSyncExternalStore(onRemindSettings, remindNotes);
 export const useDailyDigest = () => useSyncExternalStore(onRemindSettings, dailyDigest);

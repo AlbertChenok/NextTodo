@@ -45,7 +45,8 @@ enum Reminders {
     /// A reminder as `apps/web/src/mobile.ts` gives it: `at` in ms; `occurrence`, the time it is of
     /// should the task repeat, the same for a task's reminders of one time; `completable`, whether it can
     /// be done from the reminder, which a repeating task's at a time of its own can't, being of none of
-    /// its times, none from an earlier version; `waiting`, how many of its prerequisites are not done.
+    /// its times, none from an earlier version; `note`, the line of the task's description it shows, when
+    /// the settings say so; `waiting`, how many of its prerequisites are not done.
     private struct Reminder: Codable {
         let task: String
         let at: Int64
@@ -53,9 +54,13 @@ enum Reminders {
         let completable: Bool?
         let title: String
         let body: String
+        let note: String?
         let waiting: Int
         let start: String?
         let start_time: String?
+
+        /// What the notification says under the title.
+        var text: String { [body, note].compactMap { $0 }.joined(separator: "\n") }
     }
 
     /// The daily digests as `apps/web/src/mobile.ts` gives them, and whether they hide what they are of.
@@ -162,7 +167,7 @@ enum Reminders {
         let stale = shown.filter { n in
             let c = n.request.content
             return wanted[n.request.identifier].map {
-                $0.title != c.title || $0.body != c.body || occurrence(of: c) != $0.occurrence || (c.categoryIdentifier == DONE && $0.completable == false)
+                $0.title != c.title || $0.text != c.body || occurrence(of: c) != $0.occurrence || (c.categoryIdentifier == DONE && $0.completable == false)
             } ?? true
         }
         center.removeDeliveredNotifications(withIdentifiers: stale.map(\.request.identifier))
@@ -279,7 +284,7 @@ enum Reminders {
     private static func request(_ r: Reminder, at: Int64, now: Int64) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
         content.title = r.title
-        content.body = r.body
+        content.body = r.text
         content.sound = .default
         content.categoryIdentifier = completable(r, at: at) ? DONE : WAITING
         // A task's together.

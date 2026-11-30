@@ -23,7 +23,7 @@ test("a reminder can't be done straight away once a repeating prerequisite holds
   };
   // The board as of 23:59, handed over before midnight and again just after it.
   const board = new Board(snapshot, { today: "2026-11-12", time: "23:59" }, ME);
-  const waiting = (at: string) => deviceReminders(board, false, new Date(at).getTime()).map((r) => r.waiting);
+  const waiting = (at: string) => deviceReminders(board, "brief", new Date(at).getTime()).map((r) => r.waiting);
   expect([waiting("2026-11-12T23:59:30"), waiting("2026-11-13T00:00:02")]).toEqual([[1], [1]]);
 });
 
