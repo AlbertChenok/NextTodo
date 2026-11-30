@@ -124,7 +124,13 @@ pub fn run() {
         .with_writer(std::io::stderr)
         .with_ansi(std::io::stderr().is_terminal())
         .init();
-    let builder = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)));
+    // Making the windows as the app starts pumps messages, which can bring the app started anew before the
+    // main window is there; the app shows it once made, unless started at login.
+    let builder = tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        if app.get_webview_window("main").is_some() {
+            show(app);
+        }
+    }));
     // After the single instance, which hands it the links the app is started anew with.
     #[cfg(windows)]
     let builder = builder.plugin(tauri_plugin_deep_link::init());
