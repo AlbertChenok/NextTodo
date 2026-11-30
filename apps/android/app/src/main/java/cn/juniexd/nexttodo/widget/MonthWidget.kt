@@ -3,11 +3,20 @@ package cn.juniexd.nexttodo.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.text.LineBreaker
+import android.os.Build
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.util.TypedValue
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -76,14 +85,15 @@ class MonthWidget : GlanceAppWidget() {
             // turned off, it is this month again.
             val turned = currentState(TURNED_ON) == week.now.toLocalDate().toString()
             val by = if (week.look.title && turned) currentState(TURNED_BY) ?: 0 else 0
-            val height = currentState(HEIGHT)?.dp ?: height()
-            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(context, week, by, height) }
+            val options = size()
+            val size = DpSize(currentState(WIDTH)?.dp ?: options.width, currentState(HEIGHT)?.dp ?: options.height)
+            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(context, week, by, size) }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val week = Sample.week(context)
-        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(context, week, 0, height()) }
+        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(context, week, 0, size()) }
     }
 }
 
@@ -97,16 +107,17 @@ private val MONTHS = -1..2
 
 private val ByKey = ActionParameters.Key<Int>("by")
 
-/** Its height as `height`, in dp, as the launcher gave it on resizing it since: Glance keeps the options it
- * started drawing with, and draws one of one size (`SizeMode.Single`) again only as its state or what it
+/** Its size as `size` has it, in dp, as the launcher gave it on resizing it since: Glance keeps the options
+ * it started drawing with, and draws one of one size (`SizeMode.Single`) again only as its state or what it
  * shows changes. */
+private val WIDTH = intPreferencesKey("width")
 private val HEIGHT = intPreferencesKey("height")
 
 /** Below the weeks. */
 private val BOTTOM = 6.dp
 
 @Composable
-private fun MonthContent(context: Context, week: Week, by: Int, height: Dp) {
+private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
     val now = week.now
     val today = now.toLocalDate()
     val look = week.look
@@ -136,10 +147,14 @@ private fun MonthContent(context: Context, week: Week, by: Int, height: Dp) {
         val start = first.minusDays(first.dayOfWeek.value - 1L)
         // Four to six, as the app's month.
         val weeks = (first.dayOfWeek.value - 1 + first.lengthOfMonth() + 6) / 7
-        val row = (height - headerHeight(look, look.add) - WEEKDAYS * grow - BOTTOM) / weeks
+        val row = (size.height - headerHeight(look, look.add) - WEEKDAYS * grow - BOTTOM) / weeks
         val room = row - (DAY_LINE + 4.dp) * grow
         val lines = (room / (LINE * grow)).toInt().coerceIn(0, 3)
         val dots = room >= DOTS * grow
+        // What a title has of a day's width, in pixels as Glance has them: the least of the seven, and each
+        // side's margin and padding off it apart.
+        val px = { dp: Dp -> (dp.value * context.resources.displayMetrics.density).toInt() }
+        val titles = px(size.width) / 7 - 2 * px(DAY_MARGIN) - 2 * px(LABEL_PADDING)
         val line = GlanceModifier.background(ImageProvider(R.drawable.widget_hour), colorFilter = ColorFilter.tint(LocalColors.current.divider))
         Column(GlanceModifier.defaultWeight().fillMaxWidth().padding(bottom = BOTTOM)) {
             for (w in 0 until weeks) {
@@ -148,7 +163,7 @@ private fun MonthContent(context: Context, week: Week, by: Int, height: Dp) {
                         val day = start.plusDays(7L * w + d)
                         // Those due and those ended together, by the time they are due, those with one first.
                         val entries = (week.due[day].orEmpty() + week.ended[day].orEmpty()).sortedBy { it.due.time ?: LocalTime.MAX }
-                        Cell(GlanceModifier.defaultWeight(), context, day, day.month == first.month, day == today, entries, week.labels[day], lines, dots, now, scale)
+                        Cell(GlanceModifier.defaultWeight(), context, day, day.month == first.month, day == today, entries, week.labels[day], lines, dots, titles, now, scale)
                     }
                 }
             }
@@ -165,13 +180,24 @@ private val DAY_LINE = 15.dp
 /** A line under a day's number, a title. */
 private val LINE = 16.dp
 
+/** Each side of a day, and of a title in it. */
+private val DAY_MARGIN = 1.dp
+private val LABEL_PADDING = 3.dp
+
 /** The dots under a day's number. */
 private val DOTS = 8.dp
 
-/** The widget's height on the home screen as Glance has its options, from when it started drawing it: their
- * largest, which it has upright; before the launcher has given any, the least it may be. */
+/** The widget's size on the home screen as Glance has its options, from when it started drawing it: upright,
+ * their least width and largest height; before the launcher has given any, the least it may be. */
 @Composable
-private fun height() = LocalAppWidgetOptions.current.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 }?.dp ?: LocalSize.current.height
+private fun size(): DpSize {
+    val options = LocalAppWidgetOptions.current
+    val least = LocalSize.current
+    return DpSize(
+        options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 }?.dp ?: least.width,
+        options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 }?.dp ?: least.height,
+    )
+}
 
 /** `‹ 11月 ›`, which turn through the months and open the calendar on it, red `逾期 3` when anything is,
  * which opens it on today, and the buttons; as `Header` is, edge to edge. */
@@ -218,9 +244,9 @@ private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int,
  * image ground takes two more each, a box around it and its ripple or the image; before Android 12, so
  * does a fixed size. */
 @Composable
-private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inMonth: Boolean, today: Boolean, entries: List<Entry>, label: DayLabel?, lines: Int, dots: Boolean, now: LocalDateTime, scale: Float) {
+private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inMonth: Boolean, today: Boolean, entries: List<Entry>, label: DayLabel?, lines: Int, dots: Boolean, titles: Int, now: LocalDateTime, scale: Float) {
     val colors = LocalColors.current
-    val cell = modifier.fillMaxHeight().padding(start = 1.dp, end = 1.dp, top = 3.dp).clickable(open(context, "nexttodo://calendar/month/$day"))
+    val cell = modifier.fillMaxHeight().padding(start = DAY_MARGIN, end = DAY_MARGIN, top = 3.dp).clickable(open(context, "nexttodo://calendar/month/$day"))
     Column(if (today) cell.background(colors.todayColumn) else cell) {
         Row(GlanceModifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -249,11 +275,11 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
         when {
             // As the app's month, only what has not ended.
             lines == 0 -> if (dots) Dots(entries.zip(states).filter { it.second != State.DONE })
-            lines == 1 && entries.size > 1 -> Label("${entries.size} 项", states.min(), null, scale)
+            lines == 1 && entries.size > 1 -> Label("${entries.size} 项", states.min(), null, titles, scale)
             else -> {
                 // The last line says how many more there are.
                 val shown = if (entries.size <= lines) entries.size else lines - 1
-                for (i in 0 until shown) Label(entries[i].title, states[i], entries[i].folder, scale)
+                for (i in 0 until shown) Label(entries[i].title, states[i], entries[i].folder, titles, scale)
                 if (shown < entries.size) {
                     Text("+${entries.size - shown}", GlanceModifier.padding(start = 3.dp, top = 1.dp), style = TextStyle(color = colors.secondary, fontSize = 9.sp * scale), maxLines = 1)
                 }
@@ -267,20 +293,42 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
  * a ring there, on a faint one here: a ground of an image takes two views more. None between two: a view
  * each, the rounded corners part them. */
 @Composable
-private fun Label(title: String, state: State, path: String?, scale: Float) {
+private fun Label(title: String, state: State, path: String?, width: Int, scale: Float) {
     val colors = LocalColors.current
     val (_, ground, text) = blockOf(state, path)
+    val label = GlanceModifier.fillMaxWidth().background(if (state == State.LATER) colors.divider else ground).cornerRadius(4.dp).padding(horizontal = LABEL_PADDING, vertical = 1.dp)
+    // Cut where it ends, as the app's: from Android 12 the line after it is out of its height. Glance's `Text`
+    // ends what doesn't fit with “…”, as it does before, where a fixed height takes two views more than the
+    // month has to spare.
+    val cut = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     Text(
         title,
-        GlanceModifier.fillMaxWidth().background(if (state == State.LATER) colors.divider else ground).cornerRadius(4.dp).padding(horizontal = 3.dp, vertical = 1.dp),
+        if (cut) label.height(lineHeight(LocalContext.current, title, width, scale)) else label,
         style = TextStyle(
             color = text,
             fontSize = 10.sp * scale,
             fontWeight = FontWeight.Medium,
             textDecoration = if (state == State.DONE) TextDecoration.LineThrough else TextDecoration.None,
         ),
-        maxLines = 1,
+        maxLines = if (cut) 2 else 1,
     )
+}
+
+/** How high a label of `title` is, its first line `width` pixels wide and the padding, in the size it is drawn at,
+ * with the system's font size and the fonts it falls back to, as a `TextView` lays it out: not the whole
+ * title on a line, a higher font of a later line would have some of that show. */
+@RequiresApi(Build.VERSION_CODES.S)
+private fun lineHeight(context: Context, title: String, width: Int, scale: Float): Dp {
+    val metrics = context.resources.displayMetrics
+    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f * scale, metrics)
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
+    val layout = StaticLayout.Builder.obtain(title, 0, title.length, paint, width)
+        .setBreakStrategy(LineBreaker.BREAK_STRATEGY_HIGH_QUALITY)
+        .setUseLineSpacingFromFallbacks(true)
+        .build()
+    return (layout.getLineBottom(0) / metrics.density).dp + 2.dp
 }
 
 /** A dot for each of the first three of `entries`, in their states, as the app's month: those overdue
@@ -332,7 +380,7 @@ class MonthWidgetReceiver : GlanceAppWidgetReceiver() {
         Agenda.placedChanged(context)
     }
 
-    /** Resized, it is drawn again for its height (`HEIGHT`), while the broadcast lasts: not through Glance's
+    /** Resized, it is drawn again for its size (`WIDTH`, `HEIGHT`), while the broadcast lasts: not through Glance's
      * handling of it, which holds the broadcast only for its own, nothing for one of one size. */
     override fun onReceive(context: Context, intent: Intent) {
         val options = intent.getBundleExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS)
@@ -344,7 +392,10 @@ class MonthWidgetReceiver : GlanceAppWidgetReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val id = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
-                updateAppWidgetState(context, id) { it[HEIGHT] = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) }
+                updateAppWidgetState(context, id) {
+                    it[WIDTH] = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+                    it[HEIGHT] = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+                }
                 glanceAppWidget.update(context, id)
             } finally {
                 pending.finish()

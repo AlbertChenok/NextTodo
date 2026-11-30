@@ -2,13 +2,20 @@ package cn.juniexd.nexttodo.widget
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.os.Build
+import android.text.SpannableString
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
 import android.util.TypedValue
+import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -18,6 +25,7 @@ import androidx.glance.GlanceModifier
 import androidx.glance.ImageProvider
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
@@ -199,13 +207,30 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, hou
             .clickable(if (one != null) open(context, "nexttodo://task/${one.id}") else open(context, "nexttodo://calendar/time/$day")),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            one?.title ?: "${entries.size} 项",
-            style = TextStyle(color = text, fontSize = 10.sp * scale, fontWeight = if (one == null) FontWeight.Bold else FontWeight.Medium, textAlign = TextAlign.Center),
-            // With no time, a label of a line, as the app's.
-            maxLines = if (hour == null) 1 else 2,
-        )
+        // With no time, a label of a line, as the app's.
+        CutText(context, one?.title ?: "${entries.size} 项", text, bold = one == null, lines = if (hour == null) 1 else 2, scale)
     }
+}
+
+/** `text` in a block, 10sp, centred, `lines` at most, cut where they end as the app's: Glance's `Text` ends
+ * what doesn't fit with “…”. A view more than a `Text`, which the few blocks afford. */
+@Composable
+private fun CutText(context: Context, text: String, color: ColorProvider, bold: Boolean, lines: Int, scale: Float) {
+    val views = RemoteViews(context.packageName, R.layout.widget_cut_text)
+    views.setTextViewText(R.id.text, SpannableString(text).apply { setSpan(if (bold) StyleSpan(Typeface.BOLD) else TypefaceSpan("sans-serif-medium"), 0, length, 0) })
+    views.setTextViewTextSize(R.id.text, TypedValue.COMPLEX_UNIT_SP, 10f * scale)
+    views.setInt(R.id.text, "setMaxLines", lines)
+    // As Glance colours its own: by day and by night from Android 12, before as it is now.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val (day, night) = listOf(Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES).map { mode ->
+            val config = Configuration(context.resources.configuration).apply { uiMode = uiMode and Configuration.UI_MODE_NIGHT_MASK.inv() or mode }
+            color.getColor(context.createConfigurationContext(config)).toArgb()
+        }
+        views.setColorInt(R.id.text, "setTextColor", day, night)
+    } else {
+        views.setTextColor(R.id.text, color.getColor(context).toArgb())
+    }
+    AndroidRemoteViews(views, GlanceModifier.fillMaxWidth())
 }
 
 class TimelineWidgetReceiver : GlanceAppWidgetReceiver() {
