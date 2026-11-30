@@ -60,6 +60,27 @@ pub enum JsonMode {
     Never,
 }
 
+/// How a provider's API takes a chat: the endpoint, and the shape of what goes and comes back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, rename = "AiFormat")]
+pub enum Format {
+    /// `/chat/completions`.
+    #[default]
+    Chat,
+    /// `/responses`, which some services alone have.
+    Responses,
+}
+
+impl Format {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Format::Chat => "chat",
+            Format::Responses => "responses",
+        }
+    }
+}
+
 #[derive(Debug, Serialize, TS)]
 #[ts(export, rename = "AiProvider")]
 pub struct Provider {
@@ -70,6 +91,8 @@ pub struct Provider {
     pub model: &'static str,
     pub thinking: ThinkingParam,
     pub json: JsonMode,
+    /// The one it takes; none for one of the user's own, who says which.
+    pub format: Option<Format>,
 }
 
 pub const PROVIDERS: &[Provider] = &[
@@ -80,6 +103,7 @@ pub const PROVIDERS: &[Provider] = &[
         model: "deepseek-flash",
         thinking: ThinkingParam::Toggle,
         json: JsonMode::Always,
+        format: Some(Format::Chat),
     },
     Provider {
         id: "qwen",
@@ -88,6 +112,7 @@ pub const PROVIDERS: &[Provider] = &[
         model: "qwen-plus",
         thinking: ThinkingParam::Enable,
         json: JsonMode::WithoutThinking,
+        format: Some(Format::Chat),
     },
     Provider {
         id: "openai",
@@ -96,8 +121,11 @@ pub const PROVIDERS: &[Provider] = &[
         model: "gpt-5-mini",
         thinking: ThinkingParam::Effort,
         json: JsonMode::Always,
+        format: Some(Format::Chat),
     },
-    Provider { id: "custom", name: "自定义", base_url: "", model: "", thinking: ThinkingParam::None, json: JsonMode::Never },
+    Provider {
+        id: "custom", name: "自定义", base_url: "", model: "", thinking: ThinkingParam::None, json: JsonMode::Never, format: None
+    },
 ];
 
 /// What to call a provider with.
@@ -113,6 +141,9 @@ pub struct Config {
     /// before there was this hand over none.
     #[serde(default)]
     pub vision: bool,
+    /// Apps from before there was a choice hand over none.
+    #[serde(default)]
+    pub format: Format,
     pub api_key: String,
 }
 
@@ -128,6 +159,9 @@ impl Config {
         self.endpoint().check()?;
         if !word(&self.model, 100) {
             return Err("模型名称不能为空，不含空格，最多 100 个字符".into());
+        }
+        if p.format.is_some_and(|f| f != self.format) {
+            return Err("预设的服务商不能改接口格式".into());
         }
         Ok(p)
     }
@@ -200,8 +234,22 @@ pub trait Api: Send + Sync {
 }
 
 /// The request body for `c`'s provider: its way to set the thinking level, and JSON mode where it
-/// has one that goes with that level.
+/// has one that goes with that level. In the Responses format, only the user's own provider, there
+/// are neither.
 pub fn body(c: &Config, p: &Provider, prompt: &Prompt, json: bool) -> Value {
+    if c.format == Format::Responses {
+        let mut parts = vec![json!({ "type": "input_text", "text": prompt.user })];
+        for p in &prompt.pictures {
+            parts.push(json!({ "type": "input_text", "text": p.caption }));
+            parts.push(json!({ "type": "input_image", "image_url": p.url }));
+        }
+        return json!({
+            "model": c.model,
+            "instructions": prompt.system,
+            "input": [{ "role": "user", "content": parts }],
+            "stream": true,
+        });
+    }
     let user = if prompt.pictures.is_empty() {
         prompt.user.as_str().into()
     } else {
@@ -408,10 +456,14 @@ impl Http {
 
     fn answer(&self, c: &Config, prompt: &Prompt, json: bool, timeout: Duration) -> Result<String, Failure> {
         let p = c.check().map_err(Failure::new)?;
-        let body = self.send(c, agent(timeout, self.public_only).post(c.endpoint().url("/chat/completions")), &body(c, p, prompt, json))?;
+        let path = match c.format {
+            Format::Chat => "/chat/completions",
+            Format::Responses => "/responses",
+        };
+        let body = self.send(c, agent(timeout, self.public_only).post(c.endpoint().url(path)), &body(c, p, prompt, json))?;
         let streamed = body.mime_type() == Some("text/event-stream");
         let reader = body.into_with_config().limit(MAX_STREAM).reader();
-        let answer = if streamed { read_stream(BufReader::new(reader))? } else { read_whole(reader)? };
+        let answer = if streamed { read_stream(BufReader::new(reader), c.format)? } else { read_whole(reader)? };
         if answer.len() > MAX_ANSWER {
             return Err(Failure::new("模型的回复过长"));
         }
@@ -446,8 +498,18 @@ fn unreadable() -> Failure {
     Failure::new("接口返回的内容无法识别")
 }
 
-/// What a stream of server-sent events adds up to.
-fn read_stream(reader: impl BufRead) -> Result<String, Failure> {
+/// A Responses answer that stopped before it was done, and why.
+fn incomplete(response: &Value) -> Failure {
+    Failure::new(match response["incomplete_details"]["reason"].as_str() {
+        Some("content_filter") => "回复被服务商的内容审核拦下",
+        Some("max_output_tokens") => "模型的回复过长",
+        _ => "模型没有写完回复",
+    })
+}
+
+/// What a stream of server-sent events adds up to. In the Responses format it ends saying what became
+/// of the answer: without that, it was cut off.
+fn read_stream(reader: impl BufRead, format: Format) -> Result<String, Failure> {
     let mut answer = String::new();
     for line in reader.lines() {
         let line = line.map_err(|e| Failure::new(format!("读取接口回复时出错：{e}")))?;
@@ -459,14 +521,27 @@ fn read_stream(reader: impl BufRead) -> Result<String, Failure> {
         if !v["error"].is_null() {
             return Err(Failure::new(format!("接口报错：{}", api_message(&v))));
         }
-        if let Some(piece) = v["choices"][0]["delta"]["content"].as_str() {
+        // The Responses format's ends and the text as it comes, else the Chat format's.
+        match v["type"].as_str() {
+            Some("error") => return Err(Failure::new(format!("接口报错：{}", api_message(&v)))),
+            Some("response.failed") => return Err(Failure::new(format!("接口报错：{}", api_message(&v["response"])))),
+            Some("response.incomplete") => return Err(incomplete(&v["response"])),
+            Some("response.completed") => return Ok(answer),
+            _ => {}
+        }
+        let piece =
+            if v["type"] == "response.output_text.delta" { v["delta"].as_str() } else { v["choices"][0]["delta"]["content"].as_str() };
+        if let Some(piece) = piece {
             answer.push_str(piece);
             if answer.len() > MAX_ANSWER {
                 return Err(Failure::new("模型的回复过长"));
             }
         }
     }
-    Ok(answer)
+    match format {
+        Format::Chat => Ok(answer),
+        Format::Responses => Err(Failure::new("接口的回复不完整")),
+    }
 }
 
 /// The answer of an API that does not stream.
@@ -474,6 +549,16 @@ fn read_whole(mut reader: impl std::io::Read) -> Result<String, Failure> {
     let mut text = String::new();
     reader.read_to_string(&mut text).map_err(|e| Failure::new(format!("读取接口回复时出错：{e}")))?;
     let v: Value = serde_json::from_str(&text).map_err(|_| unreadable())?;
+    if let Some(output) = v["output"].as_array() {
+        // The Responses format: the text of its messages, once it is done.
+        match v["status"].as_str() {
+            Some("failed") => return Err(Failure::new(format!("接口报错：{}", api_message(&v)))),
+            Some("incomplete") => return Err(incomplete(&v)),
+            _ => {}
+        }
+        let texts = output.iter().filter(|o| o["type"] == "message").flat_map(|o| o["content"].as_array().into_iter().flatten());
+        return Ok(texts.filter(|c| c["type"] == "output_text").filter_map(|c| c["text"].as_str()).collect());
+    }
     v["choices"][0]["message"]["content"].as_str().map(str::to_owned).ok_or_else(unreadable)
 }
 
@@ -489,6 +574,7 @@ mod tests {
             model: "m".into(),
             thinking,
             vision: false,
+            format: Format::Chat,
             api_key: "k".into(),
         }
     }
@@ -531,6 +617,57 @@ mod tests {
         );
         let words = Prompt { pictures: Vec::new(), ..prompt };
         assert_eq!(body(&c, c.check().unwrap(), &words, true)["messages"][1]["content"], json!("u"), "words alone without pictures");
+    }
+
+    #[test]
+    fn the_responses_format_takes_the_instructions_and_the_input_on_their_own() {
+        let c = Config { format: Format::Responses, ..config("custom", Thinking::High) };
+        let picture = Picture { caption: "附件 1".into(), url: "data:image/png;base64,1".into() };
+        let prompt = Prompt { system: "s".into(), user: "u".into(), pictures: vec![picture] };
+        assert_eq!(
+            body(&c, c.check().unwrap(), &prompt, true),
+            json!({
+                "model": "m",
+                "instructions": "s",
+                "input": [{ "role": "user", "content": [
+                    { "type": "input_text", "text": "u" },
+                    { "type": "input_text", "text": "附件 1" },
+                    { "type": "input_image", "image_url": "data:image/png;base64,1" },
+                ] }],
+                "stream": true,
+            })
+        );
+        // A provider of its own takes the one it has.
+        assert!(Config { format: Format::Responses, ..config("deepseek", Thinking::Off) }.check().unwrap_err().contains("接口格式"));
+        // The answer, streamed or whole; the reasoning is not in it.
+        let stream = "event: response.output_text.delta\n\
+                      data: {\"type\":\"response.output_text.delta\",\"delta\":\"{\\\"a\\\"\"}\n\n\
+                      data: {\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"想\"}\n\
+                      data: {\"type\":\"response.output_text.delta\",\"delta\":\": 1}\"}\n\
+                      data: {\"type\":\"response.completed\",\"response\":{}}\n";
+        assert_eq!(read_stream(stream.as_bytes(), Format::Responses).unwrap(), "{\"a\": 1}");
+        // Cut off, it fails even with what could be taken for the whole answer.
+        let (begun, end) = stream.rsplit_once("data:").unwrap();
+        assert!(read_stream(begun.as_bytes(), Format::Responses).unwrap_err().message.contains("不完整"));
+        assert!(end.contains("response.completed"));
+        let stopped = format!(
+            "{begun}data: {{\"type\":\"response.incomplete\",\"response\":{{\"incomplete_details\":{{\"reason\":\"content_filter\"}}}}}}\n"
+        );
+        assert!(read_stream(stopped.as_bytes(), Format::Responses).unwrap_err().message.contains("内容审核"));
+        let whole = r#"{"output": [{"type": "reasoning", "summary": []},
+            {"type": "message", "content": [{"type": "output_text", "text": "{\"a\""}, {"type": "output_text", "text": ": 1}"}]}]}"#;
+        assert_eq!(read_whole(whole.as_bytes()).unwrap(), "{\"a\": 1}");
+        let stopped = whole.replacen("{", r#"{"status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}, "#, 1);
+        assert!(read_whole(stopped.as_bytes()).unwrap_err().message.contains("过长"));
+        let failed = r#"{"status": "failed", "error": {"code": "server_error", "message": "服务器出错"}, "output": []}"#;
+        assert!(read_whole(failed.as_bytes()).unwrap_err().message.contains("服务器出错"));
+        for failed in [
+            r#"data: {"type":"error","code":"rate_limit","message":"请求过多"}"#,
+            r#"data: {"type":"response.failed","response":{"error":{"code":"server_error","message":"请求过多"}}}"#,
+        ] {
+            let f = read_stream(failed.as_bytes(), Format::Responses).unwrap_err();
+            assert!(f.message.contains("请求过多"), "{}", f.message);
+        }
     }
 
     #[test]
@@ -620,8 +757,8 @@ mod tests {
                       : keep-alive\n\
                       data: {\"choices\":[{\"delta\":{\"content\":\": 1}\"}}]}\n\
                       data: [DONE]\n";
-        assert_eq!(read_stream(stream.as_bytes()).unwrap(), "{\"a\": 1}");
-        let failed = read_stream("data: {\"error\":{\"message\":\"余额不足\"}}\n".as_bytes()).unwrap_err();
+        assert_eq!(read_stream(stream.as_bytes(), Format::Chat).unwrap(), "{\"a\": 1}");
+        let failed = read_stream("data: {\"error\":{\"message\":\"余额不足\"}}\n".as_bytes(), Format::Chat).unwrap_err();
         assert!(failed.message.contains("余额不足"), "{}", failed.message);
         // What the status means first, then what the API said: whatever is in its answer.
         for (status, body, said) in [

@@ -41,16 +41,25 @@
 
 ## 模型配置
 
-设置里的“AI 整理”页：服务商、接口地址、API 密钥、模型、思考程度、识别图片（见[附件](#附件)）、保存位置，以及“测试”按钮（用当前配置发一个最小的请求，显示成功或接口返回的错误；顺带试模型能不能识别图片）。模型可以手填，也可以点“从接口获取列表”，从接口的 `GET /models` 列表里选：只用接口地址和 API 密钥，模型还空着也能获取；获取时这几个字换成“正在获取…”。保存位置见[保存位置和安全](#保存位置和安全)；从别处换成“同步到网盘”时，保存前先确认“密钥会不加密地写进网盘，能读这个网盘文件夹的人都看得到”。
+设置里的“AI 整理”页：服务商、接口地址、API 密钥、模型、接口格式、思考程度、识别图片（见[附件](#附件)）、保存位置，以及“测试”按钮（用当前配置发一个最小的请求，显示成功或接口返回的错误；顺带试模型能不能识别图片）。模型可以手填，也可以点“从接口获取列表”，从接口的 `GET /models` 列表里选：只用接口地址和 API 密钥，模型还空着也能获取；获取时这几个字换成“正在获取…”。保存位置见[保存位置和安全](#保存位置和安全)；从别处换成“同步到网盘”时，保存前先确认“密钥会不加密地写进网盘，能读这个网盘文件夹的人都看得到”。
 
-只支持 OpenAI 兼容接口（`POST <接口地址>/chat/completions`）。预设的服务商：
+只支持 OpenAI 兼容接口，接口格式有两种，自定义的服务商可以选，默认 Chat Completions；预设的服务商固定用表里的那种：
 
-| 服务商 | 接口地址 | 默认模型 | 思考参数 | JSON 模式 |
-|---|---|---|---|---|
-| DeepSeek | `https://api.deepseek.com` | `deepseek-flash` | `thinking` + `reasoning_effort` | 支持 |
-| 通义千问 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` | `enable_thinking` | 不开思考时支持 |
-| OpenAI | `https://api.openai.com/v1` | `gpt-5-mini` | `reasoning_effort` | 支持 |
-| 自定义 | 用户填写 | 用户填写 | 不发思考参数 | 不发 |
+| 接口格式 | 请求 | 系统提示词 | 用户内容 | 思考程度 | JSON 模式 | 读回复 |
+|---|---|---|---|---|---|---|
+| Chat Completions | `POST <接口地址>/chat/completions` | `messages` 里 `role: "system"` | `role: "user"`，图片是 `image_url` | 见下表 | `response_format: {type: "json_object"}` | `choices[0].message.content` |
+| Responses | `POST <接口地址>/responses` | `instructions` | `input` 里 `role: "user"`，文字是 `input_text`，图片是 `input_image` | 不发：只有自定义的服务商能选它，见下表 | 不发 | `output` 里 `type: "message"` 的各段 `output_text` 连起来；流式的读到 `response.completed` 为止，没写完（`incomplete`）或中途断了的算出错 |
+
+有的服务只提供 `/responses`。列模型（`GET /models`）、测试和报错的写法两种格式相同。
+
+预设的服务商：
+
+| 服务商 | 接口地址 | 默认模型 | 接口格式 | 思考参数 | JSON 模式 |
+|---|---|---|---|---|---|
+| DeepSeek | `https://api.deepseek.com` | `deepseek-flash` | Chat Completions | `thinking` + `reasoning_effort` | 支持 |
+| 通义千问 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` | Chat Completions | `enable_thinking` | 不开思考时支持 |
+| OpenAI | `https://api.openai.com/v1` | `gpt-5-mini` | Chat Completions | `reasoning_effort` | 支持 |
+| 自定义 | 用户填写 | 用户填写 | 可选 | 不发思考参数 | 不发 |
 
 思考程度有“关闭”“低”“高”三档，按服务商换成各自的参数：
 

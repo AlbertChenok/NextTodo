@@ -32,7 +32,7 @@ use crate::error::{ApiError, Json};
 use crate::mutate::{self, Actor, Done};
 use crate::store;
 use crate::{AppState, Hub};
-use llm::{Api, Config, Endpoint, Failure, PROVIDERS, Provider, Thinking};
+use llm::{Api, Config, Endpoint, Failure, Format, PROVIDERS, Provider, Thinking};
 use secret::SecretKey;
 
 /// Who the changes made for jobs are by.
@@ -97,6 +97,19 @@ impl Drop for Turn {
     }
 }
 
+impl ToSql for Format {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(self.as_str().into())
+    }
+}
+
+impl FromSql for Format {
+    fn column_result(v: ValueRef<'_>) -> FromSqlResult<Self> {
+        let s = v.as_str()?;
+        [Format::Chat, Format::Responses].into_iter().find(|f| f.as_str() == s).ok_or(FromSqlError::InvalidType)
+    }
+}
+
 impl ToSql for Thinking {
     fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
         Ok(self.as_str().into())
@@ -116,6 +129,7 @@ struct Kept {
     model: String,
     thinking: Thinking,
     vision: bool,
+    format: Format,
     api_key: KeptKey,
 }
 
@@ -128,17 +142,30 @@ enum KeptKey {
 }
 
 fn kept(c: &Connection, owner: &str) -> rusqlite::Result<Option<Kept>> {
-    c.query_row("SELECT provider, base_url, model, thinking, vision, api_key, sealed FROM ai_settings WHERE user_id = ?1", [owner], |r| {
-        let key: Vec<u8> = r.get(5)?;
-        let api_key = if r.get(6)? {
-            KeptKey::Sealed(key)
-        } else {
-            KeptKey::Plain(
-                String::from_utf8(key).map_err(|e| rusqlite::Error::FromSqlConversionFailure(5, rusqlite::types::Type::Blob, e.into()))?,
-            )
-        };
-        Ok(Kept { provider: r.get(0)?, base_url: r.get(1)?, model: r.get(2)?, thinking: r.get(3)?, vision: r.get(4)?, api_key })
-    })
+    c.query_row(
+        "SELECT provider, base_url, model, thinking, vision, api_key, sealed, format FROM ai_settings WHERE user_id = ?1",
+        [owner],
+        |r| {
+            let key: Vec<u8> = r.get(5)?;
+            let api_key = if r.get(6)? {
+                KeptKey::Sealed(key)
+            } else {
+                KeptKey::Plain(
+                    String::from_utf8(key)
+                        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(5, rusqlite::types::Type::Blob, e.into()))?,
+                )
+            };
+            Ok(Kept {
+                provider: r.get(0)?,
+                base_url: r.get(1)?,
+                model: r.get(2)?,
+                thinking: r.get(3)?,
+                vision: r.get(4)?,
+                format: r.get(7)?,
+                api_key,
+            })
+        },
+    )
     .optional()
 }
 
@@ -179,10 +206,10 @@ pub(crate) fn put_synced(c: &Connection, user: &str, settings: Option<&Synced>, 
 pub(crate) fn keep_synced(c: &Connection, user: &str, synced: Option<&Synced>) -> rusqlite::Result<()> {
     match synced {
         Some(Synced { config: k, at }) => c.execute(
-            "INSERT INTO ai_settings (user_id, provider, base_url, model, thinking, vision, api_key, sealed, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8)
-             ON CONFLICT (user_id) DO UPDATE SET provider = ?2, base_url = ?3, model = ?4, thinking = ?5, vision = ?6, api_key = ?7, sealed = 0, updated_at = ?8",
-            params![user, k.provider, k.base_url, k.model, k.thinking, k.vision, k.api_key.as_bytes(), at],
+            "INSERT INTO ai_settings (user_id, provider, base_url, model, thinking, vision, api_key, sealed, updated_at, format)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, ?9)
+             ON CONFLICT (user_id) DO UPDATE SET provider = ?2, base_url = ?3, model = ?4, thinking = ?5, vision = ?6, api_key = ?7, sealed = 0, updated_at = ?8, format = ?9",
+            params![user, k.provider, k.base_url, k.model, k.thinking, k.vision, k.api_key.as_bytes(), at, k.format],
         )?,
         None => c.execute("DELETE FROM ai_settings WHERE user_id = ?1", [user])?,
     };
@@ -205,6 +232,7 @@ impl Kept {
             model: self.model,
             thinking: self.thinking,
             vision: self.vision,
+            format: self.format,
             api_key,
         }
     }
@@ -698,6 +726,9 @@ pub struct SettingsInput {
     /// As in `Config`.
     #[serde(default)]
     vision: bool,
+    /// As in `Config`.
+    #[serde(default)]
+    format: Format,
     #[ts(optional)]
     api_key: Option<String>,
 }
@@ -711,6 +742,7 @@ pub struct SettingsView {
     model: String,
     thinking: Thinking,
     vision: bool,
+    format: Format,
     /// The key's last 4 characters; `null` when the server cannot open it, and it has to be given again.
     key_end: Option<String>,
 }
@@ -722,6 +754,7 @@ fn view(k: &Kept, key: Option<&str>) -> SettingsView {
         model: k.model.clone(),
         thinking: k.thinking,
         vision: k.vision,
+        format: k.format,
         key_end: key.map(key_end),
     }
 }
@@ -758,6 +791,7 @@ async fn resolve(st: &AppState, owner: String, input: SettingsInput) -> Result<C
         model: input.model,
         thinking: input.thinking,
         vision: input.vision,
+        format: input.format,
         api_key,
     })
 }
@@ -791,9 +825,9 @@ pub async fn put_settings(
         };
         // Checked, the key that is kept taken, as they are put in place: this device may not have read in
         // the latest yet.
-        let SettingsInput { provider, base_url, model, thinking, vision, api_key } = input;
+        let SettingsInput { provider, base_url, model, thinking, vision, format, api_key } = input;
         let keep_key = api_key.is_none();
-        let config = Config { provider, base_url, model, thinking, vision, api_key: api_key.unwrap_or_default() };
+        let config = Config { provider, base_url, model, thinking, vision, format, api_key: api_key.unwrap_or_default() };
         let owner = auth.user_id.clone();
         drive.ai_settings(auth.into(), Some(Synced { config, at: now }), keep_key, Some(tokio::time::Instant::now() + drive::WAIT)).await?;
         let put = st.db.call(move |c| Ok(kept(c, &owner)?.map(|k| view(&k, k.key(None, &owner).as_deref())))).await?;
@@ -806,10 +840,10 @@ pub async fn put_settings(
         .call(move |c| {
             let sealed = ai.secret.as_ref().expect("checked above").seal(&owner, &config.api_key);
             c.execute(
-                "INSERT INTO ai_settings (user_id, provider, base_url, model, thinking, vision, api_key, sealed, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8)
-                 ON CONFLICT (user_id) DO UPDATE SET provider = ?2, base_url = ?3, model = ?4, thinking = ?5, vision = ?6, api_key = ?7, sealed = 1, updated_at = ?8",
-                params![owner, config.provider, config.base_url, config.model, config.thinking, config.vision, sealed, now],
+                "INSERT INTO ai_settings (user_id, provider, base_url, model, thinking, vision, api_key, sealed, updated_at, format)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 1, ?8, ?9)
+                 ON CONFLICT (user_id) DO UPDATE SET provider = ?2, base_url = ?3, model = ?4, thinking = ?5, vision = ?6, api_key = ?7, sealed = 1, updated_at = ?8, format = ?9",
+                params![owner, config.provider, config.base_url, config.model, config.thinking, config.vision, sealed, now, config.format],
             )?;
             // The queue hears of it too, and starts the jobs that were waiting for settings.
             hub.changed(&owner);
@@ -826,6 +860,7 @@ fn shown(c: &Config) -> SettingsView {
         model: c.model.clone(),
         thinking: c.thinking,
         vision: c.vision,
+        format: c.format,
         key_end: Some(key_end(&c.api_key)),
     }
 }

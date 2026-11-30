@@ -5,6 +5,7 @@ import { Popover, Switch as Toggle } from "radix-ui";
 import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, api } from "../api/http";
 import type { AiConfig } from "../api/types/AiConfig";
+import type { AiFormat } from "../api/types/AiFormat";
 import type { AiModels } from "../api/types/AiModels";
 import type { AiModelsInput } from "../api/types/AiModelsInput";
 import type { AiProviders } from "../api/types/AiProviders";
@@ -87,12 +88,12 @@ export function AiPage() {
         const local = localAiConfig(user.id);
         if (local) setForm(local);
         else if (s) {
-          setForm({ provider: s.provider, base_url: s.base_url, model: s.model, thinking: s.thinking, vision: s.vision });
+          setForm({ provider: s.provider, base_url: s.base_url, model: s.model, thinking: s.thinking, vision: s.vision, format: s.format });
           setPlace("synced");
           setOpened("synced");
         } else {
           const first = p.providers[0];
-          setForm({ provider: first.id, base_url: first.base_url, model: first.model, thinking: "off", vision: false, api_key: "" });
+          setForm({ provider: first.id, base_url: first.base_url, model: first.model, thinking: "off", vision: false, format: first.format ?? "chat", api_key: "" });
         }
       } catch (e) {
         failed(e);
@@ -111,7 +112,7 @@ export function AiPage() {
   };
   const pick = (id: string) => {
     const p = providers.providers.find((p) => p.id === id)!;
-    set({ provider: id, base_url: p.base_url, model: p.model });
+    set({ provider: id, base_url: p.base_url, model: p.model, format: p.format ?? "chat" });
     setModels([]);
   };
   // The key typed, or none for the one kept on the server.
@@ -161,6 +162,7 @@ export function AiPage() {
           model: form.model,
           thinking: form.thinking,
           vision: form.vision,
+          format: form.format,
           api_key: typed,
         };
         keepAiConfig(user.id, config);
@@ -221,6 +223,20 @@ export function AiPage() {
         </span>
         <Suggest label="模型" value={form.model} options={models} onChange={(model) => set({ model: model.trim() })} />
       </div>
+      {provider.format === null && (
+        <div className="field">
+          接口格式
+          <Seg<AiFormat>
+            label="接口格式"
+            items={[
+              ["chat", "Chat Completions"],
+              ["responses", "Responses"],
+            ]}
+            value={form.format}
+            onChange={(format) => set({ format })}
+          />
+        </div>
+      )}
       {provider.thinking !== "none" && (
         <div className="field">
           思考程度

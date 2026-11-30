@@ -18,8 +18,9 @@ export const localAiConfig = (userId: string) => parsed(localStorage.getItem(PRE
 
 function parsed(kept: string | null): AiConfig | null {
   if (!kept) return null;
-  // Kept before the model could be shown pictures: it is not.
-  const c: AiConfig = { vision: false, ...JSON.parse(kept) };
+  // Kept before the model could be shown pictures, or before there was a choice of format: it is not
+  // shown them, and takes Chat Completions.
+  const c: AiConfig = { vision: false, format: "chat", ...JSON.parse(kept) };
   // ECNU is no longer a preset; as on the server (migration 003), it goes on as a custom provider.
   return c.provider === "ecnu" ? { ...c, provider: "custom" } : c;
 }

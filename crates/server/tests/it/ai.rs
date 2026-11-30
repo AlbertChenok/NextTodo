@@ -767,10 +767,12 @@ async fn settings_are_each_users_own_and_the_key_stays_sealed() {
     assert_eq!(t.call("GET", "/ai/settings", Some(&bob), None).await.body, Value::Null);
     let without_key = json!({ "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "model-b", "thinking": "high" });
     assert_eq!(t.call("PUT", "/ai/settings", Some(&bob), Some(without_key.clone())).await.status, StatusCode::BAD_REQUEST);
+    let responses = json!({ "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "model-b", "thinking": "high", "format": "responses" });
+    assert_eq!(t.call("PUT", "/ai/settings", Some(&alice), Some(responses)).await.status, StatusCode::BAD_REQUEST);
     let kept = t.call("PUT", "/ai/settings", Some(&alice), Some(without_key)).await.body;
     assert_eq!(
         kept,
-        json!({ "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "model-b", "thinking": "high", "vision": false, "key_end": "1234" })
+        json!({ "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "model-b", "thinking": "high", "vision": false, "format": "chat", "key_end": "1234" })
     );
     // Listed with the key kept, and before a model is picked.
     let models = t.call("POST", "/ai/models", Some(&alice), Some(json!({ "base_url": "https://api.deepseek.com" }))).await;

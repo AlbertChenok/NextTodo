@@ -17,7 +17,7 @@ use nexttodo_core::model::{
     AiJob, CompletionMark, Date, Due, Period, Remind, RemindAt, Repeat, RepeatFrom, Suggestion, TaskId, Time, days_in_month,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
-use nexttodo_server::ai::llm::{Api, Config, Http, Prompt, Thinking};
+use nexttodo_server::ai::llm::{Api, Config, Format, Http, Prompt, Thinking};
 use nexttodo_server::ai::{organize, tidy};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -241,7 +241,15 @@ fn main() -> anyhow::Result<()> {
     let args = Args::parse();
     let key = std::env::var("NEXTTODO_EVAL_KEY").map_err(|_| anyhow::anyhow!("缺少环境变量 NEXTTODO_EVAL_KEY"))?;
     let thinking = Thinking::parse(&args.thinking).ok_or_else(|| anyhow::anyhow!("思考程度是 off、low 或 high"))?;
-    let config = Config { provider: args.provider, base_url: args.url, model: args.model, thinking, vision: false, api_key: key };
+    let config = Config {
+        provider: args.provider,
+        base_url: args.url,
+        model: args.model,
+        thinking,
+        vision: false,
+        format: Format::Chat,
+        api_key: key,
+    };
     config.check().map_err(anyhow::Error::msg)?;
     let system = args.system.as_ref().map(std::fs::read_to_string).transpose()?;
     let mut cases = Vec::new();
