@@ -228,14 +228,14 @@ function TidyRequest({ initial, onSubmit, onClose }: { initial: string; onSubmit
           )}
         </label>
         <TidyPromptChips onPick={(p) => (setText(withPrompt(text, p)), setError(""))} onEdit={() => setEditing(true)} />
-        <label className="field">
-          整理完直接应用
-          <span className="field-switch">
+        <label className="field field-switch">
+          <span>
+            整理完直接应用
             <span className="hint">不逐条确认，应用后可撤销</span>
-            <Toggle.Root className="switch" checked={apply} onCheckedChange={setApply}>
-              <Toggle.Thumb />
-            </Toggle.Root>
           </span>
+          <Toggle.Root className="switch" checked={apply} onCheckedChange={setApply}>
+            <Toggle.Thumb />
+          </Toggle.Root>
         </label>
       </form>
     </Modal>

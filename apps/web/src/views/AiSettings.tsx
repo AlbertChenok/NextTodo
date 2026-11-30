@@ -472,14 +472,14 @@ function ConfigEditor({
           />
         </div>
       )}
-      <label className="field">
-        识别图片
-        <span className="field-switch">
+      <label className="field field-switch">
+        <span>
+          识别图片
           <span className="hint">模型支持图片时打开，整理时一并发送附件中的图片</span>
-          <Toggle.Root className="switch" checked={form.vision} onCheckedChange={(vision) => set({ vision })}>
-            <Toggle.Thumb />
-          </Toggle.Root>
         </span>
+        <Toggle.Root className="switch" checked={form.vision} onCheckedChange={(vision) => set({ vision })}>
+          <Toggle.Thumb />
+        </Toggle.Root>
       </label>
       {result && (
         <p className={result.ok ? "form-ok" : "form-error"}>

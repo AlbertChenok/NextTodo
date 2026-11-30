@@ -9,7 +9,8 @@
 .field textarea { border-radius: 12px; border: 1px solid var(--outline-variant); background: var(--group-bg); padding: 10px 14px; font: 400 15px/1.5 var(--font); color: var(--on-surface); outline: none; resize: vertical; min-height: 120px; }
 .field textarea:focus { border-color: var(--primary); }
 .field .link-btn { color: var(--primary); font-weight: 500; }
-.field-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.field.field-switch { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; }
+.field-switch > span { display: flex; flex-direction: column; gap: 6px; }
 /* A part of a form page that is not of the form above it. */
 .field.part { margin-top: 36px; }
 .field.part h2 { margin: 0; font: inherit; }
