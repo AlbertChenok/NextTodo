@@ -89,7 +89,9 @@ function Calls({ onClose }: { onClose(): void }) {
   const { snack } = useFeedback();
   const now = useNow();
   const [filter, setFilter] = useState<Filter>({ days: "30", kind: "", model: "" });
-  const [shown, setShown] = useState<AiUsage | null>(null);
+  /** The calls of the filter `of`: the last answer, kept while another filter's is asked for, so that the
+   * dialog doesn't empty meanwhile. */
+  const [shown, setShown] = useState<{ of: Filter; usage: AiUsage } | null>(null);
   const [loading, setLoading] = useState(false);
   const [opened, setOpened] = useState<number | null>(null);
   /** The filter's, until another is picked or the dialog closes: answers to what was asked for it are
@@ -99,8 +101,13 @@ function Calls({ onClose }: { onClose(): void }) {
     const now = { live: true };
     asking.current = now;
     usage(filter).then(
-      (u) => now.live && setShown(u),
-      (e) => now.live && snack(forUser("读取调用记录", e)),
+      (u) => now.live && setShown({ of: filter, usage: u }),
+      (e) => {
+        if (!now.live) return;
+        // Not the last filter's calls under this one.
+        setShown(null);
+        snack(forUser("读取调用记录", e));
+      },
     );
     return () => void (now.live = false);
   }, [filter, snack]);
@@ -109,19 +116,19 @@ function Calls({ onClose }: { onClose(): void }) {
     setLoading(true);
     usage(filter, from.calls.at(-1)!.id)
       .then(
-        (u) => now.live && setShown({ ...u, calls: [...from.calls, ...u.calls] }),
+        (u) => now.live && setShown({ of: filter, usage: { ...u, calls: [...from.calls, ...u.calls] } }),
         (e) => now.live && snack(forUser("读取调用记录", e)),
       )
       .finally(() => now.live && setLoading(false));
   };
   const set = (f: Partial<Filter>) => {
-    setShown(null);
     setLoading(false);
     setFilter((was) => ({ ...was, ...f }));
   };
   // The one picked stays a choice in days it was not used.
-  const models = [...new Set([...(shown?.models ?? []), ...(filter.model ? [filter.model] : [])])].sort();
-  const t = shown?.total;
+  const u = shown?.usage;
+  const models = [...new Set([...(u?.models ?? []), ...(filter.model ? [filter.model] : [])])].sort();
+  const t = u?.total;
   return (
     <Modal title="调用记录" onClose={onClose} wide>
       <div className="usage-filter">
@@ -145,9 +152,9 @@ function Calls({ onClose }: { onClose(): void }) {
           {t.calls ? `${t.calls} 次${t.failed ? `（失败 ${t.failed}）` : ""} · 输入 ${tokens(t.input_tokens)} · 输出 ${tokens(t.output_tokens)}` : "暂无调用"}
         </p>
       )}
-      {shown && shown.calls.length > 0 && (
+      {u && u.calls.length > 0 && (
         <div className="group">
-          {shown.calls.map((c) => (
+          {u.calls.map((c) => (
             <div key={c.id} className="row usage-call">
               <button className="row-inner" aria-expanded={opened === c.id} onClick={() => setOpened(opened === c.id ? null : c.id)}>
                 <span className="folder-main">
@@ -171,8 +178,8 @@ function Calls({ onClose }: { onClose(): void }) {
           ))}
         </div>
       )}
-      {shown?.more && (
-        <button className="text-btn log-more" disabled={loading} onClick={() => more(shown)}>
+      {u?.more && (
+        <button className="text-btn log-more" disabled={loading || shown?.of !== filter} onClick={() => more(u)}>
           加载更多
         </button>
       )}
