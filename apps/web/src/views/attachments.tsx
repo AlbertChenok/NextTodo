@@ -377,7 +377,7 @@ export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onA
       <div className="d-sec">
         <h3>附件</h3>
       </div>
-      <div className="group">
+      <div className="group attachments">
         {pictures.length > 0 && (
           <div className="att-grid">
             {pictures.map((a) => (

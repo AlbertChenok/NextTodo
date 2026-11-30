@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { Description } from "./Markdown";
 
-const shown = (source: string) => renderToStaticMarkup(createElement(Description, { source, attachments: [], onChange() {}, onAttachment() {} }));
+// Where elements were written is said for placing the cursor, not looked at here.
+const shown = (source: string) =>
+  renderToStaticMarkup(createElement(Description, { source, attachments: [], onChange() {}, onAttachment() {} })).replace(/ data-(from|to)="\d+"/g, "");
 
 test("a line break typed in a description is one shown, in lists and checklists too, not in code", () => {
   expect(shown("买菜\n做饭")).toBe("<p>买菜<br/>\n做饭</p>");

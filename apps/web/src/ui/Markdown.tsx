@@ -10,6 +10,7 @@ import type { Attachment } from "../api/types/Attachment";
 import { isPicture } from "../attach";
 import { Box } from "./controls";
 import { Icon } from "./icons";
+import { positions } from "./md-caret";
 
 const TASK = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
 
@@ -47,18 +48,18 @@ const urlTransform = (url: string) => (url.startsWith(REFERENCE) ? url : default
 const short = (name: string) => ([...name].length > 16 ? `${[...name].slice(0, 16).join("")}…` : name);
 
 /** A reference: the attachment's name as it is now, which opens it; greyed out, with the name it was
- * written with, when it is not one of the task's. */
-function Reference({ a, written, onOpen }: { a: Attachment | undefined; written: ReactNode; onOpen(a: Attachment): void }) {
+ * written with, when it is not one of the task's. Written `from` `to` in the source (`positions`). */
+function Reference({ a, written, from, to, onOpen }: { a: Attachment | undefined; written: ReactNode; from?: number; to?: number; onOpen(a: Attachment): void }) {
   if (!a) {
     return (
-      <span className="ref-chip gone">
+      <span className="ref-chip gone" data-from={from} data-to={to}>
         <Icon of={FileIcon} size={14} />
         <span>{written}</span>
       </span>
     );
   }
   return (
-    <button type="button" className="ref-chip" title={a.name} onClick={() => onOpen(a)}>
+    <button type="button" className="ref-chip" title={a.name} data-from={from} data-to={to} onClick={() => onOpen(a)}>
       <Icon of={isPicture(a.type) ? ImageIcon : FileIcon} size={14} />
       <span>{short(a.name)}</span>
     </button>
@@ -81,7 +82,13 @@ export function Description({
   // Links open outside the app.
   const link: Components["a"] = ({ node, href, children, ...props }) =>
     href?.startsWith(REFERENCE) ? (
-      <Reference a={attachments.find((a) => a.id === href.slice(REFERENCE.length))} written={children} onOpen={onAttachment} />
+      <Reference
+        a={attachments.find((a) => a.id === href.slice(REFERENCE.length))}
+        written={children}
+        from={node?.position?.start.offset}
+        to={node?.position?.end.offset}
+        onOpen={onAttachment}
+      />
     ) : (
       <a {...props} href={href} target="_blank" rel="noreferrer">
         {children}
@@ -90,20 +97,24 @@ export function Description({
   return (
     <Markdown
       remarkPlugins={[remarkGfm, breaks]}
+      rehypePlugins={[positions]}
       urlTransform={urlTransform}
       components={{
         a: link,
         input: ({ checked }) => <Box checked={!!checked} />,
-        li: ({ node, className, children }) => {
-          if (!className?.includes("task-list-item")) return <li>{children}</li>;
+        li: ({ node, className, children, ...props }) => {
+          if (!className?.includes("task-list-item")) return <li {...props}>{children}</li>;
           const checked = node!.children.some((c) => c.type === "element" && c.tagName === "input" && c.properties.checked);
           const line = node!.position!.start.line;
           return (
             <li
+              {...props}
               className={`ck${checked ? " on" : ""}`}
               onClick={(e) => {
+                // The box ticks it; the text is for editing, as the rest.
+                if (!(e.target instanceof Element && e.target.closest(".box"))) return;
                 e.stopPropagation();
-                if (!(e.target as HTMLElement).closest("a, .ref-chip")) onChange(toggleLine(source, line));
+                onChange(toggleLine(source, line));
               }}
             >
               {children}

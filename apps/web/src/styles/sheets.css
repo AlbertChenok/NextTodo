@@ -44,7 +44,7 @@
 .d-sec h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
 .d-sec p { margin: 2px 0 0; font-size: 12px; color: var(--outline); }
 .d-sec .seg { width: 120px; }
-.md { padding: 14px 16px; font-size: 15px; line-height: 1.65; }
+.md { padding: 14px 16px; font-size: 15px; line-height: 1.65; cursor: text; }
 .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
 .md :is(h1, h2, h3, h4, h5, h6) { margin: 12px 0 4px; font-size: 16px; font-weight: 600; }
 .md p { margin: 6px 0; }
@@ -57,12 +57,15 @@
 .md table { border-collapse: collapse; } .md :is(th, td) { border: .5px solid var(--outline-variant); padding: 4px 8px; }
 .md ul.contains-task-list { list-style: none; padding-left: 0; }
 /* The box beside the text, which flows as a paragraph does: lines broken in it start under the first. */
-.md li.ck { position: relative; padding: 3px 0 3px 28px; list-style: none; cursor: pointer; }
-.md li.ck .box { position: absolute; left: 0; top: 7px; }
+.md li.ck { position: relative; padding: 3px 0 3px 28px; list-style: none; }
+.md li.ck .box { position: absolute; left: 0; top: 7px; cursor: pointer; }
+/* With a finger, a 44 wide ring around the box ticks it too. */
+.md li.ck .box::before { content: ""; position: absolute; inset: -13px; }
+@media (pointer: fine) { .md li.ck .box::before { inset: 0; } }
 .md li.ck.on { color: var(--outline); text-decoration: line-through; }
 .md blockquote { margin: 8px 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--primary-container); color: var(--on-surface-variant); }
 .md code { font: 13px ui-monospace, Menlo, monospace; background: var(--surface-container); padding: 1px 5px; border-radius: 5px; }
-.md-edit { display: block; width: 100%; min-height: 200px; border: 0; outline: none; resize: vertical; padding: 14px 16px; background: var(--group-bg); font: 14px/1.6 ui-monospace, Menlo, monospace; }
+.md-edit { display: block; width: 100%; min-height: 104px; border: 0; outline: none; resize: none; padding: 14px 16px; background: var(--group-bg); color: var(--on-surface); font: 15px/1.65 var(--font); }
 /* The list buttons below a description being written, in sight at the bottom when the box runs past it,
    as above the keyboard. Its group clips without scrolling, which would keep them inside it. */
 .group.writing { overflow: clip; }

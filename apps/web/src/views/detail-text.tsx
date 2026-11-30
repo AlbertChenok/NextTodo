@@ -13,6 +13,7 @@ import { Seg } from "../ui/controls";
 import { useFeedback } from "../ui/feedback";
 import { composing } from "../ui/keys";
 import { Description } from "../ui/lazy-markdown";
+import { caretAt, sourceAt } from "../ui/md-caret";
 import { ListButtons } from "../ui/md-lists";
 import type { Adding } from "./attachments";
 
@@ -137,21 +138,10 @@ export function Title({ task, onSave }: { task: Task; onSave: Save }) {
   );
 }
 
-/** The text node and offset in it where a click at (`x`, `y`) puts the cursor. */
-function caretAt(x: number, y: number): [Node, number] | null {
-  // The standard one is new; older WebViews have only WebKit's own.
-  if (typeof document.caretPositionFromPoint === "function") {
-    const p = document.caretPositionFromPoint(x, y);
-    return p && [p.offsetNode, p.offset];
-  }
-  const r = document.caretRangeFromPoint(x, y);
-  return r && [r.startContainer, r.startOffset];
-}
-
 /** The description: shown as Markdown with tickable checklists and the task's attachments referred to,
- * or edited as text, where pasting or dropping files adds them and refers to them. An edit is saved
- * when leaving the editor, also by switching to another task. While it is edited, `onEditing` is given
- * what puts text where the cursor is. */
+ * and edited as text where it is clicked, where pasting or dropping files adds them and refers to them.
+ * An edit is saved when leaving the editor, also by switching to another task. While it is edited,
+ * `onEditing` is given what puts text where the cursor is. */
 export function DescriptionSection({
   task,
   attachments,
@@ -177,6 +167,31 @@ export function DescriptionSection({
     setTaken(taken + 1);
   }
   const area = useRef<HTMLTextAreaElement>(null);
+  /** Where the cursor goes as the box opens, until it has. */
+  const caret = useRef<number | null>(null);
+  /** How tall the box's group was last, kept while the box is measured (below). */
+  const held = useRef(0);
+  const edit = (at: number) => {
+    caret.current = at;
+    held.current = group.current!.offsetHeight;
+    setDraft({ text: task.description, base: task.description });
+  };
+  // As tall as what is written, as the preview: the text stays where it was clicked. The group keeps
+  // its height while the box is measured, or the page, cut short, would scroll.
+  useLayoutEffect(() => {
+    const box = area.current;
+    if (!box) return;
+    const around = group.current!;
+    around.style.minHeight = `${held.current}px`;
+    box.style.height = "auto";
+    box.style.height = `${box.scrollHeight}px`;
+    around.style.minHeight = "";
+    held.current = around.offsetHeight;
+    if (caret.current === null) return;
+    box.focus({ preventScroll: true });
+    box.setSelectionRange(caret.current, caret.current);
+    caret.current = null;
+  });
   const { snack } = useFeedback();
   const keep = useKeepEdit("description", "描述");
   const pending = useRef({ draft, task, onSave });
@@ -222,12 +237,54 @@ export function DescriptionSection({
       if (failed.length) setDraft((d) => d && { ...d, text: failed.reduce((text, p) => text.replace(reference(p), ""), d.text) });
     });
   };
+  /** Saves `d` and shows it as written, but for one too long to save; one left empty stays a box,
+   * unless the preview was asked for. */
+  const leave = (d: Draft, preview: boolean) => {
+    void save(d, task, onSave);
+    if (!checkDescription(d.text).ok) return;
+    if (d.text !== "" || preview) setDraft(null);
+    else if (d.base !== "") setDraft({ text: "", base: "" });
+  };
+  // Clicks on the heading and in the group are not elsewhere.
+  const heading = useRef<HTMLDivElement>(null);
+  const group = useRef<HTMLDivElement>(null);
+  /** Where the click being made was pressed: one pressed in the box, as a selection made in it that
+   * ends outside, is not elsewhere either. */
+  const pressed = useRef<EventTarget | null>(null);
+  /** A click on `to`, while editing: elsewhere, it saves the box and shows it as written. Not elsewhere
+   * either, where it was pressed or where it ended: the attachments, and what opens over the details
+   * (their menus, viewer and dialogs, a list to choose from), which can refer to one here; the phone's
+   * sheet the details are in does not. A menu opens as it is pressed, and the click ends on the page. */
+  const clicked = useRef<(to: Element) => void>(() => {});
+  useLayoutEffect(() => {
+    const keeps = (e: EventTarget | null) => {
+      if (!(e instanceof Element)) return false;
+      const over = e.closest("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]");
+      return !!e.closest(".attachments") || (!!over && !over.contains(area.current));
+    };
+    clicked.current = (to) => {
+      const from = pressed.current;
+      pressed.current = null;
+      if (draft === null || from === area.current || heading.current?.contains(to) || group.current?.contains(to)) return;
+      if (!keeps(from) && !keeps(to)) leave(draft, false);
+    };
+  });
+  // Clicks, not presses: a finger scrolling the page leaves the box open.
+  const editing = draft !== null;
+  useEffect(() => {
+    if (!editing) return;
+    const press = (e: PointerEvent) => void (pressed.current = e.target);
+    const click = (e: MouseEvent) => void (e.target instanceof Element && clicked.current(e.target));
+    document.addEventListener("pointerdown", press, true);
+    document.addEventListener("click", click, true);
+    return () => {
+      document.removeEventListener("pointerdown", press, true);
+      document.removeEventListener("click", click, true);
+    };
+  }, [editing]);
   const mode = (v: "view" | "edit") => {
-    if (v === "edit") setDraft({ text: task.description, base: task.description });
-    else {
-      void save(draft, task, onSave);
-      setDraft(null);
-    }
+    if (v === "edit") edit(task.description.length);
+    else if (draft !== null) leave(draft, true);
   };
   /** Saves on leaving the box while still editing: what is saved, or kept instead, is the base from then on. */
   const blur = async () => {
@@ -241,7 +298,7 @@ export function DescriptionSection({
   };
   return (
     <>
-      <div className="d-sec">
+      <div ref={heading} className="d-sec">
         <h3>描述</h3>
         <Seg
           label="描述"
@@ -254,9 +311,19 @@ export function DescriptionSection({
           onChange={mode}
         />
       </div>
-      <div className={draft === null ? "group" : "group writing"}>
+      <div ref={group} className={draft === null ? "group" : "group writing"}>
         {draft === null ? (
-          <div className="md">
+          <div
+            className="md"
+            onClick={(e) => {
+              // Links and references open, and text being selected stays so.
+              if ((e.target instanceof Element && e.target.closest("a, .ref-chip")) || !getSelection()?.isCollapsed) return;
+              // Between the blocks, at the end.
+              const at = e.target === e.currentTarget ? null : caretAt(e.clientX, e.clientY);
+              const text = at && at[0].nodeType === Node.TEXT_NODE && e.currentTarget.contains(at[0]);
+              edit(text ? sourceAt(task.description, e.currentTarget, ...at) : task.description.length);
+            }}
+          >
             <Suspense>
               <Description source={task.description} attachments={attachments} onChange={onSave} onAttachment={onAttachment} />
             </Suspense>
