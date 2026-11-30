@@ -47,6 +47,7 @@ import androidx.glance.text.TextDecoration
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
 import cn.juniexd.nexttodo.QuickAddActivity
 import cn.juniexd.nexttodo.R
 import java.time.LocalDate
@@ -70,13 +71,13 @@ class MonthWidget : GlanceAppWidget() {
             // turned off, it is this month again.
             val turned = currentState(TURNED_ON) == week.now.toLocalDate().toString()
             val by = if (week.look.title && turned) currentState(TURNED_BY) ?: 0 else 0
-            CompositionLocalProvider(LocalColors provides Colors(week.look)) { MonthContent(context, week, by) }
+            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(context, week, by) }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val week = Sample.week(context)
-        CompositionLocalProvider(LocalColors provides Colors(week.look)) { MonthContent(context, week, 0) }
+        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(context, week, 0) }
     }
 }
 
@@ -236,12 +237,12 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
         val states = entries.map { stateOf(it, now) }
         when {
             // As the app's month, only what has not ended.
-            lines == 0 -> if (dots) Dots(states.filter { it != State.DONE })
-            lines == 1 && entries.size > 1 -> Label("${entries.size} 项", states.min(), scale)
+            lines == 0 -> if (dots) Dots(entries.zip(states).filter { it.second != State.DONE })
+            lines == 1 && entries.size > 1 -> Label("${entries.size} 项", states.min(), null, scale)
             else -> {
                 // The last line says how many more there are.
                 val shown = if (entries.size <= lines) entries.size else lines - 1
-                for (i in 0 until shown) Label(entries[i].title, states[i], scale)
+                for (i in 0 until shown) Label(entries[i].title, states[i], entries[i].folder, scale)
                 if (shown < entries.size) {
                     Text("+${entries.size - shown}", GlanceModifier.padding(start = 3.dp, top = 1.dp), style = TextStyle(color = colors.secondary, fontSize = 9.sp * scale), maxLines = 1)
                 }
@@ -250,13 +251,14 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
     }
 }
 
-/** A title on a day, a line, on the ground of its `state` as the time grid's blocks; that of a later time,
+/** A title on a day, a line, on the ground of its `state` as the time grid's blocks, of a task in the
+ * folder at `path` or of several; that of a later time,
  * a ring there, on a faint one here: a ground of an image takes two views more. None between two: a view
  * each, the rounded corners part them. */
 @Composable
-private fun Label(title: String, state: State, scale: Float) {
+private fun Label(title: String, state: State, path: String?, scale: Float) {
     val colors = LocalColors.current
-    val (_, ground, text) = blockOf(state)
+    val (_, ground, text) = blockOf(state, path)
     Text(
         title,
         GlanceModifier.fillMaxWidth().background(if (state == State.LATER) colors.divider else ground).cornerRadius(4.dp).padding(horizontal = 3.dp, vertical = 1.dp),
@@ -270,16 +272,18 @@ private fun Label(title: String, state: State, scale: Float) {
     )
 }
 
-/** A dot for each of the first three of `states`, those overdue in the error colour, as the app's month. */
+/** A dot for each of the first three of `entries`, in their states, as the app's month: those overdue
+ * first, in the error colour, the rest in their folders'. Those of a colour side by side are a text. */
 @Composable
-private fun Dots(states: List<State>) {
+private fun Dots(entries: List<Pair<Entry, State>>) {
     val colors = LocalColors.current
-    val first = states.take(3)
-    val late = first.count { it == State.OVERDUE }
-    val dots = { n: Int -> List(n) { "●" }.joinToString("\u2009") }
+    val runs = mutableListOf<Pair<ColorProvider, Int>>()
+    for ((entry, state) in entries.take(3).sortedBy { it.second != State.OVERDUE }) {
+        val c = if (state == State.OVERDUE) colors.overdue else colors.mark(entry.folder).first
+        if (runs.lastOrNull()?.first == c) runs[runs.lastIndex] = c to runs.last().second + 1 else runs += c to 1
+    }
     Row(GlanceModifier.fillMaxWidth().padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (late > 0) Text(dots(late), style = TextStyle(color = colors.overdue, fontSize = 5.sp))
-        if (late < first.size) Text((if (late > 0) "\u2009" else "") + dots(first.size - late), style = TextStyle(color = colors.primary, fontSize = 5.sp))
+        runs.forEachIndexed { i, (c, n) -> Text((if (i > 0) "\u2009" else "") + List(n) { "●" }.joinToString("\u2009"), style = TextStyle(color = c, fontSize = 5.sp)) }
     }
 }
 

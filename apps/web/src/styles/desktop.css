@@ -111,6 +111,9 @@
 }
 /* The lock screen's fields, clear, are seen by their edges. */
 .in-widget .login { --outline-variant: var(--w-done); }
+/* Tasks in their folders' colours, those for the widget's marks: the theme's light or dark may be off it. */
+.in-widget[data-w-tone="light"] :is(.panel-head, .panel-scroll, .quick-add, .status-note, .batch-bar, .panel-out) .fc { --fc-accent: var(--fc-light); --tc: var(--tc-l); --tc-on: var(--tc-on-l); --tc-text: var(--tc-text-l); }
+.in-widget[data-w-tone="dark"] :is(.panel-head, .panel-scroll, .quick-add, .status-note, .batch-bar, .panel-out) .fc { --fc-accent: var(--fc-dark); --tc: var(--tc-d); --tc-on: var(--tc-on-d); --tc-text: var(--tc-text-d); }
 /* A row's swipe actions, under it, show through a clear row: only while it is swiped, as it is opaque. */
 .in-widget .row:not(.swiping) .swipe-bg { visibility: hidden; }
 .in-widget .row.swiping > .row-inner { background: var(--surface); }

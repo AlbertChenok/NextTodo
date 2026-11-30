@@ -18,9 +18,9 @@ import cn.juniexd.nexttodo.Channels
 import cn.juniexd.nexttodo.Due
 import cn.juniexd.nexttodo.MainActivity
 import cn.juniexd.nexttodo.Occurrence
-import cn.juniexd.nexttodo.Palette
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.covers
+import cn.juniexd.nexttodo.widget.Widget
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -445,7 +445,7 @@ object Reminders {
         val home = Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://home"), context, MainActivity::class.java)
         val notification = Notification.Builder(context, Channels.DIGEST)
             .setSmallIcon(R.drawable.ic_stat_nexttodo)
-            .setColor(Palette.light.primary.toArgb())
+            .setColor(Widget.palettes(context).light.primary.toArgb())
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
@@ -462,7 +462,7 @@ object Reminders {
         val open = PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val builder = Notification.Builder(context, if (quiet) Channels.DUE_QUIET else Channels.DUE)
             .setSmallIcon(R.drawable.ic_stat_nexttodo)
-            .setColor(Palette.light.primary.toArgb())
+            .setColor(Widget.palettes(context).light.primary.toArgb())
             .setContentTitle(r.title)
             .setContentText(r.body)
             .setStyle(Notification.BigTextStyle().bigText(r.text))

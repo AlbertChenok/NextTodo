@@ -28,6 +28,8 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import cn.juniexd.nexttodo.Palette
+import cn.juniexd.nexttodo.Palettes
+import cn.juniexd.nexttodo.hexColor
 import cn.juniexd.nexttodo.R
 import org.json.JSONObject
 
@@ -118,27 +120,29 @@ data class Look(
 private fun color(s: String): Color = when (s) {
     "white" -> Color.White
     "black" -> Color.Black
-    else -> Color(android.graphics.Color.parseColor(s.also { require(Regex("#[0-9a-fA-F]{6}").matches(it)) { "颜色“$it”应为 #rrggbb" } }))
+    else -> hexColor(s)
 }
 
 private fun fixed(c: Color) = ColorProvider(day = c, night = c)
 
-/** The colours the widgets are drawn in, as `look` has them. The text and the marks, those of the
- * palette that go on a light background or on a dark one; one's own text colour, fainter for what is
- * less to the fore. */
-internal class Colors(look: Look) {
+/** The colours the widgets are drawn in, of `palettes` as `look` has them. The text and the marks, those
+ * of the palette that go on a light background or on a dark one; one's own text colour, fainter for what
+ * is less to the fore. */
+internal class Colors(look: Look, palettes: Palettes) {
     /** The background, by day and by night. */
-    private val ground = if (look.background == "system") Palette.light.surface to Palette.dark.surface else color(look.background).let { it to it }
+    private val ground = if (look.background == "system") palettes.light.surface to palettes.dark.surface else color(look.background).let { it to it }
 
     /** The palette the text and the marks are of, by day and by night. */
     private val tones: Pair<Palette, Palette> = when {
-        look.text != "auto" -> onto(!light(color(look.text))).let { it to it }
+        look.text != "auto" -> palettes.onto(!light(color(look.text))).let { it to it }
         // Mostly the wallpaper shows through, light or dark no one knows: as the system is.
-        look.background == "system" || look.opacity < 50 -> Palette.light to Palette.dark
-        else -> onto(light(ground.first)).let { it to it }
+        look.background == "system" || look.opacity < 50 -> palettes.light to palettes.dark
+        else -> palettes.onto(light(ground.first)).let { it to it }
     }
 
     private val own = look.text.takeIf { it != "auto" }?.let(::color)
+
+    private fun Palette.tint(path: String?) = path?.let(folders::get)
 
     private fun of(c: Palette.() -> Color) = ColorProvider(day = tones.first.c(), night = tones.second.c())
 
@@ -161,6 +165,10 @@ internal class Colors(look: Look) {
     val divider = faint(0.15f) { divider }
     val primary = of { primary }
     val onPrimary = of { onPrimary }
+
+    /** The circle and the dot of a task in the folder at `path`, and the mark on them filled: its folder's
+     * colours, should tasks have them, or else the primary ones. */
+    fun mark(path: String) = of { tint(path)?.mark ?: primary } to of { tint(path)?.onMark ?: onPrimary }
     val overdue = of { error }
     val today = of { warn }
 
@@ -177,10 +185,12 @@ internal class Colors(look: Look) {
         }
     }
 
-    /** The time grid's blocks, by state, as the app's: the ground of one to do and the text on it, of one
-     * overdue (in `overdue`), and of one waiting; a later time is in the primary colour, `rail` around it. */
-    val ready = of { primaryContainer }
-    val onReady = of { onPrimaryContainer }
+    /** The time grid's blocks, by state, as the app's: the ground of one to do and the text on it, as the
+     * folder at `path` has them should tasks have its colours; of one overdue (in `overdue`), and of one
+     * waiting; a later time is in the primary colour or its folder's, `rail` around it. Several in one
+     * block, `path` none, are as the theme has them. */
+    fun ready(path: String?) = of { tint(path)?.block ?: primaryContainer } to of { tint(path)?.onBlock ?: onPrimaryContainer }
+    fun later(path: String?) = of { tint(path)?.later ?: primary }
     val late = of { errorContainer }
     val waiting = of { surfaceHighest }
     val onWaiting = of { onSurfaceVariant }
@@ -194,14 +204,11 @@ internal class Colors(look: Look) {
 
         /** Whether dark text reads better on `c` than light: it is nearer white than black by contrast. */
         fun light(c: Color) = c.luminance() > 0.179f
-
-        /** The palette for a light background, or a dark one. */
-        fun onto(light: Boolean) = if (light) Palette.light else Palette.dark
     }
 }
 
 /** The colours to draw in, as provided where a widget's content is. */
-internal val LocalColors = staticCompositionLocalOf { Colors(Look()) }
+internal val LocalColors = staticCompositionLocalOf { Colors(Look(), Palettes.EMERALD) }
 
 /** The header as `look` has it: the title, which `onTitle` opens, the refresh button, and the add
  * button where the widget has `add`. Lower with the buttons alone, which keep to the right; the space

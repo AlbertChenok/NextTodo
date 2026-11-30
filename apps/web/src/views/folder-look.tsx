@@ -49,7 +49,6 @@ import {
   Wrench,
 } from "lucide-react";
 import { useState } from "react";
-import type { ColorPreset } from "../api/types/ColorPreset";
 import type { Folder } from "../api/types/Folder";
 import type { FolderColor } from "../api/types/FolderColor";
 import type { FolderIcon } from "../api/types/FolderIcon";
@@ -57,39 +56,13 @@ import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { Board } from "../domain/board";
 import { type Hex, parseHex, roles } from "../domain/color";
-import { inWidget } from "../desktop";
+import { BLUE, FOLDER_COLORS, folderColor, hexOfColor } from "../domain/folder-color";
 import { useCommit, usePrefs, useUndo, useView } from "../session";
 import { Modal, useFeedback } from "../ui/feedback";
 import { ColorPicker } from "../ui/color-picker";
 import { Swatch } from "../ui/controls";
 import { Icon } from "../ui/icons";
 import { tint } from "../ui/tint";
-
-/** Where a colour of one's own starts from, when the folder has none to start from. */
-const BLUE: Hex = "#2071f3";
-
-/** In the order the dialog lists them. */
-const PRESETS: [ColorPreset, string, Hex][] = [
-  ["red", "红", "#f52027"],
-  ["orange", "橙", "#fb7c05"],
-  ["amber", "琥珀", "#f1a201"],
-  ["yellow", "黄", "#e5d513"],
-  ["lime", "草绿", "#96d507"],
-  ["green", "绿", "#05b047"],
-  ["teal", "青绿", "#0eb09e"],
-  ["cyan", "青", "#03b5e4"],
-  ["blue", "蓝", BLUE],
-  ["indigo", "靛蓝", "#5e44e6"],
-  ["purple", "紫", "#a23de4"],
-  ["pink", "粉", "#f43d99"],
-  ["brown", "棕", "#8c5c3a"],
-  ["gray", "灰", "#868686"],
-];
-
-const PRESET_HEX = new Map<string, Hex>(PRESETS.map(([key, , hex]) => [key, hex]));
-
-/** The colour `color` is, as `#rrggbb`: none for a preset of a newer version than this. */
-const hexOfColor = (color: string) => PRESET_HEX.get(color) ?? (color.startsWith("#") ? parseHex(color) : null);
 
 /** The user's own colour, if `color` is one. */
 const ownColor = (color: FolderColor | null) => (color?.startsWith("#") ? parseHex(color) : null);
@@ -143,22 +116,11 @@ const GLYPHS = new Map(ICONS.map(([key, icon]) => [key, icon]));
 const glyph = (look: Pick<Folder, "icon">, shared: boolean): LucideIcon =>
   (look.icon && GLYPHS.get(look.icon)) || (shared ? FolderUsers : FolderDefault);
 
-/** The colour tasks in folder `f` take: the nearest one chosen, up from it. */
-function folderColor(board: Board, f: FolderId | null): Hex | null {
-  for (let id = f; id; ) {
-    const folder = board.folder(id);
-    const hex = folder?.color && hexOfColor(folder.color);
-    if (hex) return hex;
-    id = folder?.parent_id ?? null;
-  }
-  return null;
-}
-
 /** The colour of a task's marks (docs/ui.md#事项的颜色): its folder's, unless the settings say not, or
- * the theme's. Desktop widgets keep their own colours. */
+ * the theme's. */
 export function useTaskColor(): (t: Task) => Hex | null {
   const { board } = useView();
-  const on = usePrefs().task_colors !== false && !inWidget;
+  const on = usePrefs().task_colors !== false;
   return (t) => (on ? folderColor(board, t.folder_id) : null);
 }
 
@@ -200,7 +162,7 @@ export function LookValue({ field, code }: { field: "color" | "icon"; code: stri
     return (
       <span className="look-value">
         {hex && <span {...tint("look-dot", hex)} />}
-        {PRESETS.find(([key]) => key === code)?.[1] ?? code}
+        {FOLDER_COLORS.find(([key]) => key === code)?.[1] ?? code}
       </span>
     );
   }
@@ -264,7 +226,7 @@ export function FolderLookDialog({ board, folder: f, onClose }: { board: Board; 
       <h2 className="look-title">颜色</h2>
       <div className="color-choices">
         <Swatch label="默认" chosen={!hex} onChoose={() => (setColor(null), setPicking(false))} />
-        {PRESETS.map(([key, name, hex]) => (
+        {FOLDER_COLORS.map(([key, name, hex]) => (
           <Swatch key={key} label={name} color={hex} on={roles(hex).on} chosen={color === key} onChoose={() => (setColor(key), setPicking(false))} />
         ))}
         <Swatch

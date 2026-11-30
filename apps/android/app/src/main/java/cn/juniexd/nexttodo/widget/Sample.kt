@@ -13,11 +13,11 @@ object Sample {
     private class Task(val title: String, val folder: String, val inDays: Long, val time: LocalTime?)
 
     private val TASKS = listOf(
-        Task("写周报", "工作", 0, LocalTime.of(18, 0)),
-        Task("交电费", "生活", 0, null),
-        Task("组会汇报", "学习 / 课题组", 1, LocalTime.of(14, 0)),
-        Task("预约体检", "生活", 2, null),
-        Task("取快递", "生活", 4, LocalTime.of(19, 30)),
+        Task("写周报", "/工作", 0, LocalTime.of(18, 0)),
+        Task("交电费", "/生活", 0, null),
+        Task("组会汇报", "/学习/课题组", 1, LocalTime.of(14, 0)),
+        Task("预约体检", "/生活", 2, null),
+        Task("取快递", "/生活", 4, LocalTime.of(19, 30)),
     )
 
     private fun now() = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
@@ -28,12 +28,12 @@ object Sample {
     fun shown(context: Context): Shown {
         val now = now()
         val items = entries(now.toLocalDate()).map { Item(it.id, it.title, it.folder, it.due, null, null, null, null) }
-        return Shown(true, items, 0, emptySet(), Widget.look(context), now)
+        return Shown(true, items, 0, emptySet(), Widget.look(context), Widget.palettes(context), now)
     }
 
     fun agendas(context: Context): Agendas {
         val now = now()
-        return Agendas(true, entries(now.toLocalDate()).groupBy { it.due.date }.map { (date, entries) -> Day(date, entries) }, 0, Widget.look(context), now)
+        return Agendas(true, entries(now.toLocalDate()).groupBy { it.due.date }.map { (date, entries) -> Day(date, entries) }, 0, Widget.look(context), Widget.palettes(context), now)
     }
 
     /** The week as the user's look has it, with what is written with its days. */

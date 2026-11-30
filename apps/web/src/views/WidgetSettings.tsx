@@ -7,14 +7,14 @@ import { DropdownMenu } from "radix-ui";
 import { useContext, useEffect, useState } from "react";
 import { app } from "../api/http";
 import { desktopWidget, widgetPageKey } from "../desktop";
-import { type Hex, parseHex } from "../domain/color";
+import { type Hex, parseHex, roles } from "../domain/color";
 import { dueKind, formatDue } from "../domain/dates";
-import { type WidgetLook, type WidgetTextSize, type WidgetWeek, widgetColors } from "../domain/widget-look";
+import { type WidgetLook, type WidgetTextSize, type WidgetWeek, nativePalettes, widgetColors } from "../domain/widget-look";
 import { NextTodo } from "../mobile";
 import { nextFolders, readyIn } from "../next-folders";
 import { useKept } from "../kept";
 import { useView } from "../session";
-import { useDark } from "../theme";
+import { useAccent, useDark } from "../theme";
 import { ColorPicker } from "../ui/color-picker";
 import { Seg, Switch } from "../ui/controls";
 import { forUser, RootContext, Tip, useFeedback } from "../ui/feedback";
@@ -23,6 +23,7 @@ import { Icon } from "../ui/icons";
 import { type DesktopLook, setDesktopLook, useDesktopLook } from "../widget";
 import { setZoom, useZoom } from "../zoom";
 import { useTimeGridOn } from "./calendar";
+import { useTaskColor } from "./folder-look";
 import { PAGES, PanelPageIcon, PanelPageName } from "./Panel";
 
 const SCALES: Record<WidgetTextSize, number> = { small: 0.88, standard: 1, large: 1.15 };
@@ -267,7 +268,8 @@ function Preview({
 }) {
   const { board } = useView();
   const tasks = readyIn(board, nextFolders(board)).slice(0, 3);
-  const c = widgetColors(look, dark);
+  const c = widgetColors(look, dark, nativePalettes(useAccent()));
+  const taskColor = useTaskColor();
   const now = new Date();
   const headed = head.title || head.refresh || head.add;
   return (
@@ -299,9 +301,10 @@ function Preview({
               const by = board.dueBy().get(t.id);
               const due = t.due ?? by?.due;
               const kind = due && dueKind(due, now);
+              const hex = taskColor(t);
               return (
                 <div key={t.id} className="widget-row">
-                  <span className="widget-circle" />
+                  <span className="widget-circle" style={hex ? { "--w-primary": roles(hex)[c.tone] } : undefined} />
                   <span className="widget-title">{t.title}</span>
                   {due && (
                     <span className="widget-meta" style={{ color: kind === "overdue" ? c.overdue : kind === "today" ? c.today : c.secondary }}>

@@ -67,13 +67,13 @@ class WeekWidget : GlanceAppWidget() {
         provideContent {
             val week by changes.collectAsState(Agenda.week(context))
             val picked = currentState(PICKED)?.let(LocalDate::parse)
-            CompositionLocalProvider(LocalColors provides Colors(week.look)) { WeekContent(context, week, picked) }
+            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { WeekContent(context, week, picked) }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val week = Sample.week(context)
-        CompositionLocalProvider(LocalColors provides Colors(week.look)) { WeekContent(context, week, null) }
+        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { WeekContent(context, week, null) }
     }
 }
 
@@ -170,7 +170,7 @@ internal fun Days(week: Week, picked: LocalDate?, today: LocalDate, scale: Float
                                 val dot = when {
                                     chosen -> colors.onPrimary
                                     !entry.later && entry.due.overdue(week.now) -> colors.overdue
-                                    else -> colors.primary
+                                    else -> colors.mark(entry.folder).first
                                 }
                                 Image(ImageProvider(R.drawable.ic_widget_dot), null, GlanceModifier.size(4.dp), colorFilter = ColorFilter.tint(dot))
                             }
@@ -227,11 +227,11 @@ private fun WeekEntry(context: Context, entry: Entry, first: Boolean, ticked: Bo
                     if (entry.later) Text("以后的一次", GlanceModifier.padding(start = 6.dp), style = faint, maxLines = 1)
                     if (time != null) Text(time, GlanceModifier.padding(start = 8.dp), style = timeStyle, maxLines = 1)
                 }
-                if (!compact && entry.folder.isNotEmpty()) Text(entry.folder, style = faint, maxLines = 1)
+                if (!compact && entry.folder != "/") Text(folderName(entry.folder), style = faint, maxLines = 1)
             }
         }
         if (entry.ready && !entry.later) {
-            Tick(entry.id, entry.title, entry.occurrence, ticked)
+            Tick(entry.id, entry.title, entry.folder, entry.occurrence, ticked)
         } else {
             // Not to be tapped: a tap here opens the task, as on the rest of the line.
             Box(GlanceModifier.width(EDGE + CIRCLE).height(CIRCLE).padding(start = EDGE), contentAlignment = Alignment.CenterStart) {

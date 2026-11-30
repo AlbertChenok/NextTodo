@@ -18,6 +18,9 @@ export function rgbOf(hex: Hex): Rgb {
   return [part(1), part(3), part(5)];
 }
 
+/** A colour as Material's utilities give it. */
+export const hexOfArgb = (argb: number): Hex => `#${(argb & 0xffffff).toString(16).padStart(6, "0")}`;
+
 export const hexOf = (rgb: Rgb): Hex => `#${rgb.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
 
 export function rgbOfHsv([h, s, v]: Hsv): Rgb {

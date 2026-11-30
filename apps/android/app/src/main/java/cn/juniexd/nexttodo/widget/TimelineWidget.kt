@@ -59,13 +59,13 @@ class TimelineWidget : GlanceAppWidget() {
         val changes = Agenda.weekChanges(context)
         provideContent {
             val week by changes.collectAsState(Agenda.week(context))
-            CompositionLocalProvider(LocalColors provides Colors(week.look)) { TimelineContent(context, week) }
+            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { TimelineContent(context, week) }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val week = Sample.week(context)
-        CompositionLocalProvider(LocalColors provides Colors(week.look)) { TimelineContent(context, week) }
+        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { TimelineContent(context, week) }
     }
 }
 
@@ -81,15 +81,16 @@ internal fun stateOf(entry: Entry, now: LocalDateTime) = when {
     else -> State.WAITING
 }
 
-/** A block of `state`: its ground, an image tinted, and the colour of the text on it. */
+/** A block of `state`: its ground, an image tinted, and the colour of the text on it; of a task in the
+ * folder at `path`, or of several, none. */
 @Composable
-internal fun blockOf(state: State): Triple<ImageProvider, ColorProvider, ColorProvider> {
+internal fun blockOf(state: State, path: String?): Triple<ImageProvider, ColorProvider, ColorProvider> {
     val colors = LocalColors.current
     val (ground, text) = when (state) {
         State.OVERDUE -> colors.late to colors.overdue
-        State.READY -> colors.ready to colors.onReady
+        State.READY -> colors.ready(path)
         State.WAITING -> colors.waiting to colors.onWaiting
-        State.LATER -> colors.rail to colors.primary
+        State.LATER -> colors.rail to colors.later(path)
         State.DONE -> colors.divider to colors.done
     }
     return Triple(ImageProvider(if (state == State.LATER) R.drawable.widget_block_line else R.drawable.widget_block), ground, text)
@@ -192,7 +193,7 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, hou
         return
     }
     val one = entries.singleOrNull()
-    val (block, ground, text) = blockOf(entries.minOf { stateOf(it, now) })
+    val (block, ground, text) = blockOf(entries.minOf { stateOf(it, now) }, one?.folder)
     Box(
         modifier.fillMaxHeight().background(block, colorFilter = ColorFilter.tint(ground)).padding(horizontal = 4.dp)
             .clickable(if (one != null) open(context, "nexttodo://task/${one.id}") else open(context, "nexttodo://calendar/time/$day")),

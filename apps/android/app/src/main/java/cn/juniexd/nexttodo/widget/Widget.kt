@@ -28,6 +28,7 @@ import cn.juniexd.nexttodo.Due
 import cn.juniexd.nexttodo.HttpError
 import cn.juniexd.nexttodo.Local
 import cn.juniexd.nexttodo.Occurrence
+import cn.juniexd.nexttodo.Palettes
 import cn.juniexd.nexttodo.Server
 import cn.juniexd.nexttodo.reminders.Reminders
 import java.time.LocalDate
@@ -52,7 +53,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A task as the widget shows it. `dueBy` is the deadline of a task after it that it is to make, should
+/** A task as the widget shows it, in the folder at `folder`. `dueBy` is the deadline of a task after it that it is to make, should
  * that come first (docs/design/dates.md#后续的截止); `lastDone` the last day a repeating one was done, and
  * `occurrence` the time shown; `step`, which step it is along its dependencies, such as `2/5`. */
 data class Item(val id: String, val title: String, val folder: String, val due: Due?, val dueBy: Due?, val lastDone: LocalDate?, val occurrence: Occurrence?, val step: String?)
@@ -61,7 +62,10 @@ data class Item(val id: String, val title: String, val folder: String, val due: 
  * should it repeat, and how many `more` there are past it; or that the app is signed out. With the `look` the user chose. As of `now`, to the minute,
  * which what it says of the time goes by: a part of it, so that the widget is drawn again as the time
  * alone moves on. */
-data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val now: LocalDateTime)
+data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val now: LocalDateTime)
+
+/** How the widgets show the folder at `path`: `/学习/毕业论文` reads `学习 / 毕业论文`; the root, nothing. */
+internal fun folderName(path: String) = path.removePrefix("/").replace("/", " / ")
 
 /** How the launcher's list of widgets shows one laid out for its size: as it starts, 4×2 to 4×4. Drawn
  * at its least, it would leave out what it leaves out there, the month's titles say. */
@@ -92,6 +96,9 @@ object Widget {
     /** Until when what the widget last drawn says of the time holds, as `until` gave it then. */
     private const val UNTIL = "until"
 
+    /** The palettes the app last handed over, as JSON. */
+    private const val PALETTES = "palettes"
+
     /** When what the widget says of the time, drawn with `items` at `now`, comes to be otherwise: at the
      * next midnight, for dates read as from today, or as a task falls due; never, when it says nothing
      * of the time. Worked out again later, it gives the same only while that still holds, also should
@@ -104,11 +111,26 @@ object Widget {
     /** How the widgets look (docs/android/widgets.md#小组件的设置). */
     fun look(context: Context) = Look.read(prefs(context))
 
-    suspend fun setLook(context: Context, look: Look) {
-        update(context) {
-            look.write(it.edit()).apply()
-            true
-        }
+    suspend fun setLook(context: Context, look: Look) = restyle(context) {
+        look.write(it.edit()).apply()
+        true
+    }
+
+    /** The palettes of the app's theme colour, with its folders' colours: as it last handed them over, or emerald. */
+    fun palettes(context: Context): Palettes = prefs(context).getString(PALETTES, null)?.let { Palettes.from(JSONObject(it)) } ?: Palettes.EMERALD
+
+    /** Keeps `palettes`, as `Palettes.from` reads them, and draws the widgets again in them should they
+     * have changed. */
+    suspend fun setPalettes(context: Context, palettes: String) {
+        // Read here, not to fail as the widgets are drawn.
+        Palettes.from(JSONObject(palettes))
+        restyle(context) { prefs -> (prefs.getString(PALETTES, null) != palettes).also { if (it) prefs.edit().putString(PALETTES, palettes).apply() } }
+    }
+
+    /** Runs `change` on the preferences in turn, and should it say so draws all the widgets again, and
+     * their previews. */
+    private suspend fun restyle(context: Context, change: (SharedPreferences) -> Boolean) {
+        if (!update(context, change)) return
         AgendaWidget().updateAll(context)
         WeekWidget().updateAll(context)
         TimelineWidget().updateAll(context)
@@ -142,13 +164,14 @@ object Widget {
     /** Changes go one at a time, each checking, the session too, on what the one before left. */
     private val writing = Mutex()
 
-    /** Runs `change` on the preferences in turn, and shows the list again when it says so. */
-    private suspend fun update(context: Context, change: (SharedPreferences) -> Boolean) {
+    /** Runs `change` on the preferences in turn, and shows the list again when it says so; whether it did. */
+    private suspend fun update(context: Context, change: (SharedPreferences) -> Boolean): Boolean {
         val draw = writing.withLock {
             val prefs = prefs(context)
             change(prefs).also { if (it) prefs.edit().putString(UNTIL, until(listed(prefs).first, LocalDateTime.now()).toString()).apply() }
         }
         if (draw) NextWidget().updateAll(context)
+        return draw
     }
 
     /** Keeps `tasks`, with `more` past them, as of the change `seq`, unless the list kept is as of a later
@@ -202,10 +225,9 @@ object Widget {
         return (0 until list.length()).map(list::getJSONObject).map { t ->
             val due = t.optJSONObject("due")?.let { Due.from(it) }
             val dueBy = t.optJSONObject("due_by")?.let { Due.from(it) }
-            // `/学习/毕业论文` reads `学习 / 毕业论文`; the root shows nothing.
             val lastDone = t.optJSONObject("completions")?.let { LocalDate.parse(it.getString("last")) }
             val step = t.optJSONArray("step")?.let { "${it.getInt(0)}/${it.getInt(1)}" }
-            Item(t.getString("id"), t.getString("title"), t.getString("folder").removePrefix("/").replace("/", " / "), due, dueBy, lastDone, Occurrence.of(t), step)
+            Item(t.getString("id"), t.getString("title"), t.getString("folder"), due, dueBy, lastDone, Occurrence.of(t), step)
         }.filter { !Done.hides(done, it.id, it.occurrence) }
     }
 
@@ -230,7 +252,7 @@ object Widget {
         val token = Server.token(context)
         val ticked = ticked.value.filterValues { it.token == token }
         val (items, more) = listed(prefs(context), ticked.values.mapNotNull { it.row })
-        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES))
+        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES))
     }
 
     /** Hides a task done in session `token` from the list, as `Done.hide` says, unless signed in again

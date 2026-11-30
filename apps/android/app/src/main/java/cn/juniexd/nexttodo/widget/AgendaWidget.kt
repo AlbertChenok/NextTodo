@@ -51,13 +51,13 @@ class AgendaWidget : GlanceAppWidget() {
         val changes = Agenda.changes(context)
         provideContent {
             val shown by changes.collectAsState(Agenda.shown(context))
-            CompositionLocalProvider(LocalColors provides Colors(shown.look)) { AgendaContent(context, shown) }
+            CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { AgendaContent(context, shown) }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val shown = Sample.agendas(context)
-        CompositionLocalProvider(LocalColors provides Colors(shown.look)) { AgendaContent(context, shown) }
+        CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { AgendaContent(context, shown) }
     }
 }
 
@@ -125,7 +125,7 @@ private fun EntryItem(context: Context, entry: Entry, first: Boolean, overdue: B
                 if (entry.later && !narrow) Text("以后的一次", GlanceModifier.padding(start = 6.dp), style = faint, maxLines = 1)
                 if (time != null && !narrow) Text(time, GlanceModifier.padding(start = 8.dp), style = timeStyle, maxLines = 1)
             }
-            if (!compact && entry.folder.isNotEmpty()) Text(entry.folder, style = faint, maxLines = 1)
+            if (!compact && entry.folder != "/") Text(folderName(entry.folder), style = faint, maxLines = 1)
         }
     }
 }

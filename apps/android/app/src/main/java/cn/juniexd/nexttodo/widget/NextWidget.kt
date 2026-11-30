@@ -103,13 +103,13 @@ class NextWidget : GlanceAppWidget() {
         // only recompose: what to show is read here, again on every change.
         provideContent {
             val shown by changes.collectAsState(Widget.shown(context))
-            CompositionLocalProvider(LocalColors provides Colors(shown.look)) { Content(context, shown) }
+            CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { Content(context, shown) }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val shown = Sample.shown(context)
-        CompositionLocalProvider(LocalColors provides Colors(shown.look)) { Content(context, shown) }
+        CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { Content(context, shown) }
     }
 }
 
@@ -189,7 +189,7 @@ private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boole
             // In a line, the folder gives way to the title.
             // Its own deadline, or else that of a task after it it is to make (docs/design/dates.md#后续的截止).
             val due = item.due?.label(now) ?: item.dueBy?.let { "后续 ${it.label(now)}" }
-            val meta = listOfNotNull(item.folder.takeIf { it.isNotEmpty() && !compact }, doneToday, due).joinToString(" · ")
+            val meta = listOfNotNull(item.folder.takeIf { it != "/" && !compact }?.let(::folderName), doneToday, due).joinToString(" · ")
             val color = when {
                 (item.due ?: item.dueBy)?.overdue(now) == true -> colors.overdue
                 (item.due ?: item.dueBy)?.today(now) == true -> colors.today
@@ -223,19 +223,20 @@ private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boole
                 }
             }
         }
-        if (!tiny) Tick(item.id, item.title, item.occurrence, ticked)
+        if (!tiny) Tick(item.id, item.title, item.folder, item.occurrence, ticked)
     }
 }
 
-/** The circle at the start of a task's row, drawn over the start of what opens it: it completes the
- * task, its time `occurrence` should it repeat; `ticked` off, it shows it done while that goes on. */
+/** The circle at the start of a task's row, drawn over the start of what opens it, in the colours of
+ * its `folder`: it completes the task, its time `occurrence` should it repeat; `ticked` off, it shows
+ * it done while that goes on. */
 @Composable
-internal fun Tick(task: String, title: String, occurrence: Occurrence?, ticked: Boolean) {
-    val colors = LocalColors.current
+internal fun Tick(task: String, title: String, folder: String, occurrence: Occurrence?, ticked: Boolean) {
+    val (mark, onMark) = LocalColors.current.mark(folder)
     if (ticked) {
         Box(GlanceModifier.width(EDGE + 26.dp).height(26.dp).padding(start = EDGE + 2.dp, top = 2.dp, end = 2.dp, bottom = 2.dp)) {
-            Image(ImageProvider(R.drawable.ic_widget_dot), "已完成", GlanceModifier.fillMaxSize(), colorFilter = ColorFilter.tint(colors.primary))
-            Image(ImageProvider(R.drawable.ic_widget_tick), null, GlanceModifier.fillMaxSize(), colorFilter = ColorFilter.tint(colors.onPrimary))
+            Image(ImageProvider(R.drawable.ic_widget_dot), "已完成", GlanceModifier.fillMaxSize(), colorFilter = ColorFilter.tint(mark))
+            Image(ImageProvider(R.drawable.ic_widget_tick), null, GlanceModifier.fillMaxSize(), colorFilter = ColorFilter.tint(onMark))
         }
     } else {
         val complete = listOfNotNull(TaskKey to task, TitleKey to title, occurrence?.let { OccurrenceKey to it.json().toString() })
@@ -245,7 +246,7 @@ internal fun Tick(task: String, title: String, occurrence: Occurrence?, ticked: 
             GlanceModifier.width(EDGE + CIRCLE).height(CIRCLE).padding(start = EDGE).cornerRadius(CIRCLE / 2).clickable(actionRunCallback<CompleteAction>(actionParametersOf(*complete.toTypedArray()))),
             contentAlignment = Alignment.CenterStart,
         ) {
-            Image(ImageProvider(R.drawable.ic_widget_check), "标为完成", GlanceModifier.size(26.dp).padding(2.dp), colorFilter = ColorFilter.tint(colors.primary))
+            Image(ImageProvider(R.drawable.ic_widget_check), "标为完成", GlanceModifier.size(26.dp).padding(2.dp), colorFilter = ColorFilter.tint(mark))
         }
     }
 }

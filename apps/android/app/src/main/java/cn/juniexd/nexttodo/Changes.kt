@@ -149,7 +149,7 @@ object Changes {
         val open = PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://home"), context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(context, Channels.REFUSED)
             .setSmallIcon(R.drawable.ic_stat_nexttodo)
-            .setColor(Palette.light.primary.toArgb())
+            .setColor(Widget.palettes(context).light.primary.toArgb())
             .setContentTitle("${change.getString("what")}失败")
             .setContentText(message)
             .setStyle(Notification.BigTextStyle().bigText(message))

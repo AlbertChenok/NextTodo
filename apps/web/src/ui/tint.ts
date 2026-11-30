@@ -1,9 +1,9 @@
 // What gives an element a folder's colour (docs/ui.md#文件夹的颜色和图标) as CSS variables, `.fc` in
 // lists.css choosing those of the theme.
 
-import { Hct, TonalPalette, argbFromHex, hexFromArgb } from "@material/material-color-utilities";
 import type { CSSProperties } from "react";
 import { type Hex, roles } from "../domain/color";
+import { blockTones } from "../domain/folder-color";
 
 export type Tint = { className: string; style?: CSSProperties };
 
@@ -18,9 +18,7 @@ export function tint(className: string, hex: Hex | null): Tint {
  * tones primary-container and the text on it have, of its hue and, up to 48, its chroma. */
 export function blockTint(className: string, hex: Hex | null): Tint {
   if (!hex) return { className };
-  const hct = Hct.fromInt(argbFromHex(hex));
-  const p = TonalPalette.fromHueAndChroma(hct.hue, Math.min(hct.chroma, 48));
-  const at = (tone: number) => hexFromArgb(p.tone(tone));
-  const style = { "--tc-l": at(90), "--tc-on-l": at(10), "--tc-text-l": at(40), "--tc-d": at(30), "--tc-on-d": at(90), "--tc-text-d": at(80) };
+  const t = blockTones(hex);
+  const style = { "--tc-l": t.light, "--tc-on-l": t.onLight, "--tc-text-l": t.textLight, "--tc-d": t.dark, "--tc-on-d": t.onDark, "--tc-text-d": t.textDark };
   return { className: `${className} fc`, style };
 }

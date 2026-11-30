@@ -19,7 +19,10 @@ import { type Telling, digests, reminders } from "./domain/reminders";
 import { type Digest, dailyDigest, onRemindSettings, telling } from "./remind-settings";
 import type { Started } from "./local";
 import type { Store } from "./sync/store";
-import type { WidgetLook } from "./domain/widget-look";
+import { type WidgetLook, nativePalettes } from "./domain/widget-look";
+import { accentOf } from "./domain/accent";
+import { roles } from "./domain/color";
+import { blockTones, folderColor } from "./domain/folder-color";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
 import { nextFolders, onNextFolders, readyIn } from "./next-folders";
@@ -85,6 +88,8 @@ interface NextTodoPlugin {
   updateAgenda(o: { agenda: string; seq?: number }): Promise<void>;
   /** Hands the widgets what is written with each day (`widgetDays`), as JSON. */
   updateDays(o: { days: string }): Promise<void>;
+  /** Hands the widgets and the reminder card their colours (`nativeColors`), as JSON. */
+  updateColors(o: { colors: string }): Promise<void>;
   /** How the widgets look, which they keep. */
   widgetLook(): Promise<WidgetLook>;
   setWidgetLook(look: WidgetLook): Promise<void>;
@@ -292,6 +297,18 @@ const labelledFrom = (today: string) => agendaSpan(today).from;
 
 /** What the widgets write with each day (docs/design/repeat.md#节日和放假), `from` on: its festival, solar term
  * or lunar day, and with `marks`, whether it is a day off or a made-up working day. */
+/** The colours the widgets and the reminder card take (docs/android/widgets.md): the accent's, light and
+ * dark; and unless tasks are to be in the theme's, by its path each folder's whose tasks have a colour, for
+ * their circles and dots (`roles`) and their blocks in the calendar. */
+function nativeColors(board: Board) {
+  const prefs = prefsOf(board);
+  const folders = prefs.task_colors === false ? [] : board.folderTree().flatMap((f) => {
+    const hex = folderColor(board, f);
+    return hex ? [[board.folderPath(f), { mark: roles(hex), block: blockTones(hex) }]] : [];
+  });
+  return { ...nativePalettes(accentOf(prefs.accent)), folders: Object.fromEntries(folders) };
+}
+
 function widgetDays(from: string, marks: boolean) {
   const start = parseDay(from);
   const days = Array.from({ length: LABELLED }, (_, i) => {
@@ -379,6 +396,8 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
   let timer: ReturnType<typeof setTimeout> | undefined;
   // What the widgets were last given to write with the days: from which day, and whether marking days off.
   let labelled: { from: string; marks: boolean } | undefined;
+  // And the colours they were last given, as JSON.
+  let painted: string | undefined;
   const update = async () => {
     // With the change the copy is as of, read together before any wait: the widgets keep lists they
     // fetched since, should the copy be behind the server.
@@ -398,6 +417,11 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
       if (!inCard && (labelled?.from !== from || labelled.marks !== marks)) {
         await NextTodo.updateDays({ days: JSON.stringify(widgetDays(from, marks)) });
         labelled = { from, marks };
+      }
+      const colors = JSON.stringify(nativeColors(board));
+      if (!inCard && colors !== painted) {
+        await NextTodo.updateColors({ colors });
+        painted = colors;
       }
     }
     const says = telling(false);

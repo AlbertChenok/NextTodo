@@ -259,6 +259,17 @@ class NextTodoPlugin : Plugin() {
         call.resolve(JSObject.fromJSONObject(Widget.look(context).json()))
     }
 
+    /** The palettes of the theme colour, with the folders' colours, for the widgets, the notifications
+     * and the reminder card: `colors`, as `Palettes.from` reads them. */
+    @PluginMethod
+    fun updateColors(call: PluginCall) {
+        val colors = call.getString("colors")!!
+        work(call, "更新小组件的颜色") {
+            Widget.setPalettes(context, colors)
+            JSObject()
+        }
+    }
+
     @PluginMethod
     fun setWidgetLook(call: PluginCall) = work(call, "设置小组件的外观") {
         Widget.setLook(context, Look.from(call.data))

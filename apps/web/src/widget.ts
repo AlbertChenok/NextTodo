@@ -3,8 +3,8 @@
 // Its text size is its zoom (zoom.ts).
 
 import { useSyncExternalStore } from "react";
-import { type WidgetLook, widgetColors } from "./domain/widget-look";
-import { isDark, onThemeChange } from "./theme";
+import { type WidgetLook, nativePalettes, widgetColors } from "./domain/widget-look";
+import { accent, isDark, onThemeChange } from "./theme";
 
 export type DesktopLook = Pick<WidgetLook, "background" | "opacity" | "text">;
 
@@ -44,7 +44,7 @@ export const useDesktopLook = () => useSyncExternalStore(onLook, desktopLook);
  * again whenever either changes. */
 export function paintWidget() {
   const paint = () => {
-    const c = widgetColors(desktopLook(), isDark());
+    const c = widgetColors(desktopLook(), isDark(), nativePalettes(accent()));
     const root = document.documentElement.style;
     root.setProperty("--w-bg", c.background);
     root.setProperty("--w-text", c.text);
@@ -56,6 +56,7 @@ export function paintWidget() {
     root.setProperty("--w-overdue", c.overdue);
     root.setProperty("--w-today", c.today);
     root.setProperty("--w-surface", c.surface);
+    document.documentElement.dataset.wTone = c.tone;
     root.setProperty("--w-primary-container", c.primaryContainer);
     root.setProperty("--w-on-primary-container", c.onPrimaryContainer);
     root.setProperty("--w-error-container", c.errorContainer);

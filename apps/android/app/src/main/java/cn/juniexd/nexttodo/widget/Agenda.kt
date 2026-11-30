@@ -9,6 +9,7 @@ import androidx.glance.appwidget.updateAll
 import cn.juniexd.nexttodo.Due
 import cn.juniexd.nexttodo.HttpError
 import cn.juniexd.nexttodo.Occurrence
+import cn.juniexd.nexttodo.Palettes
 import cn.juniexd.nexttodo.Server
 import cn.juniexd.nexttodo.reminders.Reminders
 import java.time.LocalDate
@@ -23,7 +24,7 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A task on a day of the agenda: due then, or `later`, a time a repeating one is due after the one
+/** A task on a day of the agenda, in the folder at `folder`: due then, or `later`, a time a repeating one is due after the one
  * due now; `ready` to do, not waiting for others or its start; `occurrence` the time due now, should it
  * repeat, for completing it. `ended`, it was due then and is done or given up, or that time of it done. */
 data class Entry(val id: String, val title: String, val folder: String, val due: Due, val later: Boolean, val ready: Boolean, val occurrence: Occurrence?, val ended: Boolean = false) {
@@ -38,7 +39,7 @@ data class Day(val date: LocalDate?, val entries: List<Entry>)
  * `more` there are; or that the app is signed out. With the `look` the user chose. As of `now`, to
  * the minute, which the days and what is late go by: a part of it, so that the widget is drawn again
  * as the time alone moves on. */
-data class Agendas(val signedIn: Boolean, val days: List<Day>, val more: Int, val look: Look, val now: LocalDateTime)
+data class Agendas(val signedIn: Boolean, val days: List<Day>, val more: Int, val look: Look, val palettes: Palettes, val now: LocalDateTime)
 
 /** What the “一周” widget shows: its seven `days`, what is due on each of them, open and due before
  * today for the days before it, and what is overdue; the tasks being ticked off; what is written with
@@ -53,6 +54,7 @@ data class Week(
     val ticked: List<Entry>,
     val labels: Map<LocalDate, DayLabel>,
     val look: Look,
+    val palettes: Palettes,
     val now: LocalDateTime,
 )
 
@@ -258,7 +260,7 @@ object Agenda {
         // The first `MOST` tasks, and the days they are on.
         var left = MOST
         val listed = all.mapNotNull { day -> Day(day.date, day.entries.take(left)).also { left -= it.entries.size }.takeIf { it.entries.isNotEmpty() } }
-        return Agendas(Server.token(context) != null, listed, all.sumOf { it.entries.size } - MOST + left, Widget.look(context), now)
+        return Agendas(Server.token(context) != null, listed, all.sumOf { it.entries.size } - MOST + left, Widget.look(context), Widget.palettes(context), now)
     }
 
     /** What the “一周” widget shows now: from today, or from this week's Monday as its look says; the
@@ -278,7 +280,7 @@ object Agenda {
         for ((i, t) in late) overdue.add(minOf(i, overdue.size), t)
         val due = coming.associate { (date, entries) -> date to entries.toMutableList() }.toMutableMap()
         for ((i, t) in soon) due.getOrPut(t.due.date) { mutableListOf() }.let { it.add(minOf(i, it.size), t) }
-        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due + overdue.groupBy { it.due.date }, ended(prefs(context)), overdue, ticked.map { it.value }, labels(prefs(context)), look, now)
+        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due + overdue.groupBy { it.due.date }, ended(prefs(context)), overdue, ticked.map { it.value }, labels(prefs(context)), look, Widget.palettes(context), now)
     }
 
     /** Where `task`'s time `occurrence`, the one due now, is in the “一周” widget's lists: with what is
@@ -320,12 +322,11 @@ object Agenda {
     /** Those `endedOn` a day are due on it, at their time due now: a repeating one's time done there
      * is listed as the task is now, which may have no time due any more. */
     private fun entries(list: List<JSONObject>, endedOn: LocalDate? = null) = list.map { t ->
-        // `/学习/毕业论文` reads `学习 / 毕业论文`; the root shows nothing. Kept before there was a
-        // status, one is not to be ticked off until the app or the server writes the data again: it may
+        // Kept before there was a status, one is not to be ticked off until the app or the server writes the data again: it may
         // be waiting, and its time due now is not known.
         val ready = endedOn == null && t.optString("status") == "ready"
         val due = endedOn?.let { Due(it, t.optJSONObject("due")?.let(Due::from)?.time) } ?: Due.from(t.getJSONObject("due"))
-        Entry(t.getString("id"), t.getString("title"), t.getString("folder").removePrefix("/").replace("/", " / "), due, t.optBoolean("later"), ready, Occurrence.of(t), endedOn != null)
+        Entry(t.getString("id"), t.getString("title"), t.getString("folder"), due, t.optBoolean("later"), ready, Occurrence.of(t), endedOn != null)
     }
 
     /** What to show, each time the data, the sign-in or the look changes. */
