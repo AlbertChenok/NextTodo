@@ -585,5 +585,29 @@
     "note": "原文只说了开始，开始照原文、截止用选中的日子和钟点",
     "input": { "local_time": "2026-11-04 16:30 星期三", "day": "2026-11-30 星期一 13:00", "folder": "/生活", "open_tasks": [], "text": "11 月 26 日上午 9 点起才能办理签证续签" },
     "expect": { "tasks": [1, 1], "facts": [["续签"]], "due": ["2026-11-30 13:00"], "start": ["2026-11-26 09:00"] }
+  },
+  {
+    "id": "edits-only",
+    "note": "只要改、删已有事项：不建事项，原样摘出",
+    "input": { "local_time": "2026-11-30 10:00 星期一", "folder": "/生活", "open_tasks": [{ "number": 3, "title": "买牛奶" }, { "number": 5, "title": "开周会", "due": "2026-12-02 10:00" }], "text": "把买牛奶删掉，周会改到周四" },
+    "expect": { "tasks": [0, 0], "edits": ["牛奶", "周会"] }
+  },
+  {
+    "id": "edits-mixed",
+    "note": "新建和改已有的混在一起：新建的照常建，改的摘出",
+    "input": { "local_time": "2026-11-30 10:00 星期一", "folder": "/工作", "open_tasks": [{ "number": 7, "title": "写周报" }], "text": "周报已经交了，另外周五前把发票寄给财务" },
+    "expect": { "tasks": [1, 1], "facts": [["发票"]], "due": ["2026-12-04"], "edits": ["周报"] }
+  },
+  {
+    "id": "edits-looks-like",
+    "note": "像修改，其实是新的要做的事：照常新建，不摘出",
+    "input": { "local_time": "2026-11-30 10:00 星期一", "folder": "/生活", "open_tasks": [{ "number": 3, "title": "买牛奶" }], "text": "周末提醒我删掉手机里的旧照片，再把相册备份一下" },
+    "expect": { "tasks": [1, 2], "facts": [["照片"], ["备份"]], "edits": [] }
+  },
+  {
+    "id": "edits-english",
+    "note": "英文：取消已有的事项，另约一件新的",
+    "input": { "local_time": "2026-11-30 10:00 星期一", "folder": "/Personal", "open_tasks": [{ "number": 9, "title": "Dentist appointment", "due": "2026-12-03 14:00" }], "text": "Cancel the dentist appointment, and book a haircut for Saturday" },
+    "expect": { "tasks": [1, 1], "facts": [["haircut"]], "edits": ["dentist"] }
   }
 ]

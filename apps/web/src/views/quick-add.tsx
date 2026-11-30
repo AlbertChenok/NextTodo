@@ -308,7 +308,7 @@ export function QuickAdd({
     edit("");
     stage([]);
     if (folder === undefined) addedTo(board, into);
-    snack("已交给 AI 整理");
+    snack("已交给 AI 添加");
     onSent?.({ changes: [made.id], job: id });
     return true;
   };
@@ -318,7 +318,7 @@ export function QuickAdd({
     if (empty) return;
     if (ai) return void organize();
     const c = checkTitle(title);
-    if (!c.ok) return snack([...title.trim()].length > 200 && canOrganize ? `${c.error}；长段文字可点 ✦ 交给 AI 整理` : c.error);
+    if (!c.ok) return snack([...title.trim()].length > 200 && canOrganize ? `${c.error}；长段文字可点 ✦ 交给 AI 添加` : c.error);
     if (!canSend()) return;
     const id = uuidv7();
     const op: Op = {
@@ -359,7 +359,7 @@ export function QuickAdd({
     </button>
   );
   const send = (
-    <Tip label={ai ? "交给 AI 整理" : "添加"}>
+    <Tip label={ai ? "交给 AI 添加" : "添加"}>
       <button type="submit" className="qa-btn icon send" disabled={empty}>
         <Icon of={ArrowUp} size={18} width={2.2} />
       </button>
@@ -372,7 +372,7 @@ export function QuickAdd({
   );
   // Not taking the focus from the text: on a phone the keyboard would go down and come up again.
   const spark = canOrganize && (
-    <Tip label="AI 整理">
+    <Tip label="AI 添加">
       <button type="button" className={`qa-btn icon${ai ? " on" : ""}`} aria-pressed={ai} onMouseDown={(e) => e.preventDefault()} onClick={() => void switchMode()}>
         <Icon of={Sparkles} size={16} />
       </button>
@@ -406,10 +406,10 @@ export function QuickAdd({
             value={title}
             onChange={(e) => edit(ai ? e.target.value : e.target.value.replace(/[\r\n]/g, ""))}
             onKeyDown={enter}
-            placeholder={when ? `添加到${/^\d/.test(when) ? " " : ""}${when}` : ai ? "交给 AI 整理" : "添加事项"}
+            placeholder={when ? `添加到${/^\d/.test(when) ? " " : ""}${when}` : ai ? "交给 AI 添加事项" : "添加事项"}
             autoComplete="off"
             enterKeyHint={ai ? undefined : "done"}
-            aria-label={ai ? "交给 AI 整理的内容" : when ? `新事项标题，截止${when}` : "新事项标题"}
+            aria-label={ai ? "交给 AI 添加的内容" : when ? `新事项标题，截止${when}` : "新事项标题"}
           />
         </div>
         {layered ? (
@@ -509,7 +509,7 @@ function Editor(props: {
           >
             <div className="modal-head">
               <Dialog.Title asChild>
-                <h3>AI 整理</h3>
+                <h3>AI 添加</h3>
               </Dialog.Title>
               <Tip label="收起">
                 <Dialog.Close className="icon-btn">
@@ -524,8 +524,8 @@ function Editor(props: {
               onChange={(e) => props.onEdit(e.target.value)}
               onKeyDown={props.onEnter}
               onPaste={props.files.onPaste}
-              placeholder="交给 AI 整理"
-              aria-label="交给 AI 整理的内容"
+              placeholder="交给 AI 添加事项"
+              aria-label="交给 AI 添加的内容"
             />
             <div className="editor-foot">
               {props.clip}

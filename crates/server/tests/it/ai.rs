@@ -462,6 +462,92 @@ async fn a_failed_job_says_why_and_can_be_retried() {
 }
 
 #[tokio::test]
+async fn what_a_job_asks_of_tasks_there_are_is_left_with_it_for_tidying() {
+    let (t, fake) = server();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "买牛奶" })).await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(config())).await;
+    let left = |job: &str| {
+        let job = job.to_owned();
+        move |s: &Value| job_state(s, &job) == Some(("failed".into(), json!("这里只能新建事项，修改已有事项请用 AI 整理事项")))
+    };
+    let job_of = |snap: &Value, job: &str| snap["ai_jobs"].as_array().unwrap().iter().find(|j| j["id"] == job).unwrap().clone();
+
+    // Nothing to add: the job stays, with what to change as its text.
+    fake.answer(Ok(r#"{"tasks": [], "edits": ["把买牛奶删掉", ""]}"#));
+    let only = id();
+    t.mutate(&s, json!([create(&only, "把买牛奶删掉", None)])).await;
+    let snap = until(&t, &s, left(&only)).await;
+    assert_eq!(titles(&snap), ["买牛奶"]);
+    assert_eq!((job_of(&snap, &only)["text"].clone(), job_of(&snap, &only)["to_tidy"].clone()), (json!("把买牛奶删掉"), json!(true)));
+
+    // Some to add: those are added, with the job's picture, and the job stays the same, in the one change.
+    fake.answer(Ok(r#"{"tasks": [{"title": "寄发票", "due": "2026-11-06"}], "edits": ["周报已经交了"]}"#));
+    let (mixed, picture) = (id(), id());
+    t.upload(&s, &picture, "image/png", b"png").await;
+    let add = json!({ "op": "attachment.add", "id": picture, "name": "发票.png", "type": "image/png", "size": 3, "job_id": mixed });
+    t.mutate(&s, json!([create(&mixed, "周报已经交了，另外周五前把发票寄给财务", None), add])).await;
+    let snap = until(&t, &s, left(&mixed)).await;
+    assert_eq!(titles(&snap), ["买牛奶", "寄发票"]);
+    assert_eq!(job_of(&snap, &mixed)["text"], "周报已经交了");
+    let last =
+        || async { t.call("GET", "/changes?since=0", Some(&s), None).await.body["changes"].as_array().unwrap().last().unwrap().clone() };
+    let done = last().await;
+    let effects = done["effects"].as_array().unwrap();
+    assert!(effects.iter().any(|e| e["kind"] == "task" && e["before"].is_null()));
+    assert!(effects.iter().any(|e| e["kind"] == "ai_job" && e["after"]["to_tidy"] == true));
+    let undo = |change: &Value| json!([{ "op": "undo", "mutation": change["id"] }]);
+    let asked = |snap: &Value| {
+        let j = job_of(snap, &mixed);
+        assert_eq!(
+            (&j["state"], &j["error"], &j["text"]),
+            (&json!("failed"), &json!("已撤销"), &json!("周报已经交了，另外周五前把发票寄给财务"))
+        );
+        assert!(j.get("to_tidy").is_none());
+        assert_eq!((titles(snap), &snap["attachments"][0]["job_id"]), (vec!["买牛奶"], &json!(mixed)));
+    };
+
+    // Undone, the tasks go and the job is back as asked, failed, with its picture.
+    assert_eq!(t.mutate(&s, undo(&done)).await.status, StatusCode::OK);
+    asked(&t.snapshot(&s).await);
+    // That undone, it is as it was left.
+    assert_eq!(t.mutate(&s, undo(&last().await)).await.status, StatusCode::OK);
+    let redone = last().await;
+    let snap = t.snapshot(&s).await;
+    assert_eq!((titles(&snap), &job_of(&snap, &mixed)["to_tidy"]), (vec!["买牛奶", "寄发票"], &json!(true)));
+    let delete = json!([{ "op": "ai_job.delete", "id": mixed }]);
+    // Deleted and brought back meanwhile, it is still as it was left: undone, back as asked.
+    assert_eq!(t.mutate(&s, delete.clone()).await.status, StatusCode::OK);
+    assert_eq!(t.mutate(&s, undo(&last().await)).await.status, StatusCode::OK);
+    assert_eq!(t.mutate(&s, undo(&redone)).await.status, StatusCode::OK);
+    asked(&t.snapshot(&s).await);
+    // Deleted, as handing it to tidying does, it comes back all the same.
+    assert_eq!(t.mutate(&s, undo(&last().await)).await.status, StatusCode::OK);
+    let redone = last().await;
+    assert_eq!(t.mutate(&s, delete).await.status, StatusCode::OK);
+    assert_eq!(t.mutate(&s, undo(&redone)).await.status, StatusCode::OK);
+    asked(&t.snapshot(&s).await);
+
+    // Retried, it is organized afresh, no longer left for tidying.
+    fake.answer(Ok(r#"{"tasks": [{"title": "删牛奶"}]}"#));
+    assert_eq!(t.mutate(&s, json!([{ "op": "ai_job.retry", "id": only }])).await.status, StatusCode::OK);
+    let snap = until(&t, &s, |s| job_state(s, &only).is_none()).await;
+    assert_eq!(titles(&snap), ["买牛奶", "删牛奶"]);
+    // The retry is the job's own course: undone, nothing comes back.
+    let log = t.call("GET", "/changes?since=0", Some(&s), None).await.body;
+    let retry = log["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["effects"][0]["after"]["state"] == "waiting" && c["effects"][0]["after"]["id"] == only.as_str())
+        .unwrap()
+        .clone();
+    assert_eq!(t.mutate(&s, undo(&retry)).await.status, StatusCode::OK);
+    let snap = t.snapshot(&s).await;
+    assert_eq!((titles(&snap), job_state(&snap, &only)), (vec!["买牛奶", "删牛奶"], None));
+}
+
+#[tokio::test]
 async fn tasks_given_a_due_date_and_no_reminders_get_the_asking_devices_defaults() {
     let (t, fake) = server();
     let s = t.admin().await;

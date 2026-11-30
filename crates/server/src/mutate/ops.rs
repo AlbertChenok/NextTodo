@@ -409,6 +409,7 @@ impl Cx<'_> {
                     day: day.clone(),
                     time: time.clone(),
                     apply: *apply,
+                    to_tidy: false,
                     reminders: reminders.clone(),
                     state: JobState::Waiting,
                     error: None,
@@ -424,8 +425,14 @@ impl Cx<'_> {
                     JobState::Running => return Err(ApiError::conflict("正在整理，稍后再改")),
                     JobState::Waiting => return Err(ApiError::conflict("这条请求已在等待整理")),
                 }
-                let mut j =
-                    AiJob { state: JobState::Waiting, error: None, suggestions: None, reminders: reminders.clone(), ..before.clone() };
+                let mut j = AiJob {
+                    state: JobState::Waiting,
+                    error: None,
+                    suggestions: None,
+                    to_tidy: false,
+                    reminders: reminders.clone(),
+                    ..before.clone()
+                };
                 if let Some(text) = text {
                     asks(j.kind, text)?;
                     j.text = text.clone();

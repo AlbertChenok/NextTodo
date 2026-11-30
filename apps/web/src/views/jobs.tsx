@@ -2,7 +2,7 @@
 // at the top of their folder and of what is next; and what can be done with each. See
 // docs/ai.md#整理请求.
 
-import { CircleAlert, FilePlus, ListChecks, LoaderCircle, RotateCcw, Sparkles, Trash2 } from "lucide-react";
+import { CircleAlert, FilePlus, ListChecks, LoaderCircle, RotateCcw, Sparkles, Trash2, WandSparkles } from "lucide-react";
 import { useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useAiVision } from "../ai";
@@ -18,6 +18,7 @@ import { useCommit, useConnection, useSession, useUndo, useView } from "../sessi
 import { Modal, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { ContextMenu, type MenuItem } from "../ui/menu";
+import { useTidy } from "./FolderMenu";
 import { Suggestions } from "./suggestions";
 
 const firstLine = (j: AiJob) => j.text.trim().split("\n")[0];
@@ -68,7 +69,8 @@ function status(j: AiJob): string {
   if (j.state === "waiting") return "等待整理";
   if (j.state === "running") return "正在整理";
   if (j.state === "ready") return j.suggestions!.length ? `${j.suggestions!.length} 条建议，待确认` : "无需修改";
-  return `整理失败：${j.error}`;
+  // Not a failure: what was left for tidying the folder says so.
+  return j.to_tidy ? `${j.error}` : `整理失败：${j.error}`;
 }
 
 const STATE_ICONS = { waiting: Sparkles, running: LoaderCircle, failed: CircleAlert, ready: ListChecks };
@@ -101,6 +103,7 @@ function useJobActions() {
 /** Rows for `jobs`, inside a group; `path` shows each one's folder. */
 export function JobRows({ jobs, board, path }: { jobs: AiJob[]; board: Board; path?: boolean }) {
   const actions = useJobActions();
+  const tidy = useTidy();
   const [open, setOpen] = useState<AiJob | null>(null);
   // The job as it is now, or gone.
   const shown = open && board.snapshot.ai_jobs.find((j) => j.id === open.id);
@@ -108,23 +111,36 @@ export function JobRows({ jobs, board, path }: { jobs: AiJob[]; board: Board; pa
   return (
     <>
       {jobs.map((j) => (
-        <JobRow key={j.id} job={j} board={board} path={path} onOpen={() => setOpen(j)} />
+        <JobRow key={j.id} job={j} board={board} path={path} onOpen={() => setOpen(j)} onTidy={() => tidy.start(j.folder_id, j)} />
       ))}
       {shown &&
         (shown.state === "ready" ? (
           <Suggestions job={shown} board={board} onRetry={() => actions.retry(shown)} onClose={close} />
         ) : (
-          <JobDetails job={shown} board={board} onClose={close} />
+          // Afresh once left for tidying, with what was taken out of its text.
+          <JobDetails
+            key={String(!!shown.to_tidy)}
+            job={shown}
+            board={board}
+            onTidy={(text) => tidy.start(shown.folder_id, { ...shown, text })}
+            onClose={close}
+          />
         ))}
+      {tidy.panel}
     </>
   );
 }
 
-function JobRow({ job: j, board, path, onOpen }: { job: AiJob; board: Board; path?: boolean; onOpen(): void }) {
+/** The button that hands what an organizing job left to tidying the folder. */
+const TO_TIDY = "交给 AI 整理事项";
+
+function JobRow({ job: j, board, path, onOpen, onTidy }: { job: AiJob; board: Board; path?: boolean; onOpen(): void; onTidy(): void }) {
   const actions = useJobActions();
+  const retries = j.state === "failed" && !j.to_tidy;
   const menu: MenuItem[] = [
-    ...(j.state === "failed" ? [{ icon: RotateCcw, label: "重试", onSelect: () => actions.retry(j) }] : []),
-    ...(j.state === "failed" && j.kind === "organize" && asIs(j, board) ? [{ icon: FilePlus, label: "按原文添加", onSelect: () => actions.addAsIs(j, board) }] : []),
+    ...(j.to_tidy ? [{ icon: WandSparkles, label: TO_TIDY, onSelect: onTidy }] : []),
+    ...(retries ? [{ icon: RotateCcw, label: "重试", onSelect: () => actions.retry(j) }] : []),
+    ...(retries && j.kind === "organize" && asIs(j, board) ? [{ icon: FilePlus, label: "按原文添加", onSelect: () => actions.addAsIs(j, board) }] : []),
     ...(j.state === "ready"
       ? [
           { icon: ListChecks, label: "查看建议", onSelect: onOpen },
@@ -153,10 +169,11 @@ function JobRow({ job: j, board, path, onOpen }: { job: AiJob; board: Board; pat
               className="text-btn"
               onClick={(e) => {
                 e.stopPropagation();
-                actions.retry(j);
+                if (j.to_tidy) onTidy();
+                else actions.retry(j);
               }}
             >
-              重试
+              {j.to_tidy ? TO_TIDY : "重试"}
             </button>
           )}
           {j.state === "ready" && (
@@ -171,8 +188,8 @@ function JobRow({ job: j, board, path, onOpen }: { job: AiJob; board: Board; pat
 }
 
 /** The whole text, or what a tidying asks for, and how the job stands; a failed one's text can be
- * changed before retrying. */
-function JobDetails({ job: j, board, onClose }: { job: AiJob; board: Board; onClose(): void }) {
+ * changed before retrying, or what was left for tidying before handing it there (`onTidy`). */
+function JobDetails({ job: j, board, onTidy, onClose }: { job: AiJob; board: Board; onTidy(text: string): void; onClose(): void }) {
   const actions = useJobActions();
   const { snack } = useFeedback();
   const { user } = useSession();
@@ -203,17 +220,23 @@ function JobDetails({ job: j, board, onClose }: { job: AiJob; board: Board; onCl
           <button className="text-btn danger-text" onClick={() => (actions.remove(j), onClose())}>
             删除
           </button>
-          {failed && (
-            <>
-              {!tidy && (!blank(text) || named) && (
-                <button className="tonal-btn" onClick={withText((text) => actions.addAsIs({ ...j, text }, board), named)}>
-                  按原文添加
+          {j.to_tidy ? (
+            <button className="filled-btn" onClick={withText(onTidy, false)}>
+              {TO_TIDY}
+            </button>
+          ) : (
+            failed && (
+              <>
+                {!tidy && (!blank(text) || named) && (
+                  <button className="tonal-btn" onClick={withText((text) => actions.addAsIs({ ...j, text }, board), named)}>
+                    按原文添加
+                  </button>
+                )}
+                <button className="filled-btn" onClick={withText((text) => actions.retry(j, text), pictures && vision !== undefined && seesAny(files, vision))}>
+                  重试
                 </button>
-              )}
-              <button className="filled-btn" onClick={withText((text) => actions.retry(j, text), pictures && vision !== undefined && seesAny(files, vision))}>
-                重试
-              </button>
-            </>
+              </>
+            )
           )}
         </>
       }

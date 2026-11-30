@@ -13,7 +13,7 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
 const FOLDER_COLUMNS: &str = "id, parent_id, name, sort_key, created_at, updated_at, color, icon";
 const JOB_COLUMNS: &str =
-    "id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, apply";
+    "id, folder_id, kind, text, local_time, state, error, suggestions, created_at, updated_at, reminders, day, time, apply, to_tidy";
 /// Attachments, with what their files are.
 const ATTACHMENTS: &str =
     "SELECT a.id, a.task_id, a.job_id, a.name, f.type, f.size, a.created_at FROM attachments a JOIN files f ON f.id = a.id";
@@ -138,6 +138,7 @@ fn job_row(r: &Row) -> rusqlite::Result<AiJob> {
         day: r.get(11)?,
         time: r.get(12)?,
         apply: r.get(13)?,
+        to_tidy: r.get(14)?,
         state: r.get(5)?,
         error: r.get(6)?,
         suggestions: suggestions
@@ -554,7 +555,7 @@ pub fn delete_completion(c: &Connection, r: &Completion) -> rusqlite::Result<()>
 /// The AI jobs in the subtree rooted at `id`, with whose they are.
 pub fn subtree_jobs(c: &Connection, id: FolderId) -> rusqlite::Result<Vec<(AiJob, String)>> {
     c.prepare_cached(&format!("{SUBTREE} SELECT {JOB_COLUMNS}, owner_id FROM ai_jobs WHERE folder_id IN (SELECT id FROM sub)"))?
-        .query_map([id], |r| Ok((job_row(r)?, r.get(14)?)))?
+        .query_map([id], |r| Ok((job_row(r)?, r.get("owner_id")?)))?
         .collect()
 }
 
@@ -588,7 +589,9 @@ pub fn job_id_taken(c: &Connection, id: AiJobId) -> rusqlite::Result<bool> {
 
 pub fn insert_job(c: &Connection, owner: &str, j: &AiJob) -> rusqlite::Result<()> {
     c.execute(
-        &format!("INSERT INTO ai_jobs (owner_id, {JOB_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)"),
+        &format!(
+            "INSERT INTO ai_jobs (owner_id, {JOB_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"
+        ),
         params![
             owner,
             j.id,
@@ -604,7 +607,8 @@ pub fn insert_job(c: &Connection, owner: &str, j: &AiJob) -> rusqlite::Result<()
             reminders(j),
             j.day,
             j.time,
-            j.apply
+            j.apply,
+            j.to_tidy
         ],
     )?;
     Ok(())
@@ -612,8 +616,8 @@ pub fn insert_job(c: &Connection, owner: &str, j: &AiJob) -> rusqlite::Result<()
 
 pub fn update_job(c: &Connection, j: &AiJob) -> rusqlite::Result<()> {
     c.execute(
-        "UPDATE ai_jobs SET folder_id = ?2, text = ?3, state = ?4, error = ?5, suggestions = ?6, updated_at = ?7, reminders = ?8 WHERE id = ?1",
-        params![j.id, j.folder_id, j.text, j.state, j.error, suggestions(j), j.updated_at, reminders(j)],
+        "UPDATE ai_jobs SET folder_id = ?2, text = ?3, state = ?4, error = ?5, suggestions = ?6, updated_at = ?7, reminders = ?8, to_tidy = ?9 WHERE id = ?1",
+        params![j.id, j.folder_id, j.text, j.state, j.error, suggestions(j), j.updated_at, reminders(j), j.to_tidy],
     )?;
     Ok(())
 }

@@ -121,6 +121,9 @@ struct Expect {
     /// Words in the titles of new tasks, in the order the tasks are to be done.
     #[serde(default)]
     order: Vec<String>,
+    /// What of the text asks to change tasks there are, each by a word in it, for the edits left to
+    /// tidying (docs/ai.md#添加); empty for none.
+    edits: Option<Vec<String>>,
 }
 
 /// Spoken words, out of place in a description.
@@ -349,8 +352,11 @@ fn ask(config: &Config, system: Option<&str>, case: &Case, index: usize, run: us
             // As the server adds them: what it refuses fails the job.
             let planned = organize::parse(&text, &shown)
                 .and_then(|answer| {
+                    if answer.tasks.is_empty() {
+                        return Ok(Vec::new());
+                    }
                     let b = board(&snap, &case.input);
-                    organize::plan(&b, snap.folders.first().map(|f| f.id), &answer, &shown, fixture_now(b.now()), None)
+                    organize::plan(&b, snap.folders.first().map(|f| f.id), &answer.tasks, &shown, fixture_now(b.now()), None)
                         .map(|plan| plan.ops)
                         .map_err(|e| e.describe())
                 })
@@ -455,6 +461,15 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
         && !(least..=most).contains(&tasks.len())
     {
         problems.push(format!("条数 {}，应为 {least}–{most}", tasks.len()));
+    }
+    if let Some(words) = &e.edits {
+        let edits: Vec<&str> = v["edits"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        if words.is_empty() && !edits.is_empty() {
+            problems.push(format!("不该摘出要修改的：{}", edits.join("；")));
+        }
+        for w in words.iter().filter(|w| !edits.iter().any(|e| e.contains(w.as_str()))) {
+            problems.push(format!("没有摘出要修改的：{w}"));
+        }
     }
     let missing: Vec<&str> =
         e.facts.iter().filter(|alts| !alts.iter().any(|a| flat.contains(&squash(a)))).map(|alts| alts[0].as_str()).collect();

@@ -266,6 +266,7 @@ fn remap(
                 state: JobState::Failed,
                 error: Some("导入的请求，重试后整理".into()),
                 suggestions: None,
+                to_tidy: false,
                 ..j
             })
             .collect(),

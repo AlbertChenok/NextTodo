@@ -6,6 +6,7 @@ import { Switch as Toggle } from "radix-ui";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
+import type { AiJob } from "../api/types/AiJob";
 import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
 import type { MutationId } from "../api/types/MutationId";
@@ -119,16 +120,18 @@ export function usePlaceFolder() {
 /** What a tidying asks for unless told otherwise. */
 const TIDY = "把标题改清楚，描述改成简洁的书面语，补上漏掉的先后关系。";
 
-/** Asks what to do with the tasks directly in `folder`, or the looks of it and the folders in it, and
- * hands that to AI, which suggests it (docs/ai.md#整理文件夹); `panel` is where it asks. */
-function useTidy(folder: FolderId | null): { start(): void; panel: ReactNode } {
+/** Asks what to do with the tasks directly in a folder, or the looks of it and the folders in it, and
+ * hands that to AI, which suggests it (docs/ai.md#整理文件夹); `panel` is where it asks. Started `from`
+ * what an organizing job left of its text, changing tasks there are (docs/ai.md#添加), it asks that,
+ * and the job goes as the tidying is asked for. */
+export function useTidy(): { start(folder: FolderId | null, from?: Pick<AiJob, "id" | "text" | "updated_at">): void; panel: ReactNode } {
   const { snack } = useFeedback();
   const commit = useCommit();
   const { user, store } = useSession();
   const [, navigate] = useLocation();
   // The request it starts with, the usual one where there are tasks.
-  const [asking, setAsking] = useState<string | null>(null);
-  const start = async () => {
+  const [asking, setAsking] = useState<{ folder: FolderId | null; text: string; from?: Pick<AiJob, "id" | "updated_at"> } | null>(null);
+  const start = async (folder: FolderId | null, from?: Pick<AiJob, "id" | "text" | "updated_at">) => {
     const board = store.getView().board;
     const tasks = board.contents(folder).length > 0;
     // Nor a folder whose look it could change: the root has none, and only its owner restyles a shared one.
@@ -137,9 +140,11 @@ function useTidy(folder: FolderId | null): { start(): void; panel: ReactNode } {
       snack("先选好 AI 整理用的模型");
       return navigate(settingsUrl("ai"));
     }
-    setAsking(tasks ? TIDY : "");
+    setAsking({ folder, text: from?.text ?? (tasks ? TIDY : ""), from: from && { id: from.id, updated_at: from.updated_at } });
   };
   const submit = (text: string, apply: boolean) => {
+    if (!asking) return;
+    const { folder, from } = asking;
     const reminders = jobReminders(store.getView().board);
     const op = {
       op: "ai_job.create",
@@ -151,9 +156,10 @@ function useTidy(folder: FolderId | null): { start(): void; panel: ReactNode } {
       ...(reminders && { reminders }),
       ...(apply && { apply }),
     } as const;
-    if (commit([op])) snack(apply ? "已提交整理，完成后直接应用" : "已提交整理，完成后在列表顶部确认建议");
+    // As it was when handed over: not one another device brought back meanwhile.
+    if (commit([op, ...(from ? [{ op: "ai_job.delete", id: from.id, if_updated_at: from.updated_at } as const] : [])])) snack(apply ? "已提交整理，完成后直接应用" : "已提交整理，完成后在列表顶部确认建议");
   };
-  return { start, panel: asking !== null && <TidyRequest initial={asking} onSubmit={submit} onClose={() => setAsking(null)} /> };
+  return { start: (folder, from) => void start(folder, from), panel: asking && <TidyRequest initial={asking.text} onSubmit={submit} onClose={() => setAsking(null)} /> };
 }
 
 /** Whether tidyings are asked to be applied as they come, as last picked on this device. */
@@ -248,7 +254,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   const newFolder = useNewFolder();
   const copy = useCopyFolder();
   const place = usePlaceFolder();
-  const tidy = useTidy(folder);
+  const tidy = useTidy();
   const note = useAiNote(folder);
   const [location, navigate] = useLocation();
   const [moving, setMoving] = useState(false);
@@ -256,7 +262,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   const [styling, setStyling] = useState(false);
   const { board } = useView();
   const ai = {
-    tidy: { icon: WandSparkles, label: "AI 整理事项", onSelect: tidy.start },
+    tidy: { icon: WandSparkles, label: "AI 整理事项", onSelect: () => tidy.start(folder) },
     note: { icon: NotebookPen, label: "AI 说明", onSelect: note.start },
   };
   if (folder === null) {

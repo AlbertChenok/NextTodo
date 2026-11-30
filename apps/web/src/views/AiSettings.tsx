@@ -193,7 +193,7 @@ export function AiPage() {
   return (
     <>
       <p className="empty">
-        在添加框点 ✦ 切换到 AI 整理，由模型把一段话整理成事项。原文、文件夹名、其中未完成的事项和 AI 说明会发送给该服务商。<Help to="ai#key">如何获取 API 密钥</Help>
+        在添加框点 ✦ 切换到 AI 添加，由模型把一段话整理成事项。原文、文件夹名、其中未完成的事项和 AI 说明会发送给该服务商。<Help to="ai#key">如何获取 API 密钥</Help>
       </p>
       <div className="field">
         服务商

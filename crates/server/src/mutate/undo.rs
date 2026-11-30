@@ -67,6 +67,13 @@ macro_rules! restore {
     }};
 }
 
+/// Job `j` as it was before what is undone: what was being organized, failed, as what came of it was
+/// thrown away or is undone now; its suggestions to look at, not to be taken again.
+fn was(j: AiJob, now: i64) -> AiJob {
+    let j = if j.state == JobState::Running { AiJob { state: JobState::Failed, error: Some("已撤销".into()), ..j } } else { j };
+    AiJob { apply: false, updated_at: now, ..j }
+}
+
 impl Cx<'_> {
     /// How often task `id` was done, as each change since changed it, in order, up to this one so far:
     /// `rest`, what came after in the mutation numbered `seq`, then the mutations after it.
@@ -340,19 +347,22 @@ impl Cx<'_> {
                 }
                 Effect::AiJob(Change::Deleted(j)) => {
                     if store::load_job(self.c, self.user, j.id)?.is_none() {
-                        if let Some(f) = j.folder_id
-                            && self.visible_folder(f)?.is_none()
-                        {
-                            return Err(ApiError::not_found("AI 整理请求原所在的文件夹已删除"));
+                        self.job_back(*j)?;
+                    }
+                }
+                // Left for tidying with the tasks organizing added, or that undone, failed either way (not a
+                // retry): as it was, while as it was left, if brought back since; back if gone, deleted or
+                // handed to tidying (docs/ai.md#添加).
+                Effect::AiJob(Change::Updated { before, after })
+                    if after.state == JobState::Failed && (before.to_tidy || after.to_tidy) =>
+                {
+                    match store::load_job(self.c, self.user, after.id)? {
+                        Some(cur) if AiJob { updated_at: after.updated_at, ..cur.clone() } == *after => {
+                            let user = self.user;
+                            self.update_job(cur, was(*before, self.now), user)?;
                         }
-                        // What it was being organized into was thrown away, or is undone now.
-                        let j = if j.state == JobState::Running {
-                            AiJob { state: JobState::Failed, error: Some("已撤销".into()), ..*j }
-                        } else {
-                            *j
-                        };
-                        // Its suggestions come back for the user to look at, not to be taken again.
-                        self.create_job(AiJob { apply: false, updated_at: self.now, ..j })?;
+                        Some(_) => {}
+                        None => self.job_back(*before)?,
                     }
                 }
                 // Starting, failing and retrying are the job's own course, not undone; nor are names and
@@ -386,6 +396,16 @@ impl Cx<'_> {
         }
         self.numbers.clear();
         Ok(())
+    }
+
+    /// Job `j` back as it was, gone since, in its folder if that is still there.
+    fn job_back(&mut self, j: AiJob) -> Result<(), ApiError> {
+        if let Some(f) = j.folder_id
+            && self.visible_folder(f)?.is_none()
+        {
+            return Err(ApiError::not_found("AI 整理请求原所在的文件夹已删除"));
+        }
+        self.create_job(was(j, self.now))
     }
 
     fn visible_folder(&self, id: FolderId) -> Result<Option<(Folder, String)>, ApiError> {

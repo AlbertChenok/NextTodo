@@ -14,7 +14,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use nexttodo_core::board::{Board, Now};
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, CompletionMark, Date, FolderId, Holder, JobKind, JobState, MutationId, NoteText, Suggestion, Time,
+    AiJob, AiJobId, Attachment, CompletionMark, Date, FolderId, Holder, JobKind, JobState, JobText, MutationId, NoteText, Suggestion, Time,
 };
 use nexttodo_core::ops::Op;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, ValueRef};
@@ -501,7 +501,7 @@ enum Shown {
 
 /// What a job's model answered: tasks, with the refs of the attachments each lists; or suggestions.
 enum Answer {
-    Tasks(Vec<organize::OrganizedTask>, organize::Shown),
+    Tasks(organize::Organized, organize::Shown),
     Suggestions(Vec<Suggestion>),
 }
 
@@ -556,7 +556,7 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
                 Ok(text) => (
                     None,
                     match shown {
-                        Shown::Organize(shown) => organize::parse(&text, &shown).map(|tasks| Answer::Tasks(tasks, shown)),
+                        Shown::Organize(shown) => organize::parse(&text, &shown).map(|organized| Answer::Tasks(organized, shown)),
                         Shown::Tidy(shown) => tidy::parse(&text, &shown).map(Answer::Suggestions),
                     },
                 ),
@@ -575,8 +575,8 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
     tracing::info!(job = %job, ended = ?ended.ok(), status, ms = began.elapsed().as_millis(), "ai job");
 }
 
-/// Ends a job being organized in `round`: its tasks added and the job deleted, in one change; a
-/// tidying ready, with its suggestions; or the job failed.
+/// Ends a job being organized in `round`: its tasks added and the job deleted, in one change, or left
+/// with what it asks of tasks there are; a tidying ready, with its suggestions; or the job failed.
 async fn finish(st: &AppState, owner: &str, job: AiJobId, outcome: Result<Answer, String>, round: &Round) -> Result<Ended, ApiError> {
     let failure = match outcome {
         Err(message) => message,
@@ -587,8 +587,8 @@ async fn finish(st: &AppState, owner: &str, job: AiJobId, outcome: Result<Answer
             });
             return Ok(if change(st, owner, job, round, ready).await? { Ended::Done } else { Ended::Dropped });
         }
-        Ok(Answer::Tasks(tasks, shown)) => {
-            let add: StepFn = Box::new(move |c, actor, now| added(c, actor, job, &tasks, &shown, now));
+        Ok(Answer::Tasks(organized, shown)) => {
+            let add: StepFn = Box::new(move |c, actor, now| added(c, actor, job, &organized, &shown, now));
             match change(st, owner, job, round, add).await {
                 Ok(added) => return Ok(if added { Ended::Done } else { Ended::Dropped }),
                 Err(e) if e.code() == "internal" => return Err(e),
@@ -601,13 +601,17 @@ async fn finish(st: &AppState, owner: &str, job: AiJobId, outcome: Result<Answer
     Ok(if failed { Ended::Failed } else { Ended::Dropped })
 }
 
+/// What job `job`'s text asks of tasks there are, left to it: organizing only adds tasks.
+const TO_TIDY: &str = "这里只能新建事项，修改已有事项请用 AI 整理事项";
+
 /// The tasks job `job`'s model answered added, the job's attachments put under them, and the job
-/// deleted; nothing when it is gone or no longer being organized.
+/// deleted; or, when the answer left what the text asks of tasks there are, the job failed with that as
+/// its text, for tidying the folder. Nothing when it is gone or no longer being organized.
 fn added(
     c: &Connection,
     actor: &Actor,
     job: AiJobId,
-    answer: &[organize::OrganizedTask],
+    answer: &organize::Organized,
     shown: &organize::Shown,
     now: i64,
 ) -> Result<Option<(Vec<Op>, Done)>, ApiError> {
@@ -615,15 +619,27 @@ fn added(
     let Some(j) = store::load_job(c, owner, job)?.filter(|j| j.state == JobState::Running) else { return Ok(None) };
     let snap = store::snapshot(c, owner)?;
     let local = asked(&j);
-    let board = Board::new(&snap, local.clone(), owner);
-    let mut plan = organize::plan(&board, j.folder_id, answer, shown, j.created_at, j.reminders.as_ref())?;
-    for a in snap.attachments.iter().filter(|a| a.holder == Holder::Job(job)) {
-        let task = plan.holder(a.id);
-        plan.ops.push(Op::AttachmentUpdate { id: a.id, name: None, task_id: Some(task) });
+    let mut ops = Vec::new();
+    if !answer.tasks.is_empty() {
+        let board = Board::new(&snap, local.clone(), owner);
+        let plan = organize::plan(&board, j.folder_id, &answer.tasks, shown, j.created_at, j.reminders.as_ref())?;
+        let holders: Vec<Op> = snap
+            .attachments
+            .iter()
+            .filter(|a| a.holder == Holder::Job(job))
+            .map(|a| Op::AttachmentUpdate { id: a.id, name: None, task_id: Some(plan.holder(a.id)) })
+            .collect();
+        ops = plan.ops;
+        ops.extend(holders);
     }
-    let mut ops = plan.ops;
-    ops.push(Op::AiJobDelete { id: job, if_updated_at: None });
-    let done = mutate::run(c, actor, &ops, now, &local)?;
+    if answer.edits.is_empty() {
+        ops.push(Op::AiJobDelete { id: job, if_updated_at: None });
+        let done = mutate::run(c, actor, &ops, now, &local)?;
+        return Ok(Some((ops, done)));
+    }
+    let text = JobText::try_from(answer.edits.join("\n")).map_err(|e| ApiError::invalid(format!("模型摘出的要修改的部分：{e}"), None))?;
+    let left = AiJob { text, state: JobState::Failed, error: Some(TO_TIDY.into()), to_tidy: true, updated_at: now, ..j.clone() };
+    let done = mutate::run_then(c, actor, &ops, (j, left), now, &local)?;
     Ok(Some((ops, done)))
 }
 

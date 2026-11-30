@@ -67,6 +67,7 @@ pub const SYSTEM: &str = r#"你负责把用户随手写下的一段话整理成�
 - after：选填，前置事项，它们完成后才能做这一项：这次结果里的 ref，或 open_tasks 里的编号（数字）。
 - before：选填，后续事项，这一项完成后才能做它们；取值同 after。
 
+
 整理时：
 1. 信息一点不丢：原文里的每个要求、细节、理由、背景、疑问和不确定之处，都要体现在某个事项里：标题、描述，或 due、due_after、start、remind、repeat 这些字段；不要编造原文没有的内容。
 2. 标题写清这件事本身。原文提到的每个对象都要出现在标题里（拆成几条时，各自出现在对应事项的标题里），只调整说法，不删减。
@@ -82,6 +83,7 @@ pub const SYSTEM: &str = r#"你负责把用户随手写下的一段话整理成�
 7. 只有原文明确说了时间才写 due，“明天下午三点”“周五前”这类按 local_time 换算成具体日期，没说年份的按上下文定，看不出的取 local_time 以后最近的那一天；说了几点才带上时间；只说了“上午”“晚上”“下班前”“睡前”这类、没说几点的只写日期，不要替用户定一个时间，写了 repeat 的也一样。原文没说要提醒就不写 remind。只有原文明确说了某个时候以后才能做（“1 号开始领”“下周一起报名”“晚上 8 点开抢”），或者要等到某个时候某件事才发生（“等 11 月底训练营开营”）才写 start，同样换算；这个日子是开始，不是截止，原文没另说什么时候以前做完就不写 due。原文没另说截止、又要在这个时候或之前提醒的除外（“晚上 8 点开抢，提前 10 分钟提醒我”）：那时就要去做，把这个时候写成 due 并写 remind，不写 start。另说了截止、又要在开始时或开始前提醒的（“12 月 1 号起才能用，10 号前用掉，到时候提醒我”），写按开始算的 remind，如 "start 0"。只说了要在某个时刻提醒做一件事的（“明天下午 3 点提醒我取快递”），这个时刻就是截止，写 due 和 remind 0。写了 repeat 的，due 是第一次，按 local_time 换算：从开始那天（原文说的，如“从明天起”“下周开始”；没说就是今天）起最近的一次，如“每周一”是开始那天或以后的第一个周一，没说周几、几号的（“每天”“每 30 天”）就是开始那天。第一次不能已经过去：算出的是今天、而原文说的几点已经过了的（如 20:00 时说“每天早上八点”），按重复推到下一次。开始那天已由 due 表示，不另写 start。原文的期限是从另一件事做完时算的（“拿到发票后 30 天内报销”“签完合同 3 天内付款”“面试后 24 小时内发感谢信”），这件事要写 after，等的那件事是前置：已有的写编号，没有的另建一个（如“拿到发票”“面试”），再写 due_after，不写 due；没有前置的事项不能写 due_after；不足一天的写 "0d" 或 "1d"。期限是从现在算的（“三天后”“一周内”“周五前”），照样换算成日期写 due，即使这一项有前置。
 8. 原文按农历说的日子（“腊月二十三”“农历八月十五”，春节、元宵、端午、中秋、除夕这些节日也是），due 和 start 不要自己换算成公历，写农历日期，如 "农历八月十五"，说了几点的带上，如 "农历腊月廿三 15:00"，没说几点的（如只说“晚上”）只写日期，同第 7 条；会换算成今天起最近的那一天；除夕写 "农历腊月三十"（腊月只有 29 天的年份就是廿九）；只说几号、没说月份的写 "农历初一"，是今天起的第一个初一。原文说了更晚的年份、或从以后某天才开始的，按 local_time 最后写的今天的农历日子自己换算成公历日期。按农历重复的在 repeat 的单位前加 l："1ly" 每年农历的这一天（due 的农历月和日），如每年农历八月十五过生日写 due "农历八月十五"、repeat "1ly"；"1lm:1,15" 农历每月初一和十五，这时 due 写其中一天，如 "农历初一"，会换算成这几天里最先到的那天。
 9. 用原文的语言写，不要翻译：原文是英文，标题和描述也用英文。
+10. 这里只新建事项，不能修改、完成、删除已有事项。原文里要这样处理 open_tasks 里已有事项的话（如“把买牛奶删掉”“周会改到周四”“写周报已经交了”），不要为它们建事项，把这几句原样摘出来，写在和 tasks 并列的 edits 里，如 "edits": ["把买牛奶删掉"]，用户会把它们交给别处处理。是不是已有事项，看 open_tasks 里有没有它；本身是一件要去做的新事的照常建事项，如“提醒我删掉手机里的旧照片”“通知大家周会改期”。原文只有这类话时，tasks 写 []；没有这类话时不写 edits。
 
 例子（只示范写法，不要套用其中的内容）：
 - 原文“嗯那个，就是周报模板我觉得太长了，好多栏目其实根本没人填，可以删掉一些吧，比如风险那栏，下周计划好像也可以合并到本周进展里”，输出：
@@ -272,6 +274,15 @@ pub fn sees_red(answer: &str) -> bool {
 #[serde(deny_unknown_fields)]
 struct Answer {
     tasks: Vec<Value>,
+    #[serde(default)]
+    edits: Vec<String>,
+}
+
+/// What a model made of a text: the tasks to add, and, as written, what of it asks to change tasks
+/// there are, which organizing doesn't do (docs/ai.md#添加).
+pub struct Organized {
+    pub tasks: Vec<OrganizedTask>,
+    pub edits: Vec<String>,
 }
 
 pub struct OrganizedTask {
@@ -347,12 +358,13 @@ pub fn unwrap(answer: &str) -> &str {
 }
 
 /// The tasks in the model's answer, linked only to each other and to tasks in `shown`; with the refs of
-/// the attachments each lists.
-pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<OrganizedTask>, String> {
+/// the attachments each lists. And what it left for tidying.
+pub fn parse(answer: &str, shown: &Shown) -> Result<Organized, String> {
     let v: Value = serde_json::from_str(unwrap(answer)).map_err(|_| "模型返回的不是合法的 JSON".to_owned())?;
     let invalid = |e: ApiError| format!("模型返回的结果不符合格式：{}", e.describe());
-    let Answer { tasks } = from_value(v).map_err(invalid)?;
-    if tasks.is_empty() {
+    let Answer { tasks, edits } = from_value(v).map_err(invalid)?;
+    let edits: Vec<String> = edits.iter().map(|e| e.trim()).filter(|e| !e.is_empty()).map(str::to_owned).collect();
+    if tasks.is_empty() && edits.is_empty() {
         return Err("模型没有整理出事项".into());
     }
     let shown_attachments: HashMap<_, _> = shown.attachments.iter().enumerate().map(|(i, &id)| ((i + 1).to_string(), id)).collect();
@@ -383,7 +395,7 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<OrganizedTask>, String> 
         }
         parsed.push(OrganizedTask { fields: t, done, attachments });
     }
-    Ok(parsed)
+    Ok(Organized { tasks: parsed, edits })
 }
 
 /// The refs in a task's `attachments`, which models write as strings or numbers; nothing else is one.
@@ -435,12 +447,16 @@ mod tests {
     fn checks_the_answer() {
         let shown = Shown { tasks: HashMap::from([(12, TaskId(uuid::Uuid::nil()))]), attachments: Vec::new() };
         let ok = r##"{"tasks": [{"ref": "a", "title": "写初稿"}, {"title": "改稿", "after": ["a", 12, "#12"]}]}"##;
-        assert_eq!(parse(ok, &shown).unwrap().len(), 2);
+        assert_eq!(parse(ok, &shown).unwrap().tasks.len(), 2);
         assert_eq!(parse("好的", &shown).err().unwrap(), "模型返回的不是合法的 JSON");
         assert_eq!(parse(r#"{"tasks": []}"#, &shown).err().unwrap(), "模型没有整理出事项");
+        assert_eq!(parse(r#"{"tasks": [], "edits": [" "]}"#, &shown).err().unwrap(), "模型没有整理出事项");
+        let left = parse(r#"{"tasks": [], "edits": [" 把买牛奶删掉 ", ""]}"#, &shown).unwrap();
+        assert!(left.tasks.is_empty() && left.edits == ["把买牛奶删掉"]);
         assert!(parse(r#"{"tasks": [{"title": " "}]}"#, &shown).err().unwrap().starts_with("模型返回的结果不符合格式：标题不能为空"));
         let empty = parse(r#"{"tasks": [{"title": "交初稿", "due": "", "description": null, "ref": " "}]}"#, &shown).unwrap();
-        assert!(empty[0].fields.due.is_none() && empty[0].fields.description.is_none() && empty[0].fields.name.is_none());
+        let empty = &empty.tasks[0].fields;
+        assert!(empty.due.is_none() && empty.description.is_none() && empty.name.is_none());
         assert!(parse(r#"{"tasks": [{"title": "a", "note": "b"}]}"#, &shown).is_err());
         assert_eq!(parse(r#"{"tasks": [{"title": "a", "folder": "/x"}]}"#, &shown).err().unwrap(), "模型返回的结果指定了文件夹");
         assert_eq!(parse(r#"{"tasks": [{"title": "a", "before": [7]}]}"#, &shown).err().unwrap(), "结果引用了不在这个文件夹里的事项 #7");
@@ -451,7 +467,7 @@ mod tests {
         let shown = Shown { tasks: HashMap::new(), attachments: Vec::new() };
         let answer = |date| json!({"tasks": [{"title": "开会", "done": date}]}).to_string();
         assert_eq!(parse(&answer("1969-12-31"), &shown).err().unwrap(), "模型返回的结果不符合格式：完成日期不能早于 1970-01-01（done）");
-        let answer = parse(&answer("1970-01-01"), &shown).unwrap();
+        let answer = parse(&answer("1970-01-01"), &shown).unwrap().tasks;
         let snap = nexttodo_core::board::Snapshot::default();
         let now = 86_400_000;
         let b = Board::new(&snap, nexttodo_core::board::Now::utc(now), "me");
@@ -464,7 +480,7 @@ mod tests {
         let attachments = std::array::from_fn::<_, 4, _>(|_| AttachmentId(uuid::Uuid::now_v7()));
         let shown = Shown { tasks: HashMap::new(), attachments: attachments[..3].to_vec() };
         let answer = r#"{"tasks": [{"title": "a", "attachments": ["3", 9]}, {"title": "b", "done": "2026-11-07", "attachments": [2, " 3", {}]}, {"title": "c", "attachments": "1"}]}"#;
-        let answer = parse(answer, &shown).unwrap();
+        let answer = parse(answer, &shown).unwrap().tasks;
         let snap = nexttodo_core::board::Snapshot::default();
         let now = 1_794_096_000_000;
         let b = Board::new(&snap, nexttodo_core::board::Now::utc(now), "me");

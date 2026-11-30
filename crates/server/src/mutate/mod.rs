@@ -102,12 +102,32 @@ pub fn local(m: &Mutation, now: i64) -> Now {
 /// what changed. At most `MAX_OPS` at once, however they were made: one change is one transaction on
 /// the one connection.
 pub fn run(c: &Connection, actor: &Actor, ops: &[Op], now: i64, local: &Now) -> Result<Done, ApiError> {
+    run_with(c, actor, ops, None, now, local)
+}
+
+/// Runs `ops`, then has the job `before` changed to `after`, in one change: the tasks organizing made,
+/// and the job left with what it didn't do.
+pub fn run_then(
+    c: &Connection,
+    actor: &Actor,
+    ops: &[Op],
+    (before, after): (AiJob, AiJob),
+    now: i64,
+    local: &Now,
+) -> Result<Done, ApiError> {
+    run_with(c, actor, ops, Some((before, after)), now, local)
+}
+
+fn run_with(c: &Connection, actor: &Actor, ops: &[Op], job: Option<(AiJob, AiJob)>, now: i64, local: &Now) -> Result<Done, ApiError> {
     if ops.len() > MAX_OPS {
         return Err(ApiError::invalid(format!("每次最多 {MAX_OPS} 个操作，本次有 {} 个", ops.len()), None));
     }
     let mut cx = Cx::new(c, actor, now);
     for op in ops {
         cx.op(op, local)?;
+    }
+    if let Some((before, after)) = job {
+        cx.update_job(before, after, actor.user)?;
     }
     cx.settle(local)?;
     cx.introduce()?;

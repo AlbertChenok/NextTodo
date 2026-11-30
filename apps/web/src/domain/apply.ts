@@ -505,7 +505,7 @@ class Applier {
         const before = this.job(op.id);
         if (before.state === "running") throw new Rejected("conflict", "正在整理，稍后再改");
         if (before.state === "waiting") throw new Rejected("conflict", "这条请求已在等待整理");
-        const { reminders: _, ...kept } = before;
+        const { reminders: _, to_tidy: _toTidy, ...kept } = before;
         const j: AiJob = { ...kept, state: "waiting", error: null, suggestions: null, ...(op.reminders && { reminders: op.reminders }) };
         if (op.text !== undefined) j.text = op.text;
         if (op.folder_id !== undefined) {
@@ -621,6 +621,12 @@ class Applier {
   private deleteJob(j: AiJob) {
     for (const a of [...this.d.attachments.values()]) if (a.job_id === j.id) this.deleteAttachment(a);
     this.push({ kind: "ai_job", before: j, after: null });
+  }
+
+  /** Job `j` back as it was, gone since, in its folder if that is still there. */
+  private jobBack(j: AiJob) {
+    if (j.folder_id !== null && !this.d.folders.has(j.folder_id)) throw new Rejected("not_found", "AI 整理请求原所在的文件夹已删除");
+    this.createJob(was(j, this.cx.now));
   }
 
   private createJob(j: AiJob) {
@@ -1009,13 +1015,14 @@ class Applier {
         if (!e.before) {
           if (this.d.jobs.has(e.after!.id)) this.deleteJob(this.job(e.after!.id));
         } else if (!e.after) {
-          const j = e.before;
-          if (this.d.jobs.has(j.id)) continue;
-          if (j.folder_id !== null && !this.d.folders.has(j.folder_id)) throw new Rejected("not_found", "AI 整理请求原所在的文件夹已删除");
-          // What it was being organized into was thrown away, or is undone now.
-          const { apply: _, ...rest } = j.state === "running" ? { ...j, state: "failed" as const, error: "已撤销" } : j;
-          // Its suggestions come back for the user to look at, not to be taken again.
-          this.createJob({ ...rest, updated_at: now });
+          if (!this.d.jobs.has(e.before.id)) this.jobBack(e.before);
+        } else if (e.after.state === "failed" && (e.before.to_tidy || e.after.to_tidy)) {
+          // Left for tidying with the tasks organizing added, or that undone, failed either way (not a
+          // retry): as it was, while as it was left, if brought back since; back if gone, deleted or
+          // handed to tidying (docs/ai.md#添加).
+          const cur = this.d.jobs.get(e.after.id);
+          if (!cur) this.jobBack(e.before);
+          else if (same({ ...cur, updated_at: e.after.updated_at }, e.after)) this.updateJob(cur, was(e.before, now));
         }
         // Starting, failing and retrying are the job's own course, not undone.
       } else if (e.kind === "share") {
@@ -1173,6 +1180,13 @@ function checkTask(t: Task) {
 }
 
 /** Equal as data: entities and their fields are plain JSON. */
+/** Job `j` as it was before what is undone: what was being organized, failed, as what came of it was
+ * thrown away or is undone now; its suggestions to look at, not to be taken again. */
+function was(j: AiJob, now: number): AiJob {
+  const { apply: _, ...rest } = j.state === "running" ? { ...j, state: "failed" as const, error: "已撤销" } : j;
+  return { ...rest, updated_at: now };
+}
+
 function same(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }

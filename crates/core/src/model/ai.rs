@@ -242,6 +242,11 @@ pub struct AiJob {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub apply: bool,
+    /// Organizing left what of the text asks to change tasks there are, which it doesn't do: that is
+    /// the text now, failed with why, for tidying the folder (docs/ai.md#添加).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub to_tidy: bool,
 }
 
 #[cfg(test)]
