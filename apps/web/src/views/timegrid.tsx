@@ -45,7 +45,8 @@ const dayName = (date: string) => {
 };
 
 /** The week of `days`, `picked` among them; `at`, the half hour picked on it to add to. `onPick` picks a
- * day, with a time the half hour from it, or none. */
+ * day, with a time the half hour from it, or none; `onWrite`, a tap on the picked half hour's frame, is to
+ * write what to add there. */
 export function TimeGrid({
   days,
   today,
@@ -53,6 +54,7 @@ export function TimeGrid({
   at,
   now,
   onPick,
+  onWrite,
 }: {
   days: string[];
   today: string;
@@ -60,6 +62,7 @@ export function TimeGrid({
   at: string | null;
   now: Date;
   onPick(date: string, time?: string): void;
+  onWrite(): void;
 }) {
   const { board } = useView();
   const wide = useWide();
@@ -167,7 +170,7 @@ export function TimeGrid({
               <div key={d} className={`tg-col${d === today ? " today" : ""}`} onClick={pick}>
                 {d === today && <div className="tg-now-today" style={{ top: `calc(${minutes} / 60 * var(--hour))` }} />}
                 {at && d === picked && (
-                  <button type="button" className="tg-new" aria-label="取消选中的时间" style={place(slotOf(at), 0, 1)} onClick={(e) => (e.stopPropagation(), onPick(d))}>
+                  <button type="button" className="tg-new" aria-label="添加事项" style={place(slotOf(at), 0, 1)} onClick={(e) => (e.stopPropagation(), onWrite())}>
                     <Icon of={Plus} size={16} />
                   </button>
                 )}

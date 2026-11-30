@@ -195,7 +195,7 @@ function CalendarScreen({ anim, now }: { anim: string; now: Date }) {
   const [titled] = useMonthTitles();
   const pick = useCalendarPick(now, view);
   return (
-    <Screen title="日历" anim={anim} pinned={view === "time" || (view === "month" && titled)} after={<QuickAdd key="calendar" on={pick.picked} at={pick.at} hide={view === "year"} />}>
+    <Screen title="日历" anim={anim} pinned={view === "time" || (view === "month" && titled)} after={<QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} />}>
       <div ref={heroHeight} className="hero cal-hero">
         <h1 className="large-title">日历</h1>
         <span className="hero-actions">

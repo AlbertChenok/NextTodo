@@ -76,6 +76,7 @@ export function useCalendarPick(now: Date, view: CalendarView) {
   const today = isoDate(now);
   const [chosen, setChosen] = useState<string | null>(null);
   const [slot, setSlot] = useState<{ date: string; time: string } | null>(null);
+  const [writing, setWriting] = useState(0);
   if (view !== "time" && slot) setSlot(null);
   const picked = chosen ?? today;
   return {
@@ -86,6 +87,10 @@ export function useCalendarPick(now: Date, view: CalendarView) {
       setChosen(date === today ? null : date);
       setSlot(time === undefined ? null : { date, time });
     },
+    /** How many times the half hour's frame was tapped: each time, the field to add takes the focus. A
+     * half hour picked doesn't, which on a phone would bring up the keyboard over the grid. */
+    writing,
+    write: () => setWriting((n) => n + 1),
   };
 }
 
@@ -108,7 +113,7 @@ export function CalendarBody({
   now,
   view,
   onView,
-  pick: { picked, at, pick },
+  pick: { picked, at, pick, write },
   compact = false,
   head,
 }: {
@@ -228,7 +233,7 @@ export function CalendarBody({
             }}
           />
         ) : view === "time" ? (
-          <TimeGrid days={isoDays} today={today} picked={picked} at={at} now={now} onPick={pick} />
+          <TimeGrid days={isoDays} today={today} picked={picked} at={at} now={now} onPick={pick} onWrite={write} />
         ) : titles ? (
           <>
             <div className="cal-week" aria-hidden>

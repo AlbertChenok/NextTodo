@@ -88,11 +88,13 @@ function useDropAnywhere(add: (files: File[]) => unknown, off: boolean) {
  * `add-to.ts` keeps it. In the calendar, `on` the day picked there, a task is due that day, with the
  * defaults for a due date; AI organizing there also receives the day and time if picked. Hidden by
  * `hide`, it keeps what it has, the folder picked and the files still being saved. `onSent` hears of
- * what each add sent. `at` a time picked on the day, it is due then, and takes the focus. */
+ * what each add sent. `at` a time picked on the day, it is due then; the field takes the focus each time `writing`
+ * counts up while it is shown. */
 export function QuickAdd({
   folder,
   on,
   at = null,
+  writing = 0,
   hide = false,
   filtered = false,
   onSent,
@@ -102,6 +104,7 @@ export function QuickAdd({
   /** Shown under 接下来's folder filter, as the panel's agenda is: adds where 接下来 would. */
   filtered?: boolean;
   at?: string | null;
+  writing?: number;
   hide?: boolean;
   onSent?: (sent: Sent) => void;
 }) {
@@ -183,10 +186,13 @@ export function QuickAdd({
   const when = on && `${formatDay(day(on).getTime(), new Date())}${at ? ` ${at}` : ""}`;
   const area = useRef<HTMLTextAreaElement>(null);
   const focus = () => area.current?.focus();
-  // A time picked on the day is to add to now.
+  // Not for taps before it was shown, as when the panel comes back to the calendar.
+  const wrote = useRef(writing);
   useEffect(() => {
-    if (at !== null) area.current?.focus();
-  }, [on, at]);
+    if (writing === wrote.current) return;
+    wrote.current = writing;
+    area.current?.focus();
+  }, [writing]);
   // Narrower than this, the buttons beside the field would leave it a few characters: they go below
   // it, and only while it is in use.
   const form = useRef<HTMLFormElement>(null);
