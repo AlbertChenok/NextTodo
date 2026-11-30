@@ -49,6 +49,9 @@ const POLL: Duration = Duration::from_secs(30);
 const SOON: [Duration; 2] = [Duration::from_secs(10), Duration::from_secs(20)];
 /// At most this many commits are read at once, as when far behind.
 const AHEAD: usize = 8;
+/// Longer than this without the drive answering, as with the app in the background, other devices'
+/// commits have likely piled up: once one is there, as many are read at once as can be.
+const AWAY_MS: i64 = 2 * POLL.as_millis() as i64;
 /// At most this many items go in one commit.
 const BATCH: usize = 50;
 /// The wait after a request to the drive failed, doubling up to the longest.
@@ -729,7 +732,9 @@ impl Worker {
         if let Some(sent) = self.sent.take() {
             return self.settle(sent).await;
         }
-        if self.answered.is_none_or(|at| self.clock.now() - at > DAY_MS) {
+        let since = self.answered.map(|at| self.clock.now() - at);
+        let away = |ms| since.is_none_or(|since| since > ms);
+        if away(DAY_MS) {
             // Far behind, as after long offline, the latest snapshot is quicker to read than the
             // commits since, and is there when they were deleted.
             let dir = format!("{}/snapshots", self.generation);
@@ -741,19 +746,26 @@ impl Worker {
         }
         let (generation, from, n) = (self.generation.clone(), self.applied + 1, self.ahead);
         let read = self.call(move |r| Ok(read_ahead(r, &generation, from, n))).await?;
-        // Twice as many next while they are all there and read in.
+        // Twice as many next while they are all there and read in; as many as can be, back from a while
+        // away.
         let all = read.iter().all(|r| matches!(r, Ok(Some(_))));
         self.ahead = 1;
         let mut read = read.into_iter();
         if let Some(body) = read.next().expect("one at least")? {
             self.contested = false;
-            self.apply(&body, &[]).await?;
-            // Up to the first not there or not read, which is read again next.
-            for body in read.map_while(|r| r.ok().flatten()) {
-                self.apply(&body, &[]).await?;
+            // Up to the first not there or not read, which is read again next. The pages are told
+            // once, of all read in.
+            let mut written = Ok(());
+            for body in std::iter::once(body).chain(read.map_while(|r| r.ok().flatten())) {
+                written = self.write_in(&body, &[]).await.map(drop);
+                if written.is_err() {
+                    break;
+                }
             }
+            self.hub.changed(&self.user);
+            written?;
             if all {
-                self.ahead = (n * 2).min(AHEAD);
+                self.ahead = if away(AWAY_MS) { AHEAD } else { (n * 2).min(AHEAD) };
             }
             return Ok(true);
         }
@@ -1089,10 +1101,17 @@ impl Worker {
         }
     }
 
+    /// Writes commit `body`, the next one, here, and tells the pages.
+    async fn apply(&mut self, body: &[u8], mine: &[Request]) -> Result<ReadIn, Trouble> {
+        let read = self.write_in(body, mine).await?;
+        self.hub.changed(&self.user);
+        Ok(read)
+    }
+
     /// Writes commit `body`, the next one, here. `mine` are the requests it may hold: their changes
     /// are logged with their tokens, and a tool's answer is kept with its change, as when made without
     /// a drive.
-    async fn apply(&mut self, body: &[u8], mine: &[Request]) -> Result<ReadIn, Trouble> {
+    async fn write_in(&mut self, body: &[u8], mine: &[Request]) -> Result<ReadIn, Trouble> {
         let commit = parse(body)?;
         let tokens: HashMap<MutationId, String> = mine.iter().filter_map(|r| Some((r.id()?, r.maker.token_id.clone()))).collect();
         let tools: HashMap<MutationId, Option<Now>> = mine
@@ -1102,7 +1121,7 @@ impl Worker {
                 Work::Mutation { .. } | Work::Step { .. } | Work::Note { .. } | Work::AiSettings { .. } | Work::Purge { .. } => None,
             })
             .collect();
-        let (user, number, hub, files, id) = (self.user.clone(), self.applied + 1, self.hub.clone(), self.files.clone(), commit.id);
+        let (user, number, files, id) = (self.user.clone(), self.applied + 1, self.files.clone(), commit.id);
         let cleared = self
             .db
             .call(move |c| {
@@ -1111,7 +1130,6 @@ impl Worker {
                     // One that can't be deleted now is left to the sweep.
                     let _ = files.remove(*id);
                 }
-                hub.changed(&user);
                 Ok(cleared)
             })
             .await?;
