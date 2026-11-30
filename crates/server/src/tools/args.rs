@@ -39,8 +39,13 @@ pub struct NextArgs {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AgendaArgs {
-    #[schemars(description = "列今天起几天，默认 7，最多 90", range(min = 1, max = 90))]
+    #[schemars(with = "Option<String>", description = "从哪天起，YYYY-MM-DD，默认今天；可以早于今天，看过去几天的")]
+    pub from: Option<Date>,
+    #[schemars(description = "列几天，默认 7，最多 140", range(min = 1, max = 140))]
     pub days: Option<u32>,
+    #[serde(default)]
+    #[schemars(description = "每天另列截止在那天、已经完成或放弃的事项，和重复事项那一次的完成记录；默认 false")]
+    pub done: bool,
     #[schemars(description = "只列这些文件夹（含子文件夹）里的，路径如 /工作、@alice/装修；有 / 时就是全部")]
     pub folders: Option<Vec<String>>,
 }

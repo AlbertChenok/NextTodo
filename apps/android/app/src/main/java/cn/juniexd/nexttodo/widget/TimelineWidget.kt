@@ -71,9 +71,10 @@ class TimelineWidget : GlanceAppWidget() {
 
 /** How a block looks, by what is in it, as in the app's time grid: also how much it matters, the first
  * most, which a block of a few takes. Also the “月历” widget's labels. */
-internal enum class State { OVERDUE, READY, WAITING, LATER }
+internal enum class State { OVERDUE, READY, WAITING, LATER, DONE }
 
 internal fun stateOf(entry: Entry, now: LocalDateTime) = when {
+    entry.ended -> State.DONE
     entry.later -> State.LATER
     entry.due.overdue(now) -> State.OVERDUE
     entry.ready -> State.READY
@@ -89,6 +90,7 @@ internal fun blockOf(state: State): Triple<ImageProvider, ColorProvider, ColorPr
         State.READY -> colors.ready to colors.onReady
         State.WAITING -> colors.waiting to colors.onWaiting
         State.LATER -> colors.rail to colors.primary
+        State.DONE -> colors.divider to colors.done
     }
     return Triple(ImageProvider(if (state == State.LATER) R.drawable.widget_block_line else R.drawable.widget_block), ground, text)
 }

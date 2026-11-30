@@ -51,8 +51,12 @@ pub enum Command {
     },
     #[command(about = "日程：今天起几天每天截止的事项，和已逾期的")]
     Agenda {
-        #[arg(long, help = "列今天起几天，默认 7，最多 90")]
+        #[arg(long, value_name = "日期", help = "从哪天起，如 2026-11-01，默认今天；可以早于今天")]
+        from: Option<String>,
+        #[arg(long, help = "列几天，默认 7，最多 140")]
         days: Option<u32>,
+        #[arg(long, help = "每天另列截止在那天、已经完成或放弃的")]
+        done: bool,
         #[arg(long = "folder", num_args = 1.., value_name = "路径", help = "只列出这些文件夹（含子文件夹）里的事项")]
         folders: Option<Vec<String>>,
     },

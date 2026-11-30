@@ -3,7 +3,8 @@ import cases from "../../../../fixtures/board.json";
 import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
-import { agenda } from "./calendar";
+import { agenda, endedBetween } from "./calendar";
+import { day, isoDate } from "./dates";
 
 interface Case {
   name: string;
@@ -14,6 +15,8 @@ interface Case {
   deps: [string, string][];
   /** People by username; the user is `me`. */
   shares?: { folder: string; owner: string; members: string[] }[];
+  /** The times repeating tasks were done, the task by name. */
+  completions?: { task: string; due: string; done: string; again?: number }[];
   expect: {
     status?: Record<string, string>;
     unlocks?: Record<string, string[]>;
@@ -28,8 +31,9 @@ interface Case {
     due_by?: Record<string, string>;
     /** `2026-11-12` or `2026-11-12 20:00`. */
     next_start?: string;
-    /** By day, a time a repeating task is due later marked `+`. */
-    agenda?: { days: number; overdue: string[]; due: Record<string, string[]> };
+    /** From today unless `from` says; by day, a time a repeating task is due later marked `+`; what has
+     * ended `done`, by the day it was due, a time a repeating task was done marked `✓`. */
+    agenda?: { from?: string; days: number; overdue: string[]; due: Record<string, string[]>; done?: Record<string, string[]> };
   };
 }
 
@@ -80,7 +84,8 @@ function snapshot(c: Case, id: (name: string) => string): Snapshot {
   const dependencies = c.deps.map(([b, a]) => ({ before: id(b), after: id(a), created_at: 0 }));
   const shares = (c.shares ?? []).map((sh) => ({ folder_id: id(sh.folder), owner: id(sh.owner), members: people(sh.members) }));
   const usernames = [...new Set(["me", ...(c.shares ?? []).flatMap((sh) => [sh.owner, ...sh.members])])].sort();
-  return { folders, tasks, dependencies, completions: [], attachments: [], ai_jobs: [], shares, people: usernames.map((u) => ({ id: id(u), username: u, display_name: u })), prefs: {} };
+  const completions = (c.completions ?? []).map((r) => ({ task_id: id(r.task), due: r.due, done: r.done, again: r.again ?? 0 }));
+  return { folders, tasks, dependencies, completions, attachments: [], ai_jobs: [], shares, people: usernames.map((u) => ({ id: id(u), username: u, display_name: u })), prefs: {} };
 }
 
 describe.each(cases as unknown as Case[])("$name", (c) => {
@@ -130,9 +135,14 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
   });
   test.runIf(c.expect.agenda)("agenda", () => {
     const want = c.expect.agenda!;
-    const got = agenda(board, want.days);
+    const from = want.from ?? board.now.today;
+    const got = agenda(board, from, want.days);
     expect(titles(got.overdue), "overdue").toEqual(want.overdue);
     expect(got.days.map(([date, list]) => [date, list.map((d) => d.task.title + (d.later ? "+" : ""))])).toEqual(Object.entries(want.due));
+    const d = day(from);
+    const to = isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + want.days - 1));
+    const done = [...endedBetween(board, from, to)].sort(([a], [b]) => (a < b ? -1 : 1));
+    expect(done.map(([date, list]) => [date, list.map((d) => d.task.title + (d.record ? "✓" : ""))])).toEqual(Object.entries(want.done ?? {}));
   });
 });
 

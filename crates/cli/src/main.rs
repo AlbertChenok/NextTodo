@@ -170,7 +170,17 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             read("next", args, j)
         }
-        Command::Agenda { days, folders } => read("agenda", json!({ "days": days, "folders": folders }), j),
+        Command::Agenda { from, days, done, folders } => {
+            let mut args = json!({ "days": days, "folders": folders });
+            // Only when given: servers before them turn down arguments they don't know.
+            if let Some(from) = from {
+                args["from"] = from.into();
+            }
+            if done {
+                args["done"] = true.into();
+            }
+            read("agenda", args, j)
+        }
         Command::Show { task } => read("show", json!({ "task": task }), j),
         Command::Search { query, limit } => read("search", json!({ "query": query.join(" "), "limit": limit }), j),
         Command::Graph { folder, all, mermaid } => read("graph", json!({ "folder": folder, "all": all, "mermaid": mermaid }), j),

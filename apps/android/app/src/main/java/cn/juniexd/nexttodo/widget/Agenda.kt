@@ -25,8 +25,8 @@ import org.json.JSONObject
 
 /** A task on a day of the agenda: due then, or `later`, a time a repeating one is due after the one
  * due now; `ready` to do, not waiting for others or its start; `occurrence` the time due now, should it
- * repeat, for completing it. */
-data class Entry(val id: String, val title: String, val folder: String, val due: Due, val later: Boolean, val ready: Boolean, val occurrence: Occurrence?) {
+ * repeat, for completing it. `ended`, it was due then and is done or given up, or that time of it done. */
+data class Entry(val id: String, val title: String, val folder: String, val due: Due, val later: Boolean, val ready: Boolean, val occurrence: Occurrence?, val ended: Boolean = false) {
     /** Whether both are the time due now of a task, the same one. */
     fun same(other: Entry) = !later && !other.later && id == other.id && occurrence == other.occurrence
 }
@@ -42,11 +42,13 @@ data class Agendas(val signedIn: Boolean, val days: List<Day>, val more: Int, va
 
 /** What the “一周” widget shows: its seven `days`, what is due on each of them, open and due before
  * today for the days before it, and what is overdue; the tasks being ticked off; what is written with
- * the days; as `Agendas`. Also what the “时间轴” and “月历” widgets show. */
+ * the days; as `Agendas`. Also what the “时间轴” and “月历” widgets show, the month also what was due
+ * each day and has `ended`. */
 data class Week(
     val signedIn: Boolean,
     val days: List<LocalDate>,
     val due: Map<LocalDate, List<Entry>>,
+    val ended: Map<LocalDate, List<Entry>>,
     val overdue: List<Entry>,
     val ticked: List<Entry>,
     val labels: Map<LocalDate, DayLabel>,
@@ -59,7 +61,7 @@ data class Week(
  * day, `work`, unless the app's settings leave those out. */
 data class DayLabel(val text: String, val note: Boolean, val holiday: String?)
 
-/** The agenda widgets' data, the `agenda` tool's for the days from today the “月历” widget may show
+/** The agenda widgets' data, the `agenda` tool's with `done` for the days the “月历” widget may show
  * (`span`), kept in its own preferences: written by the app, or fetched from the server, as the “接下来”
  * widget's list is (`Widget`). */
 object Agenda {
@@ -68,12 +70,15 @@ object Agenda {
     /** How many days from today the agenda widget lists. */
     const val DAYS = 7
 
-    /** How many days from `today` the data has: to the last of next month's six weeks, which the “月历”
-     * widget shows (docs/android/widgets.md#月历). The app's data has as many (`apps/web/src/mobile.ts`). */
-    fun span(today: LocalDate): Int {
-        val next = today.withDayOfMonth(1).plusMonths(1)
-        val last = next.minusDays(next.dayOfWeek.value - 1L).plusDays(41)
-        return ChronoUnit.DAYS.between(today, last).toInt() + 1
+    /** The first day the data has, and how many: from the first of last month's six weeks to the last of
+     * the month after next's, which the “月历” widget turns through (docs/android/widgets.md#月历). The
+     * app's data has as many (`apps/web/src/mobile.ts`). */
+    fun span(today: LocalDate): Pair<LocalDate, Int> {
+        val month = today.withDayOfMonth(1)
+        val grid = { first: LocalDate -> first.minusDays(first.dayOfWeek.value - 1L) }
+        val from = grid(month.minusMonths(1))
+        val last = grid(month.plusMonths(2)).plusDays(41)
+        return from to ChronoUnit.DAYS.between(from, last).toInt() + 1
     }
 
     /** The most tasks it lists, the rest only counted: see `Widget`'s. */
@@ -178,7 +183,7 @@ object Agenda {
     }
 
     /** What the widgets draw of the preferences, but for what they say of the time, as `Widget`'s. */
-    private fun drawn(prefs: SharedPreferences) = kept(prefs) to prefs.contains(SEQ)
+    private fun drawn(prefs: SharedPreferences) = Triple(kept(prefs), ended(prefs), prefs.contains(SEQ))
 
     /** Shows `data`, the app's, in the shape of the `agenda` tool's, as of the change `seq` its copy has.
      * A list of other folders than the one kept, but older, is not taken either: the widgets fetch their
@@ -231,8 +236,9 @@ object Agenda {
         redraw(context)
         val token = Server.token(context) ?: return
         val picked = Widget.folders(context)
+        val (from, days) = span(LocalDate.now())
         val (data, seq) = try {
-            Server.agenda(context, token, span(LocalDate.now()), picked?.let(::JSONArray))
+            Server.agenda(context, token, from, days, picked?.let(::JSONArray))
         } catch (e: HttpError) {
             if (e.status == 401) return Widget.ended(context, token)
             if (e.status == 404 && picked != null) return
@@ -272,7 +278,7 @@ object Agenda {
         for ((i, t) in late) overdue.add(minOf(i, overdue.size), t)
         val due = coming.associate { (date, entries) -> date to entries.toMutableList() }.toMutableMap()
         for ((i, t) in soon) due.getOrPut(t.due.date) { mutableListOf() }.let { it.add(minOf(i, it.size), t) }
-        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due + overdue.groupBy { it.due.date }, overdue, ticked.map { it.value }, labels(prefs(context)), look, now)
+        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due + overdue.groupBy { it.due.date }, ended(prefs(context)), overdue, ticked.map { it.value }, labels(prefs(context)), look, now)
     }
 
     /** Where `task`'s time `occurrence`, the one due now, is in the “一周” widget's lists: with what is
@@ -303,14 +309,23 @@ object Agenda {
         return entries(data.getJSONArray("overdue")) to objects(data.getJSONArray("days")).map { LocalDate.parse(it.getString("date")) to entries(it.getJSONArray("tasks")) }
     }
 
+    /** What was due each day and has ended, as kept. */
+    private fun ended(prefs: SharedPreferences): Map<LocalDate, List<Entry>> {
+        val days = objects(JSONObject(prefs.getString(DATA, EMPTY)!!).getJSONArray("days"))
+        return days.mapNotNull { d -> d.optJSONArray("done")?.let { LocalDate.parse(d.getString("date")).let { date -> date to entries(objects(it), endedOn = date) } } }.toMap()
+    }
+
     private fun objects(list: JSONArray) = (0 until list.length()).map(list::getJSONObject)
 
-    private fun entries(list: List<JSONObject>) = list.map { t ->
+    /** Those `endedOn` a day are due on it, at their time due now: a repeating one's time done there
+     * is listed as the task is now, which may have no time due any more. */
+    private fun entries(list: List<JSONObject>, endedOn: LocalDate? = null) = list.map { t ->
         // `/学习/毕业论文` reads `学习 / 毕业论文`; the root shows nothing. Kept before there was a
         // status, one is not to be ticked off until the app or the server writes the data again: it may
         // be waiting, and its time due now is not known.
-        val ready = t.optString("status") == "ready"
-        Entry(t.getString("id"), t.getString("title"), t.getString("folder").removePrefix("/").replace("/", " / "), Due.from(t.getJSONObject("due")), t.optBoolean("later"), ready, Occurrence.of(t))
+        val ready = endedOn == null && t.optString("status") == "ready"
+        val due = endedOn?.let { Due(it, t.optJSONObject("due")?.let(Due::from)?.time) } ?: Due.from(t.getJSONObject("due"))
+        Entry(t.getString("id"), t.getString("title"), t.getString("folder").removePrefix("/").replace("/", " / "), due, t.optBoolean("later"), ready, Occurrence.of(t), endedOn != null)
     }
 
     /** What to show, each time the data, the sign-in or the look changes. */

@@ -27,7 +27,7 @@ test("a reminder can't be done straight away once a repeating prerequisite holds
   expect([waiting("2026-11-12T23:59:30"), waiting("2026-11-13T00:00:02")]).toEqual([[1], [1]]);
 });
 
-test("the agenda widget lists what is due in the folders picked, with the later times of repeating ones to the end of next month's six weeks, and only days with some", () => {
+test("the agenda widget lists what is due and what has ended in the folders picked, from last month's six weeks to the end of the month after next's, with the later times of repeating ones, and only days with some", () => {
   const folder = (n: number, name: string) => ({ id: id(n), parent_id: null, name, sort_key: `a${n}`, color: null, icon: null, created_at: 0, updated_at: 0 });
   const snapshot: Snapshot = {
     folders: [folder(10, "工作"), folder(11, "生活")],
@@ -35,14 +35,19 @@ test("the agenda widget lists what is due in the folders picked, with the later 
       task(1, "开例会", { folder_id: id(10), due: { date: "2026-11-19", time: "10:00", repeat: { every: 1, unit: "week", from: "due" } } }),
       task(2, "交报告", { folder_id: id(10), due: { date: "2026-11-19" } }),
       task(3, "买菜", { folder_id: id(11), due: { date: "2026-11-21" } }),
+      task(4, "写周报", { folder_id: id(10), due: { date: "2026-11-13" }, done_at: 1 }),
+      task(5, "旧报告", { folder_id: id(10), due: { date: "2026-09-27" } }),
     ],
     dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {},
   };
   const { overdue, days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), [id(10)]);
-  expect(overdue.map((t) => [t.title, "later" in t])).toEqual([["开例会", false], ["交报告", false]]);
-  expect(days[0].tasks.map((t) => [t.title, t.folder, t.due?.date, "later" in t])).toEqual([["开例会", "/工作", "2026-11-19", true]]);
-  // December's six weeks end on Sunday 10 January.
-  expect(days.map((d) => d.date)).toEqual(["2026-11-26", "2026-12-03", "2026-12-10", "2026-12-17", "2026-12-24", "2026-12-31", "2027-01-07"]);
+  // October's six weeks begin on Monday 28 September.
+  expect(overdue.map((t) => t.title)).toEqual(["旧报告"]);
+  expect(days[0]).toMatchObject({ date: "2026-11-13", tasks: [], done: [{ title: "写周报", status: "done" }] });
+  expect(days[1].tasks.map((t) => [t.title, t.folder, "later" in t])).toEqual([["开例会", "/工作", false], ["交报告", "/工作", false]]);
+  // January's six weeks end on Sunday 7 February.
+  expect(days.slice(2).map((d) => d.date)).toEqual(["2026-11-26", "2026-12-03", "2026-12-10", "2026-12-17", "2026-12-24", "2026-12-31", "2027-01-07", "2027-01-14", "2027-01-21", "2027-01-28", "2027-02-04"]);
+  expect(days.slice(2).every((d) => d.tasks.every((t) => "later" in t))).toBe(true);
 });
 
 test("the agenda widget says which tasks can be done now, and which time of a repeating one, to tick them off", () => {
@@ -56,6 +61,7 @@ test("the agenda widget says which tasks can be done now, and which time of a re
     dependencies: [{ before: id(3), after: id(2), created_at: 0 }],
     completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {},
   };
-  const { overdue } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), [null]);
-  expect(overdue.map((t) => [t.title, t.status, t.completions?.count])).toEqual([["背单词", "ready", 2], ["写总结", "waiting", undefined]]);
+  const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), [null]);
+  const due = days.find((d) => d.date === "2026-11-19")!.tasks;
+  expect(due.map((t) => [t.title, t.status, t.completions?.count])).toEqual([["背单词", "ready", 2], ["写总结", "waiting", undefined]]);
 });

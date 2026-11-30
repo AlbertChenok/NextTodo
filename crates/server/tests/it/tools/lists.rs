@@ -58,11 +58,47 @@ async fn agenda_lists_what_is_due_each_day_and_what_is_overdue() {
     let none = t.ok(&s, "agenda", json!({ "today": "2026-11-01", "days": 1 })).await;
     assert_eq!(text(&none), "今天起 1 天没有截止的事项，也没有逾期的。");
     assert_eq!(none["data"], json!({ "overdue": [], "days": [], "marks": [] }));
-    // The most it takes: the “月历” widget fetches up to 73.
-    t.ok(&s, "agenda", json!({ "days": 90 })).await;
-    for days in [0, 91] {
+    // The most it takes: the “月历” widget fetches up to 140.
+    t.ok(&s, "agenda", json!({ "days": 140 })).await;
+    for days in [0, 141] {
         assert_eq!(t.tool(&s, "agenda", json!({ "days": days })).await.status, StatusCode::BAD_REQUEST);
     }
+}
+
+#[tokio::test]
+async fn agenda_from_a_past_day_lists_what_was_due_then_and_with_done_what_has_ended() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "交报告", "due": "2026-11-17" })).await;
+    t.ok(&s, "add", json!({ "title": "早交", "due": "2026-11-10" })).await;
+    t.ok(&s, "add", json!({ "title": "写周报", "due": "2026-11-16" })).await;
+    t.ok(&s, "add", json!({ "title": "跑步", "due": "2026-11-16", "repeat": "1d" })).await;
+    t.ok(&s, "done", json!({ "tasks": [3, 4], "today": "2026-11-16" })).await;
+    let agenda = t.ok(&s, "agenda", json!({ "today": "2026-11-18", "from": "2026-11-16", "days": 3, "done": true })).await;
+    let data = &agenda["data"];
+    assert_eq!(numbers(&data["overdue"]), [2], "only those before the days");
+    let day = |i: usize| {
+        let d = &data["days"][i];
+        (d["date"].as_str().unwrap(), numbers(&d["tasks"]), d.get("done").map_or_else(Vec::new, numbers))
+    };
+    assert_eq!(day(0), ("2026-11-16", vec![], vec![3, 4]));
+    assert_eq!(day(1), ("2026-11-17", vec![1, 4], vec![]));
+    assert_eq!(day(2), ("2026-11-18", vec![4], vec![]));
+    assert_eq!(data["days"][0]["done"][1]["done_on"], "2026-11-16", "the time it was done");
+    assert!(data["days"][0]["done"][0].get("done_on").is_none());
+    assert!(data["days"][1].get("done").is_none());
+    let said = text(&agenda);
+    assert!(
+        said.contains("2026-11-16：\n  #3 [已完成] 写周报 · 截止 2026-11-16\n  #4 跑步 · 截止 2026-11-17，每天 · 这一次 2026-11-16 完成\n"),
+        "{said}"
+    );
+    assert!(said.contains("2026-11-17（昨天）：\n"), "{said}");
+
+    // Without `done`, as before: what has ended is not there.
+    let due = t.ok(&s, "agenda", json!({ "today": "2026-11-18", "from": "2026-11-16", "days": 1 })).await;
+    assert_eq!((numbers(&due["data"]["overdue"]), &due["data"]["days"]), (vec![2], &json!([])));
+    let none = t.ok(&s, "agenda", json!({ "today": "2026-11-18", "from": "2026-11-01", "days": 1 })).await;
+    assert_eq!(text(&none), "2026-11-01 起 1 天没有截止的事项，也没有逾期的。");
 }
 
 #[tokio::test]

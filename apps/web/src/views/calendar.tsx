@@ -291,7 +291,7 @@ export function AgendaBody({ now }: { now: Date }) {
   const folders = useNextFolders(board);
   const actions = useTaskActions();
   const { linger, leaving } = useMarks();
-  const { overdue, days } = agenda(board, 7);
+  const { overdue, days } = agenda(board, board.now.today, 7);
   const listed = (task: Task) => folders.some((f) => board.inSubtree(task.folder_id, f));
   const late = overdue.filter(listed);
   const today = day(board.now.today);

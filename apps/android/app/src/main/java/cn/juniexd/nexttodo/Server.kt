@@ -6,6 +6,7 @@ import java.net.Proxy
 import java.net.URL
 import java.nio.ByteBuffer
 import java.security.SecureRandom
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -40,8 +41,8 @@ object Server {
 
     /** What is due each of the `days` days from today, in `folders` when given, and what is overdue, as
      * the `agenda` tool's data gives them, `{overdue, days}`, and the change they are as of. */
-    suspend fun agenda(context: Context, token: String, days: Int, folders: JSONArray?): Pair<JSONObject, Long> =
-        read(context, token, "agenda", JSONObject().put("days", days), folders)
+    suspend fun agenda(context: Context, token: String, from: LocalDate, days: Int, folders: JSONArray?): Pair<JSONObject, Long> =
+        read(context, token, "agenda", JSONObject().put("from", from.toString()).put("days", days).put("done", true), folders)
 
     /** The data of the read tool `tool` given `args`, of `folders` when given, and the change it is as of. */
     private suspend fun read(context: Context, token: String, tool: String, args: JSONObject, folders: JSONArray?): Pair<JSONObject, Long> {

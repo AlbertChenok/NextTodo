@@ -23,6 +23,9 @@ struct Case {
     /// Shared folders: `{folder, owner, members}`, people by username; the user is `me`.
     #[serde(default)]
     shares: Vec<Value>,
+    /// The times repeating tasks were done: `{task, due, done, again?}`, the task by name.
+    #[serde(default)]
+    completions: Vec<Value>,
     expect: Expect,
 }
 
@@ -54,10 +57,15 @@ struct Expect {
 
 #[derive(Deserialize)]
 struct AgendaWant {
+    /// Today, unless given.
+    from: Option<String>,
     days: u32,
     overdue: Vec<String>,
     /// By day, a time a repeating task is due later marked `+`.
     due: BTreeMap<String, Vec<String>>,
+    /// What has ended, by the day it was due, a time a repeating task was done marked `✓`.
+    #[serde(default)]
+    done: BTreeMap<String, Vec<String>>,
 }
 
 /// Turns the short names in a fixture into entity ids, and back.
@@ -119,9 +127,14 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
     usernames.sort();
     usernames.dedup();
     let people: Vec<Value> = usernames.into_iter().map(|u| json!({ "id": names.id(u), "username": u, "display_name": u })).collect();
-    serde_json::from_value(
-        json!({ "folders": folders, "tasks": tasks, "dependencies": dependencies, "ai_jobs": [], "shares": shares, "people": people }),
-    )
+    let completions: Vec<Value> = case
+        .completions
+        .iter()
+        .map(|r| json!({ "task_id": names.id(r["task"].as_str().unwrap()), "due": r["due"], "done": r["done"], "again": r["again"].as_u64().unwrap_or(0) }))
+        .collect();
+    serde_json::from_value(json!({
+        "folders": folders, "tasks": tasks, "dependencies": dependencies, "completions": completions, "ai_jobs": [], "shares": shares, "people": people,
+    }))
     .unwrap()
 }
 
@@ -189,7 +202,8 @@ fn board_matches_fixtures() {
             assert_eq!(board.find_folder(want), Some(f), "{c}: find {want}");
         }
         if let Some(want) = &case.expect.agenda {
-            let got = calendar::agenda(&board, want.days);
+            let from = want.from.clone().map_or_else(|| board.now().today.clone(), |d| Date::try_from(d).unwrap());
+            let got = calendar::agenda(&board, &from, want.days);
             assert_eq!(list(&names, got.overdue), want.overdue, "{c}: overdue");
             let due: BTreeMap<String, Vec<String>> = got
                 .days
@@ -199,6 +213,13 @@ fn board_matches_fixtures() {
                 })
                 .collect();
             assert_eq!(due, want.due, "{c}: agenda");
+            let done: BTreeMap<String, Vec<String>> = calendar::ended_between(&board, &from, &from.plus(want.days - 1))
+                .into_iter()
+                .map(|(day, list)| {
+                    (day.as_str().to_owned(), list.iter().map(|d| names.name(d.task) + if d.record.is_some() { "✓" } else { "" }).collect())
+                })
+                .collect();
+            assert_eq!(done, want.done, "{c}: done");
         }
         for (f, want) in &case.expect.within {
             let f = folder(&mut names, f);
@@ -226,6 +247,7 @@ fn ordering_stays_linear_through_a_shared_task() {
         tasks,
         deps,
         shares: Vec::new(),
+        completions: Vec::new(),
         expect: serde_json::from_value(json!({})).unwrap(),
     };
     let mut names = Names::default();

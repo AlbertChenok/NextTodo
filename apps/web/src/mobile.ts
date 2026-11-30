@@ -12,7 +12,7 @@ import type { FolderId } from "./api/types/FolderId";
 import type { Mutation } from "./api/types/Mutation";
 import type { Task } from "./api/types/Task";
 import { type Board, nowOf } from "./domain/board";
-import { agenda } from "./domain/calendar";
+import { agenda, endedBetween } from "./domain/calendar";
 import { day as parseDay, isoDate, monthGrid } from "./domain/dates";
 import { dayLabel, holiday } from "./domain/holidays";
 import { type Telling, digests, reminders } from "./domain/reminders";
@@ -243,34 +243,43 @@ function dueBy(board: Board, t: Task) {
   return by && { due_by: { date: by.due.date, ...(by.due.time && { time: by.due.time }), number: by.number, title: by.title } };
 }
 
-/** How many days from `today` the widgets' data has: to the last of next month's six weeks, which the
- * “月历” widget shows (docs/android/widgets.md#月历). The widgets ask the server for as many (`Agenda.span`). */
-function agendaSpan(today: string): number {
+/** The days the widgets' data has: from the first of last month's six weeks to the last of the month
+ * after next's, which the “月历” widget turns through (docs/android/widgets.md#月历). The widgets ask the
+ * server for as many (`Agenda.span`). */
+function agendaSpan(today: string) {
   const d = parseDay(today);
-  const last = monthGrid(d.getFullYear(), d.getMonth() + 1)[41];
-  return Math.round((last.getTime() - d.getTime()) / 86_400_000) + 1;
+  const [first, last] = [monthGrid(d.getFullYear(), d.getMonth() - 1)[0], monthGrid(d.getFullYear(), d.getMonth() + 2)[41]];
+  return { from: isoDate(first), to: isoDate(last), days: Math.round((last.getTime() - first.getTime()) / 86_400_000) + 1 };
 }
 
-/** What the agenda widgets list: what is due in the folders “接下来” lists, as the `agenda` tool gives
- * it; with whether each can be done now, and the times a repeating one was done, for “一周” to tick
- * them off. */
+/** What the agenda widgets list: what is due in the folders “接下来” lists, and what was due and has
+ * ended, as the `agenda` tool gives it with `done`; with whether each can be done now, and the times a
+ * repeating one was done, for “一周” to tick them off. */
 export function widgetAgenda(board: Board, folders: (FolderId | null)[]) {
-  const { overdue, days } = agenda(board, agendaSpan(board.now.today));
+  const { from, to, days } = agendaSpan(board.now.today);
+  const { overdue, days: due } = agenda(board, from, days);
+  const ended = endedBetween(board, from, to);
   const listed = (t: Task) => folders.some((f) => board.inSubtree(t.folder_id, f));
-  const entry = (t: Task, later: boolean) => ({
+  const entry = (t: Task, more: { later?: true; done_on?: string } = {}) => ({
     id: t.id,
     title: t.title,
     folder: board.folderPath(t.folder_id),
     due: t.due,
     completions: t.completions,
     status: board.status(t),
-    ...(later && { later }),
+    ...more,
   });
+  const dueOn = new Map(due);
   return {
-    overdue: overdue.filter(listed).map((t) => entry(t, false)),
-    days: days
-      .map(([date, list]) => ({ date, tasks: list.filter((d) => listed(d.task)).map((d) => entry(d.task, d.later)) }))
-      .filter((d) => d.tasks.length > 0),
+    overdue: overdue.filter(listed).map((t) => entry(t)),
+    days: [...new Set([...dueOn.keys(), ...ended.keys()])]
+      .sort()
+      .map((date) => {
+        const tasks = (dueOn.get(date) ?? []).filter((d) => listed(d.task)).map((d) => entry(d.task, d.later ? { later: true } : {}));
+        const done = (ended.get(date) ?? []).filter((d) => listed(d.task)).map((d) => entry(d.task, d.record ? { done_on: d.record.done } : {}));
+        return { date, tasks, ...(done.length > 0 && { done }) };
+      })
+      .filter((d) => d.tasks.length > 0 || d.done),
   };
 }
 
@@ -278,11 +287,8 @@ export function widgetAgenda(board: Board, folders: (FolderId | null)[]) {
  * and more, which lasts them until the app is next opened. */
 const LABELLED = 400;
 
-/** The first of `today`'s month's six weeks, from which the widgets are given what is written with the days. */
-function labelledFrom(today: string): string {
-  const d = parseDay(today);
-  return isoDate(monthGrid(d.getFullYear(), d.getMonth())[0]);
-}
+/** The first day of the widgets' data, from which they are given what is written with the days. */
+const labelledFrom = (today: string) => agendaSpan(today).from;
 
 /** What the widgets write with each day (docs/design/repeat.md#节日和放假), `from` on: its festival, solar term
  * or lunar day, and with `marks`, whether it is a day off or a made-up working day. */

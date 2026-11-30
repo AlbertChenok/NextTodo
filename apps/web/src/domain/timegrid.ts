@@ -4,7 +4,7 @@
 import type { Completion } from "../api/types/Completion";
 import type { Task } from "../api/types/Task";
 import { type Board, cmp } from "./board";
-import { dueBetween, endingRecord } from "./calendar";
+import { dueBetween, endedBetween } from "./calendar";
 import { dueKind } from "./dates";
 
 /** How a block looks, by what it is: also how much it matters, the first most. */
@@ -45,17 +45,10 @@ export function weekBlocks(board: Board, days: string[], now: Date): Map<string,
       week.get(day)!.push({ task, look, time: task.due!.time ?? null, ...(later && { later }) });
     }
   }
-  const ended = board.sort(board.snapshot.tasks.filter((t) => t.done_at !== null && t.due && t.due.date >= from && t.due.date <= to && board.mine(t)));
-  const ending = new Set<Completion>();
-  for (const task of ended) {
-    week.get(task.due!.date)!.push({ task, look: task.dropped ? "dropped" : "done", time: task.due!.time ?? null });
-    const record = endingRecord(board, task);
-    if (record) ending.add(record);
-  }
-  for (const record of board.snapshot.completions) {
-    const task = board.task(record.task_id);
-    const list = week.get(record.due);
-    if (task && list && board.mine(task) && !ending.has(record)) list.push({ task, look: "done", time: task.due?.time ?? null, record });
+  for (const [day, list] of endedBetween(board, from, to)) {
+    for (const { task, record } of list) {
+      week.get(day)!.push({ task, look: task.dropped && !record ? "dropped" : "done", time: task.due?.time ?? null, ...(record && { record }) });
+    }
   }
   for (const list of week.values()) list.sort((a, b) => cmp(a.time ?? "", b.time ?? ""));
   return week;

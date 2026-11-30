@@ -1,11 +1,11 @@
 //! Tools that only read.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Status};
-use nexttodo_core::calendar;
+use nexttodo_core::calendar::{self, DoneOn};
 use nexttodo_core::holidays::Holiday;
 use nexttodo_core::model::{Attachment, Completion, Date, Effect, FolderId, Holder, JobState, Share, Task, TaskId};
 use nexttodo_core::ops::Op;
@@ -213,26 +213,41 @@ struct Mark {
 
 pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError> {
     let days = match a.days.unwrap_or(AGENDA_DAYS) {
-        n @ 1..=90 => n,
-        _ => return Err(ApiError::invalid("days 要在 1 到 90 之间", Some("days".into()))),
+        // The “月历” widget's four months, each of six weeks (docs/android/widgets.md#月历).
+        n @ 1..=140 => n,
+        _ => return Err(ApiError::invalid("days 要在 1 到 140 之间", Some("days".into()))),
     };
     let snap = store::snapshot(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let picked = picked(&b, a.folders.as_deref())?;
     let listed = |t: &Task| picked.as_ref().is_none_or(|p| p.contains(&t.id));
-    let mut agenda = calendar::agenda(&b, days);
+    let today = &b.now().today;
+    let from = a.from.unwrap_or_else(|| today.clone());
+    let mut agenda = calendar::agenda(&b, &from, days);
     agenda.overdue.retain(|t| listed(t));
     for list in agenda.days.values_mut() {
         list.retain(|d| listed(d.task));
     }
     agenda.days.retain(|_, list| !list.is_empty());
+    let mut ended = if a.done { calendar::ended_between(&b, &from, &from.plus(days - 1)) } else { BTreeMap::new() };
+    for list in ended.values_mut() {
+        list.retain(|d| listed(d.task));
+    }
+    ended.retain(|_, list| !list.is_empty());
     // A later time is not one to do yet: what holds up the time now says nothing of it.
     let line = |t: &Task, later: bool| {
         let line = task_line(&b, t, t.folder_id.is_some(), !later, None);
         if later { format!("  {line} · 以后的一次") } else { format!("  {line}") }
     };
+    let done_line = |d: &DoneOn| {
+        let line = task_line(&b, d.task, d.task.folder_id.is_some(), d.record.is_none(), None);
+        match d.record {
+            Some(r) => format!("  {line} · 这一次 {} 完成", r.done.as_str()),
+            None => format!("  {line}"),
+        }
+    };
     // The days asked for, which stop at the last date there is.
-    let mut dates: Vec<Date> = (0..days).map(|i| b.now().today.plus(i)).collect();
+    let mut dates: Vec<Date> = (0..days).map(|i| from.plus(i)).collect();
     dates.dedup();
     let marks: Vec<Mark> = dates
         .iter()
@@ -241,20 +256,22 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         .filter(|m| m.festival.is_some() || m.term.is_some() || m.holiday.is_some())
         .collect();
     let mut lines = Vec::new();
-    if agenda.overdue.is_empty() && agenda.days.is_empty() {
-        lines.push(format!("{}今天起 {days} 天没有截止的事项，也没有逾期的。", if a.folders.is_some() { "这些文件夹里" } else { "" }));
+    if agenda.overdue.is_empty() && agenda.days.is_empty() && ended.is_empty() {
+        let since = if from == *today { "今天".to_owned() } else { format!("{} ", from.as_str()) };
+        lines.push(format!("{}{since}起 {days} 天没有截止的事项，也没有逾期的。", if a.folders.is_some() { "这些文件夹里" } else { "" }));
     }
     if !agenda.overdue.is_empty() {
         lines.push("已逾期：".to_owned());
         lines.extend(agenda.overdue.iter().map(|t| line(t, false)));
     }
     for date in &dates {
-        let list = agenda.days.get(date);
+        let (list, done) = (agenda.days.get(date), ended.get(date));
         let mark = marks.iter().find(|m| m.date == *date);
-        if list.is_none() && mark.is_none() {
+        if list.is_none() && done.is_none() && mark.is_none() {
             continue;
         }
-        let when = match date.days_after(&b.now().today) {
+        let when = match date.days_after(today) {
+            -1 => Some("昨天"),
             0 => Some("今天"),
             1 => Some("明天"),
             _ => None,
@@ -262,8 +279,9 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         let holiday = mark.and_then(|m| m.holiday).map(|h| if h == Holiday::Off { "放假" } else { "补班" });
         let notes: Vec<&str> = [when, mark.and_then(|m| m.festival), mark.and_then(|m| m.term), holiday].into_iter().flatten().collect();
         let notes = if notes.is_empty() { String::new() } else { format!("（{}）", notes.join("，")) };
-        lines.push(format!("{}{notes}{}", date.as_str(), if list.is_some() { "：" } else { "" }));
+        lines.push(format!("{}{notes}{}", date.as_str(), if list.is_some() || done.is_some() { "：" } else { "" }));
         lines.extend(list.into_iter().flatten().map(|d| line(d.task, d.later)));
+        lines.extend(done.into_iter().flatten().map(done_line));
     }
     let text = lines.join("\n");
     let view = |t: &Task, later: bool| {
@@ -274,10 +292,23 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         v
     };
     let overdue: Vec<Value> = agenda.overdue.iter().map(|t| view(t, false)).collect();
-    let days: Vec<Value> = agenda
-        .days
+    let done_view = |d: &DoneOn| {
+        let mut v = task_view(&b, d.task);
+        if let Some(r) = d.record {
+            v["done_on"] = r.done.as_str().into();
+        }
+        v
+    };
+    let days: Vec<Value> = dates
         .iter()
-        .map(|(date, list)| json!({ "date": date, "tasks": list.iter().map(|d| view(d.task, d.later)).collect::<Vec<_>>() }))
+        .filter(|date| agenda.days.contains_key(*date) || ended.contains_key(*date))
+        .map(|date| {
+            let mut day = json!({ "date": date, "tasks": agenda.days.get(date).into_iter().flatten().map(|d| view(d.task, d.later)).collect::<Vec<_>>() });
+            if let Some(done) = ended.get(date) {
+                day["done"] = done.iter().map(done_view).collect();
+            }
+            day
+        })
         .collect();
     Ok(Output { text, data: json!({ "overdue": overdue, "days": days, "marks": marks }) })
 }

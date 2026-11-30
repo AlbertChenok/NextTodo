@@ -127,6 +127,7 @@ pub struct Board<'a> {
     contents: HashMap<Option<FolderId>, Vec<&'a Task>>,
     /// Position of each folder when the tree is listed top to bottom, root first.
     rank: HashMap<Option<FolderId>, usize>,
+    completions: &'a [Completion],
 }
 
 impl<'a> Board<'a> {
@@ -196,7 +197,13 @@ impl<'a> Board<'a> {
             children,
             contents,
             rank,
+            completions: &s.completions,
         }
+    }
+
+    /// The times repeating tasks were done.
+    pub fn completions(&self) -> &'a [Completion] {
+        self.completions
     }
 
     pub fn now(&self) -> &Now {

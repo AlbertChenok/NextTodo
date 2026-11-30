@@ -9,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
@@ -42,6 +43,7 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
+import androidx.glance.text.TextDecoration
 import androidx.glance.text.Text
 import androidx.glance.text.TextAlign
 import androidx.glance.text.TextStyle
@@ -49,9 +51,10 @@ import cn.juniexd.nexttodo.QuickAddActivity
 import cn.juniexd.nexttodo.R
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 
-/** The home-screen month: the weeks of its days and the titles of what is due on them, this month's or the
- * next. See docs/android/widgets.md#月历. */
+/** The home-screen month: the weeks of its days and the titles of what is due on them, done ones struck
+ * through, from last month's to the month after next's. See docs/android/widgets.md#月历. */
 class MonthWidget : GlanceAppWidget() {
     // One copy, as the time grid's: the launcher takes the whole widget at once, and this one has much in
     // it. Laid out by the height the options give (`height`).
@@ -63,42 +66,48 @@ class MonthWidget : GlanceAppWidget() {
         val changes = Agenda.weekChanges(context)
         provideContent {
             val week by changes.collectAsState(Agenda.week(context))
-            // Turned to next month today, by the arrows in the title: past midnight, or with the title turned
-            // off, it is this month again.
-            val next = week.look.title && currentState(NEXT_ON) == week.now.toLocalDate().toString()
-            CompositionLocalProvider(LocalColors provides Colors(week.look)) { MonthContent(context, week, next) }
+            // Turned to another month today, by the arrows in the title: past midnight, or with the title
+            // turned off, it is this month again.
+            val turned = currentState(TURNED_ON) == week.now.toLocalDate().toString()
+            val by = if (week.look.title && turned) currentState(TURNED_BY) ?: 0 else 0
+            CompositionLocalProvider(LocalColors provides Colors(week.look)) { MonthContent(context, week, by) }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val week = Sample.week(context)
-        CompositionLocalProvider(LocalColors provides Colors(week.look)) { MonthContent(context, week, false) }
+        CompositionLocalProvider(LocalColors provides Colors(week.look)) { MonthContent(context, week, 0) }
     }
 }
 
-/** The day next month was turned to, in the widget's own state. */
-private val NEXT_ON = stringPreferencesKey("next_on")
+/** The day the month was turned on, in the widget's own state, and how many months from this one to. */
+private val TURNED_ON = stringPreferencesKey("turned_on")
+private val TURNED_BY = intPreferencesKey("turned_by")
 
-private val NextKey = ActionParameters.Key<Boolean>("next")
+/** The months the arrows turn through, from this one: last month to the month after next, all of which
+ * the data has (`Agenda.span`). */
+private val MONTHS = -1..2
+
+private val ByKey = ActionParameters.Key<Int>("by")
 
 /** Below the weeks. */
 private val BOTTOM = 6.dp
 
 @Composable
-private fun MonthContent(context: Context, week: Week, next: Boolean) {
+private fun MonthContent(context: Context, week: Week, by: Int) {
     val now = week.now
     val today = now.toLocalDate()
     val look = week.look
     val scale = look.scale
-    val first = today.withDayOfMonth(1).let { if (next) it.plusMonths(1) else it }
+    val first = today.withDayOfMonth(1).plusMonths(by.toLong())
     // The calendar on its day: today in this month, else the first.
-    val calendar = open(context, "nexttodo://calendar/month/${if (next) first else today}")
+    val calendar = open(context, "nexttodo://calendar/month/${if (by == 0) today else first}")
     val add = actionStartActivity(Intent(context, QuickAddActivity::class.java).putExtra(QuickAddActivity.ON, today.toString()))
     val refresh = actionRunCallback<AgendaRefreshAction>()
     Card {
         // Signing out, the list is emptied after the token is gone.
         val overdue = if (week.signedIn) week.overdue.size else 0
-        if (look.title) MonthHeader(context, look, first, next, overdue, today, calendar, refresh, add) else Header(look, "", calendar, refresh, add)
+        if (look.title) MonthHeader(context, look, first, by, overdue, today, calendar, refresh, add) else Header(look, "", calendar, refresh, add)
         if (!week.signedIn) {
             Note("打开 NextTodo 登录", open(context, "nexttodo://home"))
             return@Card
@@ -125,7 +134,9 @@ private fun MonthContent(context: Context, week: Week, next: Boolean) {
                 Row(line.defaultWeight().fillMaxWidth()) {
                     for (d in 0L..6L) {
                         val day = start.plusDays(7L * w + d)
-                        Cell(GlanceModifier.defaultWeight(), context, day, day.month == first.month, day == today, week.due[day].orEmpty(), week.labels[day], lines, dots, now, scale)
+                        // Those due and those ended together, by the time they are due, those with one first.
+                        val entries = (week.due[day].orEmpty() + week.ended[day].orEmpty()).sortedBy { it.due.time ?: LocalTime.MAX }
+                        Cell(GlanceModifier.defaultWeight(), context, day, day.month == first.month, day == today, entries, week.labels[day], lines, dots, now, scale)
                     }
                 }
             }
@@ -150,32 +161,32 @@ private val DOTS = 8.dp
 @Composable
 private fun height() = LocalAppWidgetOptions.current.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 }?.dp ?: LocalSize.current.height
 
-/** `‹ 11月 ›`, which turn between this month and the next and open the calendar on it, red `逾期 3`
- * when anything is, which opens it on today, and the buttons; as `Header` is, edge to edge. */
+/** `‹ 11月 ›`, which turn through the months and open the calendar on it, red `逾期 3` when anything is,
+ * which opens it on today, and the buttons; as `Header` is, edge to edge. */
 @Composable
-private fun MonthHeader(context: Context, look: Look, first: LocalDate, next: Boolean, overdue: Int, today: LocalDate, calendar: Action, refresh: Action, add: Action) {
+private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int, overdue: Int, today: LocalDate, calendar: Action, refresh: Action, add: Action) {
     val colors = LocalColors.current
     val scale = look.scale
     val height = TOP + 32.dp + UNDER_HEADER
     val text = GlanceModifier.fillMaxHeight().padding(top = TOP, bottom = UNDER_HEADER)
     // The arrow that goes nowhere, faint, opens the calendar as the title does: no gap is left.
-    val arrow = @Composable { label: String, to: Boolean, start: Boolean ->
-        val turns = to != next
+    val arrow = @Composable { label: String, step: Int, start: Boolean ->
+        val turns = by + step in MONTHS
         Box(
             text.width(if (start) EDGE + 14.dp else 28.dp).padding(start = if (start) EDGE - 4.dp else 0.dp)
-                .clickable(if (turns) actionRunCallback<TurnMonthAction>(actionParametersOf(NextKey to to)) else calendar),
+                .clickable(if (turns) actionRunCallback<TurnMonthAction>(actionParametersOf(ByKey to step)) else calendar),
             contentAlignment = Alignment.Center,
         ) {
             Text(label, style = TextStyle(color = if (turns) colors.text else colors.done, fontSize = 20.sp * scale))
         }
     }
     Row(GlanceModifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
-        arrow("‹", false, true)
+        arrow("‹", -1, true)
         Box(text.clickable(calendar), contentAlignment = Alignment.CenterStart) {
-            // No year, this month's or the next: four cells may be as narrow as 250dp.
+            // No year, the months a few apart: four cells may be as narrow as 250dp.
             Text("${first.monthValue}月", style = TextStyle(color = colors.text, fontSize = 17.sp * scale, fontWeight = FontWeight.Bold), maxLines = 1)
         }
-        arrow("›", true, false)
+        arrow("›", 1, false)
         // The rest of the row, the arrows and the buttons keeping their room: `逾期 3`, cut short should
         // there be too little, or nothing, which opens the calendar as the title does.
         val late = overdue > 0
@@ -224,7 +235,8 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
         }
         val states = entries.map { stateOf(it, now) }
         when {
-            lines == 0 -> if (dots) Dots(states)
+            // As the app's month, only what has not ended.
+            lines == 0 -> if (dots) Dots(states.filter { it != State.DONE })
             lines == 1 && entries.size > 1 -> Label("${entries.size} 项", states.min(), scale)
             else -> {
                 // The last line says how many more there are.
@@ -248,7 +260,12 @@ private fun Label(title: String, state: State, scale: Float) {
     Text(
         title,
         GlanceModifier.fillMaxWidth().background(if (state == State.LATER) colors.divider else ground).cornerRadius(4.dp).padding(horizontal = 3.dp, vertical = 1.dp),
-        style = TextStyle(color = text, fontSize = 10.sp * scale, fontWeight = FontWeight.Medium),
+        style = TextStyle(
+            color = text,
+            fontSize = 10.sp * scale,
+            fontWeight = FontWeight.Medium,
+            textDecoration = if (state == State.DONE) TextDecoration.LineThrough else TextDecoration.None,
+        ),
         maxLines = 1,
     )
 }
@@ -268,7 +285,17 @@ private fun Dots(states: List<State>) {
 
 class TurnMonthAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        updateAppWidgetState(context, glanceId) { if (parameters[NextKey]!!) it[NEXT_ON] = LocalDate.now().toString() else it.remove(NEXT_ON) }
+        updateAppWidgetState(context, glanceId) {
+            val today = LocalDate.now().toString()
+            val by = ((if (it[TURNED_ON] == today) it[TURNED_BY] ?: 0 else 0) + parameters[ByKey]!!).coerceIn(MONTHS)
+            if (by == 0) {
+                it.remove(TURNED_ON)
+                it.remove(TURNED_BY)
+            } else {
+                it[TURNED_ON] = today
+                it[TURNED_BY] = by
+            }
+        }
         MonthWidget().update(context, glanceId)
     }
 }

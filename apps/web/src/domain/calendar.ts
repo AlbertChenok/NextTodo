@@ -58,17 +58,38 @@ export function droppedByDay(board: Board): Map<string, Task[]> {
   return days;
 }
 
-/** The user's open tasks due before `today`, in the order of `Board.byDue`. */
-export const overdue = (board: Board, today: string) =>
-  board.byDue(board.snapshot.tasks.filter((t) => t.done_at === null && t.due !== null && t.due.date < today && board.mine(t)));
+/** What was due from `from` to `to` (both in) and has ended, by the day it was due, as the month with
+ * titles shows it: the user's tasks done or given up, and the times repeating ones were done, but for the
+ * one that ended a task, which is there as the task. Those with a time first by the time, then the tasks
+ * in folder order and manual order, then the times. */
+export function endedBetween(board: Board, from: string, to: string): Map<string, DoneOn[]> {
+  const days = new Map<string, DoneOn[]>();
+  const within = (d: string) => d >= from && d <= to;
+  const ending = new Set<Completion>();
+  for (const task of board.sort(board.snapshot.tasks.filter((t) => t.done_at !== null && t.due && within(t.due.date) && board.mine(t)))) {
+    add(days, task.due!.date, { task });
+    const record = endingRecord(board, task);
+    if (record) ending.add(record);
+  }
+  for (const record of board.snapshot.completions) {
+    const task = board.task(record.task_id);
+    if (task && board.mine(task) && within(record.due) && !ending.has(record)) add(days, record.due, { task, record });
+  }
+  const time = (d: DoneOn) => d.task.due?.time ?? "24:00";
+  for (const list of days.values()) list.sort((a, b) => cmp(time(a), time(b)));
+  return days;
+}
 
-/** What is due over `days` days from the board's today, by day in order, and before it, what is
- * `overdue`. */
-export function agenda(board: Board, days: number) {
-  const { today } = board.now;
-  const d = day(today);
-  const due = dueBetween(board, today, isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days - 1)));
-  return { overdue: overdue(board, today), days: [...due].sort(([a], [b]) => cmp(a, b)) };
+/** The user's open tasks due before `day`, in the order of `Board.byDue`. */
+export const overdue = (board: Board, day: string) =>
+  board.byDue(board.snapshot.tasks.filter((t) => t.done_at === null && t.due !== null && t.due.date < day && board.mine(t)));
+
+/** What is due over `days` days from `from`, which may be before the board's today, by day in order;
+ * and before them, what is `overdue`: the days before today have what is overdue from then on. */
+export function agenda(board: Board, from: string, days: number) {
+  const d = day(from);
+  const due = dueBetween(board, from, isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + days - 1)));
+  return { overdue: overdue(board, from < board.now.today ? from : board.now.today), days: [...due].sort(([a], [b]) => cmp(a, b)) };
 }
 
 /** The record of the time that ended `task`, done for good the last time it repeated: its due date
