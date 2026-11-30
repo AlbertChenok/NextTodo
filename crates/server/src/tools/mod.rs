@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use crate::AppState;
+use crate::ai::usage::UsageArgs;
 use crate::auth::Auth;
 use crate::drive::{self, Route, Synced};
 use crate::error::{ApiError, Json, from_value};
@@ -122,6 +123,7 @@ tools! {
     Read "log"(LogArgs) => read::log, "最近的改动批次，新的在前，包括其他成员在共享的文件夹里做的。撤销时要用批次号。";
     Read "prefs"(NoArgs) => read::prefs, "用户跟着账号的设置：新事项默认带的提醒、主题色、日历的时间轴和放假补班、保留最近完成的事项数、快速添加放进的文件夹。";
     Read "jobs"(NoArgs) => read::jobs, "用户提交的 AI 整理请求：等待、正在整理和失败的，失败的带原因。整理好的已经变成事项，不在这里。";
+    Read "ai_usage"(UsageArgs) => read::ai_usage, "AI 整理调用模型的用量：近几天（默认 30 天）的次数和 token 合计，和每次调用的种类、模型、输入和输出 token、用时和输出速度，新的在前，一次 50 条。用户问 AI 整理花了多少 token、哪个模型快时使用。";
     Read "attachment"(AttachmentArgs) => read::attachment, "读一个附件（ID 见 show）：PNG、JPEG、WebP、GIF 图片（5 MB 以内）返回图片，UTF-8 文本文件（1 MB 以内）返回内容，其他文件只给名称、类型和大小。";
     Sync "sync"(NoArgs) => sync, "本机模式借网盘同步时立即同步：读完网盘里别的设备的改动、写完这台设备的再回答，最多等 15 秒。用户说刚在别的设备上改过的，先用它再读。连服务器时不需要。";
     Write "add"(AddArgs) => write::add, "添加一个事项；文件夹不存在时一起新建。一次加多个、带依赖的事项时用 apply。";

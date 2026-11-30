@@ -90,6 +90,17 @@ pub enum Command {
     },
     #[command(about = "AI 整理的请求：等待、正在整理和失败的")]
     Jobs,
+    #[command(about = "AI 整理调用模型的用量：合计和每次调用的 token、用时和速度")]
+    Usage {
+        #[arg(long, help = "列近几天的，默认 30，最多 90")]
+        days: Option<u32>,
+        #[arg(long, value_parser = ["organize", "tidy", "test"], help = "只列这种调用：organize 是 AI 添加，tidy 是 AI 整理事项，test 是测试配置")]
+        kind: Option<String>,
+        #[arg(long, help = "只列这个模型的调用")]
+        model: Option<String>,
+        #[arg(long, value_name = "ID", help = "只列这条之前的，用来往后翻")]
+        before: Option<i64>,
+    },
     #[command(about = "跟着账号的设置：不给选项时列出，给了就改给的，每台设备都跟着变")]
     Prefs {
         #[arg(long, num_args = 1.., value_name = "提醒", conflicts_with = "no_remind_timed", help = "有具体时间的事项默认带的提醒，如 30m 0")]

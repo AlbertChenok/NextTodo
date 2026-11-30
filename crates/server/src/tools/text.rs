@@ -318,6 +318,17 @@ pub fn excerpt(s: &str, max: usize) -> String {
     if short.len() < s.len() { format!("{short}…") } else { short }
 }
 
+/// A count of tokens as read in Chinese: in 万 and 亿 once that large, to one decimal place.
+pub fn count(n: i64) -> String {
+    let (unit, of) = match n {
+        ..10_000 => return n.to_string(),
+        10_000..100_000_000 => (10_000.0, "万"),
+        _ => (100_000_000.0, "亿"),
+    };
+    let x = format!("{:.1}", n as f64 / unit);
+    format!("{} {of}", x.strip_suffix(".0").unwrap_or(&x))
+}
+
 /// How long ago, without needing the reader's time zone.
 pub fn ago(now: i64, then: i64) -> String {
     match (now - then).max(0) / 1000 {

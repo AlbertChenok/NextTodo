@@ -160,6 +160,18 @@
 /* Unless it says what to do, to be read in full: why updates failed, say. */
 .folder-main > .folder-sub.full { white-space: normal; }
 .log-more { margin: 4px 8px; }
+/* The calls to the AI models: what each took on the right; opened, all of it under the row. */
+.usage-filter { margin: 0 16px 12px; }
+.usage-filter + .group { --sep-left: 16px; }
+.usage-total { margin: 12px 32px 8px; font-size: 13px; color: var(--on-surface-variant); }
+.usage-call { --sep-left: 16px; }
+.usage-call > .row-inner { width: 100%; }
+.usage-numbers { display: flex; flex-direction: column; align-items: flex-end; font-size: 13px; }
+.usage-call .failed { color: var(--error); }
+.usage-detail { margin: 0; padding: 0 16px 12px; font-size: 13px; line-height: 1.6; }
+.usage-detail > div { display: flex; gap: 12px; }
+.usage-detail dt { flex: none; width: 5.5em; color: var(--on-surface-variant); }
+.usage-detail dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 /* Short of room, who made it gives way: the batch number is what an undo of it names. */
 .folder-main > .log-sub { display: flex; }
 .log-sub > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

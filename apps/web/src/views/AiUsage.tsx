@@ -1,0 +1,203 @@
+// What the calls to the user's models took (docs/ai.md#用量): the last 30 days' sum on the AI settings
+// page, and the calls themselves, by time, kind and model, in a dialog.
+
+import { ChevronRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { api } from "../api/http";
+import type { AiCall } from "../api/types/AiCall";
+import type { AiUsage } from "../api/types/AiUsage";
+import type { AiUsageKind } from "../api/types/AiUsageKind";
+import type { AiUsageTotal } from "../api/types/AiUsageTotal";
+import { formatMoment } from "../domain/dates";
+import { Seg, Select } from "../ui/controls";
+import { Modal, forUser, useFeedback } from "../ui/feedback";
+import { useNow } from "../ui/hooks";
+import { Icon } from "../ui/icons";
+
+const KINDS: [AiUsageKind, string][] = [
+  ["organize", "AI 添加"],
+  ["tidy", "AI 整理事项"],
+  ["test", "测试"],
+];
+const kindName = (k: AiUsageKind) => KINDS.find(([v]) => v === k)![1];
+
+/** A count of tokens as read in Chinese: `9500`, `31.2 万`, `1.5 亿`. */
+function tokens(n: number | null): string {
+  if (n === null) return "—";
+  if (n < 10_000) return String(n);
+  const [unit, of] = n < 100_000_000 ? [10_000, "万"] : [100_000_000, "亿"];
+  return `${(n / unit).toFixed(1).replace(/\.0$/, "")} ${of}`;
+}
+
+const secs = (ms: number) => `${(ms / 1000).toFixed(1)} 秒`;
+
+type Days = "7" | "30" | "90";
+/** Which calls: of the last few days; of a kind and a model, or all. */
+type Filter = { days: Days; kind: AiUsageKind | ""; model: string };
+
+const usage = (f: Filter, before?: number) => {
+  const q = new URLSearchParams({ days: f.days });
+  if (f.kind) q.set("kind", f.kind);
+  if (f.model) q.set("model", f.model);
+  if (before !== undefined) q.set("before", String(before));
+  return api<AiUsage>("GET", `/ai/usage?${q}`);
+};
+
+/** The group on the AI settings page; `here` when syncing through a drive, which each device keeps
+ * its own of. `idle` once nothing on the page is being edited: what a test there took shows then. */
+export function AiUsageGroup({ here, idle }: { here: boolean; idle: boolean }) {
+  const { snack } = useFeedback();
+  const [total, setTotal] = useState<AiUsageTotal>();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (open || !idle) return;
+    let live = true;
+    usage({ days: "30", kind: "", model: "" }).then(
+      (u) => live && setTotal(u.total),
+      (e) => live && snack(forUser("读取用量", e)),
+    );
+    return () => {
+      live = false;
+    };
+  }, [open, idle, snack]);
+  return (
+    <>
+      <div className="field part">
+        <h2>用量</h2>
+        {here && <p className="hint full">只列这台设备上的调用。</p>}
+      </div>
+      <div className="group settings">
+        <button className="row" onClick={() => setOpen(true)}>
+          <div className="row-inner">
+            <span className="folder-main">
+              <span>调用记录</span>
+              {total && <span className="folder-sub">{total.calls ? `近 30 天 ${total.calls} 次 · 输入 ${tokens(total.input_tokens)} · 输出 ${tokens(total.output_tokens)}` : "近 30 天暂无调用"}</span>}
+            </span>
+            <span className="chev">
+              <Icon of={ChevronRight} size={18} />
+            </span>
+          </div>
+        </button>
+      </div>
+      {open && <Calls onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** The calls, latest first, a page at a time, each opened for all it took. */
+function Calls({ onClose }: { onClose(): void }) {
+  const { snack } = useFeedback();
+  const now = useNow();
+  const [filter, setFilter] = useState<Filter>({ days: "30", kind: "", model: "" });
+  const [shown, setShown] = useState<AiUsage | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [opened, setOpened] = useState<number | null>(null);
+  /** The filter's, until another is picked or the dialog closes: answers to what was asked for it are
+   * dropped then. */
+  const asking = useRef({ live: false });
+  useEffect(() => {
+    const now = { live: true };
+    asking.current = now;
+    usage(filter).then(
+      (u) => now.live && setShown(u),
+      (e) => now.live && snack(forUser("读取调用记录", e)),
+    );
+    return () => void (now.live = false);
+  }, [filter, snack]);
+  const more = (from: AiUsage) => {
+    const now = asking.current;
+    setLoading(true);
+    usage(filter, from.calls.at(-1)!.id)
+      .then(
+        (u) => now.live && setShown({ ...u, calls: [...from.calls, ...u.calls] }),
+        (e) => now.live && snack(forUser("读取调用记录", e)),
+      )
+      .finally(() => now.live && setLoading(false));
+  };
+  const set = (f: Partial<Filter>) => {
+    setShown(null);
+    setLoading(false);
+    setFilter((was) => ({ ...was, ...f }));
+  };
+  // The one picked stays a choice in days it was not used.
+  const models = [...new Set([...(shown?.models ?? []), ...(filter.model ? [filter.model] : [])])].sort();
+  const t = shown?.total;
+  return (
+    <Modal title="调用记录" onClose={onClose} wide>
+      <div className="usage-filter">
+        <Seg<Days>
+          label="时间"
+          items={[
+            ["7", "近 7 天"],
+            ["30", "近 30 天"],
+            ["90", "近 90 天"],
+          ]}
+          value={filter.days}
+          onChange={(days) => set({ days })}
+        />
+      </div>
+      <div className="group">
+        <Select<AiUsageKind | ""> row label="种类" items={[["", "全部"], ...KINDS]} value={filter.kind} onChange={(kind) => set({ kind })} />
+        <Select row label="模型" items={[["", "全部"], ...models.map((m): [string, string] => [m, m])]} value={filter.model} onChange={(model) => set({ model })} />
+      </div>
+      {t && (
+        <p className="usage-total">
+          {t.calls ? `${t.calls} 次${t.failed ? `（失败 ${t.failed}）` : ""} · 输入 ${tokens(t.input_tokens)} · 输出 ${tokens(t.output_tokens)}` : "暂无调用"}
+        </p>
+      )}
+      {shown && shown.calls.length > 0 && (
+        <div className="group">
+          {shown.calls.map((c) => (
+            <div key={c.id} className="row usage-call">
+              <button className="row-inner" aria-expanded={opened === c.id} onClick={() => setOpened(opened === c.id ? null : c.id)}>
+                <span className="folder-main">
+                  <span>
+                    {kindName(c.kind)} · {c.model}
+                  </span>
+                  <span className="folder-sub">
+                    {formatMoment(c.at, now)}
+                    {c.error !== null && <span className="failed"> · 失败</span>}
+                  </span>
+                </span>
+                <span className="row-value usage-numbers">
+                  <span>
+                    {tokens(c.input_tokens)} / {tokens(c.output_tokens)}
+                  </span>
+                  {c.tps !== null && <span>{c.tps} TPS</span>}
+                </span>
+              </button>
+              {opened === c.id && <CallDetail call={c} />}
+            </div>
+          ))}
+        </div>
+      )}
+      {shown?.more && (
+        <button className="text-btn log-more" disabled={loading} onClick={() => more(shown)}>
+          加载更多
+        </button>
+      )}
+    </Modal>
+  );
+}
+
+function CallDetail({ call: c }: { call: AiCall }) {
+  const of = (n: number | null, part: number | null, which: string) => (n === null ? "—" : `${n}${part ? `（${which} ${part}）` : ""}`);
+  const rows: [string, string][] = [
+    ["结果", c.error === null ? "成功" : `失败：${c.error}`],
+    ["输入 token", of(c.input_tokens, c.cached_tokens, "命中缓存")],
+    ["输出 token", of(c.output_tokens, c.reasoning_tokens, "思考")],
+    ["首字用时", c.first_ms === null ? "—" : secs(c.first_ms)],
+    ["总用时", secs(c.total_ms)],
+    ["输出速度", c.tps === null ? "—" : `${c.tps} TPS`],
+  ];
+  return (
+    <dl className="usage-detail">
+      {rows.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd className={name === "结果" && c.error !== null ? "failed" : undefined}>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

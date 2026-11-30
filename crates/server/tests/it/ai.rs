@@ -8,13 +8,15 @@ use std::time::Duration;
 use crate::common::{TestApp, id};
 use axum::http::StatusCode;
 use nexttodo_core::model::{AiJobId, JobState};
-use nexttodo_server::ai::llm::{Api, Config, Endpoint, Failure, Prompt};
+use nexttodo_server::ai::llm::{Api, Config, Endpoint, Failure, Prompt, Reply, Spent, Usage};
 use nexttodo_server::ai::secret::SecretKey;
 use nexttodo_server::ai::{ACTOR, Ai, interrupted, run_queue};
 use nexttodo_server::mutate::{Actor, set_job_state};
 use serde_json::{Value, json};
 
 const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+/// What each answer of the stand-in says it took.
+const USAGE: Usage = Usage { input: 1200, output: 300, cached: Some(1000), reasoning: Some(100) };
 
 /// Answers with what the test queued, in turn, and keeps what it was asked. The first chat waits
 /// for the test when it holds one back.
@@ -50,7 +52,7 @@ impl Fake {
 }
 
 impl Api for Fake {
-    fn chat(&self, c: &Config, prompt: &Prompt, json: bool, _: Duration) -> Result<String, Failure> {
+    fn chat(&self, c: &Config, prompt: &Prompt, json: bool, _: Duration) -> Result<Reply, Failure> {
         assert!(json);
         self.asked.lock().unwrap().push((c.api_key.clone(), prompt.user.clone()));
         self.pictures.lock().unwrap().push(prompt.pictures.iter().map(|p| (p.caption.clone(), p.url.clone())).collect());
@@ -59,7 +61,11 @@ impl Api for Fake {
             rx.recv().unwrap();
         }
         let answer = self.answers.lock().unwrap().pop_front().expect("an answer queued");
-        answer.map_err(|message| Failure { status: Some(401), message })
+        answer.map(|text| Reply { text, spent: Spent { usage: Some(USAGE), first: None } }).map_err(|message| Failure {
+            status: Some(401),
+            message,
+            spent: Spent::default(),
+        })
     }
 
     fn models(&self, _: Endpoint) -> Result<Vec<String>, Failure> {
@@ -366,6 +372,69 @@ async fn testing_says_whether_the_model_sees_pictures() {
     fake.answer(Err("invalid key"));
     let r = test().await;
     assert_eq!((r["ok"].clone(), r["vision"].clone()), (json!(false), Value::Null));
+}
+
+#[tokio::test]
+async fn each_call_is_kept_with_what_it_took_for_90_days() {
+    let (t, fake) = server();
+    let s = t.admin().await;
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(config()))).await;
+    fake.answer(Ok(r#"{"tasks": [{"title": "甲"}]}"#));
+    t.mutate(&s, json!([create(&id(), "甲", None)])).await;
+    until(&t, &s, |s| s["ai_jobs"].as_array().unwrap().is_empty()).await;
+    // Answered, but the plan makes a cycle; and turned down: failures, the one answered with what it took,
+    // the job's reason not kept, as it names the tasks.
+    fake.answer(Ok(r#"{"tasks": [{"ref": "a", "title": "甲", "after": ["b"]}, {"ref": "b", "title": "乙", "after": ["a"]}]}"#));
+    let job = id();
+    t.mutate(&s, json!([create(&job, "乙", None)])).await;
+    until(&t, &s, |s| job_state(s, &job).is_some_and(|(state, _)| state == "failed")).await;
+    t.advance(1000);
+    fake.answer(Err("invalid key"));
+    t.call("POST", "/ai/test", Some(&s), Some(one(config()))).await;
+
+    // Read with a read-only token, as an agent would: there are no keys in it.
+    let token = t.call("POST", "/tokens", Some(&s), Some(json!({ "name": "看板", "scope": "read" }))).await.body["secret"].clone();
+    let token = token.as_str().unwrap();
+    // A job's call is kept once the job has ended.
+    let mut usage = Value::Null;
+    for _ in 0..300 {
+        usage = t.call("GET", "/ai/usage", Some(token), None).await.body;
+        if usage["total"]["calls"] == 3 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(usage["total"], json!({ "calls": 3, "failed": 2, "input_tokens": 2400, "output_tokens": 600 }));
+    assert_eq!(usage["models"], json!(["model-a"]));
+    let calls = usage["calls"].as_array().unwrap();
+    let seen: Vec<_> =
+        calls.iter().map(|c| (c["kind"].as_str().unwrap(), c["error"].as_str().is_some(), c["input_tokens"].clone())).collect();
+    assert_eq!(seen, [("test", true, Value::Null), ("organize", true, json!(1200)), ("organize", false, json!(1200))], "latest first");
+    assert_eq!((calls[0]["error"].as_str(), calls[1]["error"].as_str()), (Some("invalid key"), Some("模型的回复不符合要求")));
+    assert_eq!(
+        (calls[2]["cached_tokens"].clone(), calls[2]["reasoning_tokens"].clone(), calls[2]["tps"].clone()),
+        (json!(1000), json!(100), Value::Null)
+    );
+    let tidy = t.call("GET", "/ai/usage?kind=tidy", Some(token), None).await.body;
+    assert_eq!((tidy["total"]["calls"].clone(), tidy["models"].clone()), (json!(0), json!(["model-a"])));
+    let tool = t.ok(&s, "ai_usage", json!({ "kind": "organize" })).await;
+    assert!(
+        tool["text"].as_str().unwrap().starts_with("近 30 天（AI 添加）调用 2 次（失败 1），输入 2400，输出 600 token。"),
+        "{}",
+        tool["text"]
+    );
+    let page = t.call("GET", &format!("/ai/usage?before={}", calls[0]["id"]), Some(token), None).await.body;
+    assert_eq!((page["calls"].as_array().unwrap().len(), page["more"].clone()), (2, json!(false)));
+    assert_eq!(t.call("GET", "/ai/usage?days=91", Some(token), None).await.status, StatusCode::BAD_REQUEST);
+
+    // Each user's own; and a call 90 days later forgets those from before then.
+    let bob = t.user(&s, "bob").await;
+    assert_eq!(t.call("GET", "/ai/usage", Some(&bob), None).await.body["total"]["calls"], 0);
+    t.advance(90 * 86_400_000);
+    fake.answer(Err("invalid key"));
+    t.call("POST", "/ai/test", Some(&s), Some(one(config()))).await;
+    let left = t.call("GET", "/ai/usage?days=90", Some(token), None).await.body;
+    assert_eq!(left["total"]["calls"], 2, "the test from 90 days before is kept to the millisecond");
 }
 
 #[tokio::test]

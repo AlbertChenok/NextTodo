@@ -27,6 +27,7 @@ import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
 import { AiNotes } from "./AiNotes";
+import { AiUsageGroup } from "./AiUsage";
 
 /** Kept on this device, or synced through the server or a drive. */
 type Place = "local" | "synced";
@@ -273,6 +274,7 @@ export function AiPage() {
           onClose={() => setEditing(null)}
         />
       )}
+      <AiUsageGroup here={toDrive} idle={!editing} />
       <AiNotes />
     </>
   );

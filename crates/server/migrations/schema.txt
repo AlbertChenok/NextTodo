@@ -718,3 +718,21 @@ table ai_configs:
     ) STRICT
 index sqlite_autoindex_ai_settings_1: dropped
 table ai_settings: dropped
+-- migration 38
+index ai_usage_user:
+    CREATE INDEX ai_usage_user ON ai_usage (user_id, at)
+table ai_usage:
+    CREATE TABLE ai_usage (
+        id INTEGER PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        at INTEGER NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('organize', 'tidy', 'test')),
+        model TEXT NOT NULL,
+        error TEXT,
+        input_tokens INTEGER,
+        cached_tokens INTEGER,
+        output_tokens INTEGER,
+        reasoning_tokens INTEGER,
+        first_ms INTEGER,
+        total_ms INTEGER NOT NULL
+    ) STRICT

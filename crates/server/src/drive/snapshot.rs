@@ -78,6 +78,7 @@ const TABLES: &[(&str, Kept)] = &[
     ("epoch", Kept::Partly(&[("id", None), ("value", Some("''"))])),
     ("server_settings", Kept::Partly(&[("id", None), ("compress_images", Some("1"))])),
     ("ai_configs", Kept::Shared),
+    ("ai_usage", Kept::Own),
     ("deliveries", Kept::Own),
     ("invites", Kept::Own),
     ("sync_runs", Kept::Own),

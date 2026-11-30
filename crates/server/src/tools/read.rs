@@ -17,6 +17,7 @@ use ts_rs::TS;
 use super::args::{AgendaArgs, AttachmentArgs, GraphArgs, ListArgs, LogArgs, NextArgs, NoArgs, SearchArgs, ShowArgs};
 use super::text::{self, LogItem, Names, ago, job_item, mention, status_tag, task_line, task_view, usernames};
 use super::{Cx, Output, find_folder, find_task};
+use crate::ai::usage::{self, UsageArgs};
 use crate::attachments::showable_image;
 use crate::error::ApiError;
 use crate::store;
@@ -535,6 +536,54 @@ pub fn jobs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
         data.push(job);
     }
     Ok(Output { text: lines.join("\n"), data: data.into() })
+}
+
+/// What the user's calls to their models took (docs/ai.md#用量): all added up, then a page of them.
+pub fn ai_usage(c: &Connection, cx: &Cx, a: UsageArgs) -> Result<Output, ApiError> {
+    let u = usage::usage(c, cx.user, cx.now, &a)?;
+    let asked: Vec<&str> = a.kind.map(usage::Kind::name).into_iter().chain(a.model.as_deref()).collect();
+    let of = if asked.is_empty() { String::new() } else { format!("（{}）", asked.join(" · ")) };
+    let t = &u.total;
+    let mut lines = vec![if t.calls == 0 {
+        format!("近 {} 天{of}没有调用。", a.days())
+    } else {
+        let failed = if t.failed > 0 { format!("（失败 {}）", t.failed) } else { String::new() };
+        format!(
+            "近 {} 天{of}调用 {} 次{failed}，输入 {}，输出 {} token。",
+            a.days(),
+            t.calls,
+            text::count(t.input_tokens),
+            text::count(t.output_tokens)
+        )
+    }];
+    for call in &u.calls {
+        let n = |n: Option<i64>, of: Option<i64>, which| match (n, of) {
+            (None, _) => "—".to_owned(),
+            (Some(n), Some(of)) if of > 0 => format!("{n}（{which} {of}）"),
+            (Some(n), _) => n.to_string(),
+        };
+        let secs = |ms: i64| format!("{:.1} 秒", ms as f64 / 1000.0);
+        let mut line = format!("{} · {} · {} · {}", ago(cx.now, call.at), call.kind.name(), call.model, secs(call.total_ms));
+        if let Some(error) = &call.error {
+            line += &format!(" · 失败：{error}");
+        }
+        line += &format!(
+            " · 输入 {} · 输出 {}",
+            n(call.input_tokens, call.cached_tokens, "缓存"),
+            n(call.output_tokens, call.reasoning_tokens, "思考")
+        );
+        if let Some(first) = call.first_ms {
+            line += &format!(" · 首字 {}", secs(first));
+        }
+        if let Some(tps) = call.tps {
+            line += &format!(" · {tps} TPS");
+        }
+        lines.push(line);
+    }
+    if let (true, Some(last)) = (u.more, u.calls.last()) {
+        lines.push(format!("还有更早的：before 用 {}。", last.id));
+    }
+    Ok(Output { text: lines.join("\n"), data: serde_json::to_value(&u).expect("usage serializes") })
 }
 
 /// The settings that go with the account (docs/ui/settings.md#跟着账号的设置).

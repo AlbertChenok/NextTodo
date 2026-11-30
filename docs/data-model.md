@@ -231,6 +231,22 @@
 | active | INTEGER | 1：正在用的那套，每个用户至多一套（唯一索引） |
 | updated_at | INTEGER | |
 
+### ai_usage
+
+AI 整理每次调用模型的[用量](ai.md#用量)，只增不改，保留 90 天：写入时删掉这个用户更早的。借网盘同步时是这台设备自己的，不进网盘。
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| id | INTEGER PK | 自增 |
+| user_id | TEXT → users | 和 `at` 一起有索引 |
+| at | INTEGER | 开始调用的时间，毫秒 |
+| kind | TEXT | `organize`（AI 添加）、`tidy`（AI 整理事项）或 `test`（测试配置） |
+| model | TEXT | |
+| error | TEXT，可空 | 失败的原因；成功时为空 |
+| input_tokens / cached_tokens / output_tokens / reasoning_tokens | INTEGER，可空 | 输入、其中命中缓存的、输出、其中思考的 token 数，接口没给的为空 |
+| first_ms | INTEGER，可空 | 首字用时，毫秒；接口不用流式回复或没回复时为空 |
+| total_ms | INTEGER | 总用时，毫秒 |
+
 ### ai_notes
 
 AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录）最多一份。

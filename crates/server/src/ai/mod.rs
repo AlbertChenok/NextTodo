@@ -5,6 +5,7 @@ pub mod llm;
 pub mod organize;
 pub mod secret;
 pub mod tidy;
+pub mod usage;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -33,7 +34,7 @@ use crate::error::{ApiError, Json};
 use crate::mutate::{self, Actor, Done};
 use crate::store;
 use crate::{AppState, Hub};
-use llm::{Api, Config, Endpoint, Failure, Format, PROVIDERS, Provider, Thinking};
+use llm::{Api, Config, Endpoint, Failure, Format, PROVIDERS, Provider, Reply, Thinking};
 use secret::SecretKey;
 
 /// Who the changes made for jobs are by.
@@ -571,6 +572,12 @@ async fn forget(st: &AppState, run: MutationId) {
     let _ = st.db.call(move |c| Ok(c.execute("DELETE FROM sync_runs WHERE run = ?1", [run])?)).await;
 }
 
+/// What `f` gives, and how long it took.
+fn timed<T>(f: impl FnOnce() -> T) -> (T, Duration) {
+    let began = Instant::now();
+    (f(), began.elapsed())
+}
+
 /// How a job ended.
 #[derive(Debug)]
 enum Ended {
@@ -626,32 +633,44 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
             }))
         })
         .await;
-    let (mut status, outcome) = match read {
+    let (mut status, outcome, call) = match read {
         Ok(None) => return,
-        Ok(Some(Err(message))) => (None, Err(message)),
+        Ok(Some(Err(message))) => (None, Err(message), None),
         Ok(Some(Ok((mut prompt, shown, pictures)))) => {
-            let (api, files) = (st.ai.api.clone(), st.files.clone());
-            let answer = tokio::task::spawn_blocking(move || {
+            let (api, files, model) = (st.ai.api.clone(), st.files.clone(), config.model.clone());
+            let at = st.clock.now();
+            let asked = tokio::task::spawn_blocking(move || {
                 prompt.pictures = pictures.into_iter().map(|p| p.read(&files)).collect::<std::io::Result<_>>().map_err(|e| {
                     tracing::error!(job = %job, error = %e, "reading a picture for the model");
-                    Failure { status: None, message: "读取附件里的图片失败".into() }
+                    "读取附件里的图片失败".to_owned()
                 })?;
-                api.chat(&config, &prompt, true, TIMEOUT)
+                Ok(timed(|| api.chat(&config, &prompt, true, TIMEOUT)))
             })
             .await
             .expect("chat task panicked");
-            match answer {
-                Ok(text) => (
-                    None,
-                    match shown {
-                        Shown::Organize(shown) => organize::parse(&text, &shown).map(|organized| Answer::Tasks(organized, shown)),
-                        Shown::Tidy(shown) => tidy::parse(&text, &shown).map(Answer::Suggestions),
-                    },
-                ),
-                Err(f) => (f.status, Err(f.message)),
+            match asked {
+                Ok((answer, took)) => {
+                    let kind = match shown {
+                        Shown::Organize(_) => usage::Kind::Organize,
+                        Shown::Tidy(_) => usage::Kind::Tidy,
+                    };
+                    let (spent, status, error) = match &answer {
+                        Ok(r) => (r.spent, None, None),
+                        Err(f) => (f.spent, f.status, Some(f.message.clone())),
+                    };
+                    let outcome = match (answer, shown) {
+                        (Err(f), _) => Err(f.message),
+                        (Ok(r), Shown::Organize(shown)) => {
+                            organize::parse(&r.text, &shown).map(|organized| Answer::Tasks(organized, shown))
+                        }
+                        (Ok(r), Shown::Tidy(shown)) => tidy::parse(&r.text, &shown).map(Answer::Suggestions),
+                    };
+                    (status, outcome, Some(usage::Call { at, kind, model, spent, took, error }))
+                }
+                Err(message) => (None, Err(message), None),
             }
         }
-        Err(e) => (None, Err(e.describe())),
+        Err(e) => (None, Err(e.describe()), None),
     };
     if outcome.is_ok() {
         status = Some(200);
@@ -660,8 +679,21 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
     if let (Ok(_), Round::Synced { run, .. }) = (&ended, &round) {
         forget(&st, *run).await;
     }
+    if let Some(mut call) = call {
+        // Answered, the job failed for the answer: unreadable, or not to be added, its plan making a cycle
+        // say. Not with the job's reason, which may name the tasks in it.
+        if call.error.is_none() && matches!(ended, Ok(Ended::Failed)) {
+            call.error = Some(UNUSABLE.into());
+        }
+        // A failure to keep it is logged as it is made: the job has ended.
+        let (owner, now) = (turn.owner.clone(), st.clock.now());
+        let _ = st.db.call(move |c| Ok(usage::record(c, &owner, &call, now)?)).await;
+    }
     tracing::info!(job = %job, ended = ?ended.ok(), status, ms = began.elapsed().as_millis(), "ai job");
 }
+
+/// Why a call is said to have failed when the model's answer could not be used (docs/ai.md#用量).
+const UNUSABLE: &str = "模型的回复不符合要求";
 
 /// Ends a job being organized in `round`: its tasks added and the job deleted, in one change, or left
 /// with what it asks of tasks there are; a tidying ready, with its suggestions; or the job failed.
@@ -1093,29 +1125,46 @@ pub struct TestResult {
 /// with a picture.
 pub async fn test(State(st): State<AppState>, auth: Auth, Json(mut input): Json<ConfigInput>) -> Result<Json<TestResult>, ApiError> {
     auth.require_device()?;
-    let api_key = key(&st, auth.user_id, Some(input.id), input.api_key.take()).await?;
+    let api_key = key(&st, auth.user_id.clone(), Some(input.id), input.api_key.take()).await?;
     let config = checked(input.named(api_key).config)?;
-    let api = st.ai.api.clone();
-    let (answer, secs, vision) = tokio::task::spawn_blocking(move || {
-        let began = Instant::now();
-        let answer = api.chat(&config, &organize::test_prompt(), true, TEST_TIMEOUT);
-        let secs = began.elapsed().as_secs_f32();
-        // Many APIs answer a picture they cannot take with an error: the model does not see pictures.
-        let vision =
-            answer.is_ok().then(|| api.chat(&config, &organize::vision_prompt(), true, TEST_TIMEOUT).is_ok_and(|a| organize::sees_red(&a)));
-        (answer, secs, vision)
+    let (api, model, at) = (st.ai.api.clone(), config.model.clone(), st.clock.now());
+    let ((answer, took), seen) = tokio::task::spawn_blocking(move || {
+        let answer = timed(|| api.chat(&config, &organize::test_prompt(), true, TEST_TIMEOUT));
+        let seen = answer.0.is_ok().then(|| timed(|| api.chat(&config, &organize::vision_prompt(), true, TEST_TIMEOUT)));
+        (answer, seen)
     })
     .await
     .expect("chat task panicked");
-    Ok(Json(match answer {
-        Ok(text) if serde_json::from_str::<serde_json::Value>(organize::unwrap(&text)).is_ok() => {
-            TestResult { ok: true, message: format!("连接成功，用时 {secs:.1} 秒"), vision }
+    // Many APIs answer a picture they cannot take with an error: the model does not see pictures.
+    let vision = seen.as_ref().map(|(seen, _)| seen.as_ref().is_ok_and(|r| organize::sees_red(&r.text)));
+    let result = match &answer {
+        Ok(r) if serde_json::from_str::<serde_json::Value>(organize::unwrap(&r.text)).is_ok() => {
+            TestResult { ok: true, message: format!("连接成功，用时 {:.1} 秒", took.as_secs_f32()), vision }
         }
         Ok(_) => TestResult {
             ok: false, message: "连接成功，但模型没有按要求只输出 JSON，整理时可能失败".into(), vision
         },
-        Err(f) => TestResult { ok: false, message: f.message, vision },
-    }))
+        Err(f) => TestResult { ok: false, message: f.message.clone(), vision },
+    };
+    let test = |at, model, answer: &Result<Reply, Failure>, took, error| {
+        let spent = answer.as_ref().map_or_else(|f| f.spent, |r| r.spent);
+        usage::Call { at, kind: usage::Kind::Test, model, spent, took, error }
+    };
+    let mut calls = vec![test(at, model.clone(), &answer, took, (!result.ok).then(|| result.message.clone()))];
+    if let Some((seen, seen_took)) = &seen {
+        let at = at + i64::try_from(took.as_millis()).unwrap_or(i64::MAX);
+        calls.push(test(at, model, seen, *seen_took, seen.as_ref().err().map(|f| f.message.clone())));
+    }
+    let (owner, now) = (auth.user_id, st.clock.now());
+    st.db
+        .call(move |c| {
+            for call in &calls {
+                usage::record(c, &owner, call, now)?;
+            }
+            Ok(())
+        })
+        .await?;
+    Ok(Json(result))
 }
 
 #[derive(Serialize, TS)]

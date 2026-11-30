@@ -21,7 +21,7 @@ use uuid::Uuid;
 use super::remote::Remote;
 use super::remote::memory::{Fault, Store, View};
 use super::{DAY_MS, Drive, Maker, NOT_MADE, StepFn, Synced, Trouble, setup};
-use crate::ai::llm::{Api, Config, Endpoint, Failure, Prompt};
+use crate::ai::llm::{self, Api, Config, Endpoint, Failure, Prompt};
 use crate::ai::{self, Ai};
 use crate::auth::{Auth, Scope, TokenKind};
 use crate::error::{ApiError, Json};
@@ -113,13 +113,13 @@ impl Model {
 }
 
 impl Api for Model {
-    fn chat(&self, _: &Config, _: &Prompt, _: bool, _: Duration) -> Result<String, Failure> {
+    fn chat(&self, _: &Config, _: &Prompt, _: bool, _: Duration) -> Result<llm::Reply, Failure> {
         *self.asked.lock().unwrap() += 1;
         let held = self.held.lock().unwrap().take();
         if let Some(rx) = held {
             rx.recv().unwrap();
         }
-        Ok(json!({ "tasks": [{ "title": self.title }] }).to_string())
+        Ok(llm::Reply { text: json!({ "tasks": [{ "title": self.title }] }).to_string(), spent: llm::Spent::default() })
     }
 
     fn models(&self, _: Endpoint) -> Result<Vec<String>, Failure> {

@@ -399,7 +399,7 @@ fn chat(config: &Config, prompt: &Prompt) -> (Result<String, String>, f64) {
             std::thread::sleep(Duration::from_secs(wait));
             continue;
         }
-        return (answer.map_err(|f| f.message), start.elapsed().as_secs_f64());
+        return (answer.map(|r| r.text).map_err(|f| f.message), start.elapsed().as_secs_f64());
     }
 }
 

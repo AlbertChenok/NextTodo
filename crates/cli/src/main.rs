@@ -183,6 +183,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             read("log", args, j)
         }
         Command::Jobs => read("jobs", json!({}), j),
+        Command::Usage { days, kind, model, before } => {
+            read("ai_usage", json!({ "days": days, "kind": kind, "model": model, "before": before }), j)
+        }
         Command::Prefs {
             remind_timed,
             no_remind_timed,
