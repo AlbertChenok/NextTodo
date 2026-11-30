@@ -1,8 +1,8 @@
 // The due date panel: a month to pick the day in, and rows for the time and repeat; and the start's.
 
-import { ChevronLeft, ChevronRight, ChevronsUpDown } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown } from "lucide-react";
 import { Popover } from "radix-ui";
-import { type ReactNode, useContext, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Due } from "../api/types/Due";
 import type { DueAfter } from "../api/types/DueAfter";
@@ -20,6 +20,7 @@ import { Modal, RootContext, Tip } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { composing } from "../ui/keys";
+import { useSwipeTurn } from "../ui/swipe";
 import { DayNote, daySpoken, useHolidayMarks } from "./daynote";
 
 const UNITS: [RepeatUnit, string][] = [
@@ -379,7 +380,8 @@ export function StartEditor({
 
 /** A month of days, Monday first, to pick `value` from, if any, between `min` and `max`; the days
  * around it in the six weeks shown are there to pick too. With no day picked, the month of `min`, or
- * this month, is shown. `onPicked` is told of a day clicked, not of one moved to with the arrow keys. */
+ * this month, is shown. `onPicked` is told of a day clicked, not of one moved to with the arrow keys.
+ * The month and year above open the year's months instead, to go far quickly (docs/ui/dialogs.md). */
 export function Calendar({
   value,
   min,
@@ -396,8 +398,9 @@ export function Calendar({
   const today = isoDate(useNow());
   const marks = useHolidayMarks();
   const [shown, setShown] = useState(() => monthOf(day(value || (min && min > today ? min : today))));
+  const [months, setMonths] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const out = (iso: string) => (min !== undefined && iso < min) || (max !== undefined && iso > max);
-  const days = useRef<HTMLDivElement>(null);
   const weeks = monthGrid(shown.year, shown.month);
   // Tab comes to the day picked, or with none there to the first of the month that can be.
   const tabStop =
@@ -406,7 +409,7 @@ export function Calendar({
     onChange(isoDate(d));
     setShown(monthOf(d));
   };
-  const turn = (by: number) => setShown(monthOf(new Date(shown.year, shown.month + by)));
+  const { el: grid, step, handlers } = useSwipeTurn((by) => setShown(monthOf(new Date(shown.year + (months ? by : 0), shown.month + (months ? 0 : by)))));
   const move = (e: React.KeyboardEvent, from: Date) => {
     const by = ARROWS.get(e.key);
     if (by === undefined) return;
@@ -415,54 +418,95 @@ export function Calendar({
     if (out(isoDate(to))) return;
     // Shown at once, in its month, to take the focus.
     flushSync(() => pick(to));
-    days.current!.querySelector<HTMLElement>(`[data-date="${isoDate(to)}"]`)!.focus();
+    grid.current!.querySelector<HTMLElement>(`[data-date="${isoDate(to)}"]`)!.focus();
   };
+  const toDays = (month: number) => {
+    flushSync(() => {
+      setShown({ year: shown.year, month });
+      setMonths(false);
+    });
+    grid.current!.querySelector<HTMLElement>('[tabindex="0"]')!.focus();
+  };
+  useBack("dialog", months ? () => setMonths(false) : null);
+  useEffect(() => {
+    if (!months) return;
+    // Back to the days, before the dialog, which hears it on the document, closes; not when in what
+    // is over it, a time picker or another month.
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !root.current!.contains(e.target as Node)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setMonths(false);
+    };
+    addEventListener("keydown", key, true);
+    return () => removeEventListener("keydown", key, true);
+  }, [months]);
+  const month = (m: number) => `${shown.year}-${pad(m + 1)}`;
   return (
-    <div className="group cal">
+    <div className="group cal" ref={root}>
       <div className="cal-head">
-        <span aria-live="polite">
-          {shown.year}年{shown.month + 1}月
-        </span>
-        <Tip label="上个月">
-          <button className="icon-btn sm" onClick={() => turn(-1)}>
+        <button type="button" className="cal-title" aria-expanded={months} onClick={() => setMonths(!months)}>
+          <span aria-live="polite">{months ? `${shown.year}年` : `${shown.year}年${shown.month + 1}月`}</span>
+          <Icon of={months ? ChevronUp : ChevronDown} size={16} />
+        </button>
+        <Tip label={months ? "上一年" : "上个月"}>
+          <button className="icon-btn sm" onClick={() => step(-1, -grid.current!.offsetWidth / 4)}>
             <Icon of={ChevronLeft} size={18} />
           </button>
         </Tip>
-        <Tip label="下个月">
-          <button className="icon-btn sm" onClick={() => turn(1)}>
+        <Tip label={months ? "下一年" : "下个月"}>
+          <button className="icon-btn sm" onClick={() => step(1, grid.current!.offsetWidth / 4)}>
             <Icon of={ChevronRight} size={18} />
           </button>
         </Tip>
       </div>
-      <div className="cal-week" aria-hidden>
-        {[...WEEKDAYS].map((w) => (
-          <span key={w}>{w}</span>
-        ))}
-      </div>
-      <div className="cal-days" ref={days}>
-        {weeks.map((d) => {
-          const iso = isoDate(d);
-          return (
+      {months ? (
+        <div className="cal-months cal-swipe" ref={grid} {...handlers}>
+          {Array.from({ length: 12 }, (_, m) => (
             <button
-              key={iso}
-              data-date={iso}
-              className={d.getMonth() === shown.month ? undefined : "out"}
-              tabIndex={iso === tabStop ? 0 : -1}
-              aria-pressed={iso === value}
-              aria-current={iso === today ? "date" : undefined}
-              disabled={out(iso)}
-              aria-label={`${d.getMonth() + 1}月${d.getDate()}日${daySpoken(iso, marks)}`}
-              onClick={() => (pick(d), onPicked?.(iso))}
-              onKeyDown={(e) => move(e, d)}
+              key={m}
+              aria-pressed={value.slice(0, 7) === month(m)}
+              aria-current={today.slice(0, 7) === month(m) ? "date" : undefined}
+              disabled={(min !== undefined && isoDate(new Date(shown.year, m + 1, 0)) < min) || (max !== undefined && `${month(m)}-01` > max)}
+              onClick={() => toDays(m)}
             >
-              <span>
-                {d.getDate()}
-                <DayNote date={iso} marks={marks} />
-              </span>
+              <span>{m + 1}月</span>
             </button>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      ) : (
+        <>
+          <div className="cal-week" aria-hidden>
+            {[...WEEKDAYS].map((w) => (
+              <span key={w}>{w}</span>
+            ))}
+          </div>
+          <div className="cal-days cal-swipe" ref={grid} {...handlers}>
+            {weeks.map((d) => {
+              const iso = isoDate(d);
+              return (
+                <button
+                  key={iso}
+                  data-date={iso}
+                  className={d.getMonth() === shown.month ? undefined : "out"}
+                  tabIndex={iso === tabStop ? 0 : -1}
+                  aria-pressed={iso === value}
+                  aria-current={iso === today ? "date" : undefined}
+                  disabled={out(iso)}
+                  aria-label={`${d.getMonth() + 1}月${d.getDate()}日${daySpoken(iso, marks)}`}
+                  onClick={() => (pick(d), onPicked?.(iso))}
+                  onKeyDown={(e) => move(e, d)}
+                >
+                  <span>
+                    {d.getDate()}
+                    <DayNote date={iso} marks={marks} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>
   );
 }

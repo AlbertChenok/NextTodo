@@ -16,6 +16,7 @@ import { usePrefs, useView } from "../session";
 import { Seg } from "../ui/controls";
 import { Tip } from "../ui/feedback";
 import { Icon } from "../ui/icons";
+import { useSwipeTurn } from "../ui/swipe";
 import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useTaskColor } from "./folder-look";
@@ -160,7 +161,7 @@ export function CalendarBody({
   const turn = (by: number) => setPicked(turned(picked, view, by));
   const current = view === "year" ? picked.slice(0, 4) === today.slice(0, 4) : view !== "month" ? isoDays.includes(today) : picked.slice(0, 7) === today.slice(0, 7);
   // The arrow keys move the day picked, which takes the focus, to another month, week or year too.
-  const grid = useRef<HTMLDivElement>(null);
+  const { el: grid, step, handlers } = useSwipeTurn(turn);
   const focus = (date: string) => grid.current!.querySelector<HTMLElement>(`[data-date="${date}"]`)!.focus();
   const move = (e: React.KeyboardEvent, from: Date) => {
     const by = ARROWS.get(e.key);
@@ -169,66 +170,6 @@ export function CalendarBody({
     const to = isoDate(new Date(from.getFullYear(), from.getMonth(), from.getDate() + by));
     flushSync(() => setPicked(to));
     focus(to);
-  };
-  // Turned, the days come in from the side they are on, from `from` px that way (docs/ui/calendar.md):
-  // from beside the ones turned away from, or, as a swipe leaves them, from where that would put them.
-  const slideIn = (from: number) => {
-    const el = grid.current!;
-    el.getAnimations().forEach((a) => a.cancel());
-    if (from === 0 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    el.animate([{ transform: `translateX(${from}px)` }, { transform: "none" }], { duration: 220, easing: "cubic-bezier(.2, .8, .2, 1)" });
-  };
-  const step = (by: number, from: number) => {
-    flushSync(() => turn(by));
-    slideIn(from);
-  };
-  // Swiped sideways across the days, they follow the finger. Let go a quarter of the way across, or
-  // flicked, the view turns as with the arrows, the next days coming in where they would be beside
-  // these; else these go back. What it began on takes no click from it; a browser may send none, so a
-  // key's click (`detail` 0) still counts. Not in what the days open, a panel or a menu, whose events
-  // come by React's tree. Up and down, the page scrolls. One finger, or pen, at a time: once sideways,
-  // that one. Taken up while the days still slide, they go on from where they are (`from`), the turn
-  // going by the finger alone.
-  type Swipe = { id: number; x: number; y: number; at: number; from: number; dx: number; sideways: boolean };
-  const swipe = useRef<Swipe | null>(null);
-  const swept = useRef(false);
-  const mine = (e: React.PointerEvent) => (swipe.current?.id === e.pointerId ? swipe.current : null);
-  const dragged = (e: React.PointerEvent) => {
-    const s = mine(e);
-    if (!s) return;
-    const [dx, dy] = [e.clientX - s.x, e.clientY - s.y];
-    if (!s.sideways) {
-      // A pen let go outside the days, and back over them unpressed.
-      if (e.buttons === 0) {
-        swipe.current = null;
-        return;
-      }
-      if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) swipe.current = null;
-      if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
-      s.sideways = true;
-      const el = grid.current!;
-      // A pen let go outside the days still lets go here.
-      el.setPointerCapture(e.pointerId);
-      s.from = new DOMMatrix(getComputedStyle(el).transform).m41;
-      el.getAnimations().forEach((a) => a.cancel());
-    }
-    s.dx = dx;
-    grid.current!.style.transform = `translateX(${s.from + dx}px)`;
-  };
-  const released = (e: React.PointerEvent) => {
-    const s = mine(e);
-    if (!s) return;
-    swipe.current = null;
-    if (!s.sideways) return;
-    swept.current = true;
-    const el = grid.current!;
-    el.style.transform = "";
-    const width = el.offsetWidth;
-    const fast = Math.abs(s.dx) > 30 && Math.abs(s.dx) / (e.timeStamp - s.at) > 0.5;
-    if (Math.abs(s.dx) > width / 4 || fast) {
-      const by = s.dx < 0 ? 1 : -1;
-      step(by, by * width + s.from + s.dx);
-    } else slideIn(s.from + s.dx);
   };
   // Another view, in the same scroll as the one before, which may have been far down (the time grid
   // opens at an hour), starts with its month and arrows in sight: by where they start, as they may
@@ -270,30 +211,7 @@ export function CalendarBody({
     <div className={classes}>
       <div ref={top} className="cal-top" />
       {!headed ? bar : head && createPortal(bar, head)}
-      <div
-        ref={grid}
-        className="cal-swipe"
-        onPointerDown={(e) => {
-          // Not yet sideways, a pen may have been let go outside unseen: the new one is the one.
-          if (swipe.current?.sideways) return;
-          swept.current = false;
-          if (e.pointerType !== "mouse" && grid.current!.contains(e.target as Node))
-            swipe.current = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, from: 0, dx: 0, sideways: false };
-        }}
-        onPointerMove={dragged}
-        onPointerUp={released}
-        onPointerCancel={(e) => {
-          const s = mine(e);
-          if (!s) return;
-          swipe.current = null;
-          grid.current!.style.transform = "";
-          if (s.sideways) slideIn(s.from + s.dx);
-        }}
-        onClickCapture={(e) => {
-          if (swept.current && e.detail > 0) e.stopPropagation();
-          swept.current = false;
-        }}
-      >
+      <div ref={grid} className="cal-swipe" {...handlers}>
         {view === "year" ? (
           <Year
             year={shown.getFullYear()}
