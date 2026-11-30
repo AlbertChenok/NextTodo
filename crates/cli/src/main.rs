@@ -196,13 +196,24 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             keep_done,
             add_to,
             no_add_to,
+            tidy_prompts,
+            no_tidy_prompts,
         } => {
+            let tidy_prompts = tidy_prompts
+                .map(|ps| {
+                    ps.iter()
+                        .map(|p| p.split_once('=').map(|(name, text)| json!({ "name": name, "text": text })))
+                        .collect::<Option<Vec<_>>>()
+                        .ok_or_else(|| anyhow!("快捷指令要写成 名字=内容"))
+                })
+                .transpose()?;
             let mut args = json!({});
             let cleared = [
                 ("remind_timed", remind_timed.map(Value::from), no_remind_timed),
                 ("remind_dated", remind_dated.map(Value::from), no_remind_dated),
                 ("accent", accent.map(Value::from), no_accent),
                 ("add_to", add_to.map(Value::from), no_add_to),
+                ("tidy_prompts", tidy_prompts.map(Value::from), no_tidy_prompts),
             ];
             let set = [
                 ("time_grid", time_grid.map(Value::from)),

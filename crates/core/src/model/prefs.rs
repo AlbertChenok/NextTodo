@@ -1,10 +1,12 @@
 //! The settings that go with the account, the same on each of the user's devices
 //! (docs/ui/settings.md#跟着账号的设置).
 
+use std::sync::LazyLock;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{DefaultReminders, FolderId};
+use super::{DefaultReminders, FolderId, JobText, line};
 
 /// What the user has set: anything not set is the app's default.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -38,6 +40,19 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub add_to: Option<AddTo>,
+    /// The requests a tidying can be started with, picked by name (docs/ai.md#整理文件夹).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tidy_prompts: Option<TidyPrompts>,
+}
+
+impl Prefs {
+    /// The user's quick instructions, or until they change them, the one the app comes with.
+    pub fn tidy_prompts(&self) -> &[TidyPrompt] {
+        static BUILT_IN: LazyLock<TidyPrompts> =
+            LazyLock::new(|| serde_json::from_str(include_str!("tidy-prompts.json")).expect("the built-in ones are valid"));
+        &self.tidy_prompts.as_ref().unwrap_or(&BUILT_IN).0
+    }
 }
 
 text_enum!(
@@ -105,4 +120,40 @@ impl From<KeepDone> for u8 {
 #[ts(export)]
 pub struct AddTo {
     pub folder: Option<FolderId>,
+}
+
+text_type!(
+    /// A quick instruction's name, on its chip.
+    PromptName,
+    |s| line(s, "名字", 20)
+);
+text_type!(
+    /// What a quick instruction puts in the request: as a tidying's request may be, but not empty.
+    PromptText,
+    |s| if s.trim().is_empty() { Err("内容不能为空".into()) } else { JobText::try_from(s).map(String::from) }
+);
+
+/// A request for a tidying kept to be put in by its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct TidyPrompt {
+    pub name: PromptName,
+    pub text: PromptText,
+}
+
+const MAX_TIDY_PROMPTS: usize = 50;
+
+/// The user's quick instructions, in the order shown; none at all once they have deleted each.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(try_from = "Vec<TidyPrompt>")]
+#[ts(export)]
+pub struct TidyPrompts(Vec<TidyPrompt>);
+
+impl TryFrom<Vec<TidyPrompt>> for TidyPrompts {
+    type Error = String;
+
+    fn try_from(v: Vec<TidyPrompt>) -> Result<Self, String> {
+        if v.len() > MAX_TIDY_PROMPTS { Err(format!("快捷指令最多 {MAX_TIDY_PROMPTS} 条")) } else { Ok(Self(v)) }
+    }
 }

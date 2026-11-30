@@ -1012,6 +1012,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         a.task_colors.is_some(),
         a.keep_done.is_some(),
         a.add_to.is_some(),
+        a.tidy_prompts.is_some(),
     ];
     if !some.contains(&true) {
         return Err(invalid("至少给一项设置".into()));
@@ -1062,6 +1063,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         task_colors: a.task_colors.map(Some),
         keep_done: a.keep_done.map(Some),
         add_to,
+        tidy_prompts: a.tidy_prompts,
         if_unset: false,
     }]
     .into())

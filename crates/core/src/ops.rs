@@ -5,8 +5,8 @@ use ts_rs::TS;
 
 use crate::model::{
     Accent, AddTo, AiJobId, AttachmentId, Date, DefaultReminders, Description, Due, DueAfter, FileName, FileSize, FolderColor, FolderIcon,
-    FolderId, JobKind, JobText, KeepDone, LocalTime, MediaType, MutationId, Name, Occurrence, Remind, RemindAt, SortKey, TaskId, Time,
-    Title, nullable,
+    FolderId, JobKind, JobText, KeepDone, LocalTime, MediaType, MutationId, Name, Occurrence, Remind, RemindAt, SortKey, TaskId,
+    TidyPrompts, Time, Title, nullable,
 };
 
 pub const MAX_OPS: usize = 1000;
@@ -332,6 +332,9 @@ pub enum Op {
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         add_to: Option<Option<AddTo>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        tidy_prompts: Option<Option<TidyPrompts>>,
         /// Only those not set yet: a device's own settings going into the account
         /// (docs/ui/settings.md#跟着账号的设置).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]

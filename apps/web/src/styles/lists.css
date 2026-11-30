@@ -265,6 +265,8 @@ label.row { cursor: pointer; }
 .graph-tools { display: flex; gap: 8px; padding: 10px 16px 8px; overflow-x: auto; flex: none; }
 .chip { height: 32px; border-radius: 8px; padding: 0 12px; border: 1px solid var(--outline-variant); display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 500; color: var(--on-surface-variant); white-space: nowrap; max-width: 100%; }
 .chip.on { background: var(--secondary-container); border-color: transparent; color: var(--on-secondary-container); }
+/* The quick instructions under a tidying's request. */
+.prompt-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 16px 14px; }
 /* “接下来”'s folder filter, when it filters; when not, it is an icon button. Narrower on the narrowest
    phones, for the large title to keep its one line. */
 .next-filter { height: 32px; max-width: min(180px, 40vw); border-radius: 16px; padding: 0 12px 0 10px; display: inline-flex; align-items: center; gap: 6px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 14px; font-weight: 500; white-space: nowrap; transition: opacity .15s; }

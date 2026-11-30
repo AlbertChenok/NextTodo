@@ -8,6 +8,7 @@ import { ApiError } from "../api/http";
 import type { Checked } from "../domain/text";
 import { useBack } from "./back";
 import { Icon } from "./icons";
+import { composing } from "./keys";
 import { useLeave } from "./leave";
 
 export const RootContext = createContext<HTMLElement | null>(null);
@@ -412,6 +413,14 @@ export function Modal({
           // The snackbar over it tells of what was done in it, such as adding someone in the share panel,
           // and its undo leaves the panel open.
           onInteractOutside={(e) => (e.target as Element).closest(".snackbar") && e.preventDefault()}
+          // Not while an input method composes, which Esc ends; else a step back where there is one, as
+          // the back key takes.
+          onEscapeKeyDown={(e) => {
+            if (composing(e)) return e.preventDefault();
+            if (!onBack) return;
+            e.preventDefault();
+            onBack();
+          }}
         >
           <div className="modal-head">
             <Dialog.Title asChild>

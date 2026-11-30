@@ -54,6 +54,18 @@ export function checkJobText(s: string): Checked {
   return { ok: true, value };
 }
 
+/** The most quick instructions there may be: `MAX_TIDY_PROMPTS` in crates/core/src/model/prefs.rs. */
+export const MAX_TIDY_PROMPTS = 50;
+
+/** A quick instruction's name, on its chip. */
+export const checkPromptName = (s: string) => line(s, "名字", 20);
+
+/** What a quick instruction puts in the request for a tidying: as that may be, but not empty. */
+export function checkPromptText(s: string): Checked {
+  const c = checkJobText(s);
+  return c.ok && !c.value.trim() ? { ok: false, error: "内容不能为空" } : c;
+}
+
 /** A note for AI organizing in a folder: empty clears it. */
 export function checkNoteText(s: string): Checked {
   const value = s.replace(control, "").trim();

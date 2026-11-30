@@ -225,6 +225,19 @@ async fn an_agent_reads_and_changes_the_settings_that_go_with_the_account() {
     let data = t.ok(&s, "prefs", json!({})).await["data"].clone();
     assert_eq!((&data["remind_timed"], &data["remind_dated"], &data["add_to"]), (&json!([0, 30]), &json!([]), &Value::Null));
 
+    // Quick instructions: the one the app comes with until the user has their own; [] leaves none.
+    let built_in = json!([{ "name": "整理标题和描述", "text": "把标题改清楚，描述改成简洁的书面语，补上漏掉的先后关系。" }]);
+    assert_eq!(data["tidy_prompts"], built_in);
+    let mine = json!([{ "name": "合并重复", "text": "合并重复的事项" }, { "name": "推迟", "text": "没到期的都推迟一周" }]);
+    let set = t.ok(&s, "set_prefs", json!({ "tidy_prompts": mine })).await;
+    assert!(text(&set).contains("AI 整理的快捷指令：合并重复、推迟"), "{set}");
+    t.ok(&s, "set_prefs", json!({ "tidy_prompts": [] })).await;
+    let shown = t.ok(&s, "prefs", json!({})).await;
+    assert_eq!(shown["data"]["tidy_prompts"], json!([]));
+    assert!(text(&shown).contains("AI 整理的快捷指令：无"));
+    t.ok(&s, "set_prefs", json!({ "tidy_prompts": null })).await;
+    assert_eq!(t.ok(&s, "prefs", json!({})).await["data"]["tidy_prompts"], built_in);
+
     // The folder fixed is gone: no path to write back.
     t.ok(&s, "set_prefs", json!({ "add_to": "/工作" })).await;
     t.ok(&s, "delete", json!({ "folders": ["/工作"] })).await;

@@ -120,6 +120,16 @@ pub enum Command {
         add_to: Option<String>,
         #[arg(long, help = "快速添加改回用上次选的文件夹")]
         no_add_to: bool,
+        #[arg(
+            long,
+            num_args = 0..,
+            value_name = "名字=内容",
+            conflicts_with = "no_tidy_prompts",
+            help = "“AI 整理事项”的快捷指令，整组换掉原来的，如 \"整理=把标题改清楚\"；不带值是一条不留"
+        )]
+        tidy_prompts: Option<Vec<String>>,
+        #[arg(long, help = "快捷指令改回自带的“整理标题和描述”")]
+        no_tidy_prompts: bool,
     },
     #[command(about = "借网盘同步时立即同步")]
     Sync,

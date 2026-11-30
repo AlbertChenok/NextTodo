@@ -755,17 +755,27 @@ async fn settings_go_with_the_account_and_only_to_it() {
     let since = t.snapshot(&bob).await["seq"].as_i64().unwrap();
     let set = |ops: Value| t.mutate(&admin, json!([ops]));
 
-    let r = set(json!({ "op": "prefs.set", "accent": "blue", "time_grid": false, "keep_done": 5, "add_to": { "folder": null } })).await;
+    let r = set(json!({ "op": "prefs.set", "accent": "blue", "time_grid": false, "keep_done": 5, "add_to": { "folder": null }, "tidy_prompts": [] }))
+        .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(
         t.snapshot(&admin).await["prefs"],
-        json!({ "accent": "blue", "time_grid": false, "keep_done": 5, "add_to": { "folder": null } })
+        json!({ "accent": "blue", "time_grid": false, "keep_done": 5, "add_to": { "folder": null }, "tidy_prompts": [] })
     );
     // Null takes a setting back to the default; what is left out stays.
-    set(json!({ "op": "prefs.set", "accent": "#336699", "keep_done": null })).await;
+    set(json!({ "op": "prefs.set", "accent": "#336699", "keep_done": null, "tidy_prompts": null })).await;
     assert_eq!(t.snapshot(&admin).await["prefs"], json!({ "accent": "#336699", "time_grid": false, "add_to": { "folder": null } }));
 
-    for bad in [json!({ "accent": "red" }), json!({ "accent": "#33669" }), json!({ "keep_done": 21 }), json!({ "font": "big" })] {
+    let prompt = json!({ "name": "合并", "text": "合并重复的事项" });
+    for bad in [
+        json!({ "accent": "red" }),
+        json!({ "accent": "#33669" }),
+        json!({ "keep_done": 21 }),
+        json!({ "font": "big" }),
+        json!({ "tidy_prompts": [{ "name": " ", "text": "合并重复的事项" }] }),
+        json!({ "tidy_prompts": [{ "name": "合并", "text": "\n " }] }),
+        json!({ "tidy_prompts": vec![prompt.clone(); 51] }),
+    ] {
         let mut op = json!({ "op": "prefs.set" });
         op.as_object_mut().unwrap().extend(bad.as_object().unwrap().clone());
         assert_eq!(set(op).await.status, StatusCode::BAD_REQUEST, "{bad}");

@@ -476,9 +476,14 @@ export const usePrefs = () => prefsOf(useView().board);
 export function useSetPrefs() {
   const session = useSession();
   const { snack } = useFeedback();
-  return (fields: Omit<Extract<Op, { op: "prefs.set" }>, "op">) => {
-    if (session.store.getView().board.snapshot.prefs) return void session.store.commit([{ op: "prefs.set", ...fields }]);
+  // Whether they were changed.
+  return (fields: Omit<Extract<Op, { op: "prefs.set" }>, "op">): boolean => {
+    if (session.store.getView().board.snapshot.prefs) {
+      session.store.commit([{ op: "prefs.set", ...fields }]);
+      return true;
+    }
     snack(session.connection === "online" ? "服务器版本较旧，无法保存这项设置，请联系管理员升级服务器" : "联网后才能修改这项设置");
+    return false;
   };
 }
 

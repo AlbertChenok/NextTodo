@@ -4,7 +4,7 @@ use nexttodo_core::board::Now;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
     Accent, AttachmentId, Date, Description, DueAfter, Every, FileName, FolderColor, FolderIcon, KeepDone, MediaType, Monthdays, Period,
-    Remind, RemindBefore, RemindOn, RepeatFrom, Time, Title, Weekdays,
+    Remind, RemindBefore, RemindOn, RepeatFrom, TidyPrompts, Time, Title, Weekdays,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer};
@@ -450,6 +450,22 @@ pub struct SetPrefsArgs {
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(with = "Option<String>", description = "快速添加栏固定放进的文件夹路径，/ 是根目录；null 改回用上次选的；不给就不改")]
     pub add_to: Option<Option<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(
+        with = "Option<Vec<TidyPromptInput>>",
+        description = "“AI 整理事项”里的快捷指令，按显示的顺序，整个换掉原来的，最多 50 条；[] 一条不留；null 改回自带的“整理标题和描述”；不给就不改"
+    )]
+    pub tidy_prompts: Option<Option<TidyPrompts>>,
+}
+
+/// What a quick instruction looks like to an agent; it is read as `TidyPrompts`, which checks it.
+#[derive(JsonSchema)]
+#[expect(dead_code, reason = "only its schema is used")]
+pub struct TidyPromptInput {
+    #[schemars(description = "标签上的名字，不超过 20 字")]
+    pub name: String,
+    #[schemars(description = "点它时填进整理要求的内容")]
+    pub text: String,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

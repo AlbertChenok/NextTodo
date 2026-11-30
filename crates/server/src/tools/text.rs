@@ -77,6 +77,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     // A folder fixed and since deleted or no longer shared: there is no path to it.
     let gone = p.add_to.as_ref().is_some_and(|a| a.folder.is_some_and(|id| b.folder(id).is_none()));
     let add_to = p.add_to.as_ref().filter(|_| !gone).map(|a| b.path(a.folder));
+    let tidy = p.tidy_prompts();
     let lines = vec![
         format!("有具体时间的事项默认提醒：{}", listed(&timed)),
         format!("只有日期的事项默认提醒：{}", listed(&dated)),
@@ -86,6 +87,10 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         format!("事项用文件夹的颜色：{}", words(on(p.task_colors))),
         format!("保留最近完成的事项：{keep_done} 项"),
         format!("快速添加到：{}", if gone { "固定的文件夹已不在，改用默认位置" } else { add_to.as_deref().unwrap_or("上次选的文件夹") }),
+        format!(
+            "AI 整理的快捷指令：{}",
+            if tidy.is_empty() { "无".to_owned() } else { tidy.iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join("、") }
+        ),
     ];
     let mut data = json!({
         "remind_timed": timed.iter().map(remind_text).collect::<Vec<_>>(),
@@ -96,6 +101,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "task_colors": on(p.task_colors),
         "keep_done": keep_done,
         "add_to": add_to,
+        "tidy_prompts": tidy,
     });
     if gone {
         data["add_to_gone"] = true.into();

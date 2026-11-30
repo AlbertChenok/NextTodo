@@ -20,8 +20,8 @@ use crate::ai::Synced;
 /// 12: an organizing job may have a calendar date and time, and the settings that go with the account
 /// and AI settings are synced.
 /// 13: a tidying may be applied as it comes, and its suggestions may set a task's start; the accent
-/// may be gray, tasks' marks may go without their folder's colour, and the AI settings synced say which
-/// API they take.
+/// may be gray, tasks' marks may go without their folder's colour, the AI settings synced say which API
+/// they take, and the account keeps quick instructions for tidying.
 pub(crate) const FORMAT: i64 = 13;
 
 #[derive(Debug, Serialize, Deserialize)]

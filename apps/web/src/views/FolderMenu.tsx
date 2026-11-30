@@ -32,6 +32,7 @@ import { FolderLookDialog } from "./folder-look";
 import { folderUrl, settingsUrl } from "./nav";
 import { FolderPicker } from "./pickers";
 import { SharePanel, lost, shareable, sharer } from "./share";
+import { TidyPromptChips, TidyPromptList, withPrompt } from "./tidy-prompts";
 
 /** Asks for a name and makes a folder inside `parent`. */
 export function useNewFolder() {
@@ -117,9 +118,6 @@ export function usePlaceFolder() {
   };
 }
 
-/** What a tidying asks for unless told otherwise. */
-const TIDY = "把标题改清楚，描述改成简洁的书面语，补上漏掉的先后关系。";
-
 /** Asks what to do with the tasks directly in a folder, or the looks of it and the folders in it, and
  * hands that to AI, which suggests it (docs/ai.md#整理文件夹); `panel` is where it asks. Started `from`
  * what an organizing job left of its text, changing tasks there are (docs/ai.md#添加), it asks that,
@@ -129,7 +127,6 @@ export function useTidy(): { start(folder: FolderId | null, from?: Pick<AiJob, "
   const commit = useCommit();
   const { user, store } = useSession();
   const [, navigate] = useLocation();
-  // The request it starts with, the usual one where there are tasks.
   const [asking, setAsking] = useState<{ folder: FolderId | null; text: string; from?: Pick<AiJob, "id" | "updated_at"> } | null>(null);
   const start = async (folder: FolderId | null, from?: Pick<AiJob, "id" | "text" | "updated_at">) => {
     const board = store.getView().board;
@@ -140,7 +137,7 @@ export function useTidy(): { start(folder: FolderId | null, from?: Pick<AiJob, "
       snack("先选好 AI 整理用的模型");
       return navigate(settingsUrl("ai"));
     }
-    setAsking({ folder, text: from?.text ?? (tasks ? TIDY : ""), from: from && { id: from.id, updated_at: from.updated_at } });
+    setAsking({ folder, text: from?.text ?? "", from: from && { id: from.id, updated_at: from.updated_at } });
   };
   const submit = (text: string, apply: boolean) => {
     if (!asking) return;
@@ -168,9 +165,11 @@ function useTidyApply(): [boolean, (on: boolean) => void] {
   return [on === "on", (v) => keep(v ? "on" : "off")];
 }
 
-/** The request for a tidying, in a box of many lines, sent by the keys set on the device. */
+/** The request for a tidying, in a box of many lines, sent by the keys set on the device; quick
+ * instructions put in what they say, and their list, in its place, changes them. */
 function TidyRequest({ initial, onSubmit, onClose }: { initial: string; onSubmit(text: string, apply: boolean): void; onClose(): void }) {
   const [text, setText] = useState(initial);
+  const [editing, setEditing] = useState(false);
   const [apply, setApply] = useTidyApply();
   const [enterSends] = useEnterSends();
   const [error, setError] = useState("");
@@ -186,6 +185,7 @@ function TidyRequest({ initial, onSubmit, onClose }: { initial: string; onSubmit
     onClose();
   };
   const form = useId();
+  if (editing) return <TidyPromptList onBack={() => setEditing(false)} onClose={onClose} />;
   return (
     <Modal
       title="AI 整理事项"
@@ -227,6 +227,7 @@ function TidyRequest({ initial, onSubmit, onClose }: { initial: string; onSubmit
             <span className="hint">可新建、修改、完成、删除、移动事项，调整先后和顺序，设置文件夹的颜色和图标{apply ? "" : "，执行前逐条确认"}</span>
           )}
         </label>
+        <TidyPromptChips onPick={(p) => (setText(withPrompt(text, p)), setError(""))} onEdit={() => setEditing(true)} />
         <label className="field">
           整理完直接应用
           <span className="field-switch">
