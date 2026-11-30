@@ -34,7 +34,8 @@ import { settingsUrl } from "./nav";
 import { FolderPicker } from "./pickers";
 
 /** What a quick add sent: its changes, and the task it added or the AI job it asked for. */
-export type Sent = { changes: MutationId[] } & ({ task: TaskId; job?: never } | { job: AiJobId; task?: never });
+/** What was sent: a task, into a folder, or an AI job. */
+export type Sent = { changes: MutationId[] } & ({ task: TaskId; into: FolderId | null; job?: never } | { job: AiJobId; task?: never });
 
 /** Where the quick add bar keeps its draft and files: one in the calendar, one in each folder, and one
  * for what is next, which adds to a folder picked beside it. */
@@ -340,7 +341,7 @@ export function QuickAdd({
     stage([]);
     if (folder === undefined) addedTo(board, into);
     snack(`已添加“${c.value}”`);
-    onSent?.({ changes, task: id });
+    onSent?.({ changes, task: id, into });
   };
 
   // A title is one line, so Enter adds it; AI organizing's text has many, sent by the keys set on the

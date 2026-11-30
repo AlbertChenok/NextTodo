@@ -117,8 +117,8 @@ interface NextTodoPlugin {
     text?: string;
     files?: ({ path: string; name: string; type: string } | { name: string; tooLarge: true } | { error: string })[];
   }>;
-  /** Closes the quick add card, back to the app it was opened over. */
-  closeCard(): Promise<void>;
+  /** Closes the quick add card, back to the app it was opened over, saying `toast` there if given. */
+  closeCard(o?: { toast?: string }): Promise<void>;
   /** Opens the app at `url`, `nexttodo://…`, and closes the quick add card. */
   openApp(o: { url: string }): Promise<void>;
   /** Downloads `server`'s build of the web app for the next start; the version when there was one. */

@@ -13,6 +13,7 @@ import android.os.Looper
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Base64
+import android.widget.Toast
 import androidx.activity.result.ActivityResult
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
@@ -350,9 +351,10 @@ class NextTodoPlugin : Plugin() {
         (activity as? QuickAddActivity)?.takeShared(call.data.getLong("max"), call.getString("shrunk")) ?: JSObject()
     }
 
-    /** Closes the quick add card, back to the app it was opened over. */
+    /** Closes the quick add card, back to the app it was opened over, saying `toast` there if given. */
     @PluginMethod
     fun closeCard(call: PluginCall) {
+        call.getString("toast")?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
         activity.finish()
         call.resolve()
     }

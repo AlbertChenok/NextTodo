@@ -16,14 +16,14 @@ import { QuickAdd, type Sent, quickAddPlace } from "./quick-add";
 
 /** Closes the card once what another app shared is in the bar (`shared`), and what was made here is
  * safe, written on this device or confirmed by the server, and the widgets and reminders have it: the
- * page goes with the card. What the server has not confirmed yet goes on from the app's window, if
- * open. */
-async function close(session: Session, shared: Promise<void>) {
+ * page goes with the card, `toast` saying what became of it by then. What the server has not confirmed yet goes
+ * on from the app's window, if open. */
+async function close(session: Session, shared: Promise<void>, toast: () => string | undefined) {
   await shared;
   if (!(await session.store.saved()) && session.store.getView().pending > 0) return;
   await settle();
   session.handOver();
-  await NextTodo.closeCard();
+  await NextTodo.closeCard({ toast: toast() });
 }
 
 export function Card() {
@@ -53,11 +53,13 @@ export function Card() {
   /** Left, or asked to close. */
   const [leaving, setLeaving] = useState(false);
   const closing = useRef(false);
+  /** What became of what was sent, as it stands when the card goes: turned down meanwhile, nothing. */
+  const told = useRef<string>(undefined);
   /** Closes the card unless that is under way; once it has stopped short, again as asked. */
   const tryClose = useCallback(() => {
     if (closing.current) return;
     closing.current = true;
-    void close(session, taking.promise).finally(() => (closing.current = false));
+    void close(session, taking.promise, () => told.current).finally(() => (closing.current = false));
   }, [session, taking]);
 
   // What another app shared joins what the bar has: the text, and the files staged. Shared text goes to
@@ -103,7 +105,12 @@ export function Card() {
   // With the settings on this device, an AI job is handed to the server from here, unless another is
   // being organized; offline, by the next device online with them.
   const handing = job?.state === "waiting" && localAiConfig(session.user.id) !== null && !jobs.some((j) => j.state === "running");
-  const done = saving && (connection === "offline" || (standing.every((s) => s === "confirmed") && !handing));
+  const reached = standing.every((s) => s === "confirmed") && !handing;
+  const done = saving && (connection === "offline" || reached);
+  const toast = !saving ? undefined : !reached ? "已存在手机上，稍后添加" : sent.job === undefined ? `已添加到 ${board.place(sent.into)}` : "已交给 AI 添加";
+  useEffect(() => {
+    told.current = toast;
+  }, [toast]);
   // Again as changes settle, should saving on this device have failed.
   useEffect(() => {
     if (leaving || done) tryClose();
