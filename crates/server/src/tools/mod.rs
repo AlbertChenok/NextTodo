@@ -2,12 +2,14 @@
 //! `/api/v1/tools`. See `docs/agent.md`.
 
 pub(crate) mod args;
+mod dates;
 mod log;
 mod read;
 pub(crate) mod text;
 pub(crate) mod write;
 
-pub(crate) use write::{Edit, RepeatGiven, edit_fields, new_due, others, when};
+pub(crate) use dates::{RepeatGiven, new_due, others, when};
+pub(crate) use write::{Edit, edit_fields};
 pub(crate) use write::{PlannedTask, plan_into};
 
 use std::sync::Arc;
