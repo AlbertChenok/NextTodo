@@ -425,6 +425,59 @@ enum Setting {
 /// What the model suggests, for tasks it was shown, leaving out what would change nothing. Checked
 /// as the change taking all of it would be: links that close no cycle, few enough operations.
 pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
+    let board = Board::new(&shown.snap, shown.now.clone(), &shown.user);
+    let suggestions = merged(suggested(answer)?, &board)?;
+    // New tasks get their ids first: suggestions before them may refer to them.
+    let ids: Vec<Option<TaskId>> =
+        suggestions.iter().map(|s| (s.number.is_none() && s.order.is_none() && !s.styles()).then(|| TaskId(Uuid::now_v7()))).collect();
+    let r = Reading {
+        shown,
+        board: &board,
+        // The folder's tasks all have its owner's numbers.
+        owner: board.owner_of(shown.folder),
+        refs: refs(&suggestions, &ids)?,
+        edges: shown.snap.dependencies.iter().map(|d| (d.before, d.after)).collect(),
+    };
+    let mut out = Vec::new();
+    let mut order = None;
+    for (s, id) in suggestions.into_iter().zip(ids) {
+        super::check_completion_mark(&s.done).map_err(|e| e.describe())?;
+        if let Some(numbers) = s.order {
+            if s.number.is_some() || s.name.is_some() {
+                return Err("调整顺序的建议不能同时写 number 或 ref".into());
+            }
+            if order.replace((numbers, s.reason)).is_some() {
+                return Err("结果里调整顺序的建议不止一条".into());
+            }
+            continue;
+        }
+        if s.styles() {
+            out.extend(restyle(&board, shown, s)?.map(Suggestion::Style));
+            continue;
+        }
+        if matches!(&s.done, Some(CompletionMark::Date(date)) if date > &shown.now.today) {
+            return Err("完成日期不能晚于今天".into());
+        }
+        out.push(match s.number {
+            None => Suggestion::Create(r.create(s, id.expect("new tasks have ids"))?),
+            Some(n) => r.change(s, n)?,
+        });
+    }
+    let deleted: HashSet<TaskId> = out.iter().filter_map(|s| if let Suggestion::Delete(d) = s { Some(d.delete) } else { None }).collect();
+    prune(&mut out, &deleted);
+    r.check_links(&out, &deleted)?;
+    if let Some((numbers, reason)) = order {
+        out.extend(r.reorder(numbers, reason, &deleted)?.map(Suggestion::Order));
+    }
+    // Taking all of it is one change, which deletes the job too.
+    if op_count(&out) + 1 > MAX_OPS {
+        return Err("建议的修改太多，一次应用不了，请缩小范围后重试".into());
+    }
+    Ok(out)
+}
+
+/// The suggestions in the model's `answer`.
+fn suggested(answer: &str) -> Result<Vec<Suggested>, String> {
     let mut v: Value = serde_json::from_str(unwrap(answer)).map_err(|_| "模型返回的不是合法的 JSON".to_owned())?;
     // An empty field is one the model has nothing for, as in organizing.
     for s in v["suggestions"].as_array_mut().into_iter().flatten() {
@@ -432,8 +485,12 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
             fields.retain(|k, f| k == "reason" || !(f.is_null() || f.as_str().is_some_and(|s| s.trim().is_empty())));
         }
     }
-    let Answer { suggestions: all } = from_value(v).map_err(|e| format!("模型返回的结果不符合格式：{}", e.describe()))?;
-    let board = Board::new(&shown.snap, shown.now.clone(), &shown.user);
+    let Answer { suggestions } = from_value(v).map_err(|e| format!("模型返回的结果不符合格式：{}", e.describe()))?;
+    Ok(suggestions)
+}
+
+/// `all`, what one of them suggests for a task, or a folder's look, in one.
+fn merged(all: Vec<Suggested>, board: &Board) -> Result<Vec<Suggested>, String> {
     // Models split what they suggest for a task, or a folder, at times, however they are told.
     let mut suggestions: Vec<Suggested> = Vec::new();
     for mut s in all {
@@ -457,18 +514,13 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
             None => suggestions.push(s),
         }
     }
-    // The folder's tasks all have its owner's numbers.
-    let owner = board.owner_of(shown.folder);
-    let task = |n: i64| -> Result<(&Task, Seen), String> {
-        let seen = *shown.tasks.get(&n).ok_or_else(|| format!("结果引用了不在这个文件夹里的事项 #{n}"))?;
-        Ok((board.task_by_number(owner, n).expect("shown tasks are in the snapshot"), seen))
-    };
-    // New tasks get their ids first: suggestions before them may refer to them.
+    Ok(suggestions)
+}
+
+/// The new tasks' ids, `ids` as `suggestions` give them, by their refs.
+fn refs(suggestions: &[Suggested], ids: &[Option<TaskId>]) -> Result<HashMap<String, TaskId>, String> {
     let mut refs = HashMap::new();
-    let mut new = HashMap::new();
-    let ids: Vec<Option<TaskId>> =
-        suggestions.iter().map(|s| (s.number.is_none() && s.order.is_none() && !s.styles()).then(|| TaskId(Uuid::now_v7()))).collect();
-    for (s, id) in suggestions.iter().zip(&ids) {
+    for (s, id) in suggestions.iter().zip(ids) {
         let (Some(id), Some(name)) = (id, &s.name) else { continue };
         if task_ref(name).is_some() {
             return Err(format!("新事项的 ref“{name}”会被当成事项编号"));
@@ -477,85 +529,128 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
             return Err(format!("结果里有多个新事项的 ref 都是“{name}”"));
         }
     }
-    let resolve = |r: &PlanRef| -> Result<TaskId, String> {
+    Ok(refs)
+}
+
+/// Leaves out of `out` the links to tasks it deletes and what then changes nothing.
+fn prune(out: &mut Vec<Suggestion>, deleted: &HashSet<TaskId>) {
+    // A task deleted goes with its dependencies: those suggested for it are of no use.
+    for s in out.iter_mut() {
+        match s {
+            Suggestion::Edit(e) => {
+                e.after.retain(|b| !deleted.contains(b));
+                e.unlink.retain(|b| !deleted.contains(b));
+            }
+            Suggestion::Create(c) => {
+                c.after.retain(|b| !deleted.contains(b));
+                c.before.retain(|a| !deleted.contains(a));
+            }
+            Suggestion::Delete(_) | Suggestion::Order(_) | Suggestion::Style(_) => {}
+        }
+    }
+    out.retain(|s| match s {
+        Suggestion::Edit(e) => changes(e) || e.done.is_some(),
+        Suggestion::Style(r) => r.color.is_some() || r.icon.is_some(),
+        Suggestion::Delete(_) | Suggestion::Create(_) | Suggestion::Order(_) => true,
+    });
+}
+
+/// How many operations taking all of `out` is.
+fn op_count(out: &[Suggestion]) -> usize {
+    out.iter()
+        .map(|s| match s {
+            Suggestion::Edit(e) => {
+                usize::from(
+                    e.title.is_some()
+                        || e.description.is_some()
+                        || e.start.is_some()
+                        || e.due.is_some()
+                        || e.done.is_some()
+                        || e.folder.is_some(),
+                ) + e.after.len()
+                    + e.unlink.len()
+            }
+            Suggestion::Delete(_) | Suggestion::Style(_) => 1,
+            Suggestion::Create(c) => 1 + c.after.len() + c.before.len(),
+            Suggestion::Order(o) => o.order.len(),
+        })
+        .sum()
+}
+
+/// What suggestions are read against: the tasks shown, the new ones by their refs, the links there are.
+struct Reading<'a> {
+    shown: &'a Shown,
+    board: &'a Board<'a>,
+    owner: &'a str,
+    refs: HashMap<String, TaskId>,
+    edges: Vec<(TaskId, TaskId)>,
+}
+
+impl Reading<'_> {
+    /// Shown task number `n`, and how it was shown.
+    fn task(&self, n: i64) -> Result<(&Task, Seen), String> {
+        let seen = *self.shown.tasks.get(&n).ok_or_else(|| format!("结果引用了不在这个文件夹里的事项 #{n}"))?;
+        Ok((self.board.task_by_number(self.owner, n).expect("shown tasks are in the snapshot"), seen))
+    }
+
+    fn resolve(&self, r: &PlanRef) -> Result<TaskId, String> {
         match r {
-            PlanRef::Number(n) => Ok(task(*n)?.0.id),
+            PlanRef::Number(n) => Ok(self.task(*n)?.0.id),
             PlanRef::Name(s) => match task_ref(s) {
-                Some((None, n)) => Ok(task(n)?.0.id),
+                Some((None, n)) => Ok(self.task(n)?.0.id),
                 Some((Some(_), _)) => Err(format!("“{s}”不是这个文件夹里的事项")),
-                None => refs.get(s).copied().ok_or_else(|| format!("结果里没有 ref 为“{s}”的新事项")),
+                None => self.refs.get(s).copied().ok_or_else(|| format!("结果里没有 ref 为“{s}”的新事项")),
             },
         }
-    };
+    }
 
-    let edges: Vec<(TaskId, TaskId)> = shown.snap.dependencies.iter().map(|d| (d.before, d.after)).collect();
-    let mut out = Vec::new();
-    let mut order = None;
-    let mut deleted = HashSet::new();
-    for (s, id) in suggestions.into_iter().zip(ids) {
-        super::check_completion_mark(&s.done).map_err(|e| e.describe())?;
-        if let Some(numbers) = s.order {
-            if s.number.is_some() || s.name.is_some() {
-                return Err("调整顺序的建议不能同时写 number 或 ref".into());
-            }
-            if order.replace((numbers, s.reason)).is_some() {
-                return Err("结果里调整顺序的建议不止一条".into());
-            }
-            continue;
+    /// The task new suggestion `s` makes, as `id`.
+    fn create(&self, s: Suggested, id: TaskId) -> Result<NewTask, String> {
+        let title = s.title.ok_or("新事项缺少标题")?;
+        if s.delete || s.folder.is_some() || !s.clear.is_empty() || !s.unlink.is_empty() {
+            return Err(format!(
+                "新事项“{}”只能写 title、description、start、due、remind、repeat、repeat_from、repeat_until、requires、required_by 和 done",
+                title.as_str()
+            ));
         }
-        if s.styles() {
-            out.extend(restyle(&board, shown, s)?.map(Suggestion::Style));
-            continue;
+        let remind = s.remind.or_else(|| self.shown.default_reminders(s.due.as_ref())).unwrap_or_default();
+        let repeat = RepeatGiven { rule: s.repeat, from: s.repeat_from, until: s.repeat_until };
+        let failed = |e: ApiError| format!("新事项“{}”：{}", title.as_str(), e.describe());
+        let start = s.start.map(|s| when(s, &self.shown.now, None, "start")).transpose().map_err(failed)?;
+        let starts = start.as_ref().map(|(date, time)| (date, time.as_ref()));
+        let (start_reminders, remind_at) = others(remind.start, remind.at, starts, &self.shown.now).map_err(failed)?;
+        let (due, _) = new_due(s.due, None, remind.due, repeat, starts.map(|(date, _)| date), &self.shown.now).map_err(failed)?;
+        let done = s.done.filter(|d| *d != CompletionMark::State(false));
+        if done.is_some() && due.as_ref().is_some_and(|d| d.repeat.is_some()) {
+            return Err(format!("新事项“{}”不能同时标为完成和设置重复", title.as_str()));
         }
-        if matches!(&s.done, Some(CompletionMark::Date(date)) if date > &shown.now.today) {
-            return Err("完成日期不能晚于今天".into());
-        }
-        let Some(n) = s.number else {
-            let id = id.expect("new tasks have ids");
-            let title = s.title.ok_or("新事项缺少标题")?;
-            if s.delete || s.folder.is_some() || !s.clear.is_empty() || !s.unlink.is_empty() {
-                return Err(format!(
-                    "新事项“{}”只能写 title、description、start、due、remind、repeat、repeat_from、repeat_until、requires、required_by 和 done",
-                    title.as_str()
-                ));
-            }
-            let remind = s.remind.or_else(|| shown.default_reminders(s.due.as_ref())).unwrap_or_default();
-            let repeat = RepeatGiven { rule: s.repeat, from: s.repeat_from, until: s.repeat_until };
-            let failed = |e: ApiError| format!("新事项“{}”：{}", title.as_str(), e.describe());
-            let start = s.start.map(|s| when(s, &shown.now, None, "start")).transpose().map_err(failed)?;
-            let starts = start.as_ref().map(|(date, time)| (date, time.as_ref()));
-            let (start_reminders, remind_at) = others(remind.start, remind.at, starts, &shown.now).map_err(failed)?;
-            let (due, _) = new_due(s.due, None, remind.due, repeat, starts.map(|(date, _)| date), &shown.now).map_err(failed)?;
-            let done = s.done.filter(|d| *d != CompletionMark::State(false));
-            if done.is_some() && due.as_ref().is_some_and(|d| d.repeat.is_some()) {
-                return Err(format!("新事项“{}”不能同时标为完成和设置重复", title.as_str()));
-            }
-            let after = distinct(s.after.iter().map(&resolve))?;
-            let before = distinct(s.before.iter().map(&resolve))?;
-            new.insert(id, title.clone());
-            out.push(Suggestion::Create(NewTask {
-                create: id,
-                title,
-                description: s.description,
-                start: start.as_ref().map(|(date, _)| date.clone()),
-                start_time: start.and_then(|(_, time)| time),
-                due,
-                start_reminders,
-                remind_at,
-                done,
-                after,
-                before,
-                reason: s.reason,
-            }));
-            continue;
-        };
+        let after = distinct(s.after.iter().map(|r| self.resolve(r)))?;
+        let before = distinct(s.before.iter().map(|r| self.resolve(r)))?;
+        Ok(NewTask {
+            create: id,
+            title,
+            description: s.description,
+            start: start.as_ref().map(|(date, _)| date.clone()),
+            start_time: start.and_then(|(_, time)| time),
+            due,
+            start_reminders,
+            remind_at,
+            done,
+            after,
+            before,
+            reason: s.reason,
+        })
+    }
+
+    /// What suggestion `s` for task number `n` does: deletes it, or changes it.
+    fn change(&self, s: Suggested, n: i64) -> Result<Suggestion, String> {
         if s.name.is_some() {
             return Err(format!("修改事项 #{n} 的建议不能写 ref"));
         }
         if !s.before.is_empty() {
             return Err(format!("修改事项 #{n} 的建议不能写 required_by，后续要写在后续事项自己的 requires 里"));
         }
-        let (t, state) = task(n)?;
+        let (t, state) = self.task(n)?;
         let was = Was {
             title: t.title.clone(),
             description: t.description.clone(),
@@ -569,9 +664,7 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
             remind_at: t.remind_at.clone(),
         };
         if s.delete {
-            deleted.insert(t.id);
-            out.push(Suggestion::Delete(TaskDeletion { delete: t.id, reason: s.reason, was }));
-            continue;
+            return Ok(Suggestion::Delete(TaskDeletion { delete: t.id, reason: s.reason, was }));
         }
         // Not having seen the description, it would lose what the title held that this lacks.
         let described = state == Seen::Open { described: true };
@@ -622,7 +715,7 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
                 _ if clear(Setting::Remind) => Some(Some(kept(RemindText::default()))),
                 Some(r) => Some(Some(kept(r))),
                 None => (t.due.is_none() && t.due_after.is_none())
-                    .then(|| shown.default_reminders(s.due.as_ref()))
+                    .then(|| self.shown.default_reminders(s.due.as_ref()))
                     .flatten()
                     .filter(|r| r.due.len() + t.start_reminders.len() + t.remind_at.len() <= MAX_REMINDERS)
                     .map(Some),
@@ -644,7 +737,7 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
                 unassign: Vec::new(),
                 done_at: None,
             };
-            let edit = edit_fields(&board, t, args).map_err(|e| format!("事项 #{n}：{}", e.describe()))?;
+            let edit = edit_fields(self.board, t, args).map_err(|e| format!("事项 #{n}：{}", e.describe()))?;
             if given { edit } else { Edit { start_reminders: None, remind_at: None, ..edit } }
         } else {
             Edit {
@@ -660,15 +753,18 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
                 unassign: Vec::new(),
             }
         };
-        let folder = match s.folder.as_deref().map(|p| (p, board.find_folder(p))) {
+        let folder = match s.folder.as_deref().map(|p| (p, self.board.find_folder(p))) {
             None => None,
             Some((_, Some(f))) if f == t.folder_id => None,
-            Some((_, Some(Some(f)))) if board.in_subtree(Some(f), shown.folder) => Some(f),
+            Some((_, Some(Some(f)))) if self.board.in_subtree(Some(f), self.shown.folder) => Some(f),
             Some((p, _)) => return Err(format!("建议把 #{n} 移到 {p}，但它不是这个文件夹下的子文件夹")),
         };
-        let after: Vec<TaskId> = distinct(s.after.iter().map(&resolve))?.into_iter().filter(|&b| !edges.contains(&(b, t.id))).collect();
-        let unlink: Vec<TaskId> =
-            distinct(s.unlink.iter().map(|&m| task(m).map(|(b, _)| b.id)))?.into_iter().filter(|&b| edges.contains(&(b, t.id))).collect();
+        let after: Vec<TaskId> =
+            distinct(s.after.iter().map(|r| self.resolve(r)))?.into_iter().filter(|&b| !self.edges.contains(&(b, t.id))).collect();
+        let unlink: Vec<TaskId> = distinct(s.unlink.iter().map(|&m| self.task(m).map(|(b, _)| b.id)))?
+            .into_iter()
+            .filter(|&b| self.edges.contains(&(b, t.id)))
+            .collect();
         // The start it has already is no change.
         let start =
             start.filter(|s| s.as_ref().map(|(date, time)| (date, time.as_ref())) != t.start.as_ref().map(|d| (d, t.start_time.as_ref())));
@@ -693,60 +789,50 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
         if state == Seen::Done && edit.done != Some(CompletionMark::State(false)) && changes(&edit) {
             return Err(format!("事项 #{n} 已完成，要先重新打开才能修改"));
         }
-        out.push(Suggestion::Edit(Box::new(edit)));
+        Ok(Suggestion::Edit(Box::new(edit)))
     }
 
-    // A task deleted goes with its dependencies: those suggested for it are of no use.
-    for s in &mut out {
-        match s {
-            Suggestion::Edit(e) => {
-                e.after.retain(|b| !deleted.contains(b));
-                e.unlink.retain(|b| !deleted.contains(b));
+    /// Checks that the links `out` adds close no cycle with those there are, less those it removes and
+    /// those of tasks it deletes.
+    fn check_links(&self, out: &[Suggestion], deleted: &HashSet<TaskId>) -> Result<(), String> {
+        let mut links = Vec::new();
+        let mut unlinks = HashSet::new();
+        for s in out {
+            match s {
+                Suggestion::Edit(e) => {
+                    links.extend(e.after.iter().map(|&b| (b, e.task)));
+                    unlinks.extend(e.unlink.iter().map(|&b| (b, e.task)));
+                }
+                Suggestion::Create(c) => {
+                    links.extend(c.after.iter().map(|&b| (b, c.create)).chain(c.before.iter().map(|&a| (c.create, a))))
+                }
+                Suggestion::Delete(_) | Suggestion::Order(_) | Suggestion::Style(_) => {}
             }
-            Suggestion::Create(c) => {
-                c.after.retain(|b| !deleted.contains(b));
-                c.before.retain(|a| !deleted.contains(a));
-            }
-            Suggestion::Delete(_) | Suggestion::Order(_) | Suggestion::Style(_) => {}
         }
-    }
-    out.retain(|s| match s {
-        Suggestion::Edit(e) => changes(e) || e.done.is_some(),
-        Suggestion::Style(r) => r.color.is_some() || r.icon.is_some(),
-        Suggestion::Delete(_) | Suggestion::Create(_) | Suggestion::Order(_) => true,
-    });
-    let mut links = Vec::new();
-    let mut unlinks = HashSet::new();
-    for s in &out {
-        match s {
-            Suggestion::Edit(e) => {
-                links.extend(e.after.iter().map(|&b| (b, e.task)));
-                unlinks.extend(e.unlink.iter().map(|&b| (b, e.task)));
+
+        let name = |id: TaskId| {
+            let new = out.iter().find_map(|s| if let Suggestion::Create(c) = s { (c.create == id).then_some(&c.title) } else { None });
+            new.map_or_else(|| format!("#{}", self.board.task(id).expect("linked tasks are shown").number), |t| format!("“{}”", t.as_str()))
+        };
+        let mut edges: Vec<(TaskId, TaskId)> =
+            self.edges.iter().copied().filter(|e| !unlinks.contains(e) && !deleted.contains(&e.0) && !deleted.contains(&e.1)).collect();
+        for (b, a) in links {
+            if edges.contains(&(b, a)) {
+                continue;
             }
-            Suggestion::Create(c) => links.extend(c.after.iter().map(|&b| (b, c.create)).chain(c.before.iter().map(|&a| (c.create, a)))),
-            Suggestion::Delete(_) | Suggestion::Order(_) | Suggestion::Style(_) => {}
+            if find_path(&edges, a, b).is_some() {
+                return Err(format!("建议把 {} 设为 {} 的前置，但这样依赖会成环", name(b), name(a)));
+            }
+            edges.push((b, a));
         }
+        Ok(())
     }
 
-    let name = |id: TaskId| {
-        new.get(&id).map_or_else(|| format!("#{}", board.task(id).expect("linked tasks are shown").number), |t| format!("“{}”", t.as_str()))
-    };
-    let mut edges: Vec<(TaskId, TaskId)> =
-        edges.into_iter().filter(|e| !unlinks.contains(e) && !deleted.contains(&e.0) && !deleted.contains(&e.1)).collect();
-    for (b, a) in links {
-        if edges.contains(&(b, a)) {
-            continue;
-        }
-        if find_path(&edges, a, b).is_some() {
-            return Err(format!("建议把 {} 设为 {} 的前置，但这样依赖会成环", name(b), name(a)));
-        }
-        edges.push((b, a));
-    }
-
-    if let Some((numbers, reason)) = order {
+    /// The order `numbers` puts the folder's tasks in, less those deleted; none when it is theirs already.
+    fn reorder(&self, numbers: Vec<i64>, reason: String, deleted: &HashSet<TaskId>) -> Result<Option<Reorder>, String> {
         let mut ids = Vec::new();
         for n in numbers {
-            let (t, state) = task(n)?;
+            let (t, state) = self.task(n)?;
             if state == Seen::Done {
                 return Err(format!("调整顺序只能排未完成的事项，#{n} 已完成"));
             }
@@ -757,36 +843,9 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
                 ids.push(t.id);
             }
         }
-        let now: Vec<TaskId> = board.tasks_in(shown.folder).iter().map(|t| t.id).filter(|id| ids.contains(id)).collect();
-        if ids.len() > 1 && ids != now {
-            out.push(Suggestion::Order(Reorder { order: ids, reason }));
-        }
+        let now: Vec<TaskId> = self.board.tasks_in(self.shown.folder).iter().map(|t| t.id).filter(|id| ids.contains(id)).collect();
+        Ok((ids.len() > 1 && ids != now).then_some(Reorder { order: ids, reason }))
     }
-
-    // Taking all of it is one change, which deletes the job too.
-    let ops: usize = out
-        .iter()
-        .map(|s| match s {
-            Suggestion::Edit(e) => {
-                usize::from(
-                    e.title.is_some()
-                        || e.description.is_some()
-                        || e.start.is_some()
-                        || e.due.is_some()
-                        || e.done.is_some()
-                        || e.folder.is_some(),
-                ) + e.after.len()
-                    + e.unlink.len()
-            }
-            Suggestion::Delete(_) | Suggestion::Style(_) => 1,
-            Suggestion::Create(c) => 1 + c.after.len() + c.before.len(),
-            Suggestion::Order(o) => o.order.len(),
-        })
-        .sum();
-    if ops + 1 > MAX_OPS {
-        return Err("建议的修改太多，一次应用不了，请缩小范围后重试".into());
-    }
-    Ok(out)
 }
 
 /// The colour and icon `s` gives a folder: the one tidied or one inside it, leaving out what it has
