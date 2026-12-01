@@ -41,6 +41,9 @@ android {
                 keyAlias 'nexttodo'
                 keyPassword System.getenv('NEXTTODO_KEYSTORE_PASSWORD')
             }
+            // Android 7+ verifies v2 alone; v1 is for installers that look for its certificate
+            // (a vivo phone refused a v2-only APK).
+            enableV1Signing = true
         }
     }
     buildTypes {
