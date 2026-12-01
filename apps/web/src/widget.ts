@@ -4,6 +4,7 @@
 
 import { useSyncExternalStore } from "react";
 import { type WidgetLook, nativePalettes, widgetColors } from "./domain/widget-look";
+import { keep, onKept } from "./kept";
 import { accent, isDark, onThemeChange } from "./theme";
 
 export type DesktopLook = Pick<WidgetLook, "background" | "opacity" | "text">;
@@ -13,17 +14,8 @@ const KEY = "nexttodo.widgetLook";
 /** See-through for the most part, as it is wanted on the desktop. */
 const DEFAULT: DesktopLook = { background: "system", opacity: 70, text: "auto" };
 
-const listeners = new Set<() => void>();
-const changed = () => {
-  for (const l of listeners) l();
-};
-// Chosen in the main window's settings, for the widget's.
-addEventListener("storage", (e) => e.key === KEY && changed());
-
-const onLook = (l: () => void) => {
-  listeners.add(l);
-  return () => void listeners.delete(l);
-};
+/** Calls `l` as the look changes: chosen in the main window's settings, for the widget's. */
+const onLook = (l: () => void) => onKept((key) => (key === null || key === KEY) && l());
 
 /** The same object until it changes, as React wants of what it subscribes to. */
 let last: { saved: string | null; look: DesktopLook } | undefined;
@@ -33,10 +25,7 @@ function desktopLook(): DesktopLook {
   return last.look;
 }
 
-export function setDesktopLook(look: DesktopLook) {
-  localStorage.setItem(KEY, JSON.stringify(look));
-  changed();
-}
+export const setDesktopLook = (look: DesktopLook) => keep(KEY, JSON.stringify(look));
 
 export const useDesktopLook = () => useSyncExternalStore(onLook, desktopLook);
 

@@ -6,19 +6,11 @@ import { useSyncExternalStore } from "react";
 import type { FolderId } from "./api/types/FolderId";
 import type { Task } from "./api/types/Task";
 import type { Board } from "./domain/board";
+import { keep, onKept } from "./kept";
 
 const PREFIX = "next-folders:";
-const listeners = new Set<() => void>();
-
 /** Calls `l` whenever the pick changes, in this window or another. */
-export function onNextFolders(l: () => void) {
-  listeners.add(l);
-  addEventListener("storage", l);
-  return () => {
-    listeners.delete(l);
-    removeEventListener("storage", l);
-  };
-}
+export const onNextFolders = (l: () => void) => onKept((key) => (key === null || key.startsWith(PREFIX)) && l());
 
 const stored = (user: string) => localStorage.getItem(PREFIX + user);
 
@@ -33,11 +25,8 @@ export const nextFolders = (board: Board) => live(board, stored(board.me));
 
 export const useNextFolders = (board: Board) => live(board, useSyncExternalStore(onNextFolders, () => stored(board.me)));
 
-export function setNextFolders(user: string, folders: (FolderId | null)[]) {
-  if (folders.includes(null)) localStorage.removeItem(PREFIX + user);
-  else localStorage.setItem(PREFIX + user, JSON.stringify(folders));
-  for (const l of listeners) l();
-}
+export const setNextFolders = (user: string, folders: (FolderId | null)[]) =>
+  keep(PREFIX + user, folders.includes(null) ? null : JSON.stringify(folders));
 
 /** The ready tasks in `folders` and the folders inside them. */
 export const readyIn = (board: Board, folders: (FolderId | null)[]): Task[] =>

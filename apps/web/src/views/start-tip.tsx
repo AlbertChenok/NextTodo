@@ -8,31 +8,19 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { isoDate } from "../domain/dates";
 import { doneToday } from "../domain/repeat";
+import { keep, onKept } from "../kept";
 import { useCommit, useView } from "../session";
 import { StartEditor } from "./due";
 
 const PREFIX = "nexttodo.startTipSeen:";
-const listeners = new Set<() => void>();
 
-function subscribe(l: () => void) {
-  listeners.add(l);
-  addEventListener("storage", l);
-  return () => {
-    listeners.delete(l);
-    removeEventListener("storage", l);
-  };
-}
-
-export function startTipSeen(user: string) {
-  localStorage.setItem(PREFIX + user, "");
-  for (const l of listeners) l();
-}
+export const startTipSeen = (user: string) => keep(PREFIX + user, "");
 
 /** The tip about the first of the `ready` tasks it fits, and the start time panel it opens. */
 export function StartTip({ ready, now }: { ready: Task[]; now: Date }) {
   const { board } = useView();
   const commit = useCommit();
-  const seen = useSyncExternalStore(subscribe, () => localStorage.getItem(PREFIX + board.me) !== null);
+  const seen = useSyncExternalStore(onKept, () => localStorage.getItem(PREFIX + board.me) !== null);
   const [editing, setEditing] = useState<TaskId | null>(null);
   const today = isoDate(now);
   const t = seen ? undefined : ready.find((x) => x.due?.repeat && !x.start && doneToday(x, today));

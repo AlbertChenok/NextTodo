@@ -5,6 +5,7 @@
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { useSyncExternalStore } from "react";
 import { inPanel, inWidget } from "./desktop";
+import { keep, onKept } from "./kept";
 
 export type Zoom = "small" | "standard" | "large";
 export type Zoomed = "main" | "panel" | "widget";
@@ -20,7 +21,6 @@ const SCALES: Record<Zoomed, Record<Zoom, number>> = {
 
 const key = (w: Zoomed) => `nexttodo.zoom.${w}`;
 const here: Zoomed = inWidget ? "widget" : inPanel ? "panel" : "main";
-const listeners = new Set<() => void>();
 
 /** As chosen; one this version doesn't know, written by a later one, is the standard. */
 function zoom(w: Zoomed): Zoom {
@@ -41,20 +41,9 @@ export const applyZoom = () => zoomTo(SCALES[here][zoom(here)]);
  * storage event. */
 export async function setZoom(w: Zoomed, z: Zoom) {
   if (w === here) await zoomTo(SCALES[w][z]);
-  localStorage.setItem(key(w), z);
-  for (const l of listeners) l();
+  keep(key(w), z);
 }
 
-addEventListener("storage", (e) => {
-  if (e.key === key(here)) void applyZoom();
-  if (e.key === key("main") || e.key === key("panel") || e.key === key("widget")) for (const l of listeners) l();
-});
+addEventListener("storage", (e) => e.key === key(here) && void applyZoom());
 
-export const useZoom = (w: Zoomed) =>
-  useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => zoom(w),
-  );
+export const useZoom = (w: Zoomed) => useSyncExternalStore(onKept, () => zoom(w));
