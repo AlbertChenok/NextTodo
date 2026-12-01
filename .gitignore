@@ -6,3 +6,5 @@ dist/
 .DS_Store
 .worktrees/
 .vitepress/cache/
+# Kotlin's build state in apps/android: here, as a change under apps/android raises the app's native version.
+.kotlin/
