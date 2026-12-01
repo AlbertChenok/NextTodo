@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs every check, as before each commit (AGENTS.md#开发效率): the Rust workspace, the TypeScript
-# types made from it, the web app, the desktop app's shell, a Cargo workspace of its own, and the links
-# into the docs. They don't depend on one another and run at once; the output of those that fail is shown.
+# types made from it, the web app, the desktop app's shell, a Cargo workspace of its own, the Android
+# app's native part, and the links into the docs. They don't depend on one another and run at once; the
+# output of those that fail is shown.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -26,13 +27,21 @@ web() {
 }
 
 desktop() {
-  # The shell builds only with the web app and the command line it carries in place.
-  [[ -d apps/web/dist ]] || (cd apps/web && pnpm exec vite build)
+  # The shell builds only with the web app, built below, and the command line it carries in place.
   [[ -e apps/desktop/src-tauri/binaries/nexttodo-$(rustc --print host-tuple) ]] || apps/desktop/cli.sh
   cd apps/desktop/src-tauri
   cargo fmt --check
   cargo clippy --locked --all-targets -- -D warnings
   cargo test --locked
+}
+
+android() {
+  # Gradle needs what Capacitor makes from the web app (built below), which the repository leaves out.
+  [[ -d apps/android/capacitor-cordova-android-plugins ]] || (cd apps/web && pnpm exec cap sync android)
+  # Lint, without the native library it doesn't read (task `rust`): the Rust check has that code. No
+  # Gradle daemon is kept, as in deploy/build.sh.
+  cd apps/android
+  ./gradlew --no-daemon --quiet :app:lintDebug -x rust
 }
 
 links() {
@@ -41,9 +50,12 @@ links() {
   node docs/links.mjs -- . ':!apps/android' ':!apps/web/capacitor.config.ts'
 }
 
+# For the desktop app's shell and the Android app, which carry it: once, before they run at once.
+[[ -d apps/web/dist ]] || (cd apps/web && pnpm exec vite build)
+
 # Each check in a process group of its own: interrupted, all stop with what they started.
 set -m
-checks=(rust web desktop links)
+checks=(rust web desktop android links)
 pids=()
 stop() {
   kill -TERM -- "${pids[@]/#/-}" 2>/dev/null || true
