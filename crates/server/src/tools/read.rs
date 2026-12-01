@@ -15,7 +15,8 @@ use serde_json::{Value, json};
 use ts_rs::TS;
 
 use super::args::{AgendaArgs, AttachmentArgs, GraphArgs, ListArgs, LogArgs, NextArgs, NoArgs, SearchArgs, ShowArgs};
-use super::text::{self, LogItem, Names, ago, job_item, mention, status_tag, task_line, task_view, usernames};
+use super::log::{self, LogItem, Names};
+use super::text::{self, ago, job_item, mention, status_tag, task_line, task_view, usernames};
 use super::{Cx, Output, find_folder, find_task};
 use crate::ai::usage::{self, UsageArgs};
 use crate::attachments::showable_image;
@@ -685,7 +686,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
     }
     let is_undone = undone(c, cx.user, rows[rows.len() - 1].seq)?;
     let snap = store::snapshot(c, cx.user)?;
-    let mut others = text::strangers(&snap, rows.iter().flat_map(|r| &r.effects));
+    let mut others = log::strangers(&snap, rows.iter().flat_map(|r| &r.effects));
     for r in &rows {
         if !snap.people.iter().any(|p| p.id == r.user) && !others.contains(&r.user) {
             others.push(r.user.clone());
@@ -704,8 +705,8 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
             }
         }
         // In full only for the one batch asked for; the names are stepped back over it once, below.
-        let detail = a.batch.is_some().then(|| text::items(&r.effects, &mut names.clone()));
-        let changes = text::changes(&r.effects, &mut names, items).0;
+        let detail = a.batch.is_some().then(|| log::items(&r.effects, &mut names.clone()));
+        let changes = log::changes(&r.effects, &mut names, items).0;
         let mut summary = if changes.is_empty() { "没有变化".into() } else { changes.join("；") };
         // As the apps undo: one batch, alone. Several, or along with other changes, read as changes.
         let undoes = match r.ops.as_slice() {

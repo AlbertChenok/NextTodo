@@ -2,6 +2,7 @@
 //! `/api/v1/tools`. See `docs/agent.md`.
 
 pub(crate) mod args;
+mod log;
 mod read;
 pub(crate) mod text;
 pub(crate) mod write;

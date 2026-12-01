@@ -22,7 +22,8 @@ use super::args::{
     MkdirArgs, Monthly, MoveArgs, PeriodText, Plan, PlanRef, PlanTask, RemindText, RenameArgs, RepeatText, Replace, SetPrefsArgs,
     ShareArgs, StyleArgs, TaskRef, TasksArgs, UndoArgs, UnshareArgs, WhenText, task_ref,
 };
-use super::text::{self, Names, task_view};
+use super::log::{self, Names};
+use super::text::{self, task_view};
 use super::{Output, WriteFn, find_folder, find_task, person};
 use crate::attachments::copy_file;
 use crate::auth::Auth;
@@ -145,7 +146,7 @@ pub(crate) fn reported(
 fn rendered(c: &Connection, user: &str, now: i64, local: Option<Now>, batch: Option<i64>, effects: &[Effect]) -> Result<Output, ApiError> {
     let after = store::snapshot(c, user)?;
     let b = Board::new(&after, local.unwrap_or_else(|| Now::utc(now)), user);
-    let names = Names::new(&after, user, store::people(c, &text::strangers(&after, effects))?);
+    let names = Names::new(&after, user, store::people(c, &log::strangers(&after, effects))?);
     Ok(report(&b, names, batch, effects))
 }
 
@@ -155,7 +156,7 @@ fn report(b: &Board, mut names: Names, batch: Option<i64>, effects: &[Effect]) -
     if batch.is_none() {
         lines.push("预览（未保存）：".to_owned());
     }
-    let (said, changes) = text::changes(effects, &mut names, 20);
+    let (said, changes) = log::changes(effects, &mut names, 20);
     lines.extend(said);
     // Settings, which are not undone: as they are now.
     if let [Effect::Prefs(Updated { after, .. })] = effects {
