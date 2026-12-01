@@ -229,7 +229,7 @@ function inTurn(f: () => Promise<void>) {
 }
 
 /** What the widget lists: the ready tasks in the folders “接下来” lists, as the `next` tool gives them. */
-export const widgetTasks = (board: Board, folders: (FolderId | null)[]) =>
+const widgetTasks = (board: Board, folders: (FolderId | null)[]) =>
   readyIn(board, folders).map((t) => ({
     id: t.id,
     number: t.number,
@@ -340,14 +340,14 @@ export const deviceReminders = (board: Board, says: Telling, now = Date.now()) =
 
 /** The daily digests the device shows (docs/android/reminders.md), none while off, and whether they
  * hide what they are of: the device says them, as `digestText` does, of what is left by then. */
-export const deviceDigests = (board: Board, { on, time }: Digest, hide: boolean) => ({
+const deviceDigests = (board: Board, { on, time }: Digest, hide: boolean) => ({
   hide,
   list: on ? digests(board, time).map((d) => ({ at: d.at.getTime(), tasks: d.tasks })) : [],
 });
 
 /** What the system calendar shows when it is written to: the open tasks with a deadline in `folders`
  * (the root is all of them), and where each is. */
-export const calendarEvents = (board: Board, folders: (FolderId | null)[]) =>
+const calendarEvents = (board: Board, folders: (FolderId | null)[]) =>
   board.snapshot.tasks.flatMap((t) =>
     t.done_at === null && t.due && board.mine(t) && folders.some((f) => board.inSubtree(t.folder_id, f))
       ? [{ task: t.id, title: t.title, due: t.due, description: t.folder_id ? `${board.place(t.folder_id)}\n来自 NextTodo` : "来自 NextTodo" }]

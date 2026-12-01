@@ -53,7 +53,7 @@ export interface Data {
 /** What one change may hold, as `MAX_OPS` in crates/core/src/ops.rs has it. */
 export const MAX_OPS = 1000;
 
-export const depKey = (before: TaskId, after: TaskId) => `${before}>${after}`;
+const depKey = (before: TaskId, after: TaskId) => `${before}>${after}`;
 export const completionKey = (c: Pick<Completion, "task_id" | "due" | "again">) => `${c.task_id} ${c.due} ${c.again}`;
 
 function completionReplacement(previous: Effect | undefined, next: Effect): Completion | undefined {

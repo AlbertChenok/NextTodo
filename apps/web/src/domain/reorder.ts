@@ -7,7 +7,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "./board";
 
-export interface Move {
+interface Move {
   /** Where it goes, as a place in the list without it. */
   at: number;
   /** The tasks then, as `Board.order` will list them: where each is now, first to last. */

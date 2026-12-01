@@ -77,7 +77,7 @@ const EMERALD = {
   },
 } satisfies Record<string, Record<string, Hex>>;
 
-export type NativePalette = Record<keyof typeof EMERALD.light, Hex>;
+type NativePalette = Record<keyof typeof EMERALD.light, Hex>;
 export type NativePalettes = { light: NativePalette; dark: NativePalette };
 
 /** The native parts' colours for accent `a`: made as the page's are, with what all accents share, the

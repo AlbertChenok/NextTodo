@@ -44,12 +44,12 @@ export function jobReminders(board: Board): DefaultReminders | undefined {
   return d.timed.length || d.dated.length ? d : undefined;
 }
 
-export const hideReminders = () => localStorage.getItem(HIDE) === "1";
+const hideReminders = () => localStorage.getItem(HIDE) === "1";
 
 export const setHideReminders = (on: boolean) => keep(HIDE, on ? "1" : null);
 
 /** Whether reminders show the first line of the task's description, unless they hide what they are of. */
-export const remindNotes = () => localStorage.getItem(NOTES) === "1";
+const remindNotes = () => localStorage.getItem(NOTES) === "1";
 
 export const setRemindNotes = (on: boolean) => keep(NOTES, on ? "1" : null);
 

@@ -23,7 +23,7 @@ const here: Zoomed = inWidget ? "widget" : inPanel ? "panel" : "main";
 const listeners = new Set<() => void>();
 
 /** As chosen; one this version doesn't know, written by a later one, is the standard. */
-export function zoom(w: Zoomed): Zoom {
+function zoom(w: Zoomed): Zoom {
   const z = localStorage.getItem(key(w));
   return z === "small" || z === "large" ? z : "standard";
 }

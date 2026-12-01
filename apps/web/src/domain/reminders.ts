@@ -76,7 +76,7 @@ export function noteOf(description: string): string | undefined {
 
 /** The reminders of an unfinished task of the user's (docs/design/sharing.md), one at each moment,
  * saying as much as `telling` says. */
-export function remindersOf(board: Board, t: Task, telling: Telling): Reminder[] {
+function remindersOf(board: Board, t: Task, telling: Telling): Reminder[] {
   if (t.done_at !== null || !board.mine(t)) return [];
   const due = t.due;
   const start = startOf(t);
@@ -134,7 +134,7 @@ export interface DailyDigest {
 }
 
 /** How many days from today the digests are reckoned for: the app may not run in between. */
-export const DIGEST_DAYS = 7;
+const DIGEST_DAYS = 7;
 
 /** The digests at `time` of each day from yesterday, whose an alarm held back may not have shown yet,
  * to `DIGEST_DAYS` from today: of the user's open tasks due by that day, earliest first; none on a

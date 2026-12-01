@@ -7,7 +7,7 @@ import { type Hex, hexOfArgb as hex, parseHex } from "./color";
 /** An accent's HCT hue; none for gray, whose colours have no chroma. */
 type Hue = number | null;
 /** The accents besides the default, emerald, by their hue. */
-export const PRESETS = { lime: 120, cyan: 210, blue: 260, indigo: 285, purple: 310, pink: 350, gray: null } as const satisfies Record<string, Hue>;
+const PRESETS = { lime: 120, cyan: 210, blue: 260, indigo: 285, purple: 310, pink: 350, gray: null } as const satisfies Record<string, Hue>;
 export type Preset = keyof typeof PRESETS;
 /** The default, emerald, is the colours `:root` has; the others are made from a hue: a preset's, or
  * that of a colour of the user's own, which makes gray when it has next to no chroma. */

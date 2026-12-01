@@ -21,7 +21,7 @@ export type Failure = "offline" | "unavailable" | "install";
 
 /** When updates were last looked for, and why that failed if it did; whether a newer build of the web
  * app has been downloaded, for the next start. */
-export type Checked = { at: number; failure: Failure | null; staged: boolean } | null;
+type Checked = { at: number; failure: Failure | null; staged: boolean } | null;
 
 let pending: Pending = null;
 let lastChecked: Checked = null;

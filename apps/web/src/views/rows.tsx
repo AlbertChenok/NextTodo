@@ -464,7 +464,7 @@ export function RailList({
 }
 
 /** Where a task is, in its row: the folder's path, after its glyph when the folder has a look. */
-export function PathMeta({ board, folder }: { board: Board; folder: FolderId }) {
+function PathMeta({ board, folder }: { board: Board; folder: FolderId }) {
   const place = board.place(folder);
   return styled(board, folder) ? (
     <span className="m-folder">

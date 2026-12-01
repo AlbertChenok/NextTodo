@@ -27,7 +27,7 @@ const onLook = (l: () => void) => {
 
 /** The same object until it changes, as React wants of what it subscribes to. */
 let last: { saved: string | null; look: DesktopLook } | undefined;
-export function desktopLook(): DesktopLook {
+function desktopLook(): DesktopLook {
   const saved = localStorage.getItem(KEY);
   if (last?.saved !== saved) last = { saved, look: saved === null ? DEFAULT : { ...DEFAULT, ...(JSON.parse(saved) as Partial<DesktopLook>) } };
   return last.look;

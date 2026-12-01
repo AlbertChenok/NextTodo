@@ -15,7 +15,7 @@ export interface MenuItem {
   onSelect(): void;
 }
 
-export const itemClass = (item: MenuItem) => `menu-item${item.danger ? " danger-text" : ""}`;
+const itemClass = (item: MenuItem) => `menu-item${item.danger ? " danger-text" : ""}`;
 
 /** Right-clicking `children` opens a menu of `items`. Only with a mouse, also on a computer with a
  * touch screen: a long press of a finger or pen picks a row up to drag it. */

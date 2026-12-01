@@ -8,7 +8,7 @@ import { dueBetween, endedBetween } from "./calendar";
 import { dueKind } from "./dates";
 
 /** How a block looks, by what it is: also how much it matters, the first most. */
-export const LOOKS = ["overdue", "ready", "waiting", "later", "done", "dropped"] as const;
+const LOOKS = ["overdue", "ready", "waiting", "later", "done", "dropped"] as const;
 export type Look = (typeof LOOKS)[number];
 
 /** A task due on a day: as it is now, a time a repeating one will be due (`later`), or one it was done

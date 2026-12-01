@@ -17,7 +17,7 @@ const KEY = "nexttodo.theme";
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const listeners = new Set<() => void>();
 
-export const theme = (): Theme => (localStorage.getItem(KEY) as Theme | null) ?? "system";
+const theme = (): Theme => (localStorage.getItem(KEY) as Theme | null) ?? "system";
 export const accent = (): Accent => accentOf(localStorage.getItem(ACCENT));
 export const isDark = () => theme() === "dark" || (theme() === "system" && dark.matches);
 

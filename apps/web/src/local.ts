@@ -175,7 +175,7 @@ export async function leave(session?: Session) {
 const SEND_WAIT_MS = 5000;
 
 /** Waits for the changes made here to reach the app's server; false when some have not in time. */
-export function sent(store: Store): Promise<boolean> {
+function sent(store: Store): Promise<boolean> {
   return new Promise((resolve) => {
     const check = () => {
       if (store.getView().pending) return;

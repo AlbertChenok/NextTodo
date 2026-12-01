@@ -39,7 +39,7 @@ const REST = /^(?:[\d\s_\-.:]|at\b|[ap]m\b|上午|下午)*(?:_com(?:\.\w+)+)?(?:
 
 /** Whether a picture's name, without its extension, is one a system made up: nothing but the prefix
  * and what comes after it, or without the prefix only numbers. */
-export const madeUp = (base: string) => REST.test(base.replace(PREFIX, "")) && (PREFIX.test(base) || !/[^\d\s_\-.:]/.test(base));
+const madeUp = (base: string) => REST.test(base.replace(PREFIX, "")) && (PREFIX.test(base) || !/[^\d\s_\-.:]/.test(base));
 
 /** `name` split before its extension; an extension longer than 16 is more likely part of the name. */
 export function split(name: string): [string, string] {

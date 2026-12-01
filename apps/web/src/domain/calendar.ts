@@ -95,7 +95,7 @@ export function agenda(board: Board, from: string, days: number) {
 /** The record of the time that ended `task`, done for good the last time it repeated: its due date
  * stays that time's, and that time done more than once, the record is the latest. None for a task
  * given up, which was not done; the times it was done before were. */
-export const endingRecord = (board: Board, task: Task): Completion | undefined =>
+const endingRecord = (board: Board, task: Task): Completion | undefined =>
   task.done_at === null || task.dropped
     ? undefined
     : board.completions(task.id).reduce<Completion | undefined>((l, r) => (r.due === task.due?.date && (!l || r.again > l.again) ? r : l), undefined);

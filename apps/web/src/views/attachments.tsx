@@ -49,13 +49,13 @@ import { ContextMenu, MenuButton, type MenuItem } from "../ui/menu";
 const TABBED = new Set([...PICTURES, "application/pdf"]);
 
 /** `320 KB`, `1.2 MB`: as the server's tools say it (`crates/server/src/tools/text.rs`). */
-export function sizeLabel(n: number): string {
+function sizeLabel(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${Math.ceil(n / 1024)} KB`;
   return `${(n / 1024 / 1024).toFixed(1).replace(/\.0$/, "")} MB`;
 }
 
-export const fileIcon = (type: string): LucideIcon => (type.startsWith("image/") ? ImageIcon : type.startsWith("text/") || type === "application/pdf" ? FileText : FileIcon);
+const fileIcon = (type: string): LucideIcon => (type.startsWith("image/") ? ImageIcon : type.startsWith("text/") || type === "application/pdf" ? FileText : FileIcon);
 
 /** The attachments the outbox has yet to send, waiting for their files to be uploaded. */
 const waitingIn = (queued: Mutation[]) => new Set(queued.flatMap((m) => m.ops.flatMap((op) => (op.op === "attachment.add" ? [op.id] : []))));

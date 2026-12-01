@@ -15,7 +15,7 @@ import { positions } from "./md-caret";
 const TASK = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
 
 /** The source with the checklist item on `line` (1-based) ticked or unticked. */
-export function toggleLine(source: string, line: number): string {
+function toggleLine(source: string, line: number): string {
   const lines = source.split("\n");
   lines[line - 1] = lines[line - 1].replace(TASK, (_, open, mark, close) => `${open}${mark === " " ? "x" : " "}${close}`);
   return lines.join("\n");

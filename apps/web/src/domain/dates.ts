@@ -216,7 +216,7 @@ export const REMIND_UNITS: Record<RemindUnit, { minutes: number; name: string }>
 };
 
 /** In whole numbers only: 90 minutes are not 1.5 hours. */
-export function remindIn(minutes: number): [number, RemindUnit] {
+function remindIn(minutes: number): [number, RemindUnit] {
   return minutes % 1440 === 0 ? [minutes / 1440, "day"] : minutes % 60 === 0 ? [minutes / 60, "hour"] : [minutes, "minute"];
 }
 
