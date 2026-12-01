@@ -302,7 +302,7 @@ enum Work {
     /// AI configs synced through the drive, or none to clear them; those without a key take the one
     /// kept for them as they are put in place.
     AiSettings {
-        settings: Option<ai::Synced>,
+        settings: Option<ai::settings::Synced>,
         answer: Answer<()>,
     },
     /// Clearing the files no attachment has used since before `before`.
@@ -474,7 +474,7 @@ impl Drive {
     pub(crate) fn ai_settings(
         &self,
         maker: Maker,
-        settings: Option<ai::Synced>,
+        settings: Option<ai::settings::Synced>,
         deadline: Option<Instant>,
     ) -> impl Future<Output = Result<(), ApiError>> + use<> {
         self.queue(maker, |answer| Work::AiSettings { settings, answer }).answered(deadline)
@@ -1288,7 +1288,7 @@ fn read_in(
                 }
             }
             Item::Note(n) => store::set_ai_note(&tx, user, n.folder_id, &n.text, n.at)?,
-            Item::AiSettings(s) => ai::keep_synced(&tx, user, s.as_ref())?,
+            Item::AiSettings(s) => ai::settings::keep_synced(&tx, user, s.as_ref())?,
             Item::Purge(gone) => {
                 replay::purge(&tx, user, &gone)?;
                 cleared.extend(gone.iter().map(|f| f.id));
@@ -1317,12 +1317,12 @@ fn try_out(tx: &mut Transaction, r: &Request, files: &Files, now: i64) -> Result
     let point = tx.savepoint()?;
     let id = match &r.work {
         Work::Note { folder_id, text, .. } => {
-            ai::set_note(&point, actor.user, *folder_id, text, now)?;
+            ai::notes::set_note(&point, actor.user, *folder_id, text, now)?;
             point.commit()?;
             return Ok(Tried::Made(Item::Note(Note { folder_id: *folder_id, text: text.clone(), at: now })));
         }
         Work::AiSettings { settings, .. } => {
-            let kept = ai::put_synced(&point, actor.user, settings.as_ref())?;
+            let kept = ai::settings::put_synced(&point, actor.user, settings.as_ref())?;
             point.commit()?;
             return Ok(Tried::Made(Item::AiSettings(kept)));
         }

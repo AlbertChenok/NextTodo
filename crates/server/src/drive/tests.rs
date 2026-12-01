@@ -626,7 +626,7 @@ async fn ai_settings_synced_on_one_device_organize_on_another() {
     let (cheap, dear) = (id(), id());
     let config = |id: &str, model: &str| json!({ "id": id, "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": model, "thinking": "off", "api_key": "sk-synced" });
     let settings = json!({ "configs": [config(&cheap, "m"), config(&dear, "m2")], "active": dear });
-    ai::put_settings(State(a.st.clone()), a.session(), Json(serde_json::from_value(settings).unwrap())).await.unwrap();
+    ai::settings::put_settings(State(a.st.clone()), a.session(), Json(serde_json::from_value(settings).unwrap())).await.unwrap();
     caught_up(&store, &devices).await;
     assert_same(&devices);
     assert_eq!(dump(b.db(), "SELECT model FROM ai_configs WHERE active"), [[Value::Text("m2".into())]]);
@@ -640,7 +640,7 @@ async fn ai_settings_synced_on_one_device_organize_on_another() {
     assert_same(&devices);
     assert_eq!((a.model.asked(), b.model.asked(), a.titles()), (0, 1, vec![vec![Value::Text("设备 2".into())]]));
 
-    ai::delete_settings(State(a.st.clone()), a.session()).await.unwrap();
+    ai::settings::delete_settings(State(a.st.clone()), a.session()).await.unwrap();
     caught_up(&store, &devices).await;
     assert_eq!(dump(b.db(), "SELECT count(*) FROM ai_configs"), [[Value::Integer(0)]]);
 }
@@ -657,7 +657,7 @@ async fn ai_settings_saved_without_a_key_keep_the_one_changed_elsewhere_meanwhil
             one["api_key"] = key.into();
         }
         let settings = json!({ "configs": [one], "active": config });
-        ai::put_settings(State(d.st.clone()), d.session(), Json(serde_json::from_value(settings).unwrap()))
+        ai::settings::put_settings(State(d.st.clone()), d.session(), Json(serde_json::from_value(settings).unwrap()))
     };
     put(a, "m", Some("sk-old")).await.unwrap();
     caught_up(&store, &devices).await;
@@ -669,7 +669,7 @@ async fn ai_settings_saved_without_a_key_keep_the_one_changed_elsewhere_meanwhil
     let kept = dump(b.db(), "SELECT model, CAST(api_key AS TEXT) FROM ai_configs");
     assert_eq!(kept, [[Value::Text("m2".into()), Value::Text("sk-new".into())]]);
     // Read in as cleared, not yet as put in place again: the key put then is the one kept all the same.
-    ai::delete_settings(State(a.st.clone()), a.session()).await.unwrap();
+    ai::settings::delete_settings(State(a.st.clone()), a.session()).await.unwrap();
     caught_up(&store, &devices).await;
     put(a, "m", Some("sk-newer")).await.unwrap();
     put(b, "m3", None).await.unwrap();
@@ -690,9 +690,9 @@ async fn a_config_synced_before_there_could_be_more_is_read_in_as_the_one_in_use
     let a = &devices[0];
     let config =
         json!({ "provider": "deepseek", "base_url": "https://api.deepseek.com", "model": "m", "thinking": "off", "api_key": "sk-old" });
-    let old: ai::Synced = serde_json::from_value(json!({ "config": config, "at": 1 })).unwrap();
+    let old: ai::settings::Synced = serde_json::from_value(json!({ "config": config, "at": 1 })).unwrap();
     let user = a.user.clone();
-    a.db().call(move |c| Ok(ai::keep_synced(c, &user, Some(&old))?)).await.unwrap();
+    a.db().call(move |c| Ok(ai::settings::keep_synced(c, &user, Some(&old))?)).await.unwrap();
     let kept = dump(a.db(), "SELECT id = user_id, active, model, CAST(api_key AS TEXT) FROM ai_configs");
     assert_eq!(kept, [[Value::Integer(1), Value::Integer(1), Value::Text("m".into()), Value::Text("sk-old".into())]]);
 }
@@ -844,9 +844,10 @@ async fn a_note_for_ai_organizing_goes_to_every_device() {
     let (a, b) = (&devices[0], &devices[1]);
     let folder = id();
     a.made(json!([{ "op": "folder.create", "id": folder, "name": "工作" }])).await.unwrap();
-    let note = |folder: &str| Json(serde_json::from_value::<ai::Note>(json!({ "folder_id": folder, "text": "周报周五交" })).unwrap());
-    assert_eq!(ai::put_note(State(a.st.clone()), a.session(), note(&folder)).await.unwrap(), StatusCode::NO_CONTENT);
-    assert_eq!(ai::put_note(State(b.st.clone()), b.session(), note(&id())).await.unwrap_err().code(), "not_found");
+    let note =
+        |folder: &str| Json(serde_json::from_value::<ai::notes::Note>(json!({ "folder_id": folder, "text": "周报周五交" })).unwrap());
+    assert_eq!(ai::notes::put_note(State(a.st.clone()), a.session(), note(&folder)).await.unwrap(), StatusCode::NO_CONTENT);
+    assert_eq!(ai::notes::put_note(State(b.st.clone()), b.session(), note(&id())).await.unwrap_err().code(), "not_found");
     caught_up(&store, &devices).await;
     assert_same(&devices);
     assert_eq!(b.count("SELECT count(*) FROM ai_notes"), 1);

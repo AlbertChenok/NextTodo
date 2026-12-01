@@ -5,7 +5,7 @@ use nexttodo_core::ops::Op;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::ai::Synced;
+use crate::ai::settings::Synced;
 
 /// How this version of the app writes commits, and the newest it reads: one more each time what an
 /// older version would not read changes, the operations and what they did included
