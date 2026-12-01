@@ -17,7 +17,8 @@ use super::commit;
 use super::remote::{Created, Failed, Remote};
 use super::s3::S3;
 use super::webdav::WebDav;
-use super::{Drive, Status, Trouble, WAIT, read_in, snapshot, snapshots};
+use super::worker::{self, read_in, snapshots};
+use super::{Drive, Status, Trouble, WAIT, snapshot};
 use crate::auth::Auth;
 use crate::error::{ApiError, Json};
 use crate::{AppState, Db, backup, store};
@@ -352,7 +353,7 @@ pub(super) fn probe(r: &dyn Remote) -> Result<Option<Pointer>, ApiError> {
     }
     let Some(bytes) = r.get(POINTER).map_err(failed)? else {
         // What NextTodo leaves in a folder of its own: `tmp/`, and generations made halfway.
-        if r.list("").map_err(failed)?.iter().any(|name| name != "tmp" && !super::generation(name)) {
+        if r.list("").map_err(failed)?.iter().any(|name| name != "tmp" && !worker::generation(name)) {
             return Err(ApiError::invalid("这个文件夹里有其他文件，请换一个空文件夹或新的文件夹名", Some("folder".into())));
         }
         return Ok(None);
@@ -396,7 +397,7 @@ async fn join(dir: &Path, remote: Arc<dyn Remote>, pointer: Pointer, config: Con
             )?;
             c.execute("INSERT INTO sync_state (id, generation, applied) VALUES (1, ?1, ?2)", params![generation, number])?;
             for (n, body) in (number + 1..).zip(&commits) {
-                let commit = super::parse(body).map_err(|t| anyhow::anyhow!(t.message()))?;
+                let commit = worker::parse(body).map_err(|t| anyhow::anyhow!(t.message()))?;
                 read_in(&mut c, &user, commit, n, &HashMap::new(), &HashMap::new())?;
             }
             Ok(())

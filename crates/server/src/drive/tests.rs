@@ -392,7 +392,7 @@ async fn a_completion_date_edit_and_its_undo_sync_between_devices() {
     .unwrap();
     a.drive().mutate(a.maker(), m, None).await.unwrap();
     let bytes = b.view.get("g/log/2.json").unwrap().unwrap();
-    let commit = super::parse(&bytes).unwrap();
+    let commit = super::worker::parse(&bytes).unwrap();
     assert_eq!(commit.format, 13);
     caught_up(&store, &devices).await;
     assert_eq!(dump(b.db(), task_dates), vec![vec![Value::Text("2020-11-21".into()), Value::Text("2020-11-19".into())]]);
@@ -1256,7 +1256,7 @@ fn old_drive(last: i64, kept: &[i64], pointer: &str) -> (Arc<Store>, View) {
 fn clearing_takes_the_commits_of_a_snapshot_that_was_never_kept_too() {
     // The one at 200 failed to upload.
     let (store, view) = old_drive(800, &[400, 600, 800], "g");
-    super::clear(&view, "g", Clock::system().now()).unwrap();
+    super::worker::clear(&view, "g", Clock::system().now()).unwrap();
     let left: Vec<i64> = log(&store).iter().map(|p| p.trim_start_matches("g/log/").trim_end_matches(".json").parse().unwrap()).collect();
     assert_eq!((left.len(), left.iter().min()), (400, Some(&401)));
     assert!(!store.paths().contains(&"g/snapshots/400.db.gz".to_owned()));
@@ -1268,7 +1268,7 @@ fn generations_left_behind_are_cleared_only_by_a_device_of_the_one_nexttodo_json
     for (pointer, kept) in [("g", false), (other.as_str(), true)] {
         let (store, view) = old_drive(0, &[], pointer);
         view.create(&format!("{other}/snapshots/0.db.gz"), b"x").unwrap();
-        super::clear(&view, "g", Clock::system().now()).unwrap();
+        super::worker::clear(&view, "g", Clock::system().now()).unwrap();
         assert_eq!(store.paths().contains(&format!("{other}/snapshots/0.db.gz")), kept, "pointing to {pointer}");
     }
 }
@@ -1294,7 +1294,7 @@ fn a_folder_or_commit_of_a_newer_format_asks_for_an_update_whatever_else_changed
     let newer = json!({ "format": 2, "generation": { "name": "g" }, "entries": [{ "kind": "unknown" }] }).to_string();
     assert!(matches!(setup::Pointer::read(newer.as_bytes()), Err(Trouble::NewerVersion)));
     let newer = json!({ "format": super::commit::FORMAT + 1, "id": id(), "entries": [] }).to_string();
-    assert!(matches!(super::parse(newer.as_bytes()), Err(Trouble::NewerVersion)));
+    assert!(matches!(super::worker::parse(newer.as_bytes()), Err(Trouble::NewerVersion)));
 }
 
 /// Commits of format 1 as this version wrote them, one of each kind of item and of most operations:
@@ -1309,8 +1309,8 @@ fn commits_of_format_1_are_read_in() {
             .unwrap()
     });
     for (n, commit) in (1..).zip(&commits) {
-        let commit = super::parse(commit.to_string().as_bytes()).unwrap();
-        db.hold(|c| super::read_in(c, user, commit, n, &HashMap::new(), &HashMap::new()).unwrap());
+        let commit = super::worker::parse(commit.to_string().as_bytes()).unwrap();
+        db.hold(|c| super::worker::read_in(c, user, commit, n, &HashMap::new(), &HashMap::new()).unwrap());
     }
     let text = |s: &str| Value::Text(s.into());
     assert_eq!(
