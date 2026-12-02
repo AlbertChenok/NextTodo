@@ -1,16 +1,18 @@
 // Draws the logo (docs/ui.md#产品图标) and writes every icon made from it: the web's, Android's, iOS's
-// and the desktop app's. Run it from apps/web with `node scripts/icons.js` after changing the logo; it
-// needs rsvg-convert (librsvg) and macOS's iconutil.
+// and the desktop app's, and the phone apps' other icons in the accents' colours (docs/ui.md#换图标). Run
+// it from apps/web with `node scripts/icons.js` after changing the logo; it needs rsvg-convert (librsvg)
+// and macOS's iconutil.
 //
 // The logo is a list as the app draws one: a rail with three tasks on it, done, ready and waiting,
 // each with its title bar. Every shape is a path, so the same drawing serves SVG and Android's
 // vector drawables, which have no circles, dashes or masks.
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer } from "vite";
 
-const ANDROID = "../android/app/src/main/res/drawable";
+const ANDROID = "../android/app/src/main/res";
 const DESKTOP = "../desktop/src-tauri/icons";
 const IOS = "../ios/App/App/Assets.xcassets";
 
@@ -86,6 +88,26 @@ const SHAPES = [
 const COLOUR = { main: "#FFFFFF", soft: MINT };
 const MONO = (c) => ({ main: c, soft: c, softAlpha: 0.6 });
 
+// The accents' hues, from the app's own code, and Material's HCT, loaded as the app has them.
+const vite = await createServer({ configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, hmr: false, ws: false }, ssr: { noExternal: true } });
+const { EMERALD_HUE, PRESETS } = await vite.ssrLoadModule("/src/domain/accent.ts");
+const { Hct, hexFromArgb } = await vite.ssrLoadModule("@material/material-color-utilities");
+await vite.close();
+/** The colour of `hue` (none, gray) at `chroma` and `tone`. */
+const hct = (hue, chroma, tone) => hexFromArgb(Hct.from(hue ?? 0, hue === null ? 0 : chroma, tone).toInt()).toUpperCase();
+
+/** The app icons by name, "<accent>-<base>": the tile's gradient and the logo's colours, on a deep tile as
+ * emerald's is, or on white. Emerald's deep one is the app's icon. */
+const ICONS = Object.fromEntries(
+  ["emerald", ...Object.keys(PRESETS)].flatMap((accent) => {
+    const hue = accent === "emerald" ? EMERALD_HUE : PRESETS[accent];
+    const dark = accent === "emerald" ? { tile: GREEN, logo: COLOUR } : { tile: [hct(hue, 42, 53), hct(hue, 32, 32)], logo: { main: "#FFFFFF", soft: hct(hue, 36, 90) } };
+    const white = { tile: ["#FFFFFF", "#FFFFFF"], logo: { main: hct(hue, 36, 40), soft: hct(hue, 36, 70) } };
+    return [[`${accent}-dark`, dark], [`${accent}-white`, white]];
+  }),
+);
+const APP = ICONS["emerald-dark"];
+
 // ---------- SVG ----------
 
 /** A shape's colour and opacity in `colour`. */
@@ -105,17 +127,17 @@ function svgShapes(colour) {
 const svg = (size, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}">${body}</svg>\n`;
 const place = ({ k, dx, dy }, body) => `<g transform="translate(${f(dx)} ${f(dy)}) scale(${+k.toPrecision(5)})">${body}</g>`;
 
-const GRADIENT = `<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${GREEN[0]}"/><stop offset="1" stop-color="${GREEN[1]}"/></linearGradient>`;
+const gradient = ([from, to]) => `<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>`;
 const SHADOW = `<filter id="s" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-opacity=".28"/></filter>`;
 
-/** The tile with the logo. `inset` and `radius` shape the tile inside the 1024 square; `round` false
- * fills the square for icons that are masked by the system. */
-function tileSvg({ inset = 0, radius = 230, round = true, shadow = false } = {}) {
+/** The tile with the logo, in the colours of `icon`. `inset` and `radius` shape the tile inside the 1024
+ * square; `round` false fills the square for icons that are masked by the system. */
+function tileSvg({ icon = APP, inset = 0, radius = 230, round = true, shadow = false } = {}) {
   const size = 1024 - 2 * inset;
   const tile = round
     ? `<rect x="${inset}" y="${inset}" width="${size}" height="${size}" rx="${radius}" fill="url(#g)"${shadow ? ` filter="url(#s)"` : ""}/>`
     : `<rect width="1024" height="1024" fill="url(#g)"/>`;
-  return svg(1024, `<defs>${GRADIENT}${shadow ? SHADOW : ""}</defs>${tile}${place({ k: size / 1024, dx: inset, dy: inset }, svgShapes(COLOUR))}`);
+  return svg(1024, `<defs>${gradient(icon.tile)}${shadow ? SHADOW : ""}</defs>${tile}${place({ k: size / 1024, dx: inset, dy: inset }, svgShapes(icon.logo))}`);
 }
 
 /** The logo alone in one colour, fitted to a square of `size` with `pad` around it. */
@@ -133,7 +155,8 @@ function fit(size, pad) {
 
 // ---------- Android vector drawables ----------
 
-function vector(dp, { k, dx, dy }, colour, comment) {
+/** The logo as a vector drawable `dp` square, placed by `k`, `dx` and `dy`, in `colour`. */
+function vector(dp, { k, dx, dy }, colour) {
   const paths = SHAPES.map((s) => {
     const [c, alpha] = paint(s, colour);
     const attrs = [`android:pathData="${s.d}"`];
@@ -142,9 +165,7 @@ function vector(dp, { k, dx, dy }, colour, comment) {
     if (alpha < 1) attrs.push(`android:${s.fill ? "fill" : "stroke"}Alpha="${alpha}"`);
     return `        <path\n            ${attrs.join("\n            ")} />`;
   }).join("\n");
-  return `<?xml version="1.0" encoding="utf-8"?>
-<!-- ${comment} Written by apps/web/scripts/icons.js; change the drawing there. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  return `<vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="${dp}dp"
     android:height="${dp}dp"
     android:viewportWidth="${dp}"
@@ -152,16 +173,14 @@ function vector(dp, { k, dx, dy }, colour, comment) {
     <group android:translateX="${f(dx)}" android:translateY="${f(dy)}" android:scaleX="${+k.toPrecision(5)}" android:scaleY="${+k.toPrecision(5)}">
 ${paths}
     </group>
-</vector>
-`;
+</vector>`;
 }
 
 // An adaptive icon is 108dp, of which launchers show the middle 72dp: the tile's 1024 maps onto that.
 const ADAPTIVE = { k: 72 / 1024, dx: 18, dy: 18 };
 
-const background = `<?xml version="1.0" encoding="utf-8"?>
-<!-- The app icon's tile. Written by apps/web/scripts/icons.js; change the drawing there. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+/** An adaptive icon's tile, its gradient across the middle 72dp. */
+const tileVector = ([from, to]) => `<vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
@@ -175,12 +194,37 @@ const background = `<?xml version="1.0" encoding="utf-8"?>
                 android:startY="18"
                 android:endX="90"
                 android:endY="90">
-                <item android:offset="0" android:color="${GREEN[0]}" />
-                <item android:offset="1" android:color="${GREEN[1]}" />
+                <item android:offset="0" android:color="${from}" />
+                <item android:offset="1" android:color="${to}" />
             </gradient>
         </aapt:attr>
     </path>
-</vector>
+</vector>`;
+
+/** `text` with `n` spaces more before each line but the first, to sit inside another element. */
+const indent = (text, n) => text.replaceAll("\n", `\n${" ".repeat(n)}`);
+
+/** One of the other app icons: its tile and logo drawn in the one file; the monochrome layer is the app
+ * icon's. */
+const adaptive = (icon) => `<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <background>
+        <aapt:attr name="android:drawable">
+            ${indent(tileVector(icon.tile), 12)}
+        </aapt:attr>
+    </background>
+    <foreground>
+        <aapt:attr name="android:drawable">
+            ${indent(vector(108, ADAPTIVE, icon.logo), 12)}
+        </aapt:attr>
+    </foreground>
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+</adaptive-icon>`;
+
+/** A resource file, saying what it is and where it comes from. */
+const xml = (what, body) => `<?xml version="1.0" encoding="utf-8"?>
+<!-- ${what} Written by apps/web/scripts/icons.js; change the drawing there. -->
+${body}
 `;
 
 // ---------- writing ----------
@@ -191,8 +235,11 @@ const png = (svg, size, out) => {
   writeFileSync(src, svg);
   execFileSync("rsvg-convert", ["-w", String(size), "-h", String(size), "-o", out, src]);
 };
+/** The other app icons, but the app's own. */
+const others = Object.entries(ICONS).filter(([, icon]) => icon !== APP);
 
-// Web: the rounded tile for browsers and the manifest; a full square where the system rounds it.
+// Web: the rounded tile for browsers and the manifest; a full square where the system rounds it. And every
+// app icon for the phone apps' settings to show.
 const tile = tileSvg();
 const square = tileSvg({ round: false });
 writeFileSync("public/icon.svg", tile);
@@ -200,16 +247,31 @@ png(tile, 192, "public/icon-192.png");
 png(tile, 512, "public/icon-512.png");
 png(square, 512, "public/icon-maskable-512.png");
 png(square, 180, "public/apple-touch-icon.png");
+mkdirSync("public/app-icons", { recursive: true });
+for (const [name, icon] of Object.entries(ICONS)) writeFileSync(`public/app-icons/${name}.svg`, tileSvg({ icon, round: false }));
 
-// Android: the adaptive icon's layers, its monochrome form for themed icons, and the status bar icon.
-writeFileSync(`${ANDROID}/ic_launcher_background.xml`, background);
-writeFileSync(`${ANDROID}/ic_launcher_foreground.xml`, vector(108, ADAPTIVE, COLOUR, "The app icon's logo, in the middle 72dp a launcher shows."));
-writeFileSync(`${ANDROID}/ic_launcher_monochrome.xml`, vector(108, ADAPTIVE, MONO("#FFFFFF"), "The logo in one colour, for themed icons."));
-writeFileSync(`${ANDROID}/ic_stat_nexttodo.xml`, vector(24, fit(24, 2), MONO("#FFFFFF"), "The notification icon: the logo, white on transparent as Android wants."));
+// Android: the adaptive icon's layers, its monochrome form for themed icons, and the status bar icon; the
+// other app icons, each named as its launcher entry is (docs/android.md#app-图标).
+writeFileSync(`${ANDROID}/drawable/ic_launcher_background.xml`, xml("The app icon's tile.", tileVector(GREEN)));
+writeFileSync(`${ANDROID}/drawable/ic_launcher_foreground.xml`, xml("The app icon's logo, in the middle 72dp a launcher shows.", vector(108, ADAPTIVE, COLOUR)));
+writeFileSync(`${ANDROID}/drawable/ic_launcher_monochrome.xml`, xml("The logo in one colour, for themed icons.", vector(108, ADAPTIVE, MONO("#FFFFFF"))));
+writeFileSync(`${ANDROID}/drawable/ic_stat_nexttodo.xml`, xml("The notification icon: the logo, white on transparent as Android wants.", vector(24, fit(24, 2), MONO("#FFFFFF"))));
+for (const [name, icon] of others) {
+  writeFileSync(`${ANDROID}/mipmap-anydpi-v26/ic_launcher_${name.replace("-", "_")}.xml`, xml(`The app icon ${name} (docs/ui.md#换图标).`, adaptive(icon)));
+}
 
-// iOS: the full square, which the system rounds, in the one size Xcode makes the others from; and the
-// logo for the launch screen, on Android's splash green there, at @2x and @3x of 88pt.
+// iOS: the full square, which the system rounds, in the one size Xcode makes the others from, for the app
+// icon and the others; and the logo for the launch screen, on Android's splash green there, at @2x and @3x
+// of 88pt.
 png(square, 1024, `${IOS}/AppIcon.appiconset/AppIcon-512@2x.png`);
+for (const [name, icon] of others) {
+  const set = `${IOS}/AppIcon-${name}.appiconset`;
+  mkdirSync(set, { recursive: true });
+  png(tileSvg({ icon, round: false }), 1024, `${set}/icon.png`);
+  const contents = { images: [{ filename: "icon.png", idiom: "universal", platform: "ios", size: "1024x1024" }], info: { author: "xcode", version: 1 } };
+  // As Xcode writes it, a space before each colon.
+  writeFileSync(`${set}/Contents.json`, `${JSON.stringify(contents, null, 2).replaceAll('":', '" :')}\n`);
+}
 png(glyphSvg(176, 0, COLOUR), 176, `${IOS}/Splash.imageset/splash@2x.png`);
 png(glyphSvg(264, 0, COLOUR), 264, `${IOS}/Splash.imageset/splash@3x.png`);
 

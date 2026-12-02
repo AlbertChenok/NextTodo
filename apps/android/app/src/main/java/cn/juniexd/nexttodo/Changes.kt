@@ -146,7 +146,7 @@ object Changes {
             Widget.unhide(context, task, occurrence)
             Agenda.unhide(context, task, occurrence)
         }
-        val open = PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://home"), context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://home"), context, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(context, Channels.REFUSED)
             .setSmallIcon(R.drawable.ic_stat_nexttodo)
             .setColor(Widget.palettes(context).light.primary.toArgb())

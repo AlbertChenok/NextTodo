@@ -6,8 +6,12 @@ import { type Hex, hexOfArgb as hex, parseHex } from "./color";
 
 /** An accent's HCT hue; none for gray, whose colours have no chroma. */
 type Hue = number | null;
-/** The accents besides the default, emerald, by their hue. */
-const PRESETS = { lime: 120, cyan: 210, blue: 260, indigo: 285, purple: 310, pink: 350, gray: null } as const satisfies Record<string, Hue>;
+/** The accents besides the default, emerald, by their hue, in the order they are offered; also the app
+ * icon's colours (`scripts/icons.js`). */
+export const PRESETS = { lime: 120, cyan: 210, blue: 260, indigo: 285, purple: 310, pink: 350, gray: null } as const satisfies Record<string, Hue>;
+/** Emerald's hue, that of its hand-tuned primary, for what is made from a hue all the same: the app icon on
+ * white, the preset nearest a colour of the user's own. */
+export const EMERALD_HUE = 169;
 export type Preset = keyof typeof PRESETS;
 /** The default, emerald, is the colours `:root` has; the others are made from a hue: a preset's, or
  * that of a colour of the user's own, which makes gray when it has next to no chroma. */
@@ -95,6 +99,19 @@ export function colors(hue: Hue, dark: boolean): Record<string, string> {
     "--shadow-1": `0 1px 2px ${rgba(on, 0.08)}, 0 1px 3px ${rgba(on, 0.06)}`,
     "--shadow-3": `0 4px 8px ${rgba(on, 0.1)}, 0 2px 3px ${rgba(on, 0.08)}`,
   };
+}
+
+/** The preset `a` is, or for a colour of the user's own, the one of the nearest hue, emerald among them;
+ * gray for one with next to no chroma. */
+export function nearestPreset(a: Accent): "emerald" | Preset {
+  if (a === "emerald" || isPreset(a)) return a;
+  const hue = hueOf(a);
+  if (hue === null) return "gray";
+  const away = (p: "emerald" | Preset) => {
+    const h = p === "emerald" ? EMERALD_HUE : PRESETS[p];
+    return h === null ? Infinity : Math.min(Math.abs(h - hue), 360 - Math.abs(h - hue));
+  };
+  return Object.keys(PRESETS).filter(isPreset).reduce<"emerald" | Preset>((nearest, p) => (away(p) < away(nearest) ? p : nearest), "emerald");
 }
 
 /** `a`'s primary colour, as its swatch shows it. */

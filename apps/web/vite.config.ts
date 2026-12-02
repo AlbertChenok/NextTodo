@@ -73,6 +73,8 @@ export default defineConfig({
         // Matched against the path and query: `/api`, `/api/…`, `/api?…`, and the same for `/mcp`.
         navigateFallbackDenylist: [/^\/(api|mcp)([/?]|$)/],
         globPatterns: ["**/*.{js,css,html,svg,png,webmanifest}"],
+        // Only the phone apps show them, from their own files.
+        globIgnores: ["app-icons/**"],
       },
     }),
   ],

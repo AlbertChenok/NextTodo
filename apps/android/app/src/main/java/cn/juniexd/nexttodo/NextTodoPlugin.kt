@@ -343,6 +343,18 @@ class NextTodoPlugin : Plugin() {
         call.resolve(JSObject().put("version", BuildConfig.VERSION_NAME).put("native", BuildConfig.NATIVE))
     }
 
+    /** The app icon chosen, which shows once the user leaves the app, or else the one shown (`AppIcon`). */
+    @PluginMethod
+    fun appIcon(call: PluginCall) {
+        call.resolve(JSObject().put("icon", AppIcon.chosen(context)))
+    }
+
+    @PluginMethod
+    fun setAppIcon(call: PluginCall) {
+        AppIcon.choose(context, call.getString("icon")!!)
+        call.resolve()
+    }
+
     /** The web app has started: the build being tried works. */
     @PluginMethod
     fun webReady(call: PluginCall) {
@@ -382,7 +394,7 @@ class NextTodoPlugin : Plugin() {
     /** Opens the app at `url`, `nexttodo://…` as the widgets do, and closes the quick add card. */
     @PluginMethod
     fun openApp(call: PluginCall) {
-        activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.getString("url")!!), context, MainActivity::class.java))
+        activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.getString("url")!!), context, AppActivity::class.java))
         activity.finish()
         call.resolve()
     }

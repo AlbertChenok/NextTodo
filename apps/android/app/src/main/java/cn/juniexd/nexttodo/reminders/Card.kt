@@ -62,8 +62,8 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import cn.juniexd.nexttodo.AppActivity
 import cn.juniexd.nexttodo.Changes
-import cn.juniexd.nexttodo.MainActivity
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.ui.LocalPalette
 import cn.juniexd.nexttodo.ui.NextTodoTheme
@@ -196,7 +196,7 @@ object Card {
     }
 
     fun openTask(context: Context, task: String) {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://task/$task"), context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://task/$task"), context, AppActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     /** What a window outside any activity needs to compose in. */

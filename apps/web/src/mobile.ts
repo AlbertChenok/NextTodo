@@ -20,7 +20,7 @@ import { type Digest, dailyDigest, onRemindSettings, telling } from "./remind-se
 import type { Started } from "./local";
 import type { Store } from "./sync/store";
 import { type WidgetLook, nativePalettes } from "./domain/widget-look";
-import { accentOf } from "./domain/accent";
+import { type Preset, accentOf } from "./domain/accent";
 import { roles } from "./domain/color";
 import { blockTones, folderColor } from "./domain/folder-color";
 import { back } from "./ui/back";
@@ -52,6 +52,11 @@ export interface ReminderSettings {
 
 /** The app's own plugin, in `apps/android` and `apps/ios`; iOS has what it needs only
  * (docs/ios.md#结构). */
+/** The tile of an app icon: deep, as the app's own, or white (docs/ui.md#换图标). */
+export type IconBase = "dark" | "white";
+/** An app icon: an accent's colour on a tile. */
+export type AppIcon = `${"emerald" | Preset}-${IconBase}`;
+
 interface NextTodoPlugin {
   /** Hands the device the reminders and the daily digests, as JSON in the shapes `deviceReminders`
    * and `deviceDigests` give, of the local copy as of change `seq`: the device leaves out the times
@@ -145,6 +150,10 @@ interface NextTodoPlugin {
   restart(): Promise<void>;
   /** Scans a QR code that starts with `prefix`: its `text`, nothing when the user went back. */
   scanQr(o: { prefix: string }): Promise<{ text?: string }>;
+  /** The app icon on the home screen. */
+  appIcon(): Promise<{ icon: AppIcon }>;
+  /** Puts `icon` on the home screen; nothing when it is there already. */
+  setAppIcon(o: { icon: AppIcon }): Promise<void>;
   /** Asks where to save a backup, offering `name`, and writes it there; `saved` is what the file is
    * called, nothing when the user cancelled. */
   backupLocal(o: { name: string }): Promise<{ saved?: string }>;

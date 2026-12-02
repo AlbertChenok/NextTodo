@@ -25,7 +25,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     public let pluginMethods: [CAPPluginMethod] = [
         "setReminders", "clearReminders", "reminderSettings", "allowNotifications", "signIn", "takeChanges", "forgetChanges",
         "openAppSettings", "appInfo", "openLocal", "startLocal", "setLocalMode", "restart", "backupLocal", "prepareRestore",
-        "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr",
+        "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "appIcon", "setAppIcon",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
     /// In the temporary directory, the attachments' files written to be opened or saved.
@@ -162,6 +162,28 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         DispatchQueue.main.async {
             let scan = ScanViewController(prefix: prefix) { text in call.resolve(text.map { ["text": $0] } ?? [:]) }
             self.bridge?.viewController?.present(scan, animated: true)
+        }
+    }
+
+    /// The app icon shown, "<accent>-<base>" (docs/ios.md#app-图标): the app's own, or one of the others,
+    /// each `AppIcon-` and its name.
+    @objc func appIcon(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let name = UIApplication.shared.alternateIconName
+            call.resolve(["icon": name.map { String($0.dropFirst("AppIcon-".count)) } ?? "emerald-dark"])
+        }
+    }
+
+    /// Shows the app icon `icon`; iOS says so in an alert. None when it shows already, for the alert not to
+    /// come for nothing.
+    @objc func setAppIcon(_ call: CAPPluginCall) {
+        let icon = call.getString("icon")!
+        let name = icon == "emerald-dark" ? nil : "AppIcon-\(icon)"
+        DispatchQueue.main.async {
+            guard UIApplication.shared.alternateIconName != name else { return call.resolve() }
+            UIApplication.shared.setAlternateIconName(name) { error in
+                if let error { call.reject(forUser("更换图标", error)) } else { call.resolve() }
+            }
         }
     }
 

@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import { App } from "./App";
+import { followAccent } from "./app-icon";
 import { loadAiMode } from "./ai";
 import { app, desktopOs, loadServer, native, phoneApp } from "./api/http";
 import { refuseStrayDrops } from "./attach";
@@ -40,6 +41,7 @@ if (desktop.inPanel) {
 }
 // Android's quick add card shows the app it is over around its sheet.
 if (mobile.inCard) document.documentElement.classList.add("in-card");
+else if (phoneApp) followAccent();
 // The app carries its files in the package; only the web app needs a service worker for offline use.
 if (!native) registerSW({ immediate: true });
 

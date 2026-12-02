@@ -1,11 +1,13 @@
 // The look (docs/ui/settings.md): the theme, the accent colour, tasks in their folder's, the calendar and,
-// in the desktop app, the zoom.
+// in the phone apps the app icon, in the desktop app the zoom.
 
 import { usePrefs, useSetPrefs, useView } from "../session";
-import { useState } from "react";
-import { app, desktopOs } from "../api/http";
+import { useEffect, useState } from "react";
+import { app, desktopOs, phoneApp } from "../api/http";
+import { baseOf, follow, following } from "../app-icon";
 import { type Hex } from "../domain/color";
-import { type Preset, hueOf, isPreset, primaryOf } from "../domain/accent";
+import { type Preset, hueOf, isPreset, nearestPreset, primaryOf } from "../domain/accent";
+import { type AppIcon, type IconBase, NextTodo } from "../mobile";
 import { type Theme, setTheme, startOwn, tuneAccent, useAccent, useDark, useTheme } from "../theme";
 import { type Zoom, type Zoomed, setZoom, useZoom } from "../zoom";
 import { ColorPicker } from "../ui/color-picker";
@@ -71,7 +73,7 @@ export function Appearance() {
           <Swatch
             key={a}
             label={name}
-            color={a === "emerald" ? "var(--accent-emerald)" : primaryOf(a, dark)}
+            color={swatchOf(a, dark)}
             chosen={a === accent}
             onChoose={() => (setAccent(a), setPicking(false))}
           />
@@ -93,12 +95,75 @@ export function Appearance() {
       <div className="group settings">
         <Switch label="事项用文件夹的颜色" sub="勾选圆圈和日历中的事项用所在文件夹的颜色" on={taskColors} onChange={(on) => setPrefs({ task_colors: on })} />
       </div>
+      {phoneApp && <AppIcons />}
       {app === "desktop" && <Zooms />}
       <h2 className="group-title">日历</h2>
       <div className="group settings">
         <Switch label="时间轴视图" sub="在日历中按小时查看一周的事项" on={grid} onChange={(on) => setPrefs({ time_grid: on })} />
         <Switch label="放假和补班" sub="在日历中标出国家规定的放假和补班" on={marks} onChange={(on) => setPrefs({ holidays: on })} />
       </div>
+    </>
+  );
+}
+
+const swatchOf = (a: "emerald" | Preset, dark: boolean) => (a === "emerald" ? "var(--accent-emerald)" : primaryOf(a, dark));
+
+const BASES: [IconBase, string][] = [
+  ["dark", "深色底"],
+  ["white", "白底"],
+];
+
+/** The app icon (docs/ui.md#换图标): a row of each tile, the accents' colours column by column under their
+ * swatches, and following the accent. */
+function AppIcons() {
+  const { snack } = useFeedback();
+  const dark = useDark();
+  const color = nearestPreset(useAccent());
+  const [shown, setShown] = useState<AppIcon>();
+  const [follows, setFollows] = useState(following);
+  useEffect(() => void NextTodo.appIcon().then(({ icon }) => setShown(icon)), []);
+  // Following, the icon is the accent's, which the app puts on the home screen a moment after it changes.
+  const icon: AppIcon | undefined = follows ? `${color}-${follows}` : shown;
+  const show = (next: AppIcon, base: IconBase | null) => {
+    const was = follows;
+    follow(base);
+    setFollows(base);
+    setShown(next);
+    // Not changed: back to following as before, and to the icon there is.
+    NextTodo.setAppIcon({ icon: next }).catch((e: unknown) => {
+      snack(forUser("更换图标", e));
+      follow(was);
+      setFollows(was);
+      void NextTodo.appIcon().then(({ icon }) => setShown(icon));
+    });
+  };
+  return (
+    <>
+      <h2 className="group-title">App 图标</h2>
+      {BASES.map(([base, tile]) => (
+        <div key={base} className="color-choices accents">
+          {ACCENTS.map(([a, name]) => {
+            const it: AppIcon = `${a}-${base}`;
+            return (
+              <button key={it} type="button" className="color-choice" aria-label={`${name}，${tile}`} aria-pressed={it === icon} title={`${name}，${tile}`} onClick={() => show(it, follows && a === color ? base : null)}>
+                <img className={`app-icon ${base}`} src={`/app-icons/${it}.svg`} alt="" style={{ "--swatch": swatchOf(a, dark) }} />
+              </button>
+            );
+          })}
+        </div>
+      ))}
+      <div className="group settings">
+        <Switch
+          label="跟随主题色"
+          sub="更换主题色时，图标换成相同的颜色"
+          on={follows !== null}
+          onChange={(on) => {
+            const base = baseOf(icon ?? "emerald-dark");
+            show(`${color}-${base}`, on ? base : null);
+          }}
+        />
+      </div>
+      {app === "android" && <p className="group-note">离开 NextTodo 后更换图标，部分桌面会将它移到别处</p>}
     </>
   );
 }

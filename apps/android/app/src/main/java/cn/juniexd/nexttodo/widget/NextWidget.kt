@@ -50,8 +50,8 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.TextDecoration
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import cn.juniexd.nexttodo.AppActivity
 import cn.juniexd.nexttodo.Changes
-import cn.juniexd.nexttodo.MainActivity
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.QuickAddActivity
 import cn.juniexd.nexttodo.Server
@@ -88,7 +88,7 @@ private val OccurrenceKey = ActionParameters.Key<String>("occurrence")
 
 /** Opens the app at `nexttodo://…`, which the web app reads (`apps/web/src/mobile.ts`). */
 internal fun open(context: Context, url: String) =
-    actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url), context, MainActivity::class.java))
+    actionStartActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url), context, AppActivity::class.java))
 
 /** The home-screen widget: what can be done now. See docs/android/widgets.md#小组件. */
 class NextWidget : GlanceAppWidget() {

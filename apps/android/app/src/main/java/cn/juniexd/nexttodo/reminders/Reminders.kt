@@ -14,9 +14,9 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.ui.graphics.toArgb
+import cn.juniexd.nexttodo.AppActivity
 import cn.juniexd.nexttodo.Channels
 import cn.juniexd.nexttodo.Due
-import cn.juniexd.nexttodo.MainActivity
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.covers
@@ -442,7 +442,7 @@ object Reminders {
     private fun post(context: Context, d: Digest, hide: Boolean) {
         val title = "今天还有 ${d.tasks.size} 项未完成"
         val body = if (hide) "" else d.tasks.joinToString("、") { it.title }
-        val home = Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://home"), context, MainActivity::class.java)
+        val home = Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://home"), context, AppActivity::class.java)
         val notification = Notification.Builder(context, Channels.DIGEST)
             .setSmallIcon(R.drawable.ic_stat_nexttodo)
             .setColor(Widget.palettes(context).light.primary.toArgb())
@@ -459,7 +459,7 @@ object Reminders {
 
     private fun post(context: Context, r: Reminder, quiet: Boolean, again: Boolean) {
         val uri = Uri.parse("nexttodo://task/${r.task}")
-        val open = PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val open = PendingIntent.getActivity(context, 0, Intent(Intent.ACTION_VIEW, uri, context, AppActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val builder = Notification.Builder(context, if (quiet) Channels.DUE_QUIET else Channels.DUE)
             .setSmallIcon(R.drawable.ic_stat_nexttodo)
             .setColor(Widget.palettes(context).light.primary.toArgb())

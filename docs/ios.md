@@ -29,6 +29,14 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 和 [Android](android.md#扫码连接) 相同，扫码页是原生的 `ScanViewController`：AVFoundation 识别二维码（`AVCaptureMetadataOutput`），取景画面随屏幕转向。相机权限的说明是“拍照后加为事项的附件，或扫码连接电脑”。拒绝后扫码页同样写“无法使用相机”和“打开设置”，没有相机时（模拟器）只写“无法使用相机”；在系统设置里改了相机权限，iOS 会结束 App，回来时重新打开。
 
+## App 图标
+
+[换图标](ui.md#换图标)用 iOS 的备用图标：默认的翡翠绿深色底是 `AppIcon`，另外 15 个是素材库里的 `AppIcon-<颜色>-<底>`（如 `AppIcon-blue-white`），各是一张 1024 的方形图，由 `apps/web/scripts/icons.js` 生成；构建设置 `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS` 把它们都编进 App。
+
+- 用 `setAlternateIconName` 换，现在的图标从 `alternateIconName` 读，不另外存。和现在的一样时不换，免得系统白弹一次提示。
+- 换的时候系统弹出“你已更改“NextTodo”的图标。”，App 去不掉，提示关掉前页面不响应。
+- 只有 App 活跃时能换：在后台或前面有系统弹窗（比如通知权限的询问）时换会失败。所以跟随主题色时，App 不活跃就先不换，等它回到活跃（Capacitor 的 `appStateChange`）再按当时的主题色换。
+
 ## 提醒
 
 网页算出提醒，交给原生排定，和 [Android](android/reminders.md) 相同：同样的时机、同样的列表（`setReminders`）。不同在于到点由系统弹出，App 不用运行，原生不用闹钟：
