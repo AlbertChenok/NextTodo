@@ -23,6 +23,7 @@ import type { Effect } from "../api/types/Effect";
 import type { Folder } from "../api/types/Folder";
 import type { Link } from "../api/types/Link";
 import type { MutationId } from "../api/types/MutationId";
+import type { Share } from "../api/types/Share";
 import type { Suggestion } from "../api/types/Suggestion";
 import type { Task } from "../api/types/Task";
 import type { User } from "../api/types/User";
@@ -34,8 +35,9 @@ import type { Copy, Pending, Saved } from "./store";
 /** How copies are kept: one more each time a copy an earlier version kept may lack what that version
  * could not read; such a copy is downloaded afresh (docs/web.md#同步). 2: a time of a repeating task
  * done again on the same due date keeps a record each time, of which an earlier version kept one. 3: the
- * settings that go with the account (docs/ui/settings.md#跟着账号的设置), which an earlier version let by. */
-export const COPY_FORMAT = 3;
+ * settings that go with the account (docs/ui/settings.md#跟着账号的设置), which an earlier version let by. 4: who
+ * can only view a shared folder (docs/design/sharing.md), which an earlier version let by too. */
+export const COPY_FORMAT = 4;
 
 let opened: Promise<IDBPDatabase> | undefined;
 export const db = () =>
@@ -136,13 +138,15 @@ const pendingOf = (p: Pending): Pending => ({
 
 type SavedFolder = Omit<Folder, "color" | "icon"> & Partial<Pick<Folder, "color" | "icon">>;
 type SavedCompletion = Omit<Completion, "again"> & Partial<Pick<Completion, "again">>;
+type SavedShare = Omit<Share, "viewers"> & Partial<Pick<Share, "viewers">>;
 type SavedEffect =
-  | Exclude<Effect, { kind: "folder" | "completion" | "task" }>
+  | Exclude<Effect, { kind: "folder" | "completion" | "task" | "share" }>
+  | ({ kind: "share" } & Change<SavedShare>)
   | ({ kind: "task" } & Change<SavedTask>)
   | ({ kind: "folder" } & Change<SavedFolder>)
   | ({ kind: "completion" } & Link<SavedCompletion>);
-type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs"> &
-  Partial<Pick<Copy["base"], "attachments" | "ai_jobs">> & { tasks: SavedTask[]; folders: SavedFolder[]; completions?: SavedCompletion[] };
+type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares"> &
+  Partial<Pick<Copy["base"], "attachments" | "ai_jobs">> & { tasks: SavedTask[]; folders: SavedFolder[]; completions?: SavedCompletion[]; shares: SavedShare[] };
 
 /** A copy as an earlier version may have saved it: without what came later. */
 type SavedCopy = Omit<Copy, "base" | "log"> & {
@@ -164,10 +168,12 @@ type SavedCopy = Omit<Copy, "base" | "log"> & {
  * folders kept nor for those its log of changes brings back when one is undone; nor was a task given
  * up, in the log too. A record kept while a
  * time had only its latest is that time's first, in the log too. Due dates, of tasks and AI's
- * suggestions, in the log too, are as they are now. */
+ * suggestions, in the log too, are as they are now. Before members could only view a shared folder,
+ * none could, in the log too. */
 function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
   const looked = (f: SavedFolder): Folder => ({ ...f, color: f.color ?? null, icon: f.icon ?? null });
   const recorded = (c: SavedCompletion): Completion => ({ ...c, again: c.again ?? 0 });
+  const shared = (s: SavedShare): Share => ({ ...s, viewers: s.viewers ?? [] });
   const kept = {
     folders: saved.base.folders.map(looked),
     attachments: saved.base.attachments ?? [],
@@ -189,10 +195,12 @@ function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
             ? { ...e, before: e.before && jobOf(e.before), after: e.after && jobOf(e.after) }
             : e.kind === "completion"
               ? { ...e, before: e.before && recorded(e.before), after: e.after && recorded(e.after) }
-              : e,
+              : e.kind === "share"
+                ? { ...e, before: e.before && shared(e.before), after: e.after && shared(e.after) }
+                : e,
     ),
   ]);
-  return { ...saved, base: { ...saved.base, ...kept, tasks: saved.base.tasks.map(taskOf) }, log };
+  return { ...saved, base: { ...saved.base, ...kept, tasks: saved.base.tasks.map(taskOf), shares: saved.base.shares.map(shared) }, log };
 }
 
 export interface Saver {

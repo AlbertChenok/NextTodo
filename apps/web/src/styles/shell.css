@@ -34,7 +34,7 @@
 .cal-hero { padding-bottom: 4px; }
 .cal-hero .cal-bar { flex: 1; min-width: 0; margin: 0; }
 @media (pointer: coarse) { .cal-hero .turn { display: none; } }
-.select-text { display: inline-flex; align-items: center; gap: 2px; padding: 0 6px 0 10px; }
+.text-btn.select-text { display: inline-flex; align-items: center; gap: 2px; padding: 0 6px 0 10px; }
 /* A long name breaks anywhere, before it would push the buttons beside it off the screen. */
 .large-title { margin: 0; font-size: 32px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; min-width: 0; overflow-wrap: anywhere; }
 .subtitle { margin: 4px 16px 6px; font-size: 15px; color: var(--on-surface-variant); }

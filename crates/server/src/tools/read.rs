@@ -57,8 +57,9 @@ fn counts(b: &Board, f: Option<FolderId>) -> (String, usize, usize) {
 /// Who shares a folder with whom, in words and data.
 fn shared(b: &Board, share: &Share) -> (String, Value) {
     let owner = usernames(b, std::slice::from_ref(&share.owner))[0];
-    let members = usernames(b, &share.members);
-    (format!("共享人 {owner}，成员 {}", members.join("、")), json!({ "owner": owner, "members": members }))
+    let (members, viewers) = (usernames(b, &share.members), usernames(b, &share.viewers));
+    let listed: Vec<String> = members.iter().map(|m| if viewers.contains(m) { format!("{m}（只能看）") } else { m.to_string() }).collect();
+    (format!("共享人 {owner}，成员 {}", listed.join("、")), json!({ "owner": owner, "members": members, "viewers": viewers }))
 }
 
 pub fn tree(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
@@ -85,6 +86,7 @@ pub fn tree(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
             line += &format!(" · {said}");
             v["owner"] = share["owner"].clone();
             v["members"] = share["members"].clone();
+            v["viewers"] = share["viewers"].clone();
         }
         lines.push(line);
         data.push(v);
@@ -103,6 +105,7 @@ pub fn list(c: &Connection, cx: &Cx, a: ListArgs) -> Result<Output, ApiError> {
         lines.push(format!("  {said}"));
         data["owner"] = share["owner"].clone();
         data["members"] = share["members"].clone();
+        data["viewers"] = share["viewers"].clone();
     }
     // The AI jobs here: an agent reading the folder sees that more is on its way, or failed.
     let mut jobs = serde_json::Map::new();

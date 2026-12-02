@@ -75,7 +75,8 @@ export function Description({
   source: string;
   /** The task's. */
   attachments: Attachment[];
-  onChange(source: string): void;
+  /** None where the task can't be changed: its checklist doesn't tick. */
+  onChange?: (source: string) => void;
   onAttachment(a: Attachment): void;
 }) {
   if (!source.trim()) return <p className="muted">暂无描述</p>;
@@ -112,7 +113,7 @@ export function Description({
               className={`ck${checked ? " on" : ""}`}
               onClick={(e) => {
                 // The box ticks it; the text is for editing, as the rest.
-                if (!(e.target instanceof Element && e.target.closest(".box"))) return;
+                if (!onChange || !(e.target instanceof Element && e.target.closest(".box"))) return;
                 e.stopPropagation();
                 onChange(toggleLine(source, line));
               }}

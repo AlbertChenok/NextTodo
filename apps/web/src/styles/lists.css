@@ -40,7 +40,8 @@
 .check.dropped { background: var(--outline); border-color: var(--outline); color: var(--surface); }
 .check.pop { animation: pop .35s var(--ease); }
 @keyframes pop { 40% { transform: scale(1.22); } }
-@media (hover: hover) { .check.ready:hover { color: var(--primary); } }
+@media (hover: hover) { .check.ready:not(:disabled):hover { color: var(--primary); } }
+.check:disabled { cursor: default; }
 .check.lg { width: 30px; height: 30px; }
 
 .task-main { min-width: 0; flex: 1; display: block; text-align: left; }
@@ -312,6 +313,7 @@ label.row { cursor: pointer; }
 /* React Flow turns off pointer events on nodes it has no handlers for; the tasks handle their own. */
 .react-flow__node .node { pointer-events: auto; }
 .react-flow__edge { cursor: pointer; transition: opacity .2s; }
+.react-flow.viewing .react-flow__edge { cursor: default; }
 .react-flow__edge-path { fill: none; stroke: var(--outline); stroke-opacity: .55; stroke-width: 1.6; }
 .react-flow__edge.hl .react-flow__edge-path { stroke: var(--primary); stroke-opacity: 1; stroke-width: 2.2; }
 .react-flow__edge.dim { opacity: .2; }

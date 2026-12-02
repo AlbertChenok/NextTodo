@@ -87,8 +87,8 @@ pub(super) fn check_assignees(space: &Space, users: &[String]) -> Result<(), Api
     if !space.shared() {
         return Err(ApiError::invalid("只有共享的文件夹里的事项能设负责人", Some("assignees".into())));
     }
-    if !users.iter().all(|u| space.sees(u)) {
-        return Err(ApiError::invalid("负责人须是这个文件夹的共享人或成员", Some("assignees".into())));
+    if !users.iter().all(|u| space.edits(u)) {
+        return Err(ApiError::invalid("负责人须是这个文件夹的共享人或可编辑的成员", Some("assignees".into())));
     }
     Ok(())
 }

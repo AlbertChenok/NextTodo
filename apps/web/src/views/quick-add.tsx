@@ -181,7 +181,7 @@ export function QuickAdd({
       : target !== undefined
         ? target
         : on === undefined || filtered
-          ? (board.folderTree().find((f) => listed.includes(f)) ?? null)
+          ? (board.folderTree().find((f) => listed.includes(f) && board.editable(f)) ?? null)
           : null;
   const when = on && `${formatDay(day(on).getTime(), new Date())}${at ? ` ${at}` : ""}`;
   const area = useRef<HTMLTextAreaElement>(null);

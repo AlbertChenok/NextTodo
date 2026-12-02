@@ -1258,7 +1258,7 @@ mod tests {
 
         // Shared with the user, the folder itself is its owner's to restyle, and not shown as one to; what
         // is inside it is the user's too. Suggested all the same, it is left out, and the rest kept.
-        s.shares = vec![Share { folder_id: s.folders[0].id, owner: "alice".into(), members: vec!["me".into()] }];
+        s.shares = vec![Share { folder_id: s.folders[0].id, owner: "alice".into(), members: vec!["me".into()], viewers: vec![] }];
         s.people = vec![Person { id: "alice".into(), username: "alice".into(), display_name: "Alice".into() }];
         let (chat, shown) = prompt(&job(), s.clone(), "me", vec![]);
         let input: Value = serde_json::from_str(&chat.user).unwrap();
@@ -1279,7 +1279,7 @@ mod tests {
         );
         assert!(matches!(got.unwrap().as_slice(), [Suggestion::Style(r)] if r.style == s.folders[2].id));
         // The user's own, shared with others, is theirs.
-        s.shares[0] = Share { folder_id: s.folders[0].id, owner: "me".into(), members: vec!["alice".into()] };
+        s.shares[0] = Share { folder_id: s.folders[0].id, owner: "me".into(), members: vec!["alice".into()], viewers: vec![] };
         let (_, shown) = prompt(&job(), s, "me", vec![]);
         assert_eq!(parse(r#"{"suggestions": [{"folder": "/官网", "icon": "book", "reason": ""}]}"#, &shown).unwrap().len(), 1);
     }

@@ -5,8 +5,8 @@ use std::num::NonZeroU32;
 
 use nexttodo_core::board::Now;
 use nexttodo_core::model::{
-    AiJob, Attachment, Completion, Completions, Dependency, Effect, Folder, Holder, JobKind, JobState, JobText, RepeatFrom, SortKey, Task,
-    Updated,
+    AiJob, Attachment, Completion, Completions, Dependency, Effect, Folder, Holder, JobKind, JobState, JobText, RepeatFrom, Role, SortKey,
+    Task, Updated,
 };
 use nexttodo_core::ops::Op;
 
@@ -454,7 +454,7 @@ impl Cx<'_> {
                 let user = self.user;
                 self.delete_job(j, user)
             }
-            Op::ShareAdd { folder_id, username } => {
+            Op::ShareAdd { folder_id, username, role } => {
                 let (f, owner) = self.folder(*folder_id)?;
                 if owner != self.user {
                     return Err(ApiError::forbidden("只有共享人能添加成员"));
@@ -464,14 +464,26 @@ impl Cx<'_> {
                 if person.id == owner {
                     return Err(ApiError::invalid("不能共享给自己", Some("username".into())));
                 }
-                self.add_member(&f, &owner, person)
+                let id = person.id.clone();
+                self.add_member(&f, &owner, person)?;
+                match role {
+                    Some(Role::View) => self.set_role(&f, &owner, &id, Role::View),
+                    Some(Role::Edit) | None => Ok(()),
+                }
             }
             Op::ShareRemove { folder_id, user_id } => {
-                let (f, owner) = self.folder(*folder_id)?;
+                let (f, owner) = self.seen_folder(*folder_id)?;
                 if self.user != owner && self.user != user_id {
                     return Err(ApiError::forbidden("只有共享人能移除成员"));
                 }
                 self.remove_member(&f, &owner, user_id)
+            }
+            Op::ShareRole { folder_id, user_id, role } => {
+                let (f, owner) = self.folder(*folder_id)?;
+                if owner != self.user {
+                    return Err(ApiError::forbidden("只有共享人能改成员的权限"));
+                }
+                self.set_role(&f, &owner, user_id, *role)
             }
             Op::PrefsSet { reminders, accent, time_grid, holidays, task_colors, keep_done, add_to, tidy_prompts, if_unset } => {
                 let before = store::prefs(self.c, self.user)?;

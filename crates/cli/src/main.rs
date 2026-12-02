@@ -375,7 +375,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Dep { command: Dep::Add { before, after } } => write("dep_add", json!({ "before": before, "after": after }), j),
         Command::Dep { command: Dep::Rm { before, after } } => write("dep_remove", json!({ "before": before, "after": after }), j),
         Command::Apply { file, dry_run } => write("apply", json!({ "plan": plan(&file)?, "dry_run": dry_run }), j),
-        Command::Share { folder, users } => write("share", json!({ "folder": folder, "users": users }), j),
+        Command::Share { folder, users, view } => write("share", json!({ "folder": folder, "users": users, "view": view }), j),
         Command::Unshare { folder, users } => write("unshare", json!({ "folder": folder, "users": users }), j),
         Command::Undo { batch } => write("undo", json!({ "batch": batch }), j),
         Command::Mcp => mcp(),

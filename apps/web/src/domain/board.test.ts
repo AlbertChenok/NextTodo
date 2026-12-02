@@ -14,7 +14,7 @@ interface Case {
   tasks: { id: string; folder?: string; key: string; done_at?: number; dropped?: boolean; start?: string; start_time?: string; due?: Task["due"]; completions?: Task["completions"]; assignees?: string[] }[];
   deps: [string, string][];
   /** People by username; the user is `me`. */
-  shares?: { folder: string; owner: string; members: string[] }[];
+  shares?: { folder: string; owner: string; members: string[]; viewers?: string[] }[];
   /** The times repeating tasks were done, the task by name. */
   completions?: { task: string; due: string; done: string; again?: number }[];
   expect: {
@@ -82,7 +82,7 @@ function snapshot(c: Case, id: (name: string) => string): Snapshot {
     updated_via: null,
   }));
   const dependencies = c.deps.map(([b, a]) => ({ before: id(b), after: id(a), created_at: 0 }));
-  const shares = (c.shares ?? []).map((sh) => ({ folder_id: id(sh.folder), owner: id(sh.owner), members: people(sh.members) }));
+  const shares = (c.shares ?? []).map((sh) => ({ folder_id: id(sh.folder), owner: id(sh.owner), members: people(sh.members), viewers: people(sh.viewers ?? []) }));
   const usernames = [...new Set(["me", ...(c.shares ?? []).flatMap((sh) => [sh.owner, ...sh.members])])].sort();
   const completions = (c.completions ?? []).map((r) => ({ task_id: id(r.task), due: r.due, done: r.done, again: r.again ?? 0 }));
   return { folders, tasks, dependencies, completions, attachments: [], ai_jobs: [], shares, people: usernames.map((u) => ({ id: id(u), username: u, display_name: u })), prefs: {} };

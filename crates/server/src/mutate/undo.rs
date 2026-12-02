@@ -3,8 +3,8 @@
 use std::collections::{BTreeSet, HashSet};
 
 use nexttodo_core::model::{
-    AiJob, Attachment, AttachmentId, Change, Completions, Due, Effect, Folder, FolderId, Holder, JobState, Link, MutationId, Share, Task,
-    TaskId,
+    AiJob, Attachment, AttachmentId, Change, Completions, Due, Effect, Folder, FolderId, Holder, JobState, Link, MutationId, Role, Share,
+    Task, TaskId,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -121,7 +121,7 @@ impl Cx<'_> {
             Change::Created(s) | Change::Deleted(s) | Change::Updated { before: s, .. } => s.owner.clone(),
         };
         if all.iter().any(|e| matches!(e, Effect::Share(c) if owner(c) != self.user)) {
-            return Err(ApiError::forbidden("只有共享人能添加或移除成员"));
+            return Err(ApiError::forbidden("只有共享人能添加、移除成员或改权限"));
         }
         let of_job = |a: &Attachment| matches!(a.holder, Holder::Job(_));
         let jobs: BTreeSet<AttachmentId> = all
@@ -369,20 +369,30 @@ impl Cx<'_> {
                 // settings (docs/ui/settings.md#跟着账号的设置).
                 Effect::AiJob(Change::Updated { .. }) | Effect::Person(_) | Effect::Prefs(_) => {}
                 Effect::Share(change) => {
-                    let (folder, b, a) = match change {
-                        Change::Created(a) => (a.folder_id, Vec::new(), a.members),
-                        Change::Updated { before, after } => (before.folder_id, before.members, after.members),
-                        Change::Deleted(b) => (b.folder_id, b.members, Vec::new()),
+                    let unshared = |s: &Share| Share { members: Vec::new(), viewers: Vec::new(), ..s.clone() };
+                    let (b, a) = match change {
+                        Change::Created(a) => (unshared(&a), a),
+                        Change::Updated { before, after } => (before, after),
+                        Change::Deleted(b) => (b.clone(), unshared(&b)),
                     };
-                    let Some((f, owner)) = self.visible_folder(folder)? else { continue };
-                    // Those it added go, and those it took off come back, as far as nothing has done so since.
-                    let now = store::members(self.c, folder)?;
-                    for user in a.iter().filter(|u| !b.contains(u) && now.contains(u)) {
+                    let Some((f, owner)) = self.visible_folder(b.folder_id)? else { continue };
+                    // Those it added go, those it took off come back as they were, and those whose role it
+                    // changed have it back, as far as nothing has done so since.
+                    let (now, viewing) = (store::members(self.c, f.id)?, store::viewers(self.c, f.id)?);
+                    let role = |user: &String| if b.viewers.contains(user) { Role::View } else { Role::Edit };
+                    for user in a.members.iter().filter(|u| !b.members.contains(u) && now.contains(u)) {
                         self.remove_member(&f, &owner, user)?;
                     }
-                    for user in b.iter().filter(|u| !a.contains(u) && !now.contains(u)) {
+                    for user in b.members.iter().filter(|u| !a.members.contains(u) && !now.contains(u)) {
                         let person = store::person(self.c, user)?;
                         self.add_member(&f, &owner, person)?;
+                        self.set_role(&f, &owner, user, role(user))?;
+                    }
+                    for user in b.members.iter().filter(|u| a.members.contains(u) && now.contains(u)) {
+                        let became = a.viewers.contains(user);
+                        if b.viewers.contains(user) != became && viewing.contains(user) == became {
+                            self.set_role(&f, &owner, user, role(user))?;
+                        }
                     }
                 }
             }

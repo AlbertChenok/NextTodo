@@ -121,8 +121,8 @@ pub struct Person {
     pub display_name: String,
 }
 
-/// A folder its owner shares with others, who see and change everything in it as the owner does
-/// (docs/design/sharing.md). One with no members is not shared.
+/// A folder its owner shares with others, who see everything in it, and but for its viewers change
+/// it as the owner does (docs/design/sharing.md). One with no members is not shared.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct Share {
@@ -130,6 +130,24 @@ pub struct Share {
     pub owner: String,
     /// User ids in order.
     pub members: Vec<String>,
+    /// Those of the members who can only view it, in order.
+    pub viewers: Vec<String>,
+}
+
+impl Share {
+    /// Whether `user` can change what is in it.
+    pub fn edits(&self, user: &str) -> bool {
+        self.owner == user || self.members.iter().any(|m| m == user) && !self.viewers.iter().any(|v| v == user)
+    }
+}
+
+/// What a member can do in a shared folder (docs/design/sharing.md).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Role {
+    Edit,
+    View,
 }
 
 /// `before` must be done before `after` can start.

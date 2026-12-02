@@ -31,7 +31,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 
 | 工具 | 命令行 | 参数 | 作用 |
 |---|---|---|---|
-| `tree` | `tree` | | 文件夹树，每个文件夹里（含子文件夹）的待办数和可做数；共享的文件夹注明成员，别人共享给我的列在后面 |
+| `tree` | `tree` | | 文件夹树，每个文件夹里（含子文件夹）的待办数和可做数；共享的文件夹注明成员（只能看的写明），别人共享给我的列在后面 |
 | `list` | `ls [文件夹] [--all] [--limit 条数]` | `folder?`、`all?`、`limit?` | 文件夹的子文件夹和事项，按[文件夹内顺序](design.md#排序)；默认不含已完成；文件夹里有 [AI 整理](ai.md)请求时开头注明；在共享的文件夹里时开头写共享人和成员 |
 | `next` | `next [--folder 路径…] [--limit 条数]` | `folders?`、`limit?` | 接下来：[我的事项](design/sharing.md)里可做的，按[接下来的顺序](design.md#排序)；给了 `folders` 只列这些文件夹（含子文件夹）里的，有 `/` 时就是全部 |
 | `agenda` | `agenda [--from 日期] [--days 天数] [--done] [--folder 路径…]` | `from?`、`days?`、`done?`、`folders?` | 日程：从 `from`（默认今天，可以早于今天）起几天（默认 7，最多 140）每天截止的[我的事项](design/sharing.md)，[重复](design/repeat.md#重复)事项以后的每一次也算，同[日历](design.md#日历)；前面另列截止日期在今天和 `from` 以前、还没完成的（`from` 以后的列在各自那天）；`done` 时每天另列截止在那天、已经完成或放弃的事项，和重复事项截止在那天的那一次的完成记录，同 App 日历在格子里写标题时；也写出这几天的[节日、节气和放假、补班](design/repeat.md#节日和放假)，写在日期后面，如“2027-02-05（明天，除夕，放假）：”，没有事项的日子只有这一行；`folders` 同 `next` |
@@ -62,7 +62,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `attach` | `attach <事项> <文件…> [--name 名称]` | `task`、`name`、`data`、`type?` | 给事项加一个附件：`data` 是文件内容的 base64，最多 20 MB；`type` 不给时按扩展名推断，推断不出是 `application/octet-stream`。命令行每个文件一个批次，`--name` 只能和一个文件一起给。原样保存，不压缩 |
 | `detach` | `detach <附件 ID…>` | `attachments` | 删除附件，可撤销 |
 | `apply` | `apply <文件或 -> [--dry-run]` | `plan`、`dry_run?` | 按[计划](#计划)批量新建文件夹、事项和依赖 |
-| `share` | `share <文件夹> <用户名…>` | `folder`、`users` | 共享人把文件夹共享给这些人，或添加成员 |
+| `share` | `share <文件夹> <用户名…> [--view]` | `folder`、`users`、`view?` | 共享人把文件夹共享给这些人，或添加成员；已是成员的改成这次的[权限](design/sharing.md)：默认可编辑，`view` 时只能看 |
 | `unshare` | `unshare <文件夹> [用户名…]` | `folder`、`users?` | 共享人移除这些成员，不写就是停止共享；成员不写用户名就是自己退出 |
 | `undo` | `undo <批次>` | `batch` | 撤销一个批次，撤销本身也是一个新批次；看得到全部改动、也有权做的批次才能撤销，别的成员的也行 |
 
@@ -169,8 +169,8 @@ $ nexttodo graph 工作
 | 工具 | 数据 |
 |---|---|
 | 事项 | `{id, number, title, status, folder}`；`status` 是 `ready`、`waiting`、`done`、`dropped`，`folder` 是路径；别人共享给我的文件夹里的事项另有 `owner`（共享人的用户名，引用写成 `@owner#number`），有负责人时另有 `assignees`（用户名）；`waiting_on`（还在等的前置数）、`unlocks`（解锁数）不为 0 时才有，`start`、`due`、`due_after`（同 API 的写法 `{days, time, reminders}`）、`start_reminders`、`remind_at`（同 API）、`done_at`、`completions`（`{count, last}`，重复的事项完成过时）有值时才有 |
-| `tree` | `[{path, name, depth, pending, ready}]`，先序排列，第一项是根目录，别人共享给我的文件夹在最后；共享的文件夹另有 `owner` 和 `members`（用户名），设了颜色或图标的另有 `color`、`icon` |
-| `list` | `{folder, folders: [{path, name, pending, ready}], tasks: [事项], total}`，`total` 是没截断时的事项数；有 AI 整理请求时另有 `jobs: {waiting, running, failed, ready}`，只含不为 0 的；在共享的文件夹里时另有 `owner` 和 `members` |
+| `tree` | `[{path, name, depth, pending, ready}]`，先序排列，第一项是根目录，别人共享给我的文件夹在最后；共享的文件夹另有 `owner`、`members` 和其中只能看的 `viewers`（用户名），设了颜色或图标的另有 `color`、`icon` |
+| `list` | `{folder, folders: [{path, name, pending, ready}], tasks: [事项], total}`，`total` 是没截断时的事项数；有 AI 整理请求时另有 `jobs: {waiting, running, failed, ready}`，只含不为 0 的；在共享的文件夹里时另有 `owner`、`members` 和 `viewers` |
 | `next` | `{tasks: [事项], total}`；有前置或后续的事项另有 `step: [2, 5]`（第几步、共几步）；要赶[后续的截止](design/dates.md#后续的截止)的另有 `due_by: {date, time?, number, title}`（那一项的截止和编号、标题）；我的事项里有还没到开始时间的，或者有后续没结束的[重复事项](design/repeat.md#重复)这一次还没开始的（包括交给别人的，它开始时，前面的事项要赶的截止可能变），另有 `next_start`：其中最早的那个时刻（`2026-11-14` 或 `2026-11-14 09:30`），到时列表、顺序或 `due_by` 可能变，可以再取一次；它不受 `folders` 和 `limit` 限制 |
 | `agenda` | `{overdue: [事项], days: [{date, tasks: [事项], done?: [事项]}], marks}`：`overdue` 是截止日期在今天和 `from` 以前、还没完成的，按截止时间；`days` 只有有事项的日子，按日期；`done` 只在给了 `done` 时有，那天没有就不写，按截止时间，完成记录另有 `done_on`（那一次完成的日期）；每天里有具体时间的按时间排在前面；重复事项以后的一次另有 `later: true`，它的 `due` 仍是现在这一次的；`marks` 是这几天里有节日、节气或放假、补班的日子，`{date, festival?, term?, holiday?}`，按日期，`holiday` 是 `off`（放假）或 `work`（补班），不受 `folders` 限制 |
 | `show` | 事项加上 `created_at, updated_at`；`description`、`created_by`、`updated_by`（用户名，自己时没有）、`created_via`、`updated_via`（令牌名，没用令牌时没有）、`before: [事项]`、`after: [事项]` 有内容时才有 |
@@ -201,6 +201,7 @@ $ nexttodo graph 工作
 | `attachment_renamed` | `attachment`；`name`：新名称 |
 | `attachment_moved` | `attachment`；`task`：移到的事项编号，移回 AI 整理请求的是 `null` |
 | `member_added`、`member_removed` | `folder`：路径；`user`：用户名 |
+| `member_role` | `folder`：路径；`user`：用户名；`role`：`edit`（可编辑）或 `view`（只能看） |
 | `person_renamed` | `user`：用户名；`name`：新的显示名 |
 | `dep_added`、`dep_removed` | `before`、`after`：编号 |
 | `job_created`、`job_started`、`job_retried`、`job_ready`、`job_deleted` | `job`：请求 ID |

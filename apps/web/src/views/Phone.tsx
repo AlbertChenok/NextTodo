@@ -244,10 +244,16 @@ function FolderScreen({ folder, anim, now }: { folder: FolderId | null; anim: st
   const nav = f && <Back to={folderUrl(f.parent_id)} label={f.parent_id ? board.folderName(f.parent_id) : "文件夹"} />;
   const batch = useBatch();
   const graph = f !== null && view === "graph";
-  const by = f && sharer(board, f.id);
+  // Only to view: said over its subfolders' titles too (docs/ui/sharing.md).
+  const viewing = !board.editable(folder);
+  const by = f && (sharer(board, f.id) ?? (viewing ? board.ownerOf(f.id) : null));
   return (
-    <Screen title={title} nav={nav} anim={anim} fill={graph} choosing={batch.on} after={!graph && !batch.on && <QuickAdd folder={folder} />}>
-      {by && <p className="over-title">{board.name(by)} 共享</p>}
+    <Screen title={title} nav={nav} anim={anim} fill={graph} choosing={batch.on} after={!graph && !batch.on && !viewing && <QuickAdd folder={folder} />}>
+      {by && (
+        <p className="over-title">
+          {board.name(by)} 共享{viewing && " · 只能看"}
+        </p>
+      )}
       <div className="hero">
         <h1 className="large-title">
           {styled(board, folder) && <FolderGlyph board={board} id={folder} size={28} className="title-ic" />}

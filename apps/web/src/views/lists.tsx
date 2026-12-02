@@ -247,8 +247,8 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
   );
 }
 
-/** The folders in `folder`, which can be dragged into another order or into one another; in the root,
- * also a row to make one. */
+/** The folders in `folder`, which can be dragged into another order or into one another unless it is
+ * shared with the user only to view; in the root, also a row to make one. */
 function FolderList({ folder, folders }: { folder: FolderId | null; folders: Folder[] }) {
   const { board } = useView();
   const [, navigate] = useLocation();
@@ -260,6 +260,7 @@ function FolderList({ folder, folders }: { folder: FolderId | null; folders: Fol
     drop: (from, to) => place(folders[from].id, folder, folders.filter((_, i) => i !== from)[to]?.id ?? null),
     canInto: (from, into) => into !== folder && board.canMove(folders[from].id, into),
     into: (from, into) => place(folders[from].id, into, null),
+    off: !board.editable(folder),
   });
   return (
     <div className="group reorderable" ref={list}>

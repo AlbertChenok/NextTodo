@@ -13,7 +13,8 @@ type Case = {
   name: string;
   me?: string;
   folders?: [string, string | null][];
-  shares?: [string, string, string[]][];
+  /** Folder, owner, members, those of them who can only view it. */
+  shares?: [string, string, string[], string[]?][];
   tasks?: ([string, string | null] | [string, string | null, string[]])[];
   deps?: [string, string][];
   attachments?: [string, string][];
@@ -74,7 +75,7 @@ function given(c: Case): Data {
       created_at: 0,
       updated_at: 0,
     })),
-    shares: (c.shares ?? []).map(([folder_id, owner, members]) => ({ folder_id, owner, members: members.toSorted() })),
+    shares: (c.shares ?? []).map(([folder_id, owner, members, viewers = []]) => ({ folder_id, owner, members: members.toSorted(), viewers: viewers.toSorted() })),
     people: ["alice", "bob", "carol"].map((id) => ({ id, username: id, display_name: id })),
     prefs: {},
   });

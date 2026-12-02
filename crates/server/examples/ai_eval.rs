@@ -415,7 +415,7 @@ fn snapshot(input: &Value) -> Snapshot {
         .map(|f| json!({ "id": f, "parent_id": null, "name": "共享", "sort_key": "a0", "created_at": 0, "updated_at": 0 }))
         .collect();
     let members: Vec<String> = people.iter().map(|p| user(p)).filter(|u| u != ME).collect();
-    let shares: Vec<Value> = folder.iter().map(|f| json!({ "folder_id": f, "owner": ME, "members": members })).collect();
+    let shares: Vec<Value> = folder.iter().map(|f| json!({ "folder_id": f, "owner": ME, "members": members, "viewers": [] })).collect();
     let persons: Vec<Value> =
         people.iter().map(|p| json!({ "id": user(p), "username": p["username"], "display_name": p["name"] })).collect();
     let open: Vec<&Value> = input["open_tasks"].as_array().into_iter().flatten().collect();
@@ -782,7 +782,7 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
             let next = paths.len() + 1000;
             let f = paths.entry(full.clone()).or_insert_with(|| {
                 if let (Some(owner), None) = (owner, &parent) {
-                    shares.push(json!({ "folder_id": id(next), "owner": owner, "members": [ME] }));
+                    shares.push(json!({ "folder_id": id(next), "owner": owner, "members": [ME], "viewers": [] }));
                 }
                 folders
                     .push(json!({ "id": id(next), "parent_id": parent, "name": name, "sort_key": "a0", "created_at": 0, "updated_at": 0 }));

@@ -52,7 +52,8 @@ export function FolderPicker({
       </button>
     );
   };
-  const tree = board.folderTree();
+  // Those it can be put in: not where the user can only view (docs/ui/sharing.md).
+  const tree = board.folderTree().filter((f) => board.editable(f));
   const theirs = tree.filter((f) => board.ownerOf(f) !== board.me);
   return (
     <Modal title={{ add: "添加到", move: "移动到", note: "选择文件夹" }[mode]} onClose={onClose}>

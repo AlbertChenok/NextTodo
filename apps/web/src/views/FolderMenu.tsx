@@ -128,6 +128,9 @@ export function useTidy(): { start(folder: FolderId | null, from?: Pick<AiJob, "
   const { user, store } = useSession();
   const [, navigate] = useLocation();
   const [asking, setAsking] = useState<{ folder: FolderId | null; text: string; from?: Pick<AiJob, "id" | "updated_at"> } | null>(null);
+  const { board } = useView();
+  // Not for a folder shared with the user only to view from now on.
+  if (asking && !board.editable(asking.folder)) setAsking(null);
   const start = async (folder: FolderId | null, from?: Pick<AiJob, "id" | "text" | "updated_at">) => {
     const board = store.getView().board;
     const tasks = board.contents(folder).length > 0;
@@ -242,12 +245,12 @@ function TidyRequest({ initial, onSubmit, onClose }: { initial: string; onSubmit
   );
 }
 
-type FolderActions = { create: MenuItem; tidy: MenuItem; note: MenuItem; rest: MenuItem[]; panel: ReactNode };
+type FolderActions = { editing: { create: MenuItem; tidy: MenuItem; note: MenuItem } | null; rest: MenuItem[]; panel: ReactNode };
 
 /** The actions on `folder`, and the panel that moving, tidying or sharing it opens: making a folder in
- * it, the two of AI, and the rest; in the root, no more; in a folder someone shares with the user, not
- * changing that folder itself, which is its owner's to do. None for a folder deleted meanwhile, say on
- * another device. */
+ * it and the two of AI, unless it is shared with the user only to view, and the rest; in the root, no
+ * more; in a folder someone shares with the user, not changing that folder itself, which is its
+ * owner's to do. None for a folder deleted meanwhile, say on another device. */
 function useFolderActions(folder: FolderId | null): FolderActions | null {
   const commit = useCommit();
   const undo = useUndo();
@@ -273,7 +276,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
         {note.panel}
       </>
     );
-    return { create: { icon: FolderPlus, label: "新建文件夹", onSelect: () => newFolder(null) }, ...ai, rest: [], panel };
+    return { editing: { create: { icon: FolderPlus, label: "新建文件夹", onSelect: () => newFolder(null) }, ...ai }, rest: [], panel };
   }
   const f = board.folder(folder);
   if (!f) return null;
@@ -296,20 +299,26 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
 
   const theirs = sharer(board, f.id);
   const copying = { icon: Copy, label: "复制…", onSelect: () => void copy(f) };
+  const viewing = !board.editable(f.id);
+  if (viewing && (moving || styling)) {
+    setMoving(false);
+    setStyling(false);
+  }
   return {
-    create: { icon: FolderPlus, label: "新建子文件夹", onSelect: () => newFolder(f.id) },
-    ...ai,
+    editing: viewing ? null : { create: { icon: FolderPlus, label: "新建子文件夹", onSelect: () => newFolder(f.id) }, ...ai },
     rest: [
       ...(shareable(board, f.id) && !inLocalMode() ? [{ icon: Users, label: "共享…", onSelect: () => setSharing(true) }] : []),
       ...(theirs
         ? [copying]
-        : [
-            { icon: Pencil, label: "重命名", onSelect: rename },
-            { icon: Palette, label: "颜色和图标…", onSelect: () => setStyling(true) },
-            copying,
-            { icon: FolderInput, label: "移动到…", onSelect: () => setMoving(true) },
-            { icon: Trash2, label: "删除文件夹", danger: true, onSelect: remove },
-          ]),
+        : viewing
+          ? []
+          : [
+              { icon: Pencil, label: "重命名", onSelect: rename },
+              { icon: Palette, label: "颜色和图标…", onSelect: () => setStyling(true) },
+              copying,
+              { icon: FolderInput, label: "移动到…", onSelect: () => setMoving(true) },
+              { icon: Trash2, label: "删除文件夹", danger: true, onSelect: remove },
+            ]),
     ],
     panel: (
       <>
@@ -332,16 +341,19 @@ export function FolderMenu({ folder }: { folder: FolderId | null }) {
   const { board } = useView();
   const batch = useBatch();
   if (!actions) return null;
-  const { create, tidy, note, rest, panel } = actions;
+  const { editing, rest, panel } = actions;
   const choose = () => (board.contents(folder).length ? batch.start() : snack("这里没有事项"));
+  const items = [...(editing ? [editing.create, editing.note, { icon: ListChecks, label: "批量操作", onSelect: choose }] : []), ...rest];
   return (
     <>
-      <Tip label={tidy.label}>
-        <button className="icon-btn" onClick={tidy.onSelect}>
-          <Icon of={tidy.icon} />
-        </button>
-      </Tip>
-      <MenuButton label="文件夹操作" items={[create, note, { icon: ListChecks, label: "批量操作", onSelect: choose }, ...rest]} />
+      {editing && (
+        <Tip label={editing.tidy.label}>
+          <button className="icon-btn" onClick={editing.tidy.onSelect}>
+            <Icon of={editing.tidy.icon} />
+          </button>
+        </Tip>
+      )}
+      {items.length > 0 && <MenuButton label="文件夹操作" items={items} />}
       {panel}
     </>
   );
@@ -350,7 +362,7 @@ export function FolderMenu({ folder }: { folder: FolderId | null }) {
 /** Right-clicking `children`, a row standing for the folder (`null` for the root), opens its menu. */
 export function FolderContextMenu({ folder, children }: { folder: FolderId | null; children: ReactElement }) {
   const actions = useFolderActions(folder);
-  const items = actions ? [actions.create, actions.tidy, actions.note, ...actions.rest] : [];
+  const items = actions ? [...(actions.editing ? [actions.editing.create, actions.editing.tidy, actions.editing.note] : []), ...actions.rest] : [];
   return (
     <>
       <ContextMenu items={items}>{children}</ContextMenu>

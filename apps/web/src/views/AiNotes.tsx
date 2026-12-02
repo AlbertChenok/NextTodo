@@ -171,6 +171,9 @@ export function AiNotes() {
 export function useAiNote(folder: FolderId | null): { start(): void; panel: ReactNode } {
   const { notes, load } = useNotes();
   const [open, setOpen] = useState(false);
+  const { board } = useView();
+  // Not for a folder shared with the user only to view from now on.
+  if (open && !board.editable(folder)) setOpen(false);
   const start = () => void load().then(setOpen);
   return { start, panel: open && notes && <NoteEditor folder={folder} notes={notes} onClose={() => setOpen(false)} /> };
 }

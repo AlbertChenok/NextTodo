@@ -209,6 +209,7 @@ enum Kind {
     JobDeleted,
     MemberAdded,
     MemberRemoved,
+    MemberRole,
     PersonRenamed,
 }
 
@@ -244,6 +245,7 @@ impl Kind {
             Kind::JobDeleted => ("移除 AI 整理请求", "移除 AI 整理请求", "条"),
             Kind::MemberAdded => ("添加成员", "添加成员", "人"),
             Kind::MemberRemoved => ("移除成员", "移除成员", "人"),
+            Kind::MemberRole => ("改成员的权限", "改权限", "人"),
             Kind::PersonRenamed => ("用户改名", "改名", "人"),
         }
     }
@@ -276,6 +278,7 @@ impl Kind {
             | Kind::JobFailed
             | Kind::JobReady
             | Kind::JobRetried
+            | Kind::MemberRole
             | Kind::PersonRenamed => LogChange::Updated,
         }
     }
@@ -311,6 +314,7 @@ impl Kind {
             Kind::JobDeleted => "job_deleted",
             Kind::MemberAdded => "member_added",
             Kind::MemberRemoved => "member_removed",
+            Kind::MemberRole => "member_role",
             Kind::PersonRenamed => "person_renamed",
         }
     }
@@ -476,10 +480,13 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             found
         }
         Effect::Share(change) => {
-            let (folder, before, after) = match change {
-                Change::Created(a) => (a.folder_id, &[][..], &a.members[..]),
-                Change::Updated { before, after } => (before.folder_id, &before.members[..], &after.members[..]),
-                Change::Deleted(b) => (b.folder_id, &b.members[..], &[][..]),
+            let none = (&[][..], &[][..]);
+            let (folder, (before, viewed), (after, viewing)) = match change {
+                Change::Created(a) => (a.folder_id, none, (&a.members[..], &a.viewers[..])),
+                Change::Updated { before: b, after: a } => {
+                    (b.folder_id, (&b.members[..], &b.viewers[..]), (&a.members[..], &a.viewers[..]))
+                }
+                Change::Deleted(b) => (b.folder_id, (&b.members[..], &b.viewers[..]), none),
             };
             let path = n.path(Some(folder));
             let mut found = Vec::new();
@@ -487,6 +494,14 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
                 for u in people.iter().filter(|u| !other.contains(u)) {
                     found.push((kind, format!("{}（{path}）", n.person(u)), json!({ "folder": path, "user": n.username(u) })));
                 }
+            }
+            for u in after.iter().filter(|u| before.contains(u) && viewed.contains(u) != viewing.contains(u)) {
+                let (role, words) = if viewing.contains(u) { ("view", "只能看") } else { ("edit", "可编辑") };
+                found.push((
+                    Kind::MemberRole,
+                    format!("{} 改为{words}（{path}）", n.person(u)),
+                    json!({ "folder": path, "user": n.username(u), "role": role }),
+                ));
             }
             found
         }

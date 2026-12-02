@@ -146,7 +146,7 @@ tools! {
     Write "dep_remove"(DepArgs) => write::dep_remove, "删除一条依赖。";
     Write "attach"(AttachArgs) => write::attach, "给事项加一个附件，文件内容用 base64 给出，最多 20 MB，原样保存。";
     Destructive "detach"(DetachArgs) => write::detach, "删除附件。可用 undo 撤销。";
-    Write "share"(ShareArgs) => write::share, "把自己的文件夹共享给同一台服务器上的其他人，或添加成员：成员能查看和修改里面的一切。";
+    Write "share"(ShareArgs) => write::share, "把自己的文件夹共享给同一台服务器上的其他人，或添加成员、改成员的权限：默认能查看和修改里面的一切，view 时只能查看。";
     Destructive "unshare"(UnshareArgs) => write::unshare, "共享人移除成员，不写用户就是停止共享；成员不写用户就是自己退出共享。";
     Write "apply"(ApplyArgs) => write::apply, "按计划批量新建文件夹、事项和依赖，全部成功或全部不生效。新事项用 ref 互相引用，已有事项用编号。先用 dry_run 预览给用户看。";
     Write "undo"(UndoArgs) => write::undo, "撤销一个批次（批次号见写操作的结果或 log）。撤销本身也是一个新批次。看得到全部改动、也有权做的批次才能撤销。";

@@ -118,7 +118,7 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
     let shares: Vec<Value> = case
         .shares
         .iter()
-        .map(|sh| json!({ "folder_id": names.id(sh["folder"].as_str().unwrap()), "owner": names.id(sh["owner"].as_str().unwrap()), "members": people(names, &sh["members"]) }))
+        .map(|sh| json!({ "folder_id": names.id(sh["folder"].as_str().unwrap()), "owner": names.id(sh["owner"].as_str().unwrap()), "members": people(names, &sh["members"]), "viewers": people(names, &sh["viewers"]) }))
         .collect();
     let mut usernames = vec!["me"];
     for sh in &case.shares {

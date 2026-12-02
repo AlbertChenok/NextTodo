@@ -171,20 +171,22 @@ export function TaskRow({
   }, [leaving]);
   const choice = useChoice();
   const color = useTaskColor();
-  const choosing = !!batchable && choice.on;
+  // In a folder shared with the user only to view: opened, nothing more.
+  const viewing = !board.editable(t.folder_id);
+  const choosing = !!batchable && !viewing && choice.on;
   const chosen = choosing && choice.has(t.id);
   const inner = useRef<HTMLDivElement>(null);
   const [left] = useSwipeAction("left");
   const [right] = useSwipeAction("right");
   const act = (a: SwipeAction | null) => a && (() => (a === "done" ? actions.toggle(t) : actions.remove(t)));
-  const swiped = useSwipe(inner, choosing ? null : { left: act(left), right: act(right) });
+  const swiped = useSwipe(inner, choosing || viewing ? null : { left: act(left), right: act(right) });
   const { menu, picker } = useTaskMenu(t, now, actions, { selected, path });
   const cls = ["row", "task", status, marks.flash.has(t.id) && "unlocked", leaving && "leaving", selected && "selected", chosen && "chosen", chain?.open && "chain-open"].filter(Boolean).join(" ");
   const tap = (e: React.MouseEvent) => {
     if (swiped.current) return;
     if (choosing) choice.tap(t.id, e.shiftKey);
     // Ctrl, or ⌘ on a Mac, where Control with a click is a right click.
-    else if (batchable && (e.ctrlKey || e.metaKey)) choice.start(t.id);
+    else if (batchable && !viewing && (e.ctrlKey || e.metaKey)) choice.start(t.id);
     else actions.open(t);
   };
   // The picker is not inside the row, where its clicks would also open the task.
@@ -202,7 +204,7 @@ export function TaskRow({
               color={color(t)}
               pop={marks.pop === t.id}
               left={railX === undefined ? undefined : railX - 12}
-              onToggle={() => (choosing ? choice.tap(t.id, false) : actions.toggle(t))}
+              onToggle={viewing ? undefined : () => (choosing ? choice.tap(t.id, false) : actions.toggle(t))}
             />
             {/* The whole row opens the task; this button is how keyboards and screen readers get there. */}
             <button type="button" className="task-main">
@@ -268,13 +270,18 @@ export function Occurrence({ task, meta, done, time, onOpen }: { task: Task; met
 }
 
 /** A task's right-click menu, and the folder picker its 移动到… opens: “打开” unless it is `selected`,
- * “在文件夹中显示” in lists that show the `path`. */
+ * “在文件夹中显示” in lists that show the `path`; only those where the user can only view it. */
 export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected, path }: { selected?: boolean; path?: boolean }) {
+  const { board } = useView();
   const [moving, setMoving] = useState(false);
-  const menu: MenuItem[] = [
+  const seeing: MenuItem[] = [
     ...(selected ? [] : [{ icon: PanelRightOpen, label: "打开", onSelect: () => actions.open(t) }]),
     // In the lists of tasks from many folders; not in the menu bar panel, which shows them elsewhere.
     ...(path && !inPanel ? [{ icon: ArrowUpRight, label: "在文件夹中显示", onSelect: () => actions.reveal(t) }] : []),
+  ];
+  if (!board.editable(t.folder_id)) return { menu: seeing, picker: null };
+  const menu: MenuItem[] = [
+    ...seeing,
     t.done_at === null ? { icon: CheckIcon, label: "标为完成", onSelect: () => actions.toggle(t) } : { icon: RotateCcw, label: "重新打开", onSelect: () => actions.toggle(t) },
     ...(skippable(t, isoDate(now)) ? [{ icon: SkipForward, label: "跳过这一次", onSelect: () => actions.skip(t) }] : []),
     ...(t.due?.repeat ? [{ icon: CheckCheck, label: "结束重复并完成", onSelect: () => actions.endRepeat(t) }] : []),
@@ -421,7 +428,7 @@ export function RailList({
   const list = useRef<HTMLDivElement>(null);
   const choice = useChoice();
   useRowDrag(list, ".row.task", {
-    off: choice.on,
+    off: choice.on || tasks.some((t) => !board.editable(t.folder_id)),
     places: (from) => moves(board, tasks, from).to,
     drop(from, target) {
       const t = tasks[from];
@@ -434,7 +441,7 @@ export function RailList({
         if (place.rows().some((r, i) => r !== i)) commit(place.keys().map((k): Op => ({ op: "task.update", ...k })));
       }
     },
-    canInto: (from, folder) => folder !== tasks[from].folder_id,
+    canInto: (from, folder) => folder !== tasks[from].folder_id && board.editable(folder),
     into: (from, folder) => actions.move(tasks[from], folder),
   });
   return (

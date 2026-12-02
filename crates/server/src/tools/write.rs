@@ -9,7 +9,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Now, Status};
 use nexttodo_core::model::{
     AddTo, Attachment, AttachmentId, Change, Date, DefaultReminders, Description, Due, DueAfter, Effect, FileName, FileSize, FolderId,
-    MAX_NAME, MediaType, Misfit, MutationId, Name, Remind, RemindAt, Task, TaskId, Time, Title, Updated,
+    MAX_NAME, MediaType, Misfit, MutationId, Name, Remind, RemindAt, Role, Task, TaskId, Time, Title, Updated,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -1084,7 +1084,16 @@ pub fn share(w: &WriteCx, a: ShareArgs) -> Result<Write, ApiError> {
     if a.users.is_empty() {
         return Err(ApiError::invalid("至少需要指定一个用户", Some("users".into())));
     }
-    Ok(a.users.into_iter().map(|username| Op::ShareAdd { folder_id, username }).collect::<Vec<_>>().into())
+    let b = w.board;
+    let role = if a.view { Role::View } else { Role::Edit };
+    let share = b.share(Some(folder_id)).filter(|s| s.folder_id == folder_id);
+    // Those already in it get the role given; new ones come in with it.
+    let member = |username: &str| share.and_then(|s| s.members.iter().find(|m| b.person(m).is_some_and(|p| p.username == username)));
+    let ops = a.users.into_iter().map(|username| match member(&username) {
+        Some(user_id) => Op::ShareRole { folder_id, user_id: user_id.clone(), role },
+        None => Op::ShareAdd { folder_id, username, role: Some(role) },
+    });
+    Ok(ops.collect::<Vec<_>>().into())
 }
 
 pub fn unshare(w: &WriteCx, a: UnshareArgs) -> Result<Write, ApiError> {

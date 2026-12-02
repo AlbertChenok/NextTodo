@@ -613,8 +613,8 @@ function sharing(): Data {
     { op: "folder.create", id: id(6), name: "新家" },
     { op: "task.create", id: id(7), title: "选灯", folder_id: id(6) },
   ]);
-  d.shares.set(id(1), { folder_id: id(1), owner: ME, members: [BOB] });
-  d.shares.set(id(6), { folder_id: id(6), owner: ALICE, members: [ME] });
+  d.shares.set(id(1), { folder_id: id(1), owner: ME, members: [BOB], viewers: [] });
+  d.shares.set(id(6), { folder_id: id(6), owner: ALICE, members: [ME], viewers: [] });
   for (const t of d.tasks.values()) d.tasks.set(t.id, { ...t, number: 5 });
   return d;
 }
@@ -626,7 +626,7 @@ test("sharing: tasks link only within one place, and only those a shared folder 
   expect(() => apply(d, [{ op: "dep.add", before: id(3), after: id(5) }], cx)).toThrow(apart);
   expect(() => apply(d, [{ op: "dep.add", before: id(7), after: id(4) }], cx)).toThrow(apart);
   expect(() => apply(d, [{ op: "task.update", id: id(5), assign: [ME] }], cx)).toThrow("只有共享的文件夹里的事项能设负责人");
-  expect(() => apply(d, [{ op: "task.update", id: id(3), assign: [CAROL] }], cx)).toThrow("负责人须是这个文件夹的共享人或成员");
+  expect(() => apply(d, [{ op: "task.update", id: id(3), assign: [CAROL] }], cx)).toThrow("负责人须是这个文件夹的共享人或可编辑的成员");
   run(d, 202, [{ op: "task.update", id: id(3), assign: [BOB, ME] }]);
   expect(d.tasks.get(id(3))!.assignees).toEqual([BOB, ME]);
 });
@@ -672,7 +672,33 @@ test("sharing: a shared folder is its owner's to change, goes into no other, and
   expect(() => apply(d, [{ op: "folder.update", id: id(1), parent_id: id(6) }], cx)).toThrow("共享的文件夹不能放进另一个共享的文件夹");
   run(d, 220, [{ op: "folder.update", id: id(1), parent_id: id(2) }]);
   expect(() => apply(d, [{ op: "folder.update", id: id(2), parent_id: id(6) }], cx)).toThrow("共享的文件夹不能放进另一个共享的文件夹");
-  expect(() => apply(d, [{ op: "share.add", folder_id: id(1), username: "carol" }], cx)).toThrow("添加、移除成员需要联网");
+  expect(() => apply(d, [{ op: "share.add", folder_id: id(1), username: "carol" }], cx)).toThrow("添加、移除成员和改权限需要联网");
+});
+
+test("sharing: once the user can only view a shared folder, nothing in it changes, not even by undoing what they did there", () => {
+  const d = sharing();
+  run(d, 240, [{ op: "task.create", id: id(8), title: "装灯", folder_id: id(6) }]);
+  run(d, 241, [{ op: "dep.add", before: id(7), after: id(8) }]);
+  run(d, 242, [{ op: "attachment.add", id: id(9), name: "灯.png", type: "image/png", size: 100, task_id: id(7) }]);
+  run(d, 243, [{ op: "attachment.add", id: id(10), name: "旧灯.png", type: "image/png", size: 100, task_id: id(7) }]);
+  run(d, 244, [{ op: "attachment.delete", id: id(10) }]);
+  run(d, 245, [{ op: "folder.create", id: id(11), name: "灯具", parent_id: id(6) }]);
+  run(d, 246, [{ op: "task.update", id: id(7), done: true }]);
+  run(d, 247, [
+    { op: "ai_job.create", id: id(12), text: "装哪种灯", local_time: "2026-11-20 10:00 星期五", folder_id: id(6) },
+    { op: "attachment.add", id: id(13), name: "灯.png", type: "image/png", size: 100, job_id: id(12) },
+  ]);
+  run(d, 248, [{ op: "ai_job.delete", id: id(12) }]);
+  d.shares.set(id(6), { ...d.shares.get(id(6))!, viewers: [ME] });
+  const before = structuredClone(d);
+  const changes: Op[] = [
+    { op: "dep.remove", before: id(7), after: id(8) },
+    { op: "attachment.update", id: id(9), name: "吊灯.png" },
+    { op: "attachment.delete", id: id(9) },
+    ...[240, 241, 242, 244, 245, 246, 248].map((m): Op => ({ op: "undo", mutation: id(m) })),
+  ];
+  for (const op of changes) expect(() => apply(d, [op], cx), op.op).toThrow("只能查看这个共享的文件夹，不能修改");
+  expect(d).toEqual(before);
 });
 
 test("settings change field by field, null back to the default, and are not undone", () => {

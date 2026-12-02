@@ -90,7 +90,7 @@ async fn members_see_the_shared_folder_and_nothing_else() {
     let snap = t.snapshot(&bob).await;
     assert_eq!(titles(&snap), ["量尺寸"]);
     assert_eq!(snap["folders"][0]["name"], "装修");
-    assert_eq!(snap["shares"], json!([{ "folder_id": home, "owner": t.me(&alice).await, "members": [bob_id] }]));
+    assert_eq!(snap["shares"], json!([{ "folder_id": home, "owner": t.me(&alice).await, "members": [bob_id], "viewers": [] }]));
     let mut people: Vec<&str> = snap["people"].as_array().unwrap().iter().map(|p| p["username"].as_str().unwrap()).collect();
     people.sort();
     assert_eq!(people, ["alice", "bob"]);
@@ -163,7 +163,7 @@ async fn links_and_assignees_stay_inside_the_folder() {
             json!([{ "op": "task.update", "id": task(&t.snapshot(&s.alice).await, "量尺寸")["id"], "assign": [s.ids.carol] }]),
         )
         .await;
-    assert_eq!(r.body["message"], "负责人须是这个文件夹的共享人或成员");
+    assert_eq!(r.body["message"], "负责人须是这个文件夹的共享人或可编辑的成员");
     let r = t.tool(&s.bob, "edit", json!({ "task": 1, "assign": ["alice"] })).await;
     assert_eq!(r.body["message"], "只有共享的文件夹里的事项能设负责人");
 }
@@ -286,6 +286,46 @@ async fn members_leave_or_are_removed_with_what_they_had_there() {
 }
 
 #[tokio::test]
+async fn members_who_can_only_view_change_nothing_till_they_can_edit_again() {
+    let s = shared().await;
+    let t = &s.t;
+    t.ok(&s.alice, "edit", json!({ "task": 1, "assign": ["bob"] })).await;
+    let role = |role: &str| json!({ "op": "share.role", "folder_id": s.home, "user_id": s.ids.bob, "role": role });
+    let demoted = id();
+    let r = t.call("POST", "/mutations", Some(&s.alice), Some(json!({ "id": demoted, "ops": [role("view")] }))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    // Off what he was to do, which is no longer his to do.
+    let bobs = t.snapshot(&s.bob).await;
+    assert_eq!((bobs["shares"][0]["viewers"].clone(), task(&bobs, "量尺寸")["assignees"].clone()), (json!([s.ids.bob]), json!([])));
+    let refused = Some("只能查看这个共享的文件夹，不能修改");
+    let r = t.mutate(&s.bob, json!([{ "op": "task.update", "id": task(&bobs, "量尺寸")["id"], "title": "量门窗" }])).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::FORBIDDEN, refused));
+    let r = t.tool(&s.bob, "add", json!({ "title": "买灯", "folder": "@alice/装修" })).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::FORBIDDEN, refused));
+    let r = t.mutate(&s.bob, json!([role("edit")])).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::FORBIDDEN, refused));
+
+    // Undone, he can change it again, and is to do what he was.
+    let r = t.mutate(&s.alice, json!([{ "op": "undo", "mutation": demoted }])).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let bobs = t.snapshot(&s.bob).await;
+    assert_eq!((bobs["shares"][0]["viewers"].clone(), task(&bobs, "量尺寸")["assignees"].clone()), (json!([]), json!([s.ids.bob])));
+    t.ok(&s.bob, "edit", json!({ "task": "@alice#1", "title": "量门窗" })).await;
+
+    // Through the agent tool, which says so in the folder's listing and in the log too.
+    t.ok(&s.alice, "share", json!({ "folder": "/装修", "users": ["bob", "carol"], "view": true })).await;
+    let listed = t.ok(&s.alice, "list", json!({ "folder": "/装修" })).await;
+    assert!(text(&listed).contains("成员 bob（只能看）、carol（只能看）"), "{}", text(&listed));
+    assert_eq!(listed["data"]["viewers"], json!(["bob", "carol"]));
+    let log = t.ok(&s.alice, "log", json!({ "limit": 1 })).await;
+    assert!(text(&log).contains("bob 改为只能看"), "{}", text(&log));
+
+    // One who can only view it can leave it.
+    t.ok(&s.bob, "unshare", json!({ "folder": "@alice/装修" })).await;
+    assert_eq!(t.snapshot(&s.bob).await["folders"], json!([]));
+}
+
+#[tokio::test]
 async fn undo_takes_a_whole_batch_seen_by_someone_allowed_to_make_it() {
     let s = shared().await;
     let t = &s.t;
@@ -319,7 +359,7 @@ async fn undo_takes_a_whole_batch_seen_by_someone_allowed_to_make_it() {
         .as_i64()
         .unwrap();
     let r = t.tool(&s.bob, "undo", json!({ "batch": shared_at })).await;
-    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::FORBIDDEN, Some("只有共享人能添加或移除成员")));
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::FORBIDDEN, Some("只有共享人能添加、移除成员或改权限")));
     t.ok(&s.alice, "undo", json!({ "batch": shared_at })).await;
     assert_eq!(t.snapshot(&s.bob).await["folders"], json!([]));
 }
@@ -359,7 +399,6 @@ async fn sharing_checks_who_and_what() {
     let t = &s.t;
     for (who, args, message) in [
         (&s.bob, json!({ "folder": "@alice/装修", "users": ["carol"] }), "只有共享人能添加成员"),
-        (&s.alice, json!({ "folder": "/装修", "users": ["bob"] }), "bob 已是成员"),
         (&s.alice, json!({ "folder": "/装修", "users": ["dave"] }), "没有用户“dave”"),
         (&s.alice, json!({ "folder": "/装修", "users": ["alice"] }), "不能共享给自己"),
         (&s.alice, json!({ "folder": "/装修/水电", "users": ["carol"] }), "共享的文件夹里的文件夹不能再共享"),
@@ -367,6 +406,9 @@ async fn sharing_checks_who_and_what() {
         let r = t.tool(who, "share", args).await;
         assert_eq!(r.body["message"], message);
     }
+    // The agent tool gives one already in it the role asked for; adding them again is refused.
+    let r = t.mutate(&s.alice, json!([{ "op": "share.add", "folder_id": s.home, "username": "bob" }])).await;
+    assert_eq!(r.body["message"], "bob 已是成员");
 }
 
 #[tokio::test]

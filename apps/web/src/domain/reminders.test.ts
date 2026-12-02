@@ -56,7 +56,7 @@ test("reminders come at the times set, for the user's pending tasks, earliest fi
       dependencies: [],
       completions: [],
       attachments: [], ai_jobs: [],
-      shares: [{ folder_id: SHARED, owner: alice, members: [bob, ME].sort() }],
+      shares: [{ folder_id: SHARED, owner: alice, members: [bob, ME].sort(), viewers: [] }],
       people: [
         { id: alice, username: "alice", display_name: "Alice" },
         { id: bob, username: "bob", display_name: "Bob" },

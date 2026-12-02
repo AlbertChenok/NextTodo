@@ -142,6 +142,24 @@ export function Title({ task, onSave }: { task: Task; onSave: Save }) {
  * and edited as text where it is clicked, where pasting or dropping files adds them and refers to them.
  * An edit is saved when leaving the editor, also by switching to another task. While it is edited,
  * `onEditing` is given what puts text where the cursor is. */
+/** The description where the task can only be viewed: no editing, its checklist doesn't tick. */
+export function DescriptionView({ task, attachments, onAttachment }: { task: Task; attachments: Attachment[]; onAttachment(a: Attachment): void }) {
+  return (
+    <>
+      <div className="d-sec">
+        <h3>描述</h3>
+      </div>
+      <div className="group">
+        <div className="md">
+          <Suspense>
+            <Description source={task.description} attachments={attachments} onAttachment={onAttachment} />
+          </Suspense>
+        </div>
+      </div>
+    </>
+  );
+}
+
 export function DescriptionSection({
   task,
   attachments,

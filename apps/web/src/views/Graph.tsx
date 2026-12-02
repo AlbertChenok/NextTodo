@@ -1,6 +1,7 @@
 // The graph view of a folder: tasks laid out by ELK, dependencies as curves. React Flow pans and
 // zooms; picking a task highlights the chain through it; 连线 links two tasks; tapping a dependency
-// offers to delete it. The folder's quick add bar adds to it there too.
+// offers to delete it. The folder's quick add bar adds to it there too. None of that changing where the
+// folder is shared with the user only to view.
 
 import {
   Background,
@@ -69,6 +70,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
   const { selected } = useSelection();
   const { confirm } = useFeedback();
   const flow = useReactFlow();
+  const viewing = !board.editable(folder);
   const wrap = useRef<HTMLDivElement>(null);
   const placed = useRef(false);
   const [done, setDone] = useState(false);
@@ -77,6 +79,8 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
   const [sub, setSub] = useState(false);
   const [picked, setPicked] = useState<TaskId | null>(null);
   const [connect, setConnect] = useState<{ from: TaskId | null } | null>(null);
+  // Linking stops if the folder is shared with the user only to view from now on.
+  if (viewing && connect) setConnect(null);
   useBack("panel", connect ? () => setConnect(null) : null);
   // Esc too, on desktops, once no dialog or menu takes it, nor a field such as the title being edited.
   const linking = connect !== null;
@@ -246,7 +250,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
   };
   const from = source ? board.task(source) : undefined;
   // Put away while linking or choosing, with what was written in it kept.
-  const add = (
+  const add = !viewing && (
     <QuickAdd
       folder={folder}
       hide={connect !== null || batch.on}
@@ -262,7 +266,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
         <div className="graph-tools">
           {chip(done, setDone, "显示已完成")}
           {board.subfolders(folder).length > 0 && chip(sub, setSub, "包含子文件夹")}
-          {across && (
+          {across && !viewing && (
             <>
               <span className="spacer" />
               <button className={`chip${connect ? " on" : ""}`} onClick={toggleConnect}>
@@ -296,7 +300,8 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
             edges={edges}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
-            onEdgeClick={(_, e) => unlink(e.source, e.target)}
+            className={viewing ? "viewing" : undefined}
+            onEdgeClick={viewing ? undefined : (_, e) => unlink(e.source, e.target)}
             onPaneClick={() => setPicked(null)}
             nodesDraggable={false}
             nodesConnectable={false}
@@ -313,7 +318,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
           )}
         </div>
       </div>
-      {!across && (
+      {!across && !viewing && (
         // On phones, above the bar, out of each other's way.
         <div className="graph-bottom" ref={bottom}>
           <button className={`fab${connect ? " on" : ""}`} onClick={toggleConnect}>

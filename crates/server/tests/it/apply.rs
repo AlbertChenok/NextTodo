@@ -17,9 +17,8 @@ struct Case {
     me: Option<String>,
     #[serde(default)]
     folders: Vec<(String, Option<String>)>,
-    /// Folder, owner, members.
     #[serde(default)]
-    shares: Vec<(String, String, Vec<String>)>,
+    shares: Vec<GivenShare>,
     #[serde(default)]
     tasks: Vec<GivenTask>,
     #[serde(default)]
@@ -51,6 +50,10 @@ struct Batch {
 /// Task, folder, assignees.
 #[derive(Deserialize)]
 struct GivenTask(String, Option<String>, #[serde(default)] Vec<String>);
+
+/// Folder, owner, members, those of them who can only view it.
+#[derive(Deserialize)]
+struct GivenShare(String, String, Vec<String>, #[serde(default)] Vec<String>);
 
 /// The fields of operations that hold ids of things, and of users.
 const THINGS: [&str; 8] = ["id", "folder_id", "parent_id", "task_id", "job_id", "before", "after", "mutation"];
@@ -196,7 +199,7 @@ impl World {
 /// Makes what the case gives, each thing by whoever has it: the owner of the shared folder it is
 /// in, otherwise the user the case is about.
 async fn give(w: &mut World, c: &Case, me: &str) {
-    let shared: HashMap<&str, &str> = c.shares.iter().map(|(f, owner, _)| (f.as_str(), owner.as_str())).collect();
+    let shared: HashMap<&str, &str> = c.shares.iter().map(|GivenShare(f, owner, ..)| (f.as_str(), owner.as_str())).collect();
     let parents: HashMap<&str, Option<&str>> = c.folders.iter().map(|(f, p)| (f.as_str(), p.as_deref())).collect();
     let owner = |folder: Option<&str>| {
         let mut cur = folder;
@@ -211,8 +214,10 @@ async fn give(w: &mut World, c: &Case, me: &str) {
     for (f, parent) in &c.folders {
         w.given(&owner(Some(f)), vec![json!({ "op": "folder.create", "id": f, "name": f, "parent_id": parent })]).await;
     }
-    for (f, by, members) in &c.shares {
-        let ops = members.iter().map(|m| json!({ "op": "share.add", "folder_id": f, "username": m })).collect();
+    for GivenShare(f, by, members, viewers) in &c.shares {
+        let added = members.iter().map(|m| json!({ "op": "share.add", "folder_id": f, "username": m }));
+        let ops =
+            added.chain(viewers.iter().map(|v| json!({ "op": "share.role", "folder_id": f, "user_id": v, "role": "view" }))).collect();
         w.given(by, ops).await;
     }
     let mut task_owner = HashMap::new();

@@ -180,7 +180,7 @@ pub struct AddArgs {
     #[schemars(with = "Option<String>", description = about::REPEAT_UNTIL)]
     pub repeat_until: Option<Date>,
     #[serde(default)]
-    #[schemars(description = "负责人的用户名：共享的文件夹里才能设，须是共享人或成员；不设就是谁都可以做")]
+    #[schemars(description = "负责人的用户名：共享的文件夹里才能设，须是共享人或可编辑的成员；不设就是谁都可以做")]
     pub assign: Vec<String>,
     #[serde(default)]
     #[schemars(description = "前置事项的编号：它们完成后才能做这一项")]
@@ -241,7 +241,7 @@ pub struct EditArgs {
     #[schemars(with = "Option<String>", description = about::REPEAT_UNTIL)]
     pub repeat_until: Option<Date>,
     #[serde(default)]
-    #[schemars(description = "加为负责人的用户名，在服务端当时的负责人上加；须是共享人或成员")]
+    #[schemars(description = "加为负责人的用户名，在服务端当时的负责人上加；须是共享人或可编辑的成员")]
     pub assign: Vec<String>,
     #[serde(default)]
     #[schemars(description = "不再负责的用户名，从服务端当时的负责人里去掉")]
@@ -504,6 +504,9 @@ pub struct ShareArgs {
     pub folder: String,
     #[schemars(description = "共享给这些人：他们登录用的用户名", length(min = 1))]
     pub users: Vec<String>,
+    #[schemars(description = "只能查看，不能修改；不写就是能查看和修改。已是成员的改成这个权限")]
+    #[serde(default)]
+    pub view: bool,
 }
 
 #[derive(Clone, Deserialize, JsonSchema)]

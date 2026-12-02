@@ -212,8 +212,9 @@ pub fn prompt(
         input["attachments"] = listed.into();
     }
     let Some(share) = board.share(job.folder_id) else { return (chat(SYSTEM, &input), shown, pictures) };
+    // Those who can be assigned: who can change it.
     let people: Vec<Value> = std::iter::once(&share.owner)
-        .chain(&share.members)
+        .chain(share.members.iter().filter(|m| !share.viewers.contains(m)))
         .filter_map(|id| board.person(id))
         .map(|p| {
             let mut v = json!({ "username": p.username, "name": p.display_name });

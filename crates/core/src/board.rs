@@ -266,9 +266,10 @@ impl<'a> Board<'a> {
         }
     }
 
-    /// Whether the user is to do it: in a shared folder, if it is assigned to them or to nobody.
+    /// Whether the user is to do it: in a shared folder they can change, if it is assigned to them or to
+    /// nobody.
     pub fn mine(&self, t: &Task) -> bool {
-        self.share(t.folder_id).is_none() || t.assignees.is_empty() || t.assignees.iter().any(|a| a == self.me)
+        self.share(t.folder_id).is_none_or(|s| s.edits(self.me) && (t.assignees.is_empty() || t.assignees.iter().any(|a| a == self.me)))
     }
 
     /// The folders others share with the user.

@@ -189,7 +189,7 @@ pub enum Command {
             help = "重复到哪天（YYYY-MM-DD，含这天），不给就一直重复；做完最后一次，事项就完成了"
         )]
         repeat_until: Option<String>,
-        #[arg(long, num_args = 1.., value_name = "用户名", help = "负责人：共享的文件夹里的共享人或成员")]
+        #[arg(long, num_args = 1.., value_name = "用户名", help = "负责人：共享的文件夹里的共享人或可编辑的成员")]
         assign: Vec<String>,
         #[arg(long, num_args = 1.., value_parser = task, help = "前置事项的编号")]
         after: Vec<String>,
@@ -376,11 +376,13 @@ pub enum Command {
         #[arg(long, help = "只预览，不保存")]
         dry_run: bool,
     },
-    #[command(about = "把自己的文件夹共享给他人，或添加成员")]
+    #[command(about = "把自己的文件夹共享给他人，或添加成员、改成员的权限")]
     Share {
         folder: String,
         #[arg(required = true, value_name = "用户名")]
         users: Vec<String>,
+        #[arg(long, help = "只能查看，不能修改；已是成员的改成这个权限")]
+        view: bool,
     },
     #[command(about = "共享人移除成员，不写用户名就是停止共享；成员不写用户名就是自己退出")]
     Unshare {

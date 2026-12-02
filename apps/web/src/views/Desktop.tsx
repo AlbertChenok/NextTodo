@@ -170,7 +170,17 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       </div>
     );
     const by = f && sharer(board, f.id);
-    const crumbs = by ? `${board.name(by)} 共享` : f && <Crumbs board={board} folder={f.parent_id} go={(to) => navigate(folderUrl(to))} />;
+    const viewing = !board.editable(id) && " · 只能看";
+    const crumbs = by ? (
+      `${board.name(by)} 共享${viewing || ""}`
+    ) : (
+      f && (
+        <>
+          <Crumbs board={board} folder={f.parent_id} go={(to) => navigate(folderUrl(to))} />
+          {viewing}
+        </>
+      )
+    );
     const icon = !batch.on && styled(board, id) && <FolderGlyph board={board} id={id} size={24} className="title-ic" />;
     main =
       view === "graph" ? (
@@ -178,7 +188,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
           <FolderGraph folder={id} across now={now} />
         </Page>
       ) : (
-        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} add={!batch.on && <QuickAdd key={at} folder={id} />}>
+        <Page title={title} icon={icon} crumbs={crumbs} actions={actions} add={!batch.on && !viewing && <QuickAdd key={at} folder={id} />}>
           <FolderBody key={at} folder={id} now={now} />
         </Page>
       );
@@ -306,7 +316,7 @@ function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "ca
             data-into={id ?? ""}
             data-parent={parent ?? ""}
             data-depth={depth}
-            data-fixed={theirs ? "" : undefined}
+            data-fixed={theirs || !board.editable(id) ? "" : undefined}
             data-closed={kids.length && !open ? "" : undefined}
             onClick={() => go(folderUrl(id))}
           >

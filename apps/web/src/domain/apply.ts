@@ -21,6 +21,7 @@ import type { Op } from "../api/types/Op";
 import type { Person } from "../api/types/Person";
 import type { Prefs } from "../api/types/Prefs";
 import type { Remind } from "../api/types/Remind";
+import type { Role } from "../api/types/Role";
 import type { Share } from "../api/types/Share";
 import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
@@ -220,15 +221,18 @@ interface Space {
   /** The shared folder. */
   root: FolderId | null;
   members: string[];
+  /** Those of the members who can only view it. */
+  viewers: string[];
 }
 
 const sees = (space: Space, user: string) => space.owner === user || space.members.includes(user);
+const edits = (space: Space, user: string) => sees(space, user) && !space.viewers.includes(user);
 
 /** The people `users` may be assigned to a task in `space`: some of those it is shared with. */
 function checkAssignees(space: Space, users: string[]) {
   if (!users.length) return;
   if (!space.root) throw new Rejected("invalid", "只有共享的文件夹里的事项能设负责人");
-  if (!users.every((u) => sees(space, u))) throw new Rejected("invalid", "负责人须是这个文件夹的共享人或成员");
+  if (!users.every((u) => edits(space, u))) throw new Rejected("invalid", "负责人须是这个文件夹的共享人或可编辑的成员");
 }
 
 class Applier {
@@ -464,8 +468,7 @@ class Applier {
           size: op.size,
           created_at: now,
         };
-        this.holder(a);
-        this.push({ kind: "attachment", before: null, after: a });
+        this.createAttachment(a);
         return;
       }
       case "attachment.update": {
@@ -523,7 +526,8 @@ class Applier {
       }
       case "share.add":
       case "share.remove":
-        throw new Rejected("offline", "添加、移除成员需要联网");
+      case "share.role":
+        throw new Rejected("offline", "添加、移除成员和改权限需要联网");
       case "prefs.set": {
         const was = this.d.prefs;
         if (!was) throw new Rejected("invalid", "服务器还不能保存这项设置");
@@ -560,11 +564,13 @@ class Applier {
     return null;
   }
 
-  /** Where what is in folder `f` is. */
+  /** Where what is in folder `f` is, to be changed: not where the user can only view it, which every
+   * change of anything finds out by (docs/design/sharing.md). */
   private space(f: FolderId | null): Space {
     const root = this.root(f);
     const share = root ? this.d.shares.get(root)! : undefined;
-    return { owner: share?.owner ?? this.cx.me, root, members: share?.members ?? [] };
+    if (share?.viewers.includes(this.cx.me)) throw new Rejected("forbidden", "只能查看这个共享的文件夹，不能修改");
+    return { owner: share?.owner ?? this.cx.me, root, members: share?.members ?? [], viewers: share?.viewers ?? [] };
   }
 
   /** The folders in the subtree rooted at `id`, it first, each before its subfolders. */
@@ -582,12 +588,14 @@ class Applier {
   private folder(id: FolderId): Folder {
     const f = this.d.folders.get(id);
     if (!f) throw new Rejected("not_found", "文件夹不存在");
+    this.space(id);
     return f;
   }
 
   private task(id: TaskId): Task {
     const t = this.d.tasks.get(id);
     if (!t) throw new Rejected("not_found", "事项不存在");
+    this.space(t.folder_id);
     return t;
   }
 
@@ -609,13 +617,20 @@ class Applier {
     else this.job(a.job_id!);
   }
 
+  private createAttachment(a: Attachment) {
+    this.holder(a);
+    this.push({ kind: "attachment", before: null, after: a });
+  }
+
   private updateAttachment(before: Attachment, after: Attachment) {
     if (same(before, after)) return;
+    this.holder(before);
     if (after.task_id !== before.task_id || after.job_id !== before.job_id) this.holder(after);
     this.push({ kind: "attachment", before, after });
   }
 
   private deleteAttachment(a: Attachment) {
+    this.holder(a);
     this.push({ kind: "attachment", before: a, after: null });
   }
 
@@ -627,6 +642,7 @@ class Applier {
   /** Job `j` back as it was, gone since, in its folder if that is still there. */
   private jobBack(j: AiJob) {
     if (j.folder_id !== null && !this.d.folders.has(j.folder_id)) throw new Rejected("not_found", "AI 整理请求原所在的文件夹已删除");
+    this.space(j.folder_id);
     this.createJob(was(j, this.cx.now));
   }
 
@@ -695,6 +711,7 @@ class Applier {
   }
 
   private createFolder(f: Folder) {
+    this.space(f.parent_id);
     this.checkName(f);
     this.push({ kind: "folder", before: null, after: f });
   }
@@ -741,7 +758,7 @@ class Applier {
    * owner, numbered anew if that is someone else, assigned only to people there. */
   private carry(id: FolderId, from: Space, to: Space) {
     for (const t of this.subtreeTasks(id)) {
-      const after = { ...t, assignees: t.assignees.filter((u) => to.root && sees(to, u)) };
+      const after = { ...t, assignees: t.assignees.filter((u) => to.root && edits(to, u)) };
       if (to.owner !== from.owner) after.number = 0;
       if (!same(t, after)) this.push({ kind: "task", before: t, after });
     }
@@ -752,6 +769,7 @@ class Applier {
    * being shared first, its tasks assigned to nobody before, so that bringing it back shares it again
    * and then assigns them again. */
   private deleteFolder(id: FolderId) {
+    this.space(id);
     const share = this.d.shares.get(id);
     if (share) {
       if (share.owner !== this.cx.me) throw new Rejected("forbidden", "只有共享人能改名、移动或删除共享的文件夹");
@@ -787,7 +805,7 @@ class Applier {
     const t = dueAfter(task);
     checkTask(t);
     const space = this.space(t.folder_id);
-    this.push({ kind: "task", before: null, after: { ...t, assignees: t.assignees.filter((u) => space.root && sees(space, u)) } });
+    this.push({ kind: "task", before: null, after: { ...t, assignees: t.assignees.filter((u) => space.root && edits(space, u)) } });
   }
 
   /** Changes a task. One moved into or out of a shared folder loses its dependencies and the
@@ -801,7 +819,7 @@ class Applier {
     if (from.root !== to.root) {
       for (const dep of [...this.d.deps.values()]) if (dep.before === before.id || dep.after === before.id) this.deleteDependency(dep);
     }
-    const t = { ...after, assignees: after.assignees.filter((u) => to.root && sees(to, u)) };
+    const t = { ...after, assignees: after.assignees.filter((u) => to.root && edits(to, u)) };
     // The number the new owner gives it, or gives back, comes with the server's copy.
     if (to.owner !== from.owner) t.number = 0;
     this.push({ kind: "task", before, after: { ...t, updated_at: this.cx.now, updated_by: this.cx.me, updated_via: null } });
@@ -826,6 +844,7 @@ class Applier {
   }
 
   private deleteDependency(dep: Dependency) {
+    this.task(dep.before);
     this.push({ kind: "dependency", before: dep, after: null });
   }
 
@@ -838,10 +857,12 @@ class Applier {
 
   /** Records a time its task was done. */
   private recordCompletion(c: Completion) {
+    this.task(c.task_id);
     this.push({ kind: "completion", before: null, after: c });
   }
 
   private deleteCompletion(c: Completion) {
+    this.task(c.task_id);
     this.push({ kind: "completion", before: c, after: null });
   }
 
@@ -851,7 +872,26 @@ class Applier {
     const share = this.d.shares.get(root);
     if (!share) this.cutOff(root);
     const members = [...(share?.members ?? []), user].sort();
-    this.push({ kind: "share", before: share ?? null, after: { folder_id: root, owner: this.cx.me, members } });
+    this.push({ kind: "share", before: share ?? null, after: { folder_id: root, owner: this.cx.me, members, viewers: share?.viewers ?? [] } });
+  }
+
+  /** Takes `user` of the user's shared folder `root` off the tasks they were to do, everyone off them
+   * when `everyone`. */
+  private unassign(root: FolderId, user: string, everyone: boolean) {
+    for (const t of this.subtreeTasks(root)) {
+      const assignees = t.assignees.filter((u) => !everyone && u !== user);
+      if (assignees.length !== t.assignees.length) this.push({ kind: "task", before: t, after: { ...t, assignees } });
+    }
+  }
+
+  /** Lets `user` change what is in the user's shared folder `root`, or only view it, then off the
+   * tasks they were to do. */
+  private setRole(root: FolderId, user: string, role: Role) {
+    const share = this.d.shares.get(root)!;
+    const others = share.viewers.filter((v) => v !== user);
+    const viewers = role === "view" ? [...others, user].sort() : others;
+    if (role === "view") this.unassign(root, user, false);
+    if (viewers.length !== share.viewers.length) this.push({ kind: "share", before: share, after: { ...share, viewers } });
   }
 
   /** Takes `user` off the user's shared folder `root`, and off the tasks they were to do. Once nobody
@@ -859,12 +899,9 @@ class Applier {
   private removeMember(root: FolderId, user: string) {
     const share = this.d.shares.get(root)!;
     const last = share.members.length === 1;
-    for (const t of this.subtreeTasks(root)) {
-      const assignees = t.assignees.filter((u) => !last && u !== user);
-      if (assignees.length !== t.assignees.length) this.push({ kind: "task", before: t, after: { ...t, assignees } });
-    }
-    const members = share.members.filter((m) => m !== user);
-    this.push({ kind: "share", before: share, after: last ? null : { ...share, members } });
+    this.unassign(root, user, last);
+    const [members, viewers] = [share.members, share.viewers].map((list) => list.filter((m) => m !== user));
+    this.push({ kind: "share", before: share, after: last ? null : { ...share, members, viewers } });
   }
 
   /** A shortest chain of dependencies from `from` to `to`. */
@@ -1004,7 +1041,7 @@ class Applier {
           if (a.task_id !== null ? !this.d.tasks.has(a.task_id) : !this.d.jobs.has(a.job_id!)) {
             throw new Rejected("not_found", `附件“${a.name}”所属的事项已删除`);
           }
-          this.push({ kind: "attachment", before: null, after: a });
+          this.createAttachment(a);
         } else {
           const cur = this.d.attachments.get(e.before.id);
           // What it belongs to is one thing, in two fields, as the server has it.
@@ -1028,13 +1065,24 @@ class Applier {
         // Starting, failing and retrying are the job's own course, not undone.
       } else if (e.kind === "share") {
         const { folder_id, owner } = (e.before ?? e.after)!;
-        if (owner !== this.cx.me) throw new Rejected("forbidden", "只有共享人能添加或移除成员");
+        if (owner !== this.cx.me) throw new Rejected("forbidden", "只有共享人能添加、移除成员或改权限");
         if (!this.d.folders.has(folder_id)) continue;
-        // Those it added go, and those it took off come back, as far as nothing has done so since.
-        const [b, a] = [e.before?.members ?? [], e.after?.members ?? []];
-        const now = this.d.shares.get(folder_id)?.members ?? [];
-        for (const u of a.filter((u) => !b.includes(u) && now.includes(u))) this.removeMember(folder_id, u);
-        for (const u of b.filter((u) => !a.includes(u) && !now.includes(u))) this.addMember(folder_id, u);
+        // Those it added go, those it took off come back as they were, and those whose role it changed
+        // have it back, as far as nothing has done so since.
+        const unshared: Pick<Share, "members" | "viewers"> = { members: [], viewers: [] };
+        const [b, a] = [e.before ?? unshared, e.after ?? unshared];
+        const share = this.d.shares.get(folder_id);
+        const [now, viewing] = [share?.members ?? [], share?.viewers ?? []];
+        const role = (u: string): Role => (b.viewers.includes(u) ? "view" : "edit");
+        for (const u of a.members.filter((u) => !b.members.includes(u) && now.includes(u))) this.removeMember(folder_id, u);
+        for (const u of b.members.filter((u) => !a.members.includes(u) && !now.includes(u))) {
+          this.addMember(folder_id, u);
+          this.setRole(folder_id, u, role(u));
+        }
+        for (const u of b.members.filter((u) => a.members.includes(u) && now.includes(u))) {
+          const became = a.viewers.includes(u);
+          if (b.viewers.includes(u) !== became && viewing.includes(u) === became) this.setRole(folder_id, u, role(u));
+        }
         // Names are not undone, nor are settings (docs/ui/settings.md#跟着账号的设置).
       } else if (e.kind === "person" || e.kind === "prefs") {
         continue;

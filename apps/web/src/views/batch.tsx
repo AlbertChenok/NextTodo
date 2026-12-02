@@ -3,7 +3,7 @@
 // back.
 
 import { Check as CheckIcon, FolderInput, Link, type LucideIcon, RotateCcw, Trash2, Users, X } from "lucide-react";
-import { type Dispatch, type ReactNode, type SetStateAction, createContext, useContext, useEffect, useLayoutEffect, useState } from "react";
+import { type Dispatch, type ReactNode, type SetStateAction, createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useLocation } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import type { MutationId } from "../api/types/MutationId";
@@ -59,7 +59,11 @@ export function BatchProvider({ children }: { children: ReactNode }) {
   const { selected, close } = useSelection();
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [listed, setListed] = useState<TaskId[]>([]);
-  if (chosen && chosen.at !== location) setChosen(null);
+  // Leaving the page ends it, and so does the folder's being shared with the user only to view from now on.
+  const { store } = useSession();
+  const place = chosen && placeAt(chosen.at);
+  const viewing = useSyncExternalStore(store.subscribe, () => place !== "done" && !store.getView().board.editable(place));
+  if (chosen && (chosen.at !== location || viewing)) setChosen(null);
   useBack("panel", chosen ? () => setChosen(null) : null);
   const start = (first?: TaskId) => {
     // Chosen in the list, with no task open.

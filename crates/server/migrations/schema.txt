@@ -736,3 +736,10 @@ table ai_usage:
         first_ms INTEGER,
         total_ms INTEGER NOT NULL
     ) STRICT
+-- migration 39
+table members:
+    CREATE TABLE members (
+        folder_id TEXT NOT NULL REFERENCES folders (id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE, role TEXT NOT NULL DEFAULT 'edit' CHECK (role IN ('edit', 'view')),
+        PRIMARY KEY (folder_id, user_id)
+    ) STRICT, WITHOUT ROWID

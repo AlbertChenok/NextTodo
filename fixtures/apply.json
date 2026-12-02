@@ -52,12 +52,86 @@
     "error": { "code": "invalid", "message": "只有共享的文件夹里的事项能设负责人" }
   },
   {
-    "name": "负责人须是共享人或成员",
+    "name": "负责人须是共享人或可编辑的成员",
     "folders": [["装修", null]],
     "shares": [["装修", "alice", ["bob"]]],
     "tasks": [["量尺寸", "装修"]],
     "ops": [{ "op": "task.update", "id": "量尺寸", "assign": ["carol"] }],
-    "error": { "code": "invalid", "message": "负责人须是这个文件夹的共享人或成员" }
+    "error": { "code": "invalid", "message": "负责人须是这个文件夹的共享人或可编辑的成员" }
+  },
+  {
+    "name": "只能看的成员不能当负责人",
+    "me": "alice",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob", "carol"], ["carol"]]],
+    "tasks": [["量尺寸", "装修"]],
+    "ops": [{ "op": "task.update", "id": "量尺寸", "assign": ["carol"] }],
+    "error": { "code": "invalid", "message": "负责人须是这个文件夹的共享人或可编辑的成员" }
+  },
+  {
+    "name": "只能看的成员改不了共享的文件夹里的事项",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"], ["bob"]]],
+    "tasks": [["量尺寸", "装修"]],
+    "ops": [{ "op": "task.update", "id": "量尺寸", "title": "量门窗" }],
+    "error": { "code": "forbidden", "message": "只能查看这个共享的文件夹，不能修改" }
+  },
+  {
+    "name": "只能看的成员不能在共享的文件夹里添加事项",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"], ["bob"]]],
+    "ops": [{ "op": "task.create", "id": "买灯", "title": "买灯", "folder_id": "装修" }],
+    "error": { "code": "forbidden", "message": "只能查看这个共享的文件夹，不能修改" }
+  },
+  {
+    "name": "只能看的成员不能把自己的事项移进共享的文件夹",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"], ["bob"]]],
+    "tasks": [["日记", null]],
+    "ops": [{ "op": "task.update", "id": "日记", "folder_id": "装修" }],
+    "error": { "code": "forbidden", "message": "只能查看这个共享的文件夹，不能修改" }
+  },
+  {
+    "name": "只能看的成员不能去掉共享的文件夹里的依赖",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"], ["bob"]]],
+    "tasks": [["量尺寸", "装修"], ["买瓷砖", "装修"]],
+    "deps": [["量尺寸", "买瓷砖"]],
+    "ops": [{ "op": "dep.remove", "before": "量尺寸", "after": "买瓷砖" }],
+    "error": { "code": "forbidden", "message": "只能查看这个共享的文件夹，不能修改" }
+  },
+  {
+    "name": "只能看的成员不能给共享的文件夹里的附件改名",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"], ["bob"]]],
+    "tasks": [["量尺寸", "装修"], ["买瓷砖", "装修"]],
+    "attachments": [["图", "量尺寸"]],
+    "ops": [{ "op": "attachment.update", "id": "图", "name": "户型图" }],
+    "error": { "code": "forbidden", "message": "只能查看这个共享的文件夹，不能修改" }
+  },
+  {
+    "name": "只能看的成员不能删除共享的文件夹里的附件",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob"], ["bob"]]],
+    "tasks": [["量尺寸", "装修"], ["买瓷砖", "装修"]],
+    "attachments": [["图", "量尺寸"]],
+    "ops": [{ "op": "attachment.delete", "id": "图" }],
+    "error": { "code": "forbidden", "message": "只能查看这个共享的文件夹，不能修改" }
+  },
+  {
+    "name": "可编辑的成员照常能改",
+    "me": "bob",
+    "folders": [["装修", null]],
+    "shares": [["装修", "alice", ["bob", "carol"], ["carol"]]],
+    "tasks": [["量尺寸", "装修"]],
+    "ops": [{ "op": "task.update", "id": "量尺寸", "assign": ["bob"] }],
+    "expect": { "assignees": { "量尺寸": ["bob"] } }
   },
   {
     "name": "共享的文件夹里的事项可以交给共享人和成员",

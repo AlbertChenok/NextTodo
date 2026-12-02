@@ -19,10 +19,11 @@ export function fixedAddTo(board: Board): FolderId | null | undefined {
   return to ? to.folder : undefined;
 }
 
-/** The folder picked, or else the one fixed, if it is still there; undefined for the bar's own default. */
+/** The folder picked, or else the one fixed, if it is still there and the user can add to it; undefined
+ * for the bar's own default. */
 export function useAddTo(board: Board): FolderId | null | undefined {
   const picked = parse(useSyncExternalStore(onKept, () => localStorage.getItem(PICKED + board.me)));
-  return [picked, fixedAddTo(board)].find((f) => f !== undefined && board.hasFolder(f));
+  return [picked, fixedAddTo(board)].find((f) => f !== undefined && board.hasFolder(f) && board.editable(f));
 }
 
 export const pickAddTo = (user: string, f: FolderId | null) => keep(PICKED + user, JSON.stringify(f));

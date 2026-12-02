@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use nexttodo_core::board::{Now, comes_round, holds_up};
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, Change, Completion, Dependency, Effect, Folder, FolderId, JobState, Link, MutationId, Name, NoteText,
-    Person, Task, TaskId,
+    Person, Share, Task, TaskId,
 };
 use nexttodo_core::ops::{MAX_OPS, Mutation, Op};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -427,6 +427,8 @@ struct Space {
     /// The shared folder.
     root: Option<FolderId>,
     members: Vec<String>,
+    /// Those of the members who can only view it.
+    viewers: Vec<String>,
 }
 
 impl Space {
@@ -438,12 +440,21 @@ impl Space {
         self.owner == user || self.members.iter().any(|m| m == user)
     }
 
+    fn edits(&self, user: &str) -> bool {
+        self.sees(user) && !self.viewers.iter().any(|v| v == user)
+    }
+
     fn people(&self) -> Vec<String> {
         std::iter::once(&self.owner).chain(&self.members).cloned().collect()
     }
 
     fn side(&self) -> Side {
         Side::of(self.people())
+    }
+
+    /// As shared, it being folder `id`.
+    fn share(&self, id: FolderId) -> Share {
+        Share { folder_id: id, owner: self.owner.clone(), members: self.members.clone(), viewers: self.viewers.clone() }
     }
 }
 

@@ -76,6 +76,8 @@
 .desk .editor.enter { animation: dialog-in .25s var(--ease); }
 .desk .snackbar { left: 0; right: 0; margin: 0 auto; bottom: 24px; width: 440px; }
 .desk .row:hover > .row-inner { background: color-mix(in srgb, var(--group-bg), var(--on-surface) 4%); }
+/* Details' rows that open nothing, as where the task can only be viewed. */
+.desk div.prop:not(:has(button.prop-main)):hover > .row-inner { background: var(--group-bg); }
 .desk .row.selected > .row-inner { background: var(--secondary-container); }
 .desk .row.chosen > .row-inner { background: var(--secondary-container); }
 

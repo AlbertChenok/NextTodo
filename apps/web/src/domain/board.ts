@@ -196,9 +196,16 @@ export class Board {
     return owner === this.me ? `#${t.number}` : `@${this.username(owner)}#${t.number}`;
   }
 
-  /** Whether the user is to do it: in a shared folder, if it is assigned to them or to nobody. */
+  /** Whether the user can change what is in folder `f`: not where it is shared with them only to view
+   * (docs/design/sharing.md). */
+  editable(f: FolderId | null): boolean {
+    return !this.share(f)?.viewers.includes(this.me);
+  }
+
+  /** Whether the user is to do it: in a shared folder they can change, if it is assigned to them or to
+   * nobody. */
   mine(t: Task): boolean {
-    return !this.share(t.folder_id) || !t.assignees.length || t.assignees.includes(this.me);
+    return !this.share(t.folder_id) || (this.editable(t.folder_id) && (!t.assignees.length || t.assignees.includes(this.me)));
   }
 
   /** Whether `a` and `b` are in the same place, where tasks can be linked: both private, or in the
@@ -417,9 +424,10 @@ export class Board {
   }
 
   /** Whether folder `f` may move into `parent`: not into itself or a folder inside it, nor into a
-   * shared folder when it is one or has one inside (docs/design/sharing.md). */
+   * shared folder when it is one or has one inside, nor out of or into one shared with the user only to
+   * view (docs/design/sharing.md). */
   canMove(f: FolderId, parent: FolderId | null): boolean {
-    return !this.inSubtree(parent, f) && !(this.sharedRoot(parent) && this.sharesWithin(f));
+    return !this.inSubtree(parent, f) && !(this.sharedRoot(parent) && this.sharesWithin(f)) && this.editable(f) && this.editable(parent);
   }
 
   /** `/` for the root, otherwise `/工作/网站改版`; `@alice/装修/水电` in a folder Alice shares. */

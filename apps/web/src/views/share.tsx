@@ -2,6 +2,7 @@
 // task. Adding and taking off people go to the server straight away rather than through the local
 // copy: who a username is, is only known there.
 
+import { ChevronDown, Eye, Pencil, UserMinus } from "lucide-react";
 import { type CSSProperties, type FormEvent, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
@@ -11,10 +12,13 @@ import type { Effect } from "../api/types/Effect";
 import type { FolderId } from "../api/types/FolderId";
 import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
+import type { Role } from "../api/types/Role";
 import type { Board } from "../domain/board";
 import { useView } from "../session";
 import { Box } from "../ui/controls";
 import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
+import { Icon } from "../ui/icons";
+import { MenuButton } from "../ui/menu";
 import { folderUrl } from "./nav";
 
 /** Sends a change to the server and waits for it to be made. */
@@ -56,6 +60,14 @@ export const sharers = (board: Board, f: FolderId) => {
   return [share.owner, ...share.members];
 };
 
+/** Those of them who can be assigned a task in it: who can change it (docs/design/sharing.md). */
+const assignable = (board: Board, f: FolderId) => {
+  const share = board.share(f)!;
+  return [share.owner, ...share.members.filter((m) => !share.viewers.includes(m))];
+};
+
+const ROLES: Record<Role, string> = { edit: "可编辑", view: "只能看" };
+
 /** `Alice`, `Alice、Bob`, `Alice、Bob 等 3 人`. */
 export function namesOf(board: Board, ids: string[]): string {
   const names = ids.slice(0, 2).map((id) => board.name(id));
@@ -90,6 +102,12 @@ export function shareable(board: Board, f: FolderId | null): f is FolderId {
 function crossing(board: Board, f: FolderId): number {
   const inside = (id: string) => board.inSubtree(board.task(id)!.folder_id, f);
   return board.snapshot.dependencies.filter((d) => inside(d.before) !== inside(d.after)).length;
+}
+
+/** Of whom a change of role took tasks off: `，去掉了 3 项的负责人`. */
+function unassigned(effects: Effect[]): string {
+  const tasks = effects.filter((e) => e.kind === "task").length;
+  return tasks ? `，去掉了 ${tasks} 项的负责人` : "";
 }
 
 /** What a move took away, if anything: `，去掉了 2 条依赖和 1 位负责人`. */
@@ -137,6 +155,7 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
   const share = board.share(folder);
   const owner = share?.owner ?? board.me;
   const members = share?.members ?? [];
+  const roleOf = (user: string): Role => (share?.viewers.includes(user) ? "view" : "edit");
   const mine = owner === board.me;
 
   const undo = (id: MutationId) =>
@@ -176,6 +195,11 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
   const remove = (user: string) =>
     change([{ op: "share.remove", folder_id: folder, user_id: user }], () => `已移除 ${board.name(user)}`).catch((e: unknown) =>
       snack(forUser("移除", e)),
+    );
+  const setRole = (user: string, role: Role) =>
+    roleOf(user) !== role &&
+    change([{ op: "share.role", folder_id: folder, user_id: user, role }], (effects) => `${board.name(user)} 改为${ROLES[role]}${unassigned(effects)}`).catch(
+      (e: unknown) => snack(forUser("改权限", e)),
     );
   const stop = async () => {
     const ok = await confirm({ title: `停止共享“${f.name}”？`, body: "所有成员将无法查看这个文件夹，事项的负责人一并去掉。", ok: "停止共享", danger: true });
@@ -244,7 +268,7 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
       )}
       {!members.length && (
         <p className="share-note">
-          共享后，成员可以查看和修改这个文件夹里的一切。
+          共享后，成员可以查看和修改这个文件夹里的一切，也可以改成只能看。
           {crossed > 0 && `连到外面的 ${crossed} 条依赖将去掉。`}
         </p>
       )}
@@ -254,12 +278,20 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
             <Person board={board} id={id}>
               {id === owner ? (
                 <span className="share-role">共享人</span>
+              ) : mine ? (
+                <MenuButton
+                  className="text-btn select-text"
+                  items={[
+                    { icon: Pencil, label: ROLES.edit, checked: roleOf(id) === "edit", onSelect: () => void setRole(id, "edit") },
+                    { icon: Eye, label: ROLES.view, checked: roleOf(id) === "view", onSelect: () => void setRole(id, "view") },
+                    { icon: UserMinus, label: "移除", danger: true, onSelect: () => void remove(id) },
+                  ]}
+                >
+                  {ROLES[roleOf(id)]}
+                  <Icon of={ChevronDown} size={16} />
+                </MenuButton>
               ) : (
-                mine && (
-                  <button className="text-btn danger-text" disabled={busy} onClick={() => void remove(id)}>
-                    移除
-                  </button>
-                )
+                <span className="share-role">{ROLES[roleOf(id)]}</span>
               )}
             </Person>
           </div>
@@ -329,7 +361,7 @@ export function AssigneePicker({
       }
     >
       <div className="group share-people">
-        {sharers(board, folder).map((id) => (
+        {assignable(board, folder).map((id) => (
           <button key={id} className="row" role="checkbox" aria-checked={now.includes(id)} onClick={() => tap(id)}>
             <Person board={board} id={id}>
               <Box checked={now.includes(id)} />

@@ -64,7 +64,7 @@ test("tasks keep who they are assigned to only in the shared folder they were in
     completions: [],
     attachments: [],
     ai_jobs: [],
-    shares: [{ folder_id: id(2), owner: ME, members: [BOB] }],
+    shares: [{ folder_id: id(2), owner: ME, members: [BOB], viewers: [] }],
     people: [{ id: BOB, username: "bob", display_name: "Bob" }],
     prefs: {},
   });

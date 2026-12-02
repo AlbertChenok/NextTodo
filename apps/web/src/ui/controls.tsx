@@ -24,7 +24,8 @@ export function Check({
   large?: boolean;
   pop?: boolean;
   left?: number;
-  onToggle(): void;
+  /** None where the task can't be changed. */
+  onToggle?: () => void;
 }) {
   const look = tint(`check ${status}${large ? " lg" : ""}${pop ? " pop" : ""}`, color);
   return (
@@ -32,9 +33,10 @@ export function Check({
       className={look.className}
       style={left === undefined ? look.style : { ...look.style, left }}
       aria-label={status === "done" || status === "dropped" ? "标为待办" : "标为完成"}
+      disabled={!onToggle}
       onClick={(e) => {
         e.stopPropagation();
-        onToggle();
+        onToggle?.();
       }}
     >
       <Icon of={status === "dropped" ? X : CheckIcon} size={large ? 18 : 15} width={2.6} />

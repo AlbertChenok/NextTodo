@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, Completion, Completions, Date, Dependency, Due, Every, FileSize, Folder, FolderId, Holder,
-    MediaType, Monthdays, NoteText, Period, Person, Prefs, Remind, Repeat, RepeatFrom, RepeatUnit, Share, SortKey, Task, TaskId, Time,
-    Weekdays,
+    MediaType, Monthdays, NoteText, Period, Person, Prefs, Remind, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Task, TaskId,
+    Time, Weekdays,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
@@ -771,6 +771,22 @@ pub fn members(c: &Connection, id: FolderId) -> rusqlite::Result<Vec<String>> {
     c.prepare_cached("SELECT user_id FROM members WHERE folder_id = ?1 ORDER BY user_id")?.query_map([id], |r| r.get(0))?.collect()
 }
 
+/// Those of them who can only view it (docs/design/sharing.md), in order.
+pub fn viewers(c: &Connection, id: FolderId) -> rusqlite::Result<Vec<String>> {
+    c.prepare_cached("SELECT user_id FROM members WHERE folder_id = ?1 AND role = 'view' ORDER BY user_id")?
+        .query_map([id], |r| r.get(0))?
+        .collect()
+}
+
+pub fn set_role(c: &Connection, id: FolderId, user: &str, role: Role) -> rusqlite::Result<()> {
+    let role = match role {
+        Role::Edit => "edit",
+        Role::View => "view",
+    };
+    c.execute("UPDATE members SET role = ?3 WHERE folder_id = ?1 AND user_id = ?2", params![id, user, role])?;
+    Ok(())
+}
+
 pub fn insert_member(c: &Connection, id: FolderId, user: &str) -> rusqlite::Result<()> {
     c.execute("INSERT INTO members (folder_id, user_id) VALUES (?1, ?2)", params![id, user])?;
     Ok(())
@@ -841,7 +857,7 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
         .collect::<Result<_, _>>()?;
     let shares = shares
         .into_iter()
-        .map(|(folder_id, owner)| Ok(Share { members: members(c, folder_id)?, folder_id, owner }))
+        .map(|(folder_id, owner)| Ok(Share { members: members(c, folder_id)?, viewers: viewers(c, folder_id)?, folder_id, owner }))
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let visible = "owner_id = ?1 OR folder_id IN shared";
     let tasks: Vec<Task> = all(c, &format!("{SHARED} SELECT {TASK_SELECT} FROM tasks WHERE {visible} ORDER BY id"), [user], task_row)?;

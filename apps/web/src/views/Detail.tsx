@@ -1,7 +1,7 @@
 // A task's details: title, folder, who is to do it, due date, description, attachments, what it
 // waits for and what waits for it.
 
-import { ArrowUpRight, Calendar, CalendarCheck, CalendarClock, Folder as FolderIcon, KeyRound, type LucideIcon, Plus, Repeat, User, Users, X } from "lucide-react";
+import { ArrowUpRight, Bell, Calendar, CalendarCheck, CalendarClock, Folder as FolderIcon, KeyRound, type LucideIcon, Plus, Repeat, User, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
@@ -12,7 +12,8 @@ import type { TaskId } from "../api/types/TaskId";
 import type { TaskFields } from "../domain/apply";
 import type { Board } from "../domain/board";
 import { completionDateOps, completionTimeOps, lateness } from "../domain/calendar";
-import { day, dueAfterLabel, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, startBeforeLabel, startLabel } from "../domain/dates";
+import { day, dueAfterLabel, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, remindersLabel, startBeforeLabel, startLabel } from "../domain/dates";
+import { reminderLabels } from "../domain/reminders";
 import { daysBefore, doneToday, repeatText, skippable } from "../domain/repeat";
 import { draggingFiles, filesIn, reference } from "../attach";
 import { checkDescription } from "../domain/text";
@@ -33,7 +34,7 @@ import { ReminderRow } from "./remind";
 import { dueClass } from "./rows";
 import { AssigneePicker, Avatars, namesOf } from "./share";
 import { startTipSeen } from "./start-tip";
-import { source, Title, DescriptionSection } from "./detail-text";
+import { source, Title, DescriptionSection, DescriptionView } from "./detail-text";
 
 const STATUS = { ready: "可做", waiting: "等待中", done: "已完成", dropped: "已放弃" };
 
@@ -59,7 +60,6 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   const [location] = useLocation();
   const wide = useWide();
   const [panel, setPanel] = useState<Panel>(null);
-  if (closing && panel) setPanel(null);
   const update = (fields: TaskFields) => commit([{ op: "task.update", id, ...fields }]);
   const { store } = useSession();
   const undo = useUndo();
@@ -79,8 +79,12 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   };
   const addFiles = useAddFiles();
   const add = (files: File[]) => addFiles(id, files);
-  const attachments = useAttachments(id, refer, add);
-  const dropping = useFileDrop(id, add);
+  // In a folder shared with the user only to view: everything shows, nothing changes; a panel open
+  // when it came to be so closes.
+  const viewing = !!t && !board.editable(t.folder_id);
+  if ((closing || viewing) && panel) setPanel(null);
+  const attachments = useAttachments(id, refer, add, !viewing);
+  const dropping = useFileDrop(id, viewing ? null : add);
   if (!t) return <div className="detail-empty">该事项已删除</div>;
   const status = board.status(t);
   const shared = board.sharedRoot(t.folder_id);
@@ -102,9 +106,9 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
     <div className="detail" {...dropping.handlers}>
       {dropping.on && <div className="drop-cover">松开添加附件</div>}
       <div className="d-head" data-drag>
-        <Check status={status} color={color(t)} large pop={pop === t.id} onToggle={() => actions.toggle(t)} />
+        <Check status={status} color={color(t)} large pop={pop === t.id} onToggle={viewing ? undefined : () => actions.toggle(t)} />
         <div className="d-title-wrap">
-          <Title key={t.id} task={t} onSave={(title) => update({ title })} />
+          {viewing ? <h2 className="d-title">{t.title}</h2> : <Title key={t.id} task={t} onSave={(title) => update({ title })} />}
           <div className="d-status">
             <span className={`pill ${status}`}>{STATUS[status]}</span>
             {/* What it waits for. */}
@@ -132,7 +136,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
               {board.place(t.folder_id)}
             </>
           }
-          onClick={() => setPanel("folder")}
+          onClick={viewing ? undefined : () => setPanel("folder")}
           side={
             // On a phone, not while the folder is the page under the details.
             (wide || location !== folderUrl(t.folder_id)) && (
@@ -161,7 +165,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
               )
             }
             cls={t.assignees.length ? "" : "muted"}
-            onClick={() => setPanel("assignees")}
+            onClick={viewing ? undefined : () => setPanel("assignees")}
           />
         )}
         <Prop
@@ -175,7 +179,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
                 : formatDue({ date: t.start, time: t.start_time }, now)
           }
           cls={t.start ? "" : "muted"}
-          onClick={() => setPanel("start")}
+          onClick={viewing ? undefined : () => setPanel("start")}
         />
         <Prop
           icon={Calendar}
@@ -204,80 +208,93 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
             ))
           }
           cls={t.due ? dueClass(t, now) : t.due_after ? "" : "muted"}
-          onClick={() => setPanel("due")}
+          onClick={viewing ? undefined : () => setPanel("due")}
         />
-        {t.done_at === null && <ReminderRow task={t} now={now} update={update} />}
-        {t.due?.repeat && <Prop icon={Repeat} label="重复" value={repeatText(t.due.repeat, t.due.date, now)} onClick={() => setPanel("due")} />}
+        {t.done_at === null &&
+          (viewing ? (
+            <Prop icon={Bell} label="提醒" value={remindersLabel(reminderLabels(t, now))} cls={reminderLabels(t, now).length ? "" : "muted"} />
+          ) : (
+            <ReminderRow task={t} now={now} update={update} />
+          ))}
+        {t.due?.repeat && <Prop icon={Repeat} label="重复" value={repeatText(t.due.repeat, t.due.date, now)} onClick={viewing ? undefined : () => setPanel("due")} />}
         {(t.due?.repeat || t.completions) && (
           <Prop
             icon={CalendarCheck}
             label="已完成"
             value={completionsLabel(t, now)}
             cls={t.completions ? "" : "muted"}
-            onClick={t.completions ? () => setPanel("completions") : undefined}
+            onClick={t.completions && !viewing ? () => setPanel("completions") : undefined}
           />
         )}
         {t.done_at !== null && (
-          <Prop icon={CalendarClock} label={t.dropped ? "放弃于" : "完成于"} value={endedMoment(t.done_at, now)} onClick={() => setPanel("doneAt")} />
+          <Prop icon={CalendarClock} label={t.dropped ? "放弃于" : "完成于"} value={endedMoment(t.done_at, now)} onClick={viewing ? undefined : () => setPanel("doneAt")} />
         )}
       </div>
 
-      <DescriptionSection
-        key={t.id}
-        task={t}
-        attachments={board.attachments(t.id)}
-        onEditing={(insert) => (editing.current = insert)}
-        onSave={(description) => update({ description })}
-        onFiles={add}
-        onAttachment={attachments.open}
-      />
+      {viewing ? (
+        <DescriptionView task={t} attachments={board.attachments(t.id)} onAttachment={attachments.open} />
+      ) : (
+        <DescriptionSection
+          key={t.id}
+          task={t}
+          attachments={board.attachments(t.id)}
+          onEditing={(insert) => (editing.current = insert)}
+          onSave={(description) => update({ description })}
+          onFiles={add}
+          onAttachment={attachments.open}
+        />
+      )}
       {attachments.section}
 
-      <div className="d-sec">
-        <div>
-          <h3>前置</h3>
-          <p>以下事项完成后，才能开始此项</p>
-        </div>
-      </div>
-      <Links board={board} list={board.before(t)} onOpen={(o) => select(o.id)} onRemove={(o) => actions.unlink(o.id, t.id)} onAdd={() => setPanel("pred")} add="添加前置" />
-      <div className="d-sec">
-        <div>
-          <h3>后续</h3>
-          <p>此项完成后，才能开始以下事项</p>
-        </div>
-      </div>
-      <Links board={board} list={board.after(t)} onOpen={(o) => select(o.id)} onRemove={(o) => actions.unlink(t.id, o.id)} onAdd={() => setPanel("succ")} add="添加后续" />
+      <Links
+        title="前置"
+        note="以下事项完成后，才能开始此项"
+        board={board}
+        list={board.before(t)}
+        onOpen={(o) => select(o.id)}
+        edit={!viewing && { remove: (o) => actions.unlink(o.id, t.id), add: () => setPanel("pred"), label: "添加前置" }}
+      />
+      <Links
+        title="后续"
+        note="此项完成后，才能开始以下事项"
+        board={board}
+        list={board.after(t)}
+        onOpen={(o) => select(o.id)}
+        edit={!viewing && { remove: (o) => actions.unlink(t.id, o.id), add: () => setPanel("succ"), label: "添加后续" }}
+      />
 
       <p className="provenance">
         <Icon of={t.created_via ? KeyRound : User} size={14} />
         {who(board, t.created_by, t.created_via)}创建于 {formatMoment(t.created_at, now)}
         {t.updated_at !== t.created_at && `，${who(board, t.updated_by, t.updated_via)}修改于 ${formatMoment(t.updated_at, now)}`}
       </p>
-      <div className="group detail-actions">
-        {lastDone && (
-          <button className="row end-repeat" onClick={() => undoLastDone(lastDone)}>
-            <div className="row-inner">撤销上一次完成</div>
+      {!viewing && (
+        <div className="group detail-actions">
+          {lastDone && (
+            <button className="row end-repeat" onClick={() => undoLastDone(lastDone)}>
+              <div className="row-inner">撤销上一次完成</div>
+            </button>
+          )}
+          {skippable(t, isoDate(now)) && (
+            <button className="row end-repeat" onClick={() => actions.skip(t)}>
+              <div className="row-inner">跳过这一次</div>
+            </button>
+          )}
+          {t.due?.repeat && (
+            <button className="row end-repeat" onClick={() => actions.endRepeat(t)}>
+              <div className="row-inner">结束重复并完成</div>
+            </button>
+          )}
+          {t.done_at === null && (
+            <button className="row end-repeat" onClick={() => actions.drop(t)}>
+              <div className="row-inner">放弃事项</div>
+            </button>
+          )}
+          <button className="row danger" onClick={() => actions.remove(t)}>
+            <div className="row-inner">删除事项</div>
           </button>
-        )}
-        {skippable(t, isoDate(now)) && (
-          <button className="row end-repeat" onClick={() => actions.skip(t)}>
-            <div className="row-inner">跳过这一次</div>
-          </button>
-        )}
-        {t.due?.repeat && (
-          <button className="row end-repeat" onClick={() => actions.endRepeat(t)}>
-            <div className="row-inner">结束重复并完成</div>
-          </button>
-        )}
-        {t.done_at === null && (
-          <button className="row end-repeat" onClick={() => actions.drop(t)}>
-            <div className="row-inner">放弃事项</div>
-          </button>
-        )}
-        <button className="row danger" onClick={() => actions.remove(t)}>
-          <div className="row-inner">删除事项</div>
-        </button>
-      </div>
+        </div>
+      )}
 
       {panel === "folder" && (
         <FolderPicker
@@ -455,9 +472,13 @@ function Prop({
     return (
       <div className="row prop prop-split">
         <div className="row-inner">
-          <button className="prop-main" onClick={onClick}>
-            {parts}
-          </button>
+          {onClick ? (
+            <button className="prop-main" onClick={onClick}>
+              {parts}
+            </button>
+          ) : (
+            <span className="prop-main">{parts}</span>
+          )}
           {side}
         </div>
       </div>
@@ -481,8 +502,8 @@ function completionsLabel(t: Task, now: Date): string {
 
 /** Files dropped on the details are added to the task; while they are dragged over, `on`. One dropped
  * in the description's editor is added there, which also refers to it. Files pasted while nothing
- * that takes text has the focus are added too. */
-function useFileDrop(task: TaskId, add: (files: File[]) => unknown) {
+ * that takes text has the focus are added too. None of it without `add`, where the task can only be viewed. */
+function useFileDrop(task: TaskId, add: ((files: File[]) => unknown) | null) {
   const [on, setOn] = useState(false);
   // Entering a child of the details leaves the one before.
   const depth = useRef(0);
@@ -490,78 +511,107 @@ function useFileDrop(task: TaskId, add: (files: File[]) => unknown) {
   useEffect(() => {
     latest.current = add;
   });
+  const taking = add !== null;
   useEffect(() => {
+    if (!taking) return;
     const paste = (e: ClipboardEvent) => {
       const files = filesIn(e.clipboardData);
       if (!files.length || (e.target as Element).closest("input, textarea, [contenteditable]")) return;
       e.preventDefault();
-      latest.current(files);
+      latest.current?.(files);
     };
     document.addEventListener("paste", paste);
     return () => document.removeEventListener("paste", paste);
-  }, [task]);
+  }, [task, taking]);
   // Not those over a dialog opened from here, which come by React's tree too: they are the quick add's.
   const ours = (e: React.DragEvent) => draggingFiles(e) && e.target instanceof Node && e.currentTarget.contains(e.target);
-  return {
-    on,
-    handlers: {
-      onDragEnter: (e: React.DragEvent) => {
-        if (!ours(e)) return;
-        depth.current++;
-        setOn(true);
-      },
-      onDragLeave: (e: React.DragEvent) => {
-        if (ours(e) && --depth.current === 0) setOn(false);
-      },
-      onDragOver: (e: React.DragEvent) => ours(e) && e.preventDefault(),
-      onDrop: (e: React.DragEvent) => {
-        if (!ours(e)) return;
-        depth.current = 0;
-        setOn(false);
-        // The description's editor has taken them.
-        if (e.defaultPrevented) return;
-        e.preventDefault();
-        latest.current(filesIn(e.dataTransfer));
-      },
+  const handlers = {
+    onDragEnter: (e: React.DragEvent) => {
+      if (!ours(e)) return;
+      depth.current++;
+      setOn(true);
+    },
+    onDragLeave: (e: React.DragEvent) => {
+      if (ours(e) && --depth.current === 0) setOn(false);
+    },
+    onDragOver: (e: React.DragEvent) => ours(e) && e.preventDefault(),
+    onDrop: (e: React.DragEvent) => {
+      if (!ours(e)) return;
+      depth.current = 0;
+      setOn(false);
+      // The description's editor has taken them.
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      latest.current?.(filesIn(e.dataTransfer));
     },
   };
+  return { on, handlers: taking ? handlers : {} };
 }
 
-function Links({ board, list, onOpen, onRemove, onAdd, add }: { board: Board; list: Task[]; onOpen(t: Task): void; onRemove(t: Task): void; onAdd(): void; add: string }) {
+/** A task's prerequisites or the tasks after it, under `title`. `edit`: removing and adding them, unless
+ * the task can only be viewed; then the section is there only with some. */
+function Links({
+  title,
+  note,
+  board,
+  list,
+  onOpen,
+  edit,
+}: {
+  title: string;
+  note: string;
+  board: Board;
+  list: Task[];
+  onOpen(t: Task): void;
+  edit: false | { remove(t: Task): void; add(): void; label: string };
+}) {
   const color = useTaskColor();
+  if (!edit && !list.length) return null;
   return (
-    <div className="group">
-      {list.map((o) => {
-        const status = board.status(o);
-        return (
-          <div key={o.id} className={`row dep ${status}`} onClick={() => onOpen(o)}>
-            <div className="row-inner">
-              <span {...tint(`dot ${status}`, color(o))} />
-              <button type="button" className="dep-main">
-                <span className="dep-title">{o.title}</span>
-                <span className="dep-path">{board.place(o.folder_id)}</span>
-              </button>
-              <Tip label="移除此依赖">
-                <button
-                  className="icon-btn sm"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRemove(o);
-                  }}
-                >
-                  <Icon of={X} size={16} />
-                </button>
-              </Tip>
-            </div>
-          </div>
-        );
-      })}
-      <button className="row add-row" onClick={onAdd}>
-        <div className="row-inner">
-          <Icon of={Plus} />
-          {add}
+    <>
+      <div className="d-sec">
+        <div>
+          <h3>{title}</h3>
+          <p>{note}</p>
         </div>
-      </button>
-    </div>
+      </div>
+      <div className="group">
+        {list.map((o) => {
+          const status = board.status(o);
+          return (
+            <div key={o.id} className={`row dep ${status}`} onClick={() => onOpen(o)}>
+              <div className="row-inner">
+                <span {...tint(`dot ${status}`, color(o))} />
+                <button type="button" className="dep-main">
+                  <span className="dep-title">{o.title}</span>
+                  <span className="dep-path">{board.place(o.folder_id)}</span>
+                </button>
+                {edit && (
+                  <Tip label="移除此依赖">
+                    <button
+                      className="icon-btn sm"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        edit.remove(o);
+                      }}
+                    >
+                      <Icon of={X} size={16} />
+                    </button>
+                  </Tip>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {edit && (
+          <button className="row add-row" onClick={edit.add}>
+            <div className="row-inner">
+              <Icon of={Plus} />
+              {edit.label}
+            </div>
+          </button>
+        )}
+      </div>
+    </>
   );
 }

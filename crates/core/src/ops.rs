@@ -5,7 +5,7 @@ use ts_rs::TS;
 
 use crate::model::{
     Accent, AddTo, AiJobId, AttachmentId, Date, DefaultReminders, Description, Due, DueAfter, FileName, FileSize, FolderColor, FolderIcon,
-    FolderId, JobKind, JobText, KeepDone, LocalTime, MediaType, MutationId, Name, Occurrence, Remind, RemindAt, SortKey, TaskId,
+    FolderId, JobKind, JobText, KeepDone, LocalTime, MediaType, MutationId, Name, Occurrence, Remind, RemindAt, Role, SortKey, TaskId,
     TidyPrompts, Time, Title, nullable,
 };
 
@@ -303,10 +303,20 @@ pub enum Op {
     },
     /// Shares a folder with someone, by the username they sign in with; only its owner can.
     #[serde(rename = "share.add")]
-    ShareAdd { folder_id: FolderId, username: String },
+    ShareAdd {
+        folder_id: FolderId,
+        username: String,
+        /// Edit when not given.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        role: Option<Role>,
+    },
     /// Takes someone off a shared folder: its owner anyone, a member themselves.
     #[serde(rename = "share.remove")]
     ShareRemove { folder_id: FolderId, user_id: String },
+    /// Lets a member change what is in a shared folder, or only view it; only its owner can.
+    #[serde(rename = "share.role")]
+    ShareRole { folder_id: FolderId, user_id: String, role: Role },
     /// Changes the settings that go with the account: those given, `null` back to the default
     /// (docs/ui/settings.md#跟着账号的设置).
     #[serde(rename = "prefs.set")]

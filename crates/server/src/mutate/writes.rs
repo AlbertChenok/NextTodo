@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, Dependency, Effect, Folder, FolderId, Holder, JobKind, Link, Person,
-    Share, Task, TaskId,
+    Role, Share, Task, TaskId,
 };
 
 use crate::error::ApiError;
@@ -30,17 +30,27 @@ impl Cx<'_> {
         Ok(root)
     }
 
-    /// Where something of `owner`'s in `folder` is.
+    /// Where something of `owner`'s in `folder` is, to be changed: not where the user can only view it,
+    /// which every change of anything finds out by (docs/design/sharing.md).
     pub(super) fn space(&self, owner: &str, folder: Option<FolderId>) -> Result<Space, ApiError> {
+        let space = self.place(owner, folder)?;
+        if space.viewers.iter().any(|v| v == self.user) {
+            return Err(ApiError::forbidden("只能查看这个共享的文件夹，不能修改"));
+        }
+        Ok(space)
+    }
+
+    /// Where something of `owner`'s in `folder` is.
+    fn place(&self, owner: &str, folder: Option<FolderId>) -> Result<Space, ApiError> {
         let root = match folder {
             Some(f) => self.root(f)?,
             None => None,
         };
-        let members = match root {
-            Some(r) => store::members(self.c, r)?,
-            None => Vec::new(),
+        let (members, viewers) = match root {
+            Some(r) => (store::members(self.c, r)?, store::viewers(self.c, r)?),
+            None => Default::default(),
         };
-        Ok(Space { owner: owner.to_owned(), root, members })
+        Ok(Space { owner: owner.to_owned(), root, members, viewers })
     }
 
     /// A folder the user can see, and its owner.
@@ -48,6 +58,14 @@ impl Cx<'_> {
         let found = store::load_folder(self.c, id)?;
         match found {
             Some((f, owner)) if owner == self.user || self.space(&owner, Some(id))?.sees(self.user) => Ok((f, owner)),
+            _ => Err(ApiError::not_found("文件夹不存在")),
+        }
+    }
+
+    /// A folder the user can see, and its owner, be it where they can only view it.
+    pub(super) fn seen_folder(&self, id: FolderId) -> Result<(Folder, String), ApiError> {
+        match store::load_folder(self.c, id)? {
+            Some((f, owner)) if owner == self.user || self.place(&owner, Some(id))?.sees(self.user) => Ok((f, owner)),
             _ => Err(ApiError::not_found("文件夹不存在")),
         }
     }
@@ -191,7 +209,7 @@ impl Cx<'_> {
     fn carry(&mut self, id: FolderId, from: &Space, to: &Space) -> Result<(), ApiError> {
         for t in store::subtree_tasks(self.c, id)? {
             let mut after = t.clone();
-            after.assignees.retain(|u| to.shared() && to.sees(u));
+            after.assignees.retain(|u| to.shared() && to.edits(u));
             // Its new number may be the one it had: it is someone else's still.
             let kept = after == t && to.owner == from.owner;
             if to.owner != from.owner {
@@ -206,7 +224,7 @@ impl Cx<'_> {
             self.push(Effect::Attachment(Change::Updated { before: a.clone(), after: a }), from.side(), to.side(), true);
         }
         for (j, owner) in store::subtree_jobs(self.c, id)? {
-            if !to.sees(&owner) {
+            if !to.edits(&owner) {
                 self.drop_job(j, &owner)?;
             }
         }
@@ -224,7 +242,7 @@ impl Cx<'_> {
         Ok(())
     }
 
-    /// Takes a job of `owner`'s out of a folder they no longer see: organizing goes on at their root,
+    /// Takes a job of `owner`'s out of a folder they can no longer change: organizing goes on at their root,
     /// tidying it is over.
     fn drop_job(&mut self, j: AiJob, owner: &str) -> Result<(), ApiError> {
         match j.kind {
@@ -251,8 +269,7 @@ impl Cx<'_> {
                 store::update_task(self.c, owner, &after)?;
                 self.push(Effect::Task(Change::Updated { before: Box::new(t), after: Box::new(after) }), space.side(), space.side(), false);
             }
-            let share = Share { folder_id: id, owner: owner.to_owned(), members: space.members.clone() };
-            self.push(Effect::Share(Change::Deleted(share)), space.side(), Side::default(), false);
+            self.push(Effect::Share(Change::Deleted(space.share(id))), space.side(), Side::default(), false);
         } else if space.root.is_none() {
             for shared in store::shared_within(self.c, id)? {
                 self.delete_folder(shared, owner)?;
@@ -286,7 +303,7 @@ impl Cx<'_> {
         t.due = due_after(&t).unwrap_or(t.due);
         check_task(&t)?;
         let space = self.space(owner, t.folder_id)?;
-        t.assignees.retain(|u| space.shared() && space.sees(u));
+        t.assignees.retain(|u| space.shared() && space.edits(u));
         store::insert_task(self.c, owner, &t)?;
         self.push(Effect::Task(Change::Created(Box::new(t))), Side::default(), space.side(), false);
         Ok(())
@@ -316,7 +333,7 @@ impl Cx<'_> {
                 self.delete_dependency(d, &from)?;
             }
         }
-        after.assignees.retain(|u| to.shared() && to.sees(u));
+        after.assignees.retain(|u| to.shared() && to.edits(u));
         if new_owner != owner {
             after.number = self.number(&new_owner, after.id, had)?;
         }
@@ -472,7 +489,7 @@ impl Cx<'_> {
         let mut members = space.members.clone();
         members.push(person.id.clone());
         members.sort();
-        let before = Share { folder_id: f.id, owner: owner.to_owned(), members: space.members.clone() };
+        let before = space.share(f.id);
         let after = Share { members, ..before.clone() };
         let side = share_side(&after);
         self.done.resync.push(person.id.clone());
@@ -482,19 +499,24 @@ impl Cx<'_> {
         Ok(())
     }
 
-    /// Takes `user` off folder `f`, shared by `owner`: off the tasks they were to do, and their AI
-    /// jobs out of it. Once nobody is left, it is no longer shared, and nobody is assigned anything.
-    pub(super) fn remove_member(&mut self, f: &Folder, owner: &str, user: &str) -> Result<(), ApiError> {
-        let space = self.space(owner, Some(f.id))?;
+    /// The space of folder `f`, shared by `owner`, with `user` in it.
+    fn with_member(&self, f: &Folder, owner: &str, user: &str) -> Result<Space, ApiError> {
+        // Not `space`: one who can only view it can leave it.
+        let space = self.place(owner, Some(f.id))?;
         if space.root != Some(f.id) || !space.members.iter().any(|m| m == user) {
             return Err(ApiError::not_found("不是这个文件夹的成员"));
         }
-        let last = space.members.len() == 1;
+        Ok(space)
+    }
+
+    /// Takes `user` of folder `f`, which `space` it is, off the tasks they were to do, everyone off them
+    /// when `everyone`, and their AI jobs out of it.
+    fn step_out(&mut self, f: &Folder, space: &Space, user: &str, everyone: bool) -> Result<(), ApiError> {
         for t in store::subtree_tasks(self.c, f.id)? {
             let mut after = t.clone();
-            after.assignees.retain(|u| !last && u != user);
+            after.assignees.retain(|u| !everyone && u != user);
             if after != t {
-                store::update_task(self.c, owner, &after)?;
+                store::update_task(self.c, &space.owner, &after)?;
                 self.push(Effect::Task(Change::Updated { before: Box::new(t), after: Box::new(after) }), space.side(), space.side(), false);
             }
         }
@@ -503,10 +525,42 @@ impl Cx<'_> {
                 self.drop_job(j, &by)?;
             }
         }
+        Ok(())
+    }
+
+    /// Lets `user` change what is in folder `f`, shared by `owner`, or only view it, then off the tasks
+    /// they were to do and their AI jobs out of it, as when they leave.
+    pub(super) fn set_role(&mut self, f: &Folder, owner: &str, user: &str, role: Role) -> Result<(), ApiError> {
+        let space = self.with_member(f, owner, user)?;
+        let before = space.share(f.id);
+        let mut after = before.clone();
+        after.viewers.retain(|v| v != user);
+        if role == Role::View {
+            after.viewers.push(user.to_owned());
+            after.viewers.sort();
+            self.step_out(f, &space, user, false)?;
+        }
+        if after != before {
+            store::set_role(self.c, f.id, user, role)?;
+            self.push(Effect::Share(Change::Updated { before, after }), space.side(), space.side(), false);
+        }
+        Ok(())
+    }
+
+    /// Takes `user` off folder `f`, shared by `owner`: off the tasks they were to do, and their AI
+    /// jobs out of it. Once nobody is left, it is no longer shared, and nobody is assigned anything.
+    pub(super) fn remove_member(&mut self, f: &Folder, owner: &str, user: &str) -> Result<(), ApiError> {
+        let space = self.with_member(f, owner, user)?;
+        let last = space.members.len() == 1;
+        self.step_out(f, &space, user, last)?;
         store::delete_member(self.c, f.id, user)?;
         self.roots.borrow_mut().clear();
-        let before = Share { folder_id: f.id, owner: owner.to_owned(), members: space.members.clone() };
-        let after = Share { members: before.members.iter().filter(|m| *m != user).cloned().collect(), ..before.clone() };
+        let before = space.share(f.id);
+        let after = Share {
+            members: before.members.iter().filter(|m| *m != user).cloned().collect(),
+            viewers: before.viewers.iter().filter(|m| *m != user).cloned().collect(),
+            ..before.clone()
+        };
         self.done.resync.push(user.to_owned());
         let change = if last { Change::Deleted(before) } else { Change::Updated { before, after: after.clone() } };
         self.push(Effect::Share(change), space.side(), share_side(&after), false);

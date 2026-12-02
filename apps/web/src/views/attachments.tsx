@@ -174,8 +174,9 @@ async function png(b: Blob): Promise<Blob> {
   return canvas.convertToBlob();
 }
 
-/** What can be done to an attachment, from its menu and the viewer's bar. */
-function useAttachmentActions(refer: (a: Attachment) => void) {
+/** What can be done to an attachment, from its menu and the viewer's bar; only opening and saving it
+ * unless `editing` its task. */
+function useAttachmentActions(refer: (a: Attachment) => void, editing: boolean) {
   const commit = useCommit();
   const undo = useUndo();
   const { prompt, snack } = useFeedback();
@@ -194,16 +195,20 @@ function useAttachmentActions(refer: (a: Attachment) => void) {
   const menu = (a: Attachment, afterRemove?: () => void): MenuItem[] => {
     const picture = isPicture(a.type);
     return [
-      { icon: Quote, label: "在描述中引用", onSelect: () => refer(a) },
-      { icon: Pencil, label: "重命名", onSelect: () => void rename(a) },
+      ...(editing
+        ? [
+            { icon: Quote, label: "在描述中引用", onSelect: () => refer(a) },
+            { icon: Pencil, label: "重命名", onSelect: () => void rename(a) },
+          ]
+        : []),
       ...(picture && copyable ? [{ icon: Copy, label: "拷贝图片", onSelect: () => file.copy(a) }] : []),
       // Any other file opens so as it is clicked.
       ...(picture && app === "desktop" ? [{ icon: ExternalLink, label: "用默认应用打开", onSelect: () => file.open(a) }] : []),
       { icon: Download, label: app ? "保存到…" : "下载", onSelect: () => file.save(a) },
-      { icon: Trash2, label: "删除", danger: true, onSelect: () => remove(a, afterRemove) },
+      ...(editing ? [{ icon: Trash2, label: "删除", danger: true, onSelect: () => remove(a, afterRemove) }] : []),
     ];
   };
-  return { open: file.open, copy: file.copy, refer, remove, menu };
+  return { open: file.open, copy: file.copy, refer, remove, menu, editing };
 }
 
 /** Keeps planned files on the device, to be uploaded once added: those kept, to act on at once; none
@@ -324,18 +329,20 @@ function Thumb({ a, waiting, actions, onOpen }: { a: Attachment; waiting: boolea
           )}
           {waiting && <Waiting />}
         </button>
-        <span className="att-quick">
-          <Tip label="在描述中引用">
-            <button type="button" onClick={() => actions.refer(a)}>
-              <Icon of={Quote} size={16} />
-            </button>
-          </Tip>
-          <Tip label="删除">
-            <button type="button" onClick={() => actions.remove(a)}>
-              <Icon of={Trash2} size={16} />
-            </button>
-          </Tip>
-        </span>
+        {actions.editing && (
+          <span className="att-quick">
+            <Tip label="在描述中引用">
+              <button type="button" onClick={() => actions.refer(a)}>
+                <Icon of={Quote} size={16} />
+              </button>
+            </Tip>
+            <Tip label="删除">
+              <button type="button" onClick={() => actions.remove(a)}>
+                <Icon of={Trash2} size={16} />
+              </button>
+            </Tip>
+          </span>
+        )}
       </div>
     </ContextMenu>
   );
@@ -360,11 +367,12 @@ function FileRow({ a, waiting, menu, onOpen }: { a: Attachment; waiting: boolean
 }
 
 /** Task `task`'s attachments: the section in its details, below the description, and opening one, as
- * from a reference to it. `refer` puts a reference to one in the description; `onAdd` adds files. */
-export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onAdd: (files: File[]) => void) {
+ * from a reference to it. `refer` puts a reference to one in the description; `onAdd` adds files. Not
+ * `editing` where the task can only be viewed (docs/ui/sharing.md): the section is there only with some. */
+export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onAdd: (files: File[]) => void, editing: boolean) {
   const { board } = useView();
   const { store } = useSession();
-  const actions = useAttachmentActions(refer);
+  const actions = useAttachmentActions(refer, editing);
   const [viewing, setViewing] = useState<number | null>(null);
   const list = board.attachments(task);
   const pictures = list.filter((a) => isPicture(a.type));
@@ -374,29 +382,35 @@ export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onA
   const open = (a: Attachment) => (isPicture(a.type) ? setViewing(pictures.findIndex((p) => p.id === a.id)) : actions.open(a));
   const section = (
     <>
-      <div className="d-sec">
-        <h3>附件</h3>
-      </div>
-      <div className="group attachments">
-        {pictures.length > 0 && (
-          <div className="att-grid">
-            {pictures.map((a) => (
-              <Thumb key={a.id} a={a} waiting={waiting.has(a.id)} actions={actions} onOpen={() => open(a)} />
-            ))}
+      {(editing || list.length > 0) && (
+        <>
+          <div className="d-sec">
+            <h3>附件</h3>
           </div>
-        )}
-        {list
-          .filter((a) => !isPicture(a.type))
-          .map((a) => (
-            <FileRow key={a.id} a={a} waiting={waiting.has(a.id)} menu={actions.menu(a)} onOpen={() => open(a)} />
-          ))}
-        <ChooseFiles className="row add-row" onAdd={onAdd}>
-          <div className="row-inner">
-            <Icon of={Plus} />
-            添加附件
+          <div className="group attachments">
+            {pictures.length > 0 && (
+              <div className="att-grid">
+                {pictures.map((a) => (
+                  <Thumb key={a.id} a={a} waiting={waiting.has(a.id)} actions={actions} onOpen={() => open(a)} />
+                ))}
+              </div>
+            )}
+            {list
+              .filter((a) => !isPicture(a.type))
+              .map((a) => (
+                <FileRow key={a.id} a={a} waiting={waiting.has(a.id)} menu={actions.menu(a)} onOpen={() => open(a)} />
+              ))}
+            {editing && (
+              <ChooseFiles className="row add-row" onAdd={onAdd}>
+                <div className="row-inner">
+                  <Icon of={Plus} />
+                  添加附件
+                </div>
+              </ChooseFiles>
+            )}
           </div>
-        </ChooseFiles>
-      </div>
+        </>
+      )}
       {viewing !== null && <Viewer key={viewing} pictures={pictures} start={viewing} actions={actions} onClose={() => setViewing(null)} />}
     </>
   );

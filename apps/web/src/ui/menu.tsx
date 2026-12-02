@@ -1,7 +1,7 @@
 // Menus of actions, alike whether a "…" button or a right click opens them; and the browser's own menu
 // only where it helps, on text.
 
-import { Ellipsis, type LucideIcon } from "lucide-react";
+import { Check, Ellipsis, type LucideIcon } from "lucide-react";
 import { ContextMenu as Context, DropdownMenu } from "radix-ui";
 import { type ReactElement, type ReactNode, useContext, useRef, useState } from "react";
 import { useBack } from "./back";
@@ -12,10 +12,28 @@ export interface MenuItem {
   icon: LucideIcon;
   label: string;
   danger?: boolean;
+  /** Of items that are a choice, whether it is the one chosen: then it is ticked. */
+  checked?: boolean;
   onSelect(): void;
 }
 
-const itemClass = (item: MenuItem) => `menu-item${item.danger ? " danger-text" : ""}`;
+const itemProps = (item: MenuItem) => ({
+  className: `menu-item${item.danger ? " danger-text" : ""}`,
+  onSelect: item.onSelect,
+  ...(item.checked !== undefined && { role: "menuitemradio", "aria-checked": item.checked }),
+});
+
+const itemBody = (item: MenuItem) => (
+  <>
+    <Icon of={item.icon} />
+    {item.label}
+    {item.checked && (
+      <span className="tick">
+        <Icon of={Check} size={18} />
+      </span>
+    )}
+  </>
+);
 
 /** Right-clicking `children` opens a menu of `items`. Only with a mouse, also on a computer with a
  * touch screen: a long press of a finger or pen picks a row up to drag it. */
@@ -39,9 +57,8 @@ export function ContextMenu({ items, off, children }: { items: MenuItem[]; off?:
       <Context.Portal container={root}>
         <Context.Content className="menu">
           {items.map((item) => (
-            <Context.Item key={item.label} className={itemClass(item)} onSelect={item.onSelect}>
-              <Icon of={item.icon} />
-              {item.label}
+            <Context.Item key={item.label} {...itemProps(item)}>
+              {itemBody(item)}
             </Context.Item>
           ))}
         </Context.Content>
@@ -104,9 +121,8 @@ export function MenuButton({
           onClick={(e) => e.stopPropagation()}
         >
           {items.map((item) => (
-            <DropdownMenu.Item key={item.label} className={itemClass(item)} onSelect={item.onSelect}>
-              <Icon of={item.icon} />
-              {item.label}
+            <DropdownMenu.Item key={item.label} {...itemProps(item)}>
+              {itemBody(item)}
             </DropdownMenu.Item>
           ))}
         </DropdownMenu.Content>

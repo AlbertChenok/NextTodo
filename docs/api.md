@@ -117,8 +117,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 // AI 整理请求：从日历提交时还可能有 day、time（见 AI 整理的接口）
 { "id": "…", "folder_id": "…", "text": "…", "local_time": "2026-11-04 16:30 星期三", "state": "failed", "error": "API 密钥无效（接口返回 401：…）",
   "created_at": …, "updated_at": … }
-// 共享的文件夹：共享人和成员的用户 id
-{ "folder_id": "…", "owner": "<用户 id>", "members": ["<用户 id>"] }
+// 共享的文件夹：共享人和成员的用户 id，viewers 是成员里只能看的
+{ "folder_id": "…", "owner": "<用户 id>", "members": ["<用户 id>"], "viewers": [] }
 // 人：自己，和共享的文件夹里的其他人
 { "id": "…", "username": "bob", "display_name": "Bob" }
 // 用户
@@ -156,8 +156,9 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `attachment.update` | `id`，可选 `name`、`task_id` | 改名，或改属另一个事项（AI 整理完成时、按原文添加时从请求改到事项） |
 | `attachment.delete` | `id` | |
 | `ai_job.create`、`ai_job.retry`、`ai_job.delete` | | 提交、重试、删除 AI 整理请求，见 [AI 整理](ai.md#接口) |
-| `share.add` | `folder_id`、`username` | 共享人按用户名添加成员 |
+| `share.add` | `folder_id`、`username`、`role?` | 共享人按用户名添加成员，`role` 见 `share.role`，不写是 `edit` |
 | `share.remove` | `folder_id`、`user_id` | 共享人移除成员，或成员自己退出。最后一个成员离开时文件夹回到私人的 |
+| `share.role` | `folder_id`、`user_id`、`role` | 共享人改成员的[权限](design/sharing.md)：`edit` 或 `view`。改成 `view` 时从他负责的事项上去掉他 |
 | `prefs.set` | 要改的几项[设置](#跟着账号的设置)；`if_unset?` | 只带要改的项，`null` 回到默认；`if_unset` 为 true 时只填还没设的项（设备升级后把自己的设置写进账号）。不进改动记录，不能撤销；冲突时以服务端（或网盘）实际执行的顺序为准，后执行的为准 |
 | `undo` | `mutation` | 撤销一个改动：按相反顺序把它的变化恢复回去，恢复时同样要通过所有规则。要改回去的东西已经不存在的跳过；要恢复的事项或文件夹原来所在的文件夹、要恢复的依赖连着的事项已经被删除时，整个撤销不生效 |
 

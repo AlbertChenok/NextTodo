@@ -2,11 +2,15 @@
 import type { FolderId } from "./FolderId";
 
 /**
- * A folder its owner shares with others, who see and change everything in it as the owner does
- * (docs/design/sharing.md). One with no members is not shared.
+ * A folder its owner shares with others, who see everything in it, and but for its viewers change
+ * it as the owner does (docs/design/sharing.md). One with no members is not shared.
  */
 export type Share = { folder_id: FolderId, owner: string, 
 /**
  * User ids in order.
  */
-members: Array<string>, };
+members: Array<string>, 
+/**
+ * Those of the members who can only view it, in order.
+ */
+viewers: Array<string>, };
