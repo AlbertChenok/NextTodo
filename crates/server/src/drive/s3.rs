@@ -1,14 +1,20 @@
 //! An S3-compatible object store (docs/local/drive.md#只在不存在时写入): a file is written where none is
-//! with `If-None-Match: *`. Requests are signed as AWS Signature Version 4 has it, with HMAC-SHA256.
+//! with `If-None-Match: *`, or on Qiniu, whose S3 interface writes over it all the same, with its own
+//! upload. Requests are signed as AWS Signature Version 4 has it, with HMAC-SHA256; Qiniu's uploads
+//! with HMAC-SHA1, as it has them.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE;
 use hmac::{Hmac, KeyInit, Mac};
 use nexttodo_core::model::Date;
 use quick_xml::Reader;
 use quick_xml::events::Event;
+use sha1::Sha1;
 use sha2::{Digest, Sha256};
 use ureq::http::{Request, Response};
+use uuid::Uuid;
 
 use super::http::{self, encode, refused, transport};
 use super::remote::{Created, Failed, Remote};
@@ -23,6 +29,14 @@ pub(crate) struct S3 {
     /// The folder's objects' keys start with this.
     prefix: String,
     keys: Keys,
+    qiniu: Option<Qiniu>,
+}
+
+/// Where a bucket of Qiniu's is written to, with its own upload.
+struct Qiniu {
+    /// `https://up-<region code>.qiniup.com`
+    up: String,
+    bucket: String,
 }
 
 struct Keys {
@@ -48,6 +62,7 @@ impl S3 {
         if host.is_empty() || host.contains('/') {
             return Err("接口地址只写到域名或端口为止".into());
         }
+        let qiniu = qiniu_up(host).map(|up| Qiniu { up: format!("{scheme}://{up}"), bucket: bucket.to_owned() });
         let (host, bucket_path) =
             if path_style { (host.to_owned(), format!("/{}", encode(bucket))) } else { (format!("{bucket}.{host}"), String::new()) };
         let prefix = folder.split('/').filter(|p| !p.is_empty()).map(|p| format!("{p}/")).collect();
@@ -58,6 +73,7 @@ impl S3 {
             bucket_path,
             prefix,
             keys: Keys { access: access.to_owned(), secret: secret.to_owned(), region: region.to_owned() },
+            qiniu,
         })
     }
 
@@ -90,6 +106,33 @@ impl S3 {
         let req = req.body(body).map_err(|e| Failed::Unsent(format!("请求无效：{e}")))?;
         self.agent.run(req).map_err(transport)
     }
+
+    /// Writes `body` at `path` with Qiniu's form upload, which `insertOnly` keeps from writing over a
+    /// file.
+    fn upload(&self, q: &Qiniu, path: &str, body: &[u8]) -> Result<Created, Failed> {
+        let key = format!("{}{path}", self.prefix);
+        // Checked once the upload is in: an hour is more than a request may take.
+        let deadline = unix_ms() / 1000 + 3600;
+        let policy = serde_json::json!({ "scope": format!("{}:{key}", q.bucket), "deadline": deadline, "insertOnly": 1 });
+        let boundary = Uuid::now_v7().simple().to_string();
+        let mut form = Vec::with_capacity(body.len() + 1024);
+        for (name, value) in [("token", upload_token(&self.keys, &policy.to_string())), ("key", key)] {
+            form.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").bytes());
+        }
+        form.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"file\"\r\n\r\n").bytes());
+        form.extend_from_slice(body);
+        form.extend(format!("\r\n--{boundary}--\r\n").bytes());
+        let req = Request::post(&q.up)
+            .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+            .body(form)
+            .map_err(|e| Failed::Unsent(format!("请求无效：{e}")))?;
+        let res = self.agent.run(req).map_err(transport)?;
+        match res.status().as_u16() {
+            200 => Ok(Created::Written),
+            614 => Ok(Created::Exists),
+            status => Err(refused(status)),
+        }
+    }
 }
 
 impl Remote for S3 {
@@ -103,6 +146,9 @@ impl Remote for S3 {
     }
 
     fn create(&self, path: &str, body: &[u8]) -> Result<Created, Failed> {
+        if let Some(q) = &self.qiniu {
+            return self.upload(q, path, body);
+        }
         let res = self.send("PUT", Some(path), "", &[("if-none-match", "*")], body)?;
         match res.status().as_u16() {
             200 => Ok(Created::Written),
@@ -213,16 +259,44 @@ fn mac(key: &[u8], data: &str) -> Vec<u8> {
     mac.finalize().into_bytes().to_vec()
 }
 
+/// Qiniu's upload token for upload policy `policy`, a JSON object.
+fn upload_token(k: &Keys, policy: &str) -> String {
+    let policy = URL_SAFE.encode(policy);
+    let mut mac = Hmac::<Sha1>::new_from_slice(k.secret.as_bytes()).expect("HMAC takes keys of any length");
+    mac.update(policy.as_bytes());
+    format!("{}:{}:{policy}", k.access, URL_SAFE.encode(mac.finalize().into_bytes()))
+}
+
+/// Where Qiniu takes uploads for the bucket at its S3 endpoint `host`, `s3.<region>.qiniucs.com` or
+/// `s3-<region>.qiniucs.com`; `None` for another store's.
+fn qiniu_up(host: &str) -> Option<String> {
+    let region = host.strip_suffix(".qiniucs.com")?;
+    let region = region.strip_prefix("s3.").or_else(|| region.strip_prefix("s3-"))?;
+    // The regions Qiniu had before it named them as S3 does keep their old codes.
+    let code = match region {
+        "cn-east-1" => "z0",
+        "cn-north-1" => "z1",
+        "cn-south-1" => "z2",
+        "us-north-1" => "na0",
+        "ap-southeast-1" => "as0",
+        region => region,
+    };
+    Some(format!("up-{code}.qiniup.com"))
+}
+
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Now, as `x-amz-date` has it: `20130524T000000Z`.
 fn now() -> String {
-    let ms =
-        i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).expect("after 1970").as_millis()).expect("before the year 292 million");
+    let ms = unix_ms();
     let secs = ms.div_euclid(1000).rem_euclid(86_400);
     format!("{}T{:02}{:02}{:02}Z", Date::utc(ms).as_str().replace('-', ""), secs / 3600, secs / 60 % 60, secs % 60)
+}
+
+fn unix_ms() -> i64 {
+    i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).expect("after 1970").as_millis()).expect("before the year 292 million")
 }
 
 #[cfg(test)]
@@ -246,6 +320,17 @@ mod tests {
         ];
         let signed = authorization(&k, "GET", "/test.txt", "", &mut headers, &empty, "20130524T000000Z");
         assert!(signed.ends_with("Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41"), "{signed}");
+    }
+
+    /// The example in Qiniu's documentation of upload tokens.
+    #[test]
+    fn signs_upload_tokens_as_qiniu_does() {
+        let k = Keys { access: "MY_ACCESS_KEY".into(), secret: "MY_SECRET_KEY".into(), region: "cn-east-1".into() };
+        let policy = r#"{"scope":"my-bucket:sunflower.jpg","deadline":1451491200,"returnBody":"{\"name\":$(fname),\"size\":$(fsize),\"w\":$(imageInfo.width),\"h\":$(imageInfo.height),\"hash\":$(etag)}"}"#;
+        assert_eq!(
+            upload_token(&k, policy),
+            "MY_ACCESS_KEY:wQ4ofysef1R7IKnrziqtomqyDvI=:eyJzY29wZSI6Im15LWJ1Y2tldDpzdW5mbG93ZXIuanBnIiwiZGVhZGxpbmUiOjE0NTE0OTEyMDAsInJldHVybkJvZHkiOiJ7XCJuYW1lXCI6JChmbmFtZSksXCJzaXplXCI6JChmc2l6ZSksXCJ3XCI6JChpbWFnZUluZm8ud2lkdGgpLFwiaFwiOiQoaW1hZ2VJbmZvLmhlaWdodCksXCJoYXNoXCI6JChldGFnKX0ifQ=="
+        );
     }
 
     #[test]
