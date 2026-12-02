@@ -62,6 +62,11 @@ impl ApiError {
         Self::new(StatusCode::CONFLICT, "setup_needed", "服务器还没有账号，请先创建管理员")
     }
 
+    /// Signing in to a desktop in local mode is with a code from it (docs/local/lan.md#配对).
+    pub fn pairing_needed() -> Self {
+        Self::new(StatusCode::CONFLICT, "pairing_needed", "这是一台电脑上的 NextTodo，请用配对码连接")
+    }
+
     /// An attachment's file is not on the server: never uploaded, or cleared away unused. The client
     /// uploads it again and sends the same change (docs/web.md#附件).
     pub fn file_missing() -> Self {

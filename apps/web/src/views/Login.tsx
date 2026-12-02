@@ -24,17 +24,26 @@ export function Login({
   notice?: string;
 }) {
   const invite = new URLSearchParams(location.search).get("invite") ?? "";
-  const [mode, setMode] = useState<"login" | "register" | "setup">(invite ? "register" : "login");
+  const [mode, setMode] = useState<"login" | "register" | "setup" | "pair">(invite ? "register" : "login");
+  // Served by a desktop that other devices connect to (docs/local/lan.md), where only its code signs in.
+  const [paired, setPaired] = useState(false);
   // The app opened for the first time asks how it is to be used; the form is for a server.
   const [choosing, setChoosing] = useState(native && !serverUrl() && !invite && !notice);
   const [form, setForm] = useState({ server: serverUrl(), invite, code: "", username: "", display_name: "", password: "" });
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const { confirm } = useFeedback();
-  // A server with no account yet makes its first administrator (docs/deploy.md#第一个管理员). The apps
-  // hear of it as they sign in, the server's address typed in.
+  // A server with no account yet makes its first administrator (docs/deploy.md#第一个管理员); a desktop
+  // that other devices connect to signs them in with a code (docs/local/lan.md#配对). The apps hear of
+  // either as they sign in, the server's address typed in.
   useEffect(() => {
-    if (!native && !invite) void api<SetupNeeded>("GET", "/auth/setup").then((s) => s.needed && setMode("setup"));
+    if (!native && !invite)
+      void api<SetupNeeded>("GET", "/auth/setup").then((s) => {
+        if (s.pairing) {
+          setMode("pair");
+          setPaired(true);
+        } else if (s.needed) setMode("setup");
+      });
   }, [invite]);
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm({ ...form, [key]: e.target.value });
@@ -54,10 +63,14 @@ export function Login({
       if (native) setServer(form.server);
       const account = { username: form.username.trim(), password: form.password, device: deviceName() };
       const named = { ...account, display_name: form.display_name.trim() };
-      const [path, body] =
-        mode === "login" ? ["/auth/login", account] : mode === "register" ? ["/auth/register", { ...named, invite: form.invite.trim() }] : ["/auth/setup", { ...named, code: form.code.trim() }];
+      const body = {
+        login: account,
+        register: { ...named, invite: form.invite.trim() },
+        setup: { ...named, code: form.code.trim() },
+        pair: { code: form.code.trim(), device: account.device },
+      }[mode];
       await onSignIn(async () => {
-        const session = await api<SignedIn>("POST", path, body);
+        const session = await api<SignedIn>("POST", `/auth/${mode}`, body);
         // First: in the phone apps, leaving local mode takes the session there with it.
         await local.forgetMode();
         if (phoneApp) await NextTodo.signIn({ user: session.user.id });
@@ -69,6 +82,7 @@ export function Login({
       const code = e instanceof ApiError ? e.code : undefined;
       // The form says why it changed.
       if (code === "setup_needed") setMode("setup");
+      else if (code === "pairing_needed") setMode("pair");
       else {
         // Another server's address typed in, or the administrator made on the server meanwhile.
         if (mode === "setup" && code === "conflict") setMode("login");
@@ -125,13 +139,12 @@ export function Login({
         <Brand />
         {mode === "setup" ? (
           <p className="login-setup">服务器还没有账号，先创建管理员。</p>
+        ) : paired ? (
+          <p className="login-setup">这是一台电脑上的 NextTodo，用它显示的配对码连接。</p>
         ) : (
           <Seg
             label="方式"
-            items={[
-              ["login", "登录"],
-              ["register", "邀请码注册"],
-            ]}
+            items={native ? [["login", "登录"], ["register", "邀请码注册"], ["pair", "配对码"]] : [["login", "登录"], ["register", "邀请码注册"]]}
             value={mode}
             onChange={(m) => (setMode(m), setError(null))}
           />
@@ -154,9 +167,10 @@ export function Login({
               在服务端的日志里，<Help to="server#account">如何查看</Help>
             </>,
           )}
-        {field("username", "用户名", { autoComplete: "username", autoCapitalize: "none" }, mode === "login" ? undefined : "字母、数字和下划线，3–32 位")}
-        {mode !== "login" && field("display_name", "显示名", { autoComplete: "nickname" }, "向他人显示的名称")}
-        {field("password", "密码", { type: "password", autoComplete: mode === "login" ? "current-password" : "new-password" }, mode === "login" ? undefined : "至少 8 位")}
+        {mode === "pair" && field("code", "配对码", { autoComplete: "off", autoCapitalize: "characters", spellCheck: false }, "在电脑的“设置 → 本机模式 → 添加设备”中")}
+        {mode !== "pair" && field("username", "用户名", { autoComplete: "username", autoCapitalize: "none" }, mode === "login" ? undefined : "字母、数字和下划线，3–32 位")}
+        {mode !== "login" && mode !== "pair" && field("display_name", "显示名", { autoComplete: "nickname" }, "向他人显示的名称")}
+        {mode !== "pair" && field("password", "密码", { type: "password", autoComplete: mode === "login" ? "current-password" : "new-password" }, mode === "login" ? undefined : "至少 8 位")}
         {error && (
           <p className="form-error" role="alert">
             {error.message}
@@ -178,7 +192,7 @@ export function Login({
   );
 }
 
-const ACT = { login: "登录", register: "注册", setup: "创建管理员" };
+const ACT = { login: "登录", register: "注册", setup: "创建管理员", pair: "连接" };
 
 /** What the server said. In the apps, an answer that isn't NextTodo's to a sign-in is often from a
  * drive's WebDAV address meant for 借网盘同步, but may be a proxy's or a redirect's, so it doesn't say

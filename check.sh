@@ -11,10 +11,11 @@ trap 'rm -rf "$tmp"' EXIT
 
 rust() {
   cargo fmt --check
-  cargo clippy --locked --all-targets -- -D warnings
+  # With the server's features too, which only the desktop app turns on.
+  cargo clippy --locked --all-features --all-targets -- -D warnings
   # The types go to a directory of their own, to be compared with the repository's: stale ones and
   # ones left behind by a type removed both show.
-  TS_RS_EXPORT_DIR=$tmp/types cargo test --locked
+  TS_RS_EXPORT_DIR=$tmp/types cargo test --locked --all-features
   if ! diff -r "$tmp/types" apps/web/src/api/types; then
     echo "apps/web/src/api/types 和 Rust 的类型不一致，删掉它后在 apps/web 运行 pnpm gen，再提交" >&2
     return 1

@@ -18,7 +18,7 @@ vi.stubGlobal("fetch", () => Promise.reject(new Error("no server in these tests"
 
 const user = (n: number) => `019a4b2c-0000-7000-8000-00000000003${n}`;
 const id = (n: number) => `019a4b2c-0000-7000-8000-00000000040${n}`;
-const someone = (u: string) => ({ id: u, username: "alice", display_name: "Alice", is_admin: false });
+const someone = (u: string) => ({ id: u, username: "alice", display_name: "Alice", is_admin: false, local: false });
 
 /** Adds the file `n` to a task. */
 const adding = (n: number): Mutation => ({

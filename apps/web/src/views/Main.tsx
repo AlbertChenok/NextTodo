@@ -17,7 +17,6 @@ import { type Session, SessionContext, useSession, useUndo } from "../session";
 import { forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Root } from "../ui/Root";
-import { inLocalMode } from "../local";
 import { followPrefs } from "../prefs";
 import { SERVER_EVERY_MS, checkServer, useServerVersions } from "../server-update";
 import { EVERY_MS, check, install, newer, restart, usePending } from "../updates";
@@ -64,7 +63,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
               <Tidied />
               <Updates />
               <WhatsNew outside={outside} />
-              {(session.user.is_admin || app) && !inLocalMode() && <ServerVersions admin={session.user.is_admin} />}
+              {(session.user.is_admin || app) && !session.user.local && <ServerVersions admin={session.user.is_admin} />}
             </>
           )}
           <BatchProvider>{inPanel ? <Panel /> : inCard ? <Card /> : wide ? <Desktop onSignOut={signOut} /> : <Phone onSignOut={signOut} />}</BatchProvider>
@@ -131,17 +130,18 @@ function LocalRunner() {
 function Updates() {
   const { snack } = useFeedback();
   const pending = usePending();
+  const { local } = useSession().user;
   useEffect(() => {
-    const shown = () => document.visibilityState === "visible" && void check();
-    void check();
+    const shown = () => document.visibilityState === "visible" && void check({ local });
+    void check({ local });
     document.addEventListener("visibilitychange", shown);
     // The desktop app may stay open, or in the menu bar or tray, for days.
-    const timer = setInterval(() => void check(), EVERY_MS);
+    const timer = setInterval(() => void check({ local }), EVERY_MS);
     return () => {
       document.removeEventListener("visibilitychange", shown);
       clearInterval(timer);
     };
-  }, []);
+  }, [local]);
   useEffect(() => {
     if (pending?.kind === "apk") snack({ text: `NextTodo ${pending.version} 可以安装`, action: "安装", onAction: () => void install(pending.url, snack), ms: 8000 });
     if (pending?.kind === "restart") snack({ text: "新版本已准备好，重启后生效", action: "重启", onAction: () => void restart(snack), ms: 8000 });

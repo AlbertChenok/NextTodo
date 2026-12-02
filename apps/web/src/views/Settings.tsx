@@ -14,6 +14,7 @@ import { AiPage, useAiSummary } from "./AiSettings";
 import { NotificationSettings, SystemSettings } from "./Background";
 import { DesktopSystem } from "./DesktopSystem";
 import { CalendarLinks } from "./ical";
+import { LanCalendarLinks } from "./lan";
 import { RemindSettings } from "./RemindSettings";
 import { syncLine, useDriveSync } from "./DriveSync";
 import { LockPage } from "./Lock";
@@ -175,7 +176,7 @@ export function SettingsPage({ section, onSignOut }: { section: SettingsSection;
     widget: () => <WidgetSettings />,
     system: () => (
       <>
-        {!local.inLocalMode() && <CalendarLinks />}
+        {local.inLocalMode() ? app === "desktop" && <LanCalendarLinks /> : <CalendarLinks />}
         {app === "android" ? <SystemSettings /> : app === "desktop" && <DesktopSystem />}
       </>
     ),

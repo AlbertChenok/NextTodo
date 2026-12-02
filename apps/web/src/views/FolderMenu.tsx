@@ -15,7 +15,6 @@ import { aiReady } from "../ai";
 import { MAX_OPS, lastKey } from "../domain/apply";
 import { copyFolder, copyName, copyPlace } from "../domain/copy";
 import { useKept } from "../kept";
-import { inLocalMode } from "../local";
 import { localTime } from "../domain/dates";
 import { rekey } from "../domain/reorder";
 import { checkFolderName, checkJobText } from "../domain/text";
@@ -265,6 +264,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   const [sharing, setSharing] = useState(false);
   const [styling, setStyling] = useState(false);
   const { board } = useView();
+  const { user } = useSession();
   const ai = {
     tidy: { icon: WandSparkles, label: "AI 整理事项", onSelect: () => tidy.start(folder) },
     note: { icon: NotebookPen, label: "AI 说明", onSelect: note.start },
@@ -307,7 +307,7 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   return {
     editing: viewing ? null : { create: { icon: FolderPlus, label: "新建子文件夹", onSelect: () => newFolder(f.id) }, ...ai },
     rest: [
-      ...(shareable(board, f.id) && !inLocalMode() ? [{ icon: Users, label: "共享…", onSelect: () => setSharing(true) }] : []),
+      ...(shareable(board, f.id) && !user.local ? [{ icon: Users, label: "共享…", onSelect: () => setSharing(true) }] : []),
       ...(theirs
         ? [copying]
         : viewing

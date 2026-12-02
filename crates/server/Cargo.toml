@@ -11,6 +11,8 @@ doctest = false
 [features]
 # Local mode's HTTPS port for agents, on the desktop (src/agent_port.rs).
 agent-port = ["dep:hyper-util", "dep:rcgen", "dep:tokio-rustls"]
+# Local mode's port for other devices, on the desktop (src/lan.rs).
+lan = ["dep:hyper-util"]
 
 [dependencies]
 anyhow = "1.0.104"

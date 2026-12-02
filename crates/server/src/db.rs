@@ -51,6 +51,7 @@ pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/038_ai_usage.sql"),
     include_str!("../migrations/039_member_role.sql"),
     include_str!("../migrations/040_calendar_tokens.sql"),
+    include_str!("../migrations/041_host_session.sql"),
 ];
 
 #[derive(Clone)]

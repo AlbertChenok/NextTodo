@@ -15,14 +15,18 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
+# The addresses other devices reach local mode at: those on networks with a router (src/lan.rs).
+netdev = { version = "0.48.1", default-features = false, features = ["gateway"] }
 # Attachments' names as files (src/attachments.rs).
 nexttodo-core = { path = "../../../crates/core" }
 # Local mode: the server, inside the app (src/local.rs).
-nexttodo-server = { path = "../../../crates/server", features = ["agent-port"] }
+nexttodo-server = { path = "../../../crates/server", features = ["agent-port", "lan"] }
 # Links from the page, in the default browser or mail app.
 open = "5.4.5"
 # The attachment's name, URL-encoded in a header with its file (src/attachments.rs).
 percent-encoding = "2.3.2"
+# The link to pair a device with, as a QR code (src/lan.rs).
+qrcode = { version = "0.15.0", default-features = false }
 # The TLS crypto the updater's downloads need: its client brings none (src/updates.rs).
 rustls = { version = "0.23.46", default-features = false, features = ["ring"] }
 serde = { version = "1", features = ["derive"] }

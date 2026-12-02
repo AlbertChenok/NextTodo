@@ -1,11 +1,13 @@
 // Local mode's settings (docs/local.md): syncing through a drive, backups, and moving to a server.
 
 import { useState } from "react";
+import { app } from "../api/http";
 import * as local from "../local";
 import { useSession } from "../session";
 import { forUser, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { DriveSyncDialog, useDriveSync } from "./DriveSync";
+import { LanGroup } from "./lan";
 import { Action } from "../ui/controls";
 
 /** In place of the account: the data is on this device, syncing it with others through a drive, its
@@ -44,6 +46,7 @@ export function LocalMode() {
         <Action label="恢复" onClick={restore} />
         <Action label="改用服务器" onClick={leave} />
       </div>
+      {app === "desktop" && <LanGroup />}
       {syncing && <DriveSyncDialog onClose={() => (setSyncing(false), void load())} />}
     </>
   );

@@ -19,8 +19,9 @@ use crate::error::ApiError;
 use crate::{AppState, app, db, start};
 
 const USERNAME: &str = "local";
-/// The local user's display name, and the name of the app's session.
-const NAME: &str = "本机";
+const DISPLAY_NAME: &str = "本机";
+/// The app's session's name: to the devices that connect to it, the one they connect to.
+const SESSION: &str = "主机";
 
 /// How long starting waits for an earlier process of the app to let go of the data directory.
 const LOCK_WAIT: Duration = Duration::from_secs(10);
@@ -185,15 +186,31 @@ impl Local {
         self.state.drive.current().await.is_some()
     }
 
-    /// Signs the app in: a new session for this device, the earlier ones revoked with it.
+    /// Lets other devices connect at `port` (docs/local/lan.md), where browsers get the web app's
+    /// `files`; until what it gives is dropped.
+    #[cfg(feature = "lan")]
+    pub async fn open_lan(&self, port: u16, files: crate::lan::WebFiles) -> std::io::Result<crate::lan::Lan> {
+        crate::lan::listen(port, app(self.state.clone()), files).await
+    }
+
+    /// A code for another device to sign in with (docs/local/lan.md#配对), and until when it lasts.
+    pub fn pairing_code(&self) -> (String, i64) {
+        self.state.pairing.code(self.state.clock.now())
+    }
+
+    /// Signs the app in: a new session for this device, its earlier ones revoked with it; those of the
+    /// devices that connect to it stay (docs/local/lan.md#已连接的设备).
     pub async fn session(&self) -> Result<String, ApiError> {
         let (user, now, hub) = (self.user.clone(), self.state.clock.now(), self.state.hub.clone());
         self.state
             .db
             .call(move |c| {
                 let tx = c.transaction()?;
-                tx.execute("DELETE FROM tokens WHERE user_id = ?1 AND kind = ?2", params![user, TokenKind::Session])?;
-                let secret = auth::create_session(&tx, &user, NAME, now)?;
+                tx.execute(
+                    "DELETE FROM tokens WHERE user_id = ?1 AND kind = ?2 AND name = ?3",
+                    params![user, TokenKind::Session, SESSION],
+                )?;
+                let secret = auth::create_session(&tx, &user, SESSION, now)?;
                 tx.commit()?;
                 // Sync connections of the earlier sessions check their token again, and close.
                 hub.changed(&user);
@@ -230,16 +247,22 @@ async fn lock(path: &Path, wait: Duration) -> Result<File, StartError> {
 /// Makes the database the local user's (docs/local.md#本机用户), and returns their id.
 pub(crate) fn local_user(c: &mut Connection, now: i64) -> Result<String, ApiError> {
     let tx = c.transaction()?;
-    let users: Vec<String> = tx.prepare("SELECT id FROM users")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    let users: Vec<(String, bool)> =
+        tx.prepare("SELECT id, password_hash = '' FROM users")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
     let id = match users.as_slice() {
-        [] => auth::create_user(&tx, USERNAME, NAME, "", false, now)?,
-        [id] => id.clone(),
+        [] => auth::create_user(&tx, USERNAME, DISPLAY_NAME, "", false, now)?,
+        [(id, true)] => id.clone(),
+        [(id, false)] => {
+            // A server's: its devices signed in there. Here only the app does, and the devices it pairs.
+            tx.execute("DELETE FROM tokens WHERE user_id = ?1 AND kind = ?2", params![id, TokenKind::Session])?;
+            id.clone()
+        }
         _ => return Err(ApiError::conflict("数据库里有多个用户，不能在本机使用")),
     };
     // No password verifies against an empty hash: no one signs in, and nothing needs a password.
     tx.execute(
         "UPDATE users SET username = ?1, display_name = ?2, password_hash = '', is_admin = 0 WHERE id = ?3",
-        params![USERNAME, NAME, id],
+        params![USERNAME, DISPLAY_NAME, id],
     )?;
     tx.execute("DELETE FROM invites", [])?;
     // Sealed with a server's key, which the app doesn't have.

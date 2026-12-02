@@ -1,0 +1,154 @@
+// Letting other devices connect to the desktop in local mode (docs/local/lan.md): the switch, the port
+// and addresses, pairing a device, and those connected.
+
+import { invoke } from "@tauri-apps/api/core";
+import { Monitor, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api } from "../api/http";
+import type { TokenInfo } from "../api/types/TokenInfo";
+import { Action, Copyable, Switch } from "../ui/controls";
+import type { Checked } from "../domain/text";
+import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
+import { Icon } from "../ui/icons";
+import { CalendarLinks } from "./ical";
+import { TokenRow, useTokens, used } from "./tokens";
+
+type LanState = { on: boolean; port: number; addresses: string[]; problem: string | null };
+type Pairing = { code: string; until: number; qr: string[] };
+
+/** The port's state, loaded once the page opens, and changing it. */
+export function useLan(failed: (e: unknown) => void) {
+  const [state, setState] = useState<LanState | null>(null);
+  useEffect(() => {
+    invoke<LanState>("lan").then(setState, failed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loads once when opened
+  }, []);
+  const set = (on: boolean, port: number) => invoke<LanState>("set_lan", { on, port }).then(setState);
+  return { state, set };
+}
+
+export function LanGroup() {
+  const [error, failed] = useFailure();
+  const { snack, prompt } = useFeedback();
+  const { state, set } = useLan(failed);
+  const { tokens, load, revoke } = useTokens("session", failed);
+  const [pairing, setPairing] = useState(false);
+  const now = new Date();
+  if (!state) return error && <p className="form-error">{error}</p>;
+  const apply = (on: boolean, port: number) => void set(on, port).catch((e: unknown) => snack(forUser("保存", e)));
+  const changePort = async () => {
+    const port = await prompt({ title: "修改端口", label: "端口", value: String(state.port), hint: "其他设备填写的地址随之改变", ok: "保存", check: checkPort });
+    if (port) apply(true, Number(port));
+  };
+  const others = tokens?.filter((t) => !t.current) ?? [];
+  return (
+    <>
+      <div className="group">
+        <Switch label="让其他设备连接" sub="同一网络中的手机、电脑和浏览器可连接这台电脑，实时同步" on={state.on} onChange={(on) => apply(on, state.port)} />
+        {state.on && <Action label="端口" value={String(state.port)} onClick={() => void changePort()} />}
+        {state.addresses.length > 0 && (
+          <button className="row add-row" onClick={() => setPairing(true)}>
+            <div className="row-inner">
+              <Icon of={Plus} />
+              添加设备
+            </div>
+          </button>
+        )}
+      </div>
+      {state.on && (
+        <p className="group-note">
+          {state.problem ?? (state.addresses.length ? `其他设备在登录页选择“连接服务器”，填写 ${state.addresses.join(" 或 ")}，再输入配对码。仅在信任的网络中开启。` : "未连接网络。")}
+        </p>
+      )}
+      {others.length > 0 && (
+        <>
+          <h2 className="group-title">已连接的设备</h2>
+          <div className="group">
+            {others.map((t) => (
+              <TokenRow key={t.id} icon={Monitor} title={t.name} sub={used(t, now)} action={["退出", () => revoke(t)]} />
+            ))}
+          </div>
+        </>
+      )}
+      {pairing && <PairDialog addresses={state.addresses} onPaired={load} onClose={() => setPairing(false)} />}
+    </>
+  );
+}
+
+/** The links to subscribe to the calendar with, while other devices can connect (docs/design/ical.md). */
+export function LanCalendarLinks() {
+  const [, failed] = useFailure();
+  const { state } = useLan(failed);
+  return state?.addresses[0] ? <CalendarLinks base={state.addresses[0]} /> : null;
+}
+
+function checkPort(s: string): Checked {
+  const port = Number(s.trim());
+  return Number.isInteger(port) && port >= 1 && port <= 65535 ? { ok: true, value: String(port) } : { ok: false, error: "端口须在 1–65535 之间" };
+}
+
+/** A code, the addresses to type in with it and the QR code of both; once a device has paired with it,
+ * which a session not there as the code was made shows, done. */
+function PairDialog({ addresses, onPaired, onClose }: { addresses: string[]; onPaired(): Promise<void>; onClose(): void }) {
+  const { snack } = useFeedback();
+  const [pairing, setPairing] = useState<Pairing | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    // Asked of this computer's own server.
+    const tokens = () => api<TokenInfo[]>("GET", "/tokens");
+    let known: string[] | null = null;
+    tokens()
+      .then((all) => {
+        known = all.map((t) => t.id);
+        return invoke<Pairing>("pairing_code");
+      })
+      .then(setPairing, (e: unknown) => setError(forUser("生成配对码", e)));
+    const timer = setInterval(() => {
+      const before = known;
+      if (!before) return;
+      void tokens().then((all) => {
+        const paired = all.find((t) => t.kind === "session" && !before.includes(t.id));
+        if (!paired) return;
+        snack(`已连接“${paired.name}”`);
+        void onPaired();
+        onClose();
+      });
+    }, 2000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the dialog opens
+  }, []);
+  return (
+    <Modal
+      title="添加设备"
+      onClose={onClose}
+      footer={
+        <button className="filled-btn" onClick={onClose}>
+          完成
+        </button>
+      }
+    >
+      {error && <p className="form-error">{error}</p>}
+      {pairing && (
+        <>
+          <p className="empty">在其他设备的登录页选择“连接服务器”，扫描二维码，或填写地址和配对码。10 分钟内有效，只能使用一次。</p>
+          <QrCode rows={pairing.qr} />
+          <Copyable label="地址" hint={addresses.length > 1 ? `也可用 ${addresses.slice(1).join("、")}` : undefined} text={addresses[0]} />
+          <Copyable label="配对码" text={`${pairing.code.slice(0, 4)} ${pairing.code.slice(4)}`} />
+        </>
+      )}
+    </Modal>
+  );
+}
+
+/** A QR code from its rows of modules, `1` dark, with the quiet zone around it; dark on white whatever
+ * the theme, as scanners read it best. */
+function QrCode({ rows }: { rows: string[] }) {
+  const size = rows.length + 8;
+  const d = rows.flatMap((row, y) => [...row].flatMap((m, x) => (m === "1" ? [`M${x + 4} ${y + 4}h1v1h-1z`] : []))).join("");
+  return (
+    <svg className="qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="配对二维码" shapeRendering="crispEdges">
+      <rect width={size} height={size} fill="#fff" />
+      <path d={d} fill="#000" />
+    </svg>
+  );
+}

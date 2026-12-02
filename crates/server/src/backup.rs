@@ -13,6 +13,7 @@ use nexttodo_core::model::{AttachmentId, BACKUP_FORMAT, FileSize, MAX_FILE_SIZE}
 use rusqlite::Connection;
 use uuid::Uuid;
 
+use crate::auth::TokenKind;
 use crate::files::{self, Files};
 use crate::{Clock, db, drive, local};
 
@@ -205,6 +206,9 @@ pub(crate) fn convert(copy: &Path, files: Option<HashMap<AttachmentId, u64>>) ->
     c.execute("UPDATE epoch SET value = lower(hex(randomblob(16)))", [])?;
     // Of a backup taken as the device synced through a drive: it is in no drive's history now.
     c.execute_batch("DELETE FROM sync_state; DELETE FROM sync_runs;")?;
+    // Every device signs in again, those that connect to it pairing again: the backup's sessions
+    // include some signed out since (docs/local/lan.md#已连接的设备).
+    c.execute("DELETE FROM tokens WHERE kind = ?1", [TokenKind::Session])?;
     // One file, without a -wal beside it.
     c.pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()))?;
     Ok(())

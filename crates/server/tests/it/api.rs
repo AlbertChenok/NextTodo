@@ -59,7 +59,7 @@ async fn a_page_on_plain_http_gets_a_cookie_it_can_keep() {
 #[tokio::test]
 async fn the_first_administrator_is_made_once_with_the_setup_code() {
     let t = TestApp::with_setup("K7MX3PQA");
-    assert_eq!(t.call("GET", "/auth/setup", None, None).await.body, json!({ "needed": true }));
+    assert_eq!(t.call("GET", "/auth/setup", None, None).await.body, json!({ "needed": true, "pairing": false }));
     let refused = t.login("alice", "whatever").await;
     assert_eq!((refused.status, refused.body["code"].as_str()), (StatusCode::CONFLICT, Some("setup_needed")));
     let setup = |code: &str, username: &str| json!({ "code": code, "username": username, "password": "correct horse", "display_name": "Alice", "device": "网页" });
@@ -71,7 +71,7 @@ async fn the_first_administrator_is_made_once_with_the_setup_code() {
     assert_eq!(made.body["user"]["is_admin"], true);
     let secret = made.body["secret"].as_str().unwrap();
     assert_eq!(t.call("GET", "/me", Some(secret), None).await.status, StatusCode::OK, "signed in");
-    assert_eq!(t.call("GET", "/auth/setup", None, None).await.body, json!({ "needed": false }));
+    assert_eq!(t.call("GET", "/auth/setup", None, None).await.body, json!({ "needed": false, "pairing": false }));
     let again = t.call("POST", "/auth/setup", None, Some(setup("K7MX3PQA", "mallory"))).await;
     assert_eq!(again.status, StatusCode::CONFLICT, "the code is spent once there is an account");
     assert_eq!(t.login("alice", "wrong").await.status, StatusCode::UNAUTHORIZED);
@@ -81,7 +81,7 @@ async fn the_first_administrator_is_made_once_with_the_setup_code() {
 async fn a_server_started_with_accounts_has_no_setup() {
     let t = TestApp::new();
     t.admin().await;
-    assert_eq!(t.call("GET", "/auth/setup", None, None).await.body, json!({ "needed": false }));
+    assert_eq!(t.call("GET", "/auth/setup", None, None).await.body, json!({ "needed": false, "pairing": false }));
     let refused = t
         .call(
             "POST",

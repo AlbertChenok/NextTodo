@@ -11,9 +11,12 @@ pub mod drive;
 pub mod error;
 pub mod files;
 pub mod ical;
+#[cfg(feature = "lan")]
+pub mod lan;
 pub mod local;
 pub mod mcp;
 pub mod mutate;
+pub mod pairing;
 pub mod start;
 pub mod store;
 pub mod sync;
@@ -30,7 +33,7 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::DefaultBodyLimit;
 use axum::extract::Request;
-use axum::http::{HeaderValue, Uri, header};
+use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
@@ -79,6 +82,8 @@ pub struct AppState {
     /// The code the first administrator is made with, where the server started with no account
     /// (docs/deploy.md#第一个管理员).
     pub setup: Option<Arc<str>>,
+    /// In local mode, the code other devices sign in with (docs/local/lan.md#配对).
+    pub pairing: Arc<pairing::Pairing>,
 }
 
 impl AppState {
@@ -94,6 +99,7 @@ impl AppState {
             local: None,
             drive: Arc::default(),
             setup: None,
+            pairing: Arc::default(),
         }
     }
 
@@ -145,6 +151,7 @@ pub fn app(state: AppState) -> Router {
         .route("/auth/setup", get(auth::setup_needed).post(auth::setup))
         .route("/auth/register", post(auth::register))
         .route("/auth/login", post(auth::login))
+        .route("/auth/pair", post(auth::pair))
         .route("/auth/logout", post(auth::logout))
         .route("/me", get(auth::me).patch(auth::update_me))
         .route("/auth/password", post(auth::change_password))
@@ -211,21 +218,46 @@ pub fn with_web(router: Router, dir: &Path) -> Router {
 }
 
 async fn web(files: ServeDir, mut req: Request) -> Response {
-    let path = req.uri().path();
-    if path == "/api" || path.starts_with("/api/") || path.starts_with("/mcp/") {
-        return ApiError::not_found("接口不存在").into_response();
-    }
-    // Built assets have the content hash in their name and never change; everything else is
-    // checked on every load so that a new version shows up.
-    let immutable = path.starts_with("/assets/");
-    if !path.rsplit('/').next().is_some_and(|last| last.contains('.')) {
-        *req.uri_mut() = Uri::from_static("/index.html");
+    let Some(file) = web_file(req.uri().path()) else { return ApiError::not_found("接口不存在").into_response() };
+    if file.page {
+        *req.uri_mut() = Uri::from_static(INDEX);
     }
     let Ok(res) = files.oneshot(req).await;
     let mut res = res.map(Body::new);
-    let cache = if immutable && res.status().is_success() { "public, max-age=31536000, immutable" } else { "no-cache" };
-    res.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+    let cache = file.cache(res.status());
+    res.headers_mut().insert(header::CACHE_CONTROL, cache);
     res
+}
+
+const INDEX: &str = "/index.html";
+
+/// What of the web app a request gets.
+pub(crate) struct WebFile {
+    /// One of the app's own pages, which have no file extension in the last segment: `index.html`, so
+    /// that they work when opened directly.
+    page: bool,
+    /// Built assets have the content hash in their name and never change; everything else is checked
+    /// on every load so that a new version shows up.
+    immutable: bool,
+}
+
+impl WebFile {
+    /// The file's path, the request being for `path`.
+    pub fn path<'a>(&self, path: &'a str) -> &'a str {
+        if self.page { INDEX } else { path }
+    }
+
+    pub fn cache(&self, status: StatusCode) -> HeaderValue {
+        HeaderValue::from_static(if self.immutable && status.is_success() { "public, max-age=31536000, immutable" } else { "no-cache" })
+    }
+}
+
+/// None for an unknown `/api` or `/mcp` path, which answers in JSON.
+pub(crate) fn web_file(path: &str) -> Option<WebFile> {
+    if path == "/api" || path.starts_with("/api/") || path.starts_with("/mcp/") {
+        return None;
+    }
+    Some(WebFile { page: !path.rsplit('/').next().is_some_and(|last| last.contains('.')), immutable: path.starts_with("/assets/") })
 }
 
 #[cfg(test)]

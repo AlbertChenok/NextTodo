@@ -7,7 +7,7 @@ import { COPY_FORMAT, forget, forgetCopy, forgetOthers, load, saver } from "./pe
 import { type Copy, Store } from "./store";
 
 const user = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
-const someone = (id: string) => ({ id, username: "alice", display_name: "Alice", is_admin: false });
+const someone = (id: string) => ({ id, username: "alice", display_name: "Alice", is_admin: false, local: false });
 const pending = (n: number) => ({ mutation: { id: `019a4b2c-0000-7000-8000-00000000010${n}`, ops: [] }, at: n });
 const copy = (seq: number): Copy => ({ ...Store.empty(), seq });
 /** A copy as this version keeps it. */

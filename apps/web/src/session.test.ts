@@ -80,7 +80,7 @@ const as = (u: User) => async () => {
   return u;
 };
 
-const user = (n: number): User => ({ id: `019a4b2c-0000-7000-8000-0000000000${String(n).padStart(2, "0")}`, username: `u${n}`, display_name: "", is_admin: false });
+const user = (n: number): User => ({ id: `019a4b2c-0000-7000-8000-0000000000${String(n).padStart(2, "0")}`, username: `u${n}`, display_name: "", is_admin: false, local: false });
 
 /** The app as a new tab loads it. */
 async function tab() {

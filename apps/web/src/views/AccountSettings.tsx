@@ -1,4 +1,5 @@
-// The account's settings (docs/ui/settings.md): the display name, the password, the devices signed in, signing out, and backups.
+// The account's settings (docs/ui/settings.md): the display name, the password, the devices signed in, signing out, and backups;
+// connected to a desktop in local mode, the devices and signing out (docs/local/lan.md#和别的功能).
 
 import { ChevronRight, Monitor } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -35,40 +36,54 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
     }
   };
   const now = new Date();
+  const identity = (
+    <>
+      <span className="avatar" style={{ margin: 0 }}>
+        {[...user.display_name][0]}
+      </span>
+      <span className="folder-main">
+        <span>{user.display_name}</span>
+        <span className="folder-sub">用户名 {user.username}</span>
+      </span>
+    </>
+  );
   return (
     <>
       {error && <p className="form-error">{error}</p>}
       <div className="group">
-        <button className="row" onClick={rename}>
-          <div className="row-inner">
-            <span className="avatar" style={{ margin: 0 }}>
-              {[...user.display_name][0]}
-            </span>
-            <span className="folder-main">
-              <span>{user.display_name}</span>
-              <span className="folder-sub">用户名 {user.username}</span>
-            </span>
-            <span className="chev">
-              <Icon of={ChevronRight} size={18} />
-            </span>
+        {user.local ? (
+          <div className="row">
+            <div className="row-inner">{identity}</div>
           </div>
-        </button>
-        <button className="row" onClick={() => setPassword(true)}>
-          <div className="row-inner">
-            <span>修改密码</span>
-            <span className="chev" style={{ marginLeft: "auto" }}>
-              <Icon of={ChevronRight} size={18} />
-            </span>
-          </div>
-        </button>
+        ) : (
+          <>
+            <button className="row" onClick={rename}>
+              <div className="row-inner">
+                {identity}
+                <span className="chev">
+                  <Icon of={ChevronRight} size={18} />
+                </span>
+              </div>
+            </button>
+            <button className="row" onClick={() => setPassword(true)}>
+              <div className="row-inner">
+                <span>修改密码</span>
+                <span className="chev" style={{ marginLeft: "auto" }}>
+                  <Icon of={ChevronRight} size={18} />
+                </span>
+              </div>
+            </button>
+          </>
+        )}
       </div>
+      {user.local && <p className="group-note">这台设备连接的是电脑上的 NextTodo，备份和恢复在那台电脑上进行。</p>}
       <h2 className="group-title">已登录的设备</h2>
       <div className="group">
         {sessions?.map((t) => (
           <TokenRow key={t.id} icon={Monitor} title={t.name} sub={t.current ? "本机" : used(t, now)} action={t.current ? undefined : ["退出", () => revoke(t)]} />
         ))}
       </div>
-      <Backups />
+      {!user.local && <Backups />}
       <div className="group danger" style={{ marginTop: 24 }}>
         <button className="row" onClick={onSignOut}>
           <div className="row-inner">退出登录</div>

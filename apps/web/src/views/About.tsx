@@ -3,7 +3,6 @@
 import { ChevronRight, Copy, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { app } from "../api/http";
-import { inLocalMode } from "../local";
 import { checkServer, useServerVersions } from "../server-update";
 import { useSession } from "../session";
 import { ago } from "../domain/dates";
@@ -27,7 +26,7 @@ export function About() {
   }, [snack]);
   // However lately it was asked: the server may have been upgraded since it was told to be older than
   // the app. Its admin has it in the server's settings.
-  const asks = !!app && !inLocalMode() && !user.is_admin;
+  const asks = !!app && !user.local && !user.is_admin;
   useEffect(() => {
     if (asks) void checkServer({ now: true, latest: false });
   }, [asks]);
@@ -37,7 +36,7 @@ export function About() {
       <div className="group">
         {app ? (
           // Checks at once, however lately it did.
-          <button className="row" onClick={() => void check(true)}>
+          <button className="row" onClick={() => void check({ local: user.local, now: true })}>
             <div className="row-inner">
               <span className="folder-main">
                 <span>App 版本</span>

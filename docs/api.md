@@ -17,10 +17,11 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/auth/setup` | 不用登录：`{needed}`，服务器还没有任何账号时为 true，见[第一个管理员](deploy.md#第一个管理员) |
+| GET | `/auth/setup` | 不用登录：`{needed, pairing}`，`needed` 在服务器还没有任何账号时为 true，见[第一个管理员](deploy.md#第一个管理员)；`pairing` 在这是一台[让其他设备连接](local/lan.md)的电脑时为 true，登录用配对码 |
 | POST | `/auth/setup` | 凭服务端日志里的设置码创建第一个管理员：`{code, username, password, display_name, device}`，成功后直接登录，同注册；已经有账号时 409 `conflict`，设置码不对时 400 `invalid`（`field` 是 `code`） |
 | POST | `/auth/register` | 凭邀请码注册：`{invite, username, password, display_name, device}`，成功后直接登录 |
 | POST | `/auth/login` | `{username, password, device}` → `{secret, user}`，同时设置 Cookie |
+| POST | `/auth/pair` | 凭[配对码](local/lan.md#配对)登录：`{code, device}` → `{secret, user}`，同登录；只在本机模式下有。配对码不对、过期或用过时 400 `invalid`（`field` 是 `code`） |
 | POST | `/auth/logout` | 注销当前会话，清除 Cookie；API 令牌调用返回 403 |
 | GET | `/me` | 当前用户 |
 | PATCH | `/me` | 改显示名：`{display_name}` → 用户 |
@@ -125,7 +126,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 // 人：自己，和共享的文件夹里的其他人
 { "id": "…", "username": "bob", "display_name": "Bob" }
 // 用户
-{ "id": "…", "username": "alice", "display_name": "Alice", "is_admin": true }
+{ "id": "…", "username": "alice", "display_name": "Alice", "is_admin": true, "local": false }  // local：本机模式的[本机用户](local.md#本机用户)，连进来的设备也拿到 true
 // 邀请码
 { "code": "Kx7Pq2Lm9AbC", "created_at": …, "used_by": "friend", "used_at": … }  // used_by 是注册者的用户名
 // 令牌（不含明文）
@@ -208,6 +209,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | 404 | `file_missing` | 加附件时服务器上没有这个文件：还没上传，或者上传后一直没加为附件、已被清理。客户端重新上传后再发 |
 | 409 | `conflict` | 用户名已被占用、邀请码已用过、依赖已存在、同一层已有同名文件夹、附件 ID 已被别人用过 |
 | 409 | `setup_needed` | 登录时服务器还没有任何账号，要先[创建管理员](deploy.md#第一个管理员) |
+| 409 | `pairing_needed` | 登录时连的是一台[让其他设备连接](local/lan.md)的电脑，要用配对码 |
 | 409 | `has_data` | 开启借网盘同步时，网盘的这个文件夹里已有数据 |
 | 409 | `files_not_here` | 停止借网盘同步时，在用的附件有文件还没能从网盘下载下来 |
 | 413 | `too_large` | 上传的文件超过 20 MB |

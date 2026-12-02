@@ -14,14 +14,15 @@ import { TokenRow, useTokens } from "./tokens";
 /** Where Apple's Calendar takes a `webcal:` link: iPads' Safari says it is a Mac. */
 const apple = app === "ios" || (app === "desktop" ? desktopOs === "macOS" : /iPhone|iPad|Mac OS/.test(navigator.userAgent));
 
-export function CalendarLinks() {
+/** The links, which go to `base`: the server, or the address other devices reach a desktop in local mode at. */
+export function CalendarLinks({ base = serverUrl() || location.origin }: { base?: string }) {
   const [error, failed] = useFailure();
   const { tokens, load, revoke } = useTokens("calendar", failed);
   const [dialog, setDialog] = useState<"new" | { name: string; url: string } | null>(null);
   const now = new Date();
   const created = (c: CreatedToken) => {
     void load();
-    setDialog({ name: c.token.name, url: `${serverUrl() || location.origin}/api/v1/calendar/${c.secret}.ics` });
+    setDialog({ name: c.token.name, url: `${base}/api/v1/calendar/${c.secret}.ics` });
   };
   return (
     <>

@@ -5,6 +5,7 @@
 
 mod attachments;
 mod cli;
+mod lan;
 mod local;
 mod panel;
 mod reminders;
@@ -168,6 +169,9 @@ pub fn run() {
             local::backup_local,
             local::prepare_restore,
             local::commit_restore,
+            lan::lan,
+            lan::set_lan,
+            lan::pairing_code,
             attachments::open_attachment,
             attachments::save_attachment,
             cli::cli_status,

@@ -259,11 +259,15 @@ pub struct User {
     username: String,
     display_name: String,
     is_admin: bool,
+    /// The user of an app in local mode (docs/local.md#本机用户), also on the devices that connect
+    /// to it (docs/local/lan.md): no password, and the backups are the app's.
+    local: bool,
 }
 
 fn load_user(c: &Connection, id: &str) -> rusqlite::Result<User> {
-    c.query_row("SELECT id, username, display_name, is_admin FROM users WHERE id = ?1", [id], |r| {
-        Ok(User { id: r.get(0)?, username: r.get(1)?, display_name: r.get(2)?, is_admin: r.get(3)? })
+    // The local user's password is the empty hash (local::local_user).
+    c.query_row("SELECT id, username, display_name, is_admin, password_hash = '' FROM users WHERE id = ?1", [id], |r| {
+        Ok(User { id: r.get(0)?, username: r.get(1)?, display_name: r.get(2)?, is_admin: r.get(3)?, local: r.get(4)? })
     })
 }
 
@@ -365,6 +369,10 @@ pub struct Login {
 }
 
 pub async fn login(State(st): State<AppState>, headers: HeaderMap, Json(req): Json<Login>) -> Result<Response, ApiError> {
+    // No one has a password there.
+    if st.local.is_some() {
+        return Err(ApiError::pairing_needed());
+    }
     let username = req.username;
     let found: Option<(String, String)> = st
         .db
@@ -399,14 +407,47 @@ pub async fn login(State(st): State<AppState>, headers: HeaderMap, Json(req): Js
     Ok(with_session_cookie(&headers, session))
 }
 
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct Pair {
+    code: String,
+    device: DeviceName,
+}
+
+/// Signs another device in as the local user, with the code shown on the desktop (docs/local/lan.md#配对).
+pub async fn pair(State(st): State<AppState>, headers: HeaderMap, Json(req): Json<Pair>) -> Result<Response, ApiError> {
+    if st.local.is_none() {
+        return Err(ApiError::not_found("接口不存在"));
+    }
+    let now = st.clock.now();
+    if !st.pairing.redeem(&req.code, now) {
+        return Err(ApiError::invalid("配对码不对或已过期，请在电脑上重新添加设备", Some("code".into())));
+    }
+    let device = req.device.0;
+    let session = st
+        .db
+        .call(move |c| {
+            // Local mode has the one user.
+            let user: String = c.query_row("SELECT id FROM users", [], |r| r.get(0))?;
+            let secret = create_session(c, &user, &device, now)?;
+            Ok(Session { secret, user: load_user(c, &user)? })
+        })
+        .await?;
+    Ok(with_session_cookie(&headers, session))
+}
+
 #[derive(Serialize, TS)]
 #[ts(export)]
 pub struct SetupNeeded {
     needed: bool,
+    /// Signing in is with a code from the desktop, which other devices connect to (docs/local/lan.md).
+    pairing: bool,
 }
 
 pub async fn setup_needed(State(st): State<AppState>) -> Result<Json<SetupNeeded>, ApiError> {
-    st.db.call(|c| Ok(SetupNeeded { needed: no_account(c)? })).await.map(Json)
+    let pairing = st.local.is_some();
+    st.db.call(move |c| Ok(SetupNeeded { needed: no_account(c)?, pairing })).await.map(Json)
 }
 
 #[derive(Deserialize, TS)]

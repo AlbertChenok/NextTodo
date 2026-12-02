@@ -1,5 +1,5 @@
 // The apps' updates, from the server they are signed in to (docs/design/updates.md), or in local mode
-// from GitHub (docs/local.md#更新): on Android, newer builds of the web app downloaded for the next
+// and connected to a desktop in it from GitHub (docs/local.md#更新): on Android, newer builds of the web app downloaded for the next
 // start and newer APKs offered to install; on the desktop, newer versions downloaded for the next
 // start. On iOS, newer versions told of, to update in SideStore, always from GitHub (docs/ios.md#更新).
 
@@ -8,7 +8,6 @@ import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { app, phoneApp, serverUrl } from "./api/http";
 import { NextTodo } from "./mobile";
-import { inLocalMode } from "./local";
 
 /** What waits for the user: an APK to install, a version downloaded that a restart runs, or one to
  * update to in SideStore. */
@@ -43,9 +42,13 @@ export const useChecking = () => useSyncExternalStore(subscribe, () => checking)
  * manifests name their downloads in full. */
 const GITHUB = "https://github.com/JunieXD/NextTodo/releases/latest/download";
 
+/** Whether the user signed in is the `local` one of a device in local mode, this one or one connected
+ * to (docs/local/lan.md), which has no updates to give: as the latest check was told. */
+let local = false;
+
 /** Where updates come from: the server signed in to, or GitHub. A server has no iOS app, and SideStore
  * knows one source only. */
-const source = () => (inLocalMode() || app === "ios" ? GITHUB : serverUrl());
+const source = () => (local || app === "ios" ? GITHUB : serverUrl());
 
 /** The manifest `name` of `from`: the server has them under `/app/`. */
 const manifest = (from: string, name: string) => (from === GITHUB ? `${GITHUB}/${name}` : `${from}/app/${name}`);
@@ -68,8 +71,9 @@ let again = false;
  * download that again: the app still runs the one before. One check at a time, of one place: the app
  * has one web build and one version to install at a time, wherever they come from; one asked for
  * meanwhile comes after. */
-export async function check(now = false) {
+export async function check({ local: signedInLocal, now = false }: { local: boolean; now?: boolean }) {
   if (!app) return;
+  local = signedInLocal;
   if (checking) {
     again = true;
     return;
@@ -95,7 +99,7 @@ export async function check(now = false) {
   told();
   if (again) {
     again = false;
-    return check();
+    return check({ local });
   }
 }
 

@@ -14,12 +14,14 @@ use tauri_plugin_dialog::{DialogExt, FileDialogBuilder};
 
 /// The server once started, for as long as the app runs, and the session the app's windows share.
 #[derive(Default)]
-pub struct Server(Mutex<Running>);
+pub struct Server(pub(crate) Mutex<Running>);
 
 #[derive(Default)]
-struct Running {
-    local: Option<Local>,
+pub(crate) struct Running {
+    pub(crate) local: Option<Local>,
     token: Option<String>,
+    /// Its port for other devices (docs/local/lan.md).
+    pub(crate) lan: crate::lan::Open,
 }
 
 /// What the page needs to open the local user's data.
@@ -45,7 +47,7 @@ impl From<StartError> for Failed {
 }
 
 /// The data directory, `local/` in the app's.
-fn dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(app.path().app_data_dir().map_err(|e| for_user("查找 App 的数据目录", &e))?.join("local"))
 }
 
@@ -79,10 +81,11 @@ pub fn set_local_mode(app: AppHandle, on: bool) -> Result<(), String> {
 pub async fn start_local(app: AppHandle, server: State<'_, Server>, renew: bool) -> Result<Started, Failed> {
     let mut running = server.0.lock().await;
     let running = &mut *running;
-    let local = match &mut running.local {
-        Some(local) => local,
-        None => running.local.insert(Local::start(&dir(&app).map_err(|message| Failed { message, locked: false })?).await?),
-    };
+    if running.local.is_none() {
+        running.local = Some(Local::start(&dir(&app).map_err(|message| Failed { message, locked: false })?).await?);
+        crate::lan::apply(&app, running).await;
+    }
+    let local = running.local.as_ref().expect("started");
     let token = match &running.token {
         Some(token) if !renew => token.clone(),
         _ => running.token.insert(local.session().await.map_err(|e| Failed { message: e.describe(), locked: false })?).clone(),

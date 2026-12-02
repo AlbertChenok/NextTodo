@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use axum::Extension;
 use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::http::{HeaderMap, header};
@@ -12,7 +13,7 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 use ts_rs::TS;
 
@@ -75,10 +76,23 @@ pub enum ServerMessage {
     Error(ErrorBody),
 }
 
-pub async fn sync(ws: WebSocketUpgrade, State(st): State<AppState>, headers: HeaderMap) -> Response {
+/// Ends the sync connections that came in through a port as it closes: the one other devices connect
+/// to local mode at (docs/local/lan.md). Its sender goes with the port.
+#[derive(Clone)]
+pub struct Closing(pub watch::Receiver<()>);
+
+pub async fn sync(ws: WebSocketUpgrade, State(st): State<AppState>, headers: HeaderMap, closing: Option<Extension<Closing>>) -> Response {
     let presented = same_origin(&headers).then(|| auth::presented_secret(&headers)).flatten();
+    let mut closing = closing.map(|Extension(Closing(closing))| closing);
     ws.max_message_size(MAX_MESSAGE).on_upgrade(move |socket| async move {
-        if let Err(e) = connection(st, socket, presented).await {
+        // Whatever it waits for: a change made meanwhile goes in or not as a whole, and the client
+        // sends again what it heard no answer to.
+        let ended = tokio::select! {
+            biased;
+            () = closed(&mut closing) => Ok(()),
+            ended = connection(st, socket, presented) => ended,
+        };
+        if let Err(e) = ended {
             tracing::debug!(error = %e, "sync connection ended");
         }
     })
@@ -97,6 +111,15 @@ fn same_origin(headers: &HeaderMap) -> bool {
     ["x-forwarded-host", "host"]
         .iter()
         .any(|name| headers.get(*name).and_then(|h| h.to_str().ok()).is_some_and(|h| h.eq_ignore_ascii_case(origin)))
+}
+
+/// Once the port the connection came in through has closed; never for the others.
+async fn closed(closing: &mut Option<watch::Receiver<()>>) {
+    match closing {
+        // Nothing is sent: the sender going is the news.
+        Some(closing) => _ = closing.changed().await,
+        None => std::future::pending().await,
+    }
 }
 
 async fn send(ws: &mut WebSocket, msg: ServerMessage) -> Result<(), axum::Error> {

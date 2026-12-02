@@ -2,13 +2,26 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
+#[cfg(feature = "lan")]
+use std::sync::Arc;
+#[cfg(feature = "lan")]
+use std::time::Duration;
+
+#[cfg(feature = "lan")]
+use futures_util::{SinkExt, StreamExt};
 
 use nexttodo_server::files::Files;
+#[cfg(feature = "lan")]
+use nexttodo_server::lan::WebFiles;
 use nexttodo_server::local::Local;
 use nexttodo_server::{AppState, Clock, Db, auth};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+#[cfg(feature = "lan")]
+use tokio_tungstenite::connect_async;
+#[cfg(feature = "lan")]
+use tokio_tungstenite::tungstenite::Message;
 
 fn data_dir() -> PathBuf {
     std::env::temp_dir().join(format!("nexttodo-local-{}", uuid::Uuid::now_v7()))
@@ -58,10 +71,11 @@ async fn a_new_device_gets_a_local_user_who_never_signs_in() {
     let session = local.session().await.unwrap();
     let (status, me) = call(&local, "GET", "/me", &session, None).await;
     assert_eq!(status, 200);
-    assert_eq!(me, json!({ "id": local.user, "username": "local", "display_name": "本机", "is_admin": false }));
+    assert_eq!(me, json!({ "id": local.user, "username": "local", "display_name": "本机", "is_admin": false, "local": true }));
     for password in ["", "correct horse"] {
         let login = json!({ "username": "local", "password": password, "device": "浏览器" });
-        assert_eq!(call(&local, "POST", "/auth/login", "", Some(login)).await.0, 401);
+        let (status, said) = call(&local, "POST", "/auth/login", "", Some(login)).await;
+        assert_eq!((status, said["code"].as_str()), (409, Some("pairing_needed")));
     }
     clean([dir]);
 }
@@ -79,11 +93,13 @@ async fn a_database_from_a_server_becomes_the_local_users() {
         [&alice],
     )
     .unwrap();
-    c.execute(
-        "INSERT INTO tokens (id, user_id, kind, name, scope, secret_hash, created_at) VALUES ('t', ?1, 'api', 'Claude Code', 'write', ?2, 0)",
-        params![alice, Sha256::digest("nt_agent").to_vec()],
-    )
-    .unwrap();
+    for (kind, secret) in [("api", "nt_agent"), ("session", "nt_phone")] {
+        c.execute(
+            "INSERT INTO tokens (id, user_id, kind, name, scope, secret_hash, created_at) VALUES (?1, ?2, ?3, '手机', 'write', ?4, 0)",
+            params![secret, alice, kind, Sha256::digest(secret).to_vec()],
+        )
+        .unwrap();
+    }
     drop((c, state));
 
     let local = Local::start(&dir).await.unwrap();
@@ -91,8 +107,10 @@ async fn a_database_from_a_server_becomes_the_local_users() {
     let session = local.session().await.unwrap();
     assert_eq!(call(&local, "GET", "/me", &session, None).await.1["username"], "local");
     assert_eq!(call(&local, "GET", "/me", "nt_agent", None).await.0, 200);
+    assert_eq!(call(&local, "GET", "/me", "nt_phone", None).await.0, 401, "signed in to the server");
+    // The password it had signs in no more.
     let login = json!({ "username": "local", "password": "correct horse", "device": "浏览器" });
-    assert_eq!(call(&local, "POST", "/auth/login", "", Some(login)).await.0, 401);
+    assert_eq!(call(&local, "POST", "/auth/login", "", Some(login)).await.0, 409);
     assert_eq!(call(&local, "GET", "/me", &session, None).await.1["is_admin"], false);
     assert_eq!((count(&dir, "invites"), count(&dir, "ai_configs")), (0, 0));
     clean([dir]);
@@ -177,6 +195,81 @@ async fn a_new_session_revokes_the_earlier_ones() {
 }
 
 #[tokio::test]
+async fn another_device_signs_in_once_with_the_code_shown_and_stays_as_the_app_signs_in_again() {
+    let dir = data_dir();
+    let local = Local::start(&dir).await.unwrap();
+    assert_eq!(call(&local, "GET", "/auth/setup", "", None).await.1, json!({ "needed": false, "pairing": true }));
+    let pair = |code: &str| json!({ "code": code, "device": "NextTodo App · Android" });
+    assert_eq!(call(&local, "POST", "/auth/pair", "", Some(pair("23456789"))).await.0, 400, "none made yet");
+
+    let (code, _) = local.pairing_code();
+    let typed = format!("{}-{}", &code[..4], code[4..].to_lowercase());
+    let (status, paired) = call(&local, "POST", "/auth/pair", "", Some(pair(&typed))).await;
+    assert_eq!(status, 200, "{paired}");
+    let phone = paired["secret"].as_str().unwrap().to_owned();
+    assert_eq!(paired["user"]["id"], json!(local.user));
+    assert_eq!(call(&local, "POST", "/auth/pair", "", Some(pair(&code))).await.0, 400, "used up");
+
+    // The app signing in again keeps the devices that connect to it.
+    let app = local.session().await.unwrap();
+    let again = local.session().await.unwrap();
+    assert_eq!(call(&local, "GET", "/me", &app, None).await.0, 401);
+    for token in [&again, &phone] {
+        assert_eq!(call(&local, "GET", "/me", token, None).await.0, 200);
+    }
+
+    // Five wrong ones and the code is gone, the right one too.
+    let (code, _) = local.pairing_code();
+    for _ in 0..5 {
+        assert_eq!(call(&local, "POST", "/auth/pair", "", Some(pair("ZZZZZZZZ"))).await.0, 400);
+    }
+    assert_eq!(call(&local, "POST", "/auth/pair", "", Some(pair(&code))).await.0, 400);
+    clean([dir]);
+}
+
+#[cfg(feature = "lan")]
+#[tokio::test]
+async fn other_devices_reach_the_api_and_the_web_app_at_the_lan_port_until_it_closes() {
+    let dir = data_dir();
+    let local = Local::start(&dir).await.unwrap();
+    let session = local.session().await.unwrap();
+    let web: WebFiles = Arc::new(|path: &str| (path == "/index.html").then(|| ("网页端".into(), "text/html".into())));
+    let lan = local.open_lan(0, web).await.unwrap();
+    let port = lan.port();
+    let get = |path: &str| {
+        let (url, session) = (format!("http://127.0.0.1:{port}{path}"), session.clone());
+        tokio::task::spawn_blocking(move || {
+            let agent: ureq::Agent = ureq::Agent::config_builder().proxy(None).http_status_as_error(false).build().into();
+            agent
+                .get(url)
+                .header("Authorization", format!("Bearer {session}"))
+                .call()
+                .map(|mut r| (r.status().as_u16(), r.body_mut().read_to_string().unwrap()))
+        })
+    };
+    let (status, me) = get("/api/v1/me").await.unwrap().unwrap();
+    assert_eq!((status, me.contains("\"username\":\"local\"")), (200, true), "{me}");
+    assert_eq!(get("/folders/x").await.unwrap().unwrap(), (200, "网页端".to_owned()));
+    assert_eq!(get("/assets/gone.js").await.unwrap().unwrap().0, 404);
+    assert_eq!(get("/api/v1/nothing").await.unwrap().unwrap().0, 404);
+    let url = format!("ws://127.0.0.1:{port}/api/v1/sync");
+    let (mut syncing, mut silent) = (connect_async(&url).await.unwrap().0, connect_async(&url).await.unwrap().0);
+    let hello = Message::text(json!({ "type": "hello", "token": session, "since": 0, "user": local.user }).to_string());
+    syncing.send(hello.clone()).await.unwrap();
+    let first = tokio::time::timeout(Duration::from_secs(5), syncing.next()).await.unwrap().unwrap().unwrap();
+    assert!(first.to_text().unwrap().contains("\"changes\""), "{first}");
+    lan.close().await;
+    assert!(get("/api/v1/me").await.unwrap().is_err(), "closed");
+    // Sync connections, handed off as they upgraded, close too: synced already, or yet to say hello.
+    let _ = silent.send(hello).await;
+    for mut sync in [syncing, silent] {
+        let after = tokio::time::timeout(Duration::from_secs(5), sync.next()).await.expect("closed within 5 s");
+        assert!(!matches!(after, Some(Ok(Message::Text(_)))), "{after:?}");
+    }
+    clean([dir]);
+}
+
+#[tokio::test]
 async fn the_server_tells_itself_from_another_program_at_its_address() {
     let (a_dir, b_dir) = (data_dir(), data_dir());
     let mut a = Local::start(&a_dir).await.unwrap();
@@ -251,6 +344,9 @@ async fn a_backup_replaces_the_data_with_a_new_epoch_and_the_data_replaced_is_ke
     let local = Local::start(&mine).await.unwrap();
     let session = local.session().await.unwrap();
     add(&local, &session, "备份前").await;
+    let (code, _) = local.pairing_code();
+    let paired = call(&local, "POST", "/auth/pair", "", Some(json!({ "code": code, "device": "手机" }))).await.1;
+    let phone = paired["secret"].as_str().unwrap().to_owned();
     // Over a file that is there already.
     std::fs::write(&file, "an older backup").unwrap();
     local.backup(file.clone()).await.unwrap();
@@ -268,6 +364,7 @@ async fn a_backup_replaces_the_data_with_a_new_epoch_and_the_data_replaced_is_ke
     assert_eq!(titles(&restored).await, ["备份前"]);
     assert_eq!(restored.user, local.user);
     assert_ne!(restored.epoch, local.epoch);
+    assert_eq!(call(&restored, "GET", "/me", &phone, None).await.0, 401, "paired again");
     let kept = names(&other).into_iter().find(|n| n.starts_with("before-restore-")).unwrap();
     let c = Connection::open(other.join(kept).join("nexttodo.db")).unwrap();
     assert_eq!(c.query_row("SELECT username FROM users", [], |r| r.get::<_, String>(0)).unwrap(), "alice");

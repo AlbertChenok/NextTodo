@@ -755,3 +755,4 @@ table tokens:
         created_at INTEGER NOT NULL,
         last_used_at INTEGER
     ) STRICT
+-- migration 41
