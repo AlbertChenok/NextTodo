@@ -149,6 +149,9 @@ export const desktopWidget = {
   /** A new widget showing `page`, a path of the panel's. */
   add: (page: string) => invoke<void>("add_widget", { page }),
   remove: (label: string) => invoke<void>("remove_widget", { label }),
+  /** Whether this widget is over every window instead of under them. */
+  pinned: () => getCurrentWindow().isAlwaysOnTop(),
+  pin: (pinned: boolean) => invoke<void>("pin_widget", { pinned }),
   onChange: (changed: (removed: string | null) => void) => getCurrentWindow().listen<string | null>("widgets-changed", ({ payload }) => changed(payload)),
 };
 

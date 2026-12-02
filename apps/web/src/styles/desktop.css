@@ -20,6 +20,8 @@
 .sb-user:hover { background: var(--press); }
 .sb-user.on { background: var(--secondary-container); }
 .sb-user .folder-sub.warn { color: var(--warn); }
+/* The panel's and widgets' sync button, held up: no room there to say so in words. */
+.panel-head .icon-btn.warn { color: var(--warn); }
 .sb-user .avatar { width: 32px; height: 32px; margin: 0; font-size: 14px; }
 .sb-user .folder-main > span:first-child { font-size: 14px; font-weight: 600; }
 .sb-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 16px 12px 18px; }

@@ -1,11 +1,12 @@
 // The menu bar panel and the desktop widgets share their contents (docs/desktop.md).
 
-import { AppWindow, CalendarClock, CalendarDays, CalendarRange, Check, ChevronDown, CircleCheck, List, X } from "lucide-react";
+import { AppWindow, CalendarClock, CalendarDays, CalendarRange, Check, ChevronDown, CircleCheck, List, Pin, RefreshCw, X } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { type ReactNode, useContext, useEffect } from "react";
+import { type ReactNode, useContext, useEffect, useState } from "react";
 import { Redirect, useLocation } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import { desktopWidget, hidePanel, inWidget, openMain, whenRemoved, widgetLabel, widgetPageKey } from "../desktop";
+import { inLocalMode } from "../local";
 import type { PrivacyLock } from "../lock";
 import { useConnection, useSession, useView } from "../session";
 import { forUser, RootContext, Tip, useFeedback } from "../ui/feedback";
@@ -13,6 +14,7 @@ import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { BatchBar, BatchHead, useBatch } from "./batch";
 import { AgendaBody, CalendarBody, type CalendarView, useCalendarPick, useTimeGridOn } from "./calendar";
+import { useSyncNow } from "./DriveSync";
 import { FolderGlyph } from "./folder-look";
 import { FolderBody, NextBody, NextFilter } from "./lists";
 import { LockScreen } from "./Lock";
@@ -124,6 +126,7 @@ export function Panel() {
             <Pages path={path} />
             <span className="hero-actions">
               {(next || agenda) && <NextFilter />}
+              {inLocalMode() && <SyncNow />}
               <Tip label="在主窗口打开">
                 <button className="icon-btn" onClick={() => void openMain(mainPath)}>
                   <Icon of={AppWindow} />
@@ -157,6 +160,20 @@ function useEscape(f: () => void) {
   });
 }
 
+/** Syncing through a drive at once, as under the name in the main window (docs/ui.md#同步状态); held up,
+ * why, with no room to write it. */
+function SyncNow() {
+  const shown = useSyncNow();
+  if (!shown || shown.stopped) return null;
+  return (
+    <Tip label={shown.warn ? shown.text : "立即同步"}>
+      <button className={`icon-btn${shown.busy ? " spin" : ""}${shown.warn ? " warn" : ""}`} onClick={() => void shown.sync()}>
+        <Icon of={RefreshCw} />
+      </button>
+    </Tip>
+  );
+}
+
 function Pages({ path }: { path: string }) {
   const { board } = useView();
   const [, navigate] = useLocation();
@@ -179,6 +196,11 @@ function Pages({ path }: { path: string }) {
     ...board.subfolders(id).flatMap((f) => tree(f.id, depth + 1)),
   ];
   const theirs = board.sharedWithMe();
+  const [pinned, setPinned] = useState(false);
+  useEffect(() => {
+    if (widgetLabel) void desktopWidget.pinned().then(setPinned);
+  }, []);
+  const pin = (on: boolean) => void desktopWidget.pin(on).then(() => setPinned(on), (e: unknown) => snack(forUser("置顶", e)));
   const remove = () => {
     if (widgetLabel) void desktopWidget.remove(widgetLabel).catch((e: unknown) => snack(forUser("移除桌面小组件", e)));
   };
@@ -204,6 +226,13 @@ function Pages({ path }: { path: string }) {
           {widgetLabel && (
             <>
               <DropdownMenu.Separator className="menu-sep" />
+              <DropdownMenu.CheckboxItem className="menu-item" checked={pinned} onCheckedChange={pin}>
+                <Icon of={Pin} />
+                置顶
+                <DropdownMenu.ItemIndicator className="tick">
+                  <Icon of={Check} size={18} />
+                </DropdownMenu.ItemIndicator>
+              </DropdownMenu.CheckboxItem>
               <DropdownMenu.Item className="menu-item danger-text" onSelect={remove}>
                 <Icon of={X} />
                 移除这个小组件

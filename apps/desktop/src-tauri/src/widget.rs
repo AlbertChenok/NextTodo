@@ -39,6 +39,9 @@ struct Frame {
 struct Widget {
     id: u32,
     frame: Option<Frame>,
+    /// Over every window instead of under them.
+    #[serde(default)]
+    pinned: bool,
 }
 
 impl Widget {
@@ -66,7 +69,7 @@ impl Kept {
         }
         let id = self.next_id;
         self.next_id = id.checked_add(1).ok_or("桌面小组件编号已用完")?;
-        let widget = Widget { id, frame: Some(frame) };
+        let widget = Widget { id, frame: Some(frame), pinned: false };
         let label = widget.label();
         self.widgets.push(widget);
         Ok(label)
@@ -85,7 +88,9 @@ impl From<OnDisk> for Kept {
         match disk {
             OnDisk::Current(kept) => kept,
             // The webview carries the old view over to widget-1, never to a widget added later.
-            OnDisk::Single { shown, frame } => Self { next_id: 2, widgets: if shown { vec![Widget { id: 1, frame }] } else { Vec::new() } },
+            OnDisk::Single { shown, frame } => {
+                Self { next_id: 2, widgets: if shown { vec![Widget { id: 1, frame, pinned: false }] } else { Vec::new() } }
+            }
         }
     }
 }
@@ -129,7 +134,7 @@ pub fn start(app: &AppHandle) {
                     .frame
                     .filter(|f| on_screen(app, f))
                     .unwrap_or_else(|| corner(app, widget.frame.map_or(SIZE, |f| (f.width, f.height)), i));
-                if let Err(e) = build(app, &widget.label(), frame, None) {
+                if let Err(e) = build(app, &widget.label(), frame, widget.pinned, None) {
                     tracing::warn!("desktop widget not shown: {e}");
                 }
             }
@@ -158,7 +163,7 @@ pub async fn add_widget(app: AppHandle, page: String) -> Result<(), String> {
     let _turn = TURN.lock().unwrap();
     let frame = placement(&app, &kept(&app)?.widgets);
     let label = update(&app, |kept| kept.add(frame))?;
-    if let Err(e) = build(&app, &label, frame, Some(&page)) {
+    if let Err(e) = build(&app, &label, frame, false, Some(&page)) {
         forget(&app, &label)?;
         return Err(for_user("打开桌面小组件", &e));
     }
@@ -193,6 +198,29 @@ pub async fn close_widget(widget: WebviewWindow) -> Result<(), String> {
     changed(app, Some(widget.label()))
 }
 
+/// The widget calling it goes over every window, or back under them, and stays so.
+#[tauri::command]
+pub async fn pin_widget(widget: WebviewWindow, pinned: bool) -> Result<(), String> {
+    // Another at once would otherwise leave the window as one says and the file as the other.
+    let _turn = TURN.lock().unwrap();
+    if !is_widget(widget.label()) {
+        return Err("这不是桌面小组件".into());
+    }
+    update(widget.app_handle(), |kept| {
+        if let Some(kept) = kept.widgets.iter_mut().find(|w| w.label() == widget.label()) {
+            kept.pinned = pinned;
+        }
+        Ok(())
+    })?;
+    // The old one off first: on macOS both set the window's level.
+    let layered = if pinned {
+        widget.set_always_on_bottom(false).and_then(|()| widget.set_always_on_top(true))
+    } else {
+        widget.set_always_on_top(false).and_then(|()| widget.set_always_on_bottom(true))
+    };
+    layered.map_err(|e| for_user("置顶桌面小组件", &e))
+}
+
 fn forget(app: &AppHandle, label: &str) -> Result<(), String> {
     update(app, |kept| {
         kept.widgets.retain(|w| w.label() != label);
@@ -224,10 +252,10 @@ fn frame_of(window: &Window) -> Option<Frame> {
 }
 
 /// Where it was, or the top right corner of the main screen, with the screen it was on gone or scaled
-/// otherwise. Not in the taskbar or Alt+Tab, and never in front of another window: clicked or typed
-/// in, it stays under them. Not focused as it shows. A new one opens at the `first` page chosen for
+/// otherwise. Not in the taskbar or Alt+Tab, and unless `pinned` never in front of another window:
+/// clicked or typed in, it stays under them. Not focused as it shows. A new one opens at the `first` page chosen for
 /// it, which the page keeps from then on.
-fn build(app: &AppHandle, label: &str, frame: Frame, first: Option<&str>) -> tauri::Result<()> {
+fn build(app: &AppHandle, label: &str, frame: Frame, pinned: bool, first: Option<&str>) -> tauri::Result<()> {
     let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
         .title("NextTodo")
         .position(frame.x, frame.y)
@@ -237,7 +265,8 @@ fn build(app: &AppHandle, label: &str, frame: Frame, first: Option<&str>) -> tau
         .shadow(false)
         // The page draws the widget, its background in the colour and opacity chosen.
         .transparent(true)
-        .always_on_bottom(true)
+        .always_on_top(pinned)
+        .always_on_bottom(!pinned)
         .visible_on_all_workspaces(true)
         .skip_taskbar(true)
         // Out of the taskbar there is no bringing it back; a double click on the top row would make it
