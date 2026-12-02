@@ -15,6 +15,7 @@ export default defineConfig({
     logo: "/icon.svg",
     nav: [
       { text: "快速上手", link: "/guide/" },
+      { text: "常见问题", link: "/guide/faq" },
       { text: "下载", link: releases },
       { text: "QQ 群", link: "https://qm.qq.com/q/yz6W1Q9NFS" },
     ],
@@ -25,6 +26,7 @@ export default defineConfig({
           { text: "快速上手", link: "/guide/" },
           { text: "下载和安装", link: "/guide/install" },
           { text: "基本用法", link: "/guide/basics" },
+          { text: "常见问题", link: "/guide/faq" },
         ],
       },
       {

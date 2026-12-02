@@ -183,6 +183,7 @@ NEXTTODO_HOST=myserver NEXTTODO_DIR=/srv/nexttodo NEXTTODO_PORT=8080 deploy/depl
 | `deploy/site.sh` | 发布：在本地构建，把构建结果作为一个提交推到 `gh-pages` 分支，GitHub Pages 从这个分支的根目录提供网页 |
 
 - 不用 GitHub Actions 构建。发布要求工作区干净；和上次发布的内容相同时不提交。
-- 截图用 `docs/images` 里的，和 README 共用一份。
+- 截图用 `docs/images` 里的，和 README 共用一份。教程里的手机截图（`guide-*.webp`）是 Android 模拟器上示例数据的界面，只有浅色；截到的界面改了要重截。
+- “常见问题”（`guide/faq.md`）收 QQ 群里问得多的问题：每条先给结论，步骤链接到教程里写过的地方，不另写一遍。
 - “使用教程”（`apps/site/guide/`）写给什么都不懂的用户：一步步讲清怎么做，按钮和菜单的叫法和 App 里的一致；设计和实现的细节留在 `docs/`，教程链接过去。App 里的帮助链接指向这些页面（`apps/web/src/ui/help.tsx` 的调用处），改页面路径或标题锚点时一起改。
 - 站内搜索用浏览器的 `Intl.Segmenter` 把中文切成词（Chrome 87、Safari 14.1、Firefox 125 起），更早的浏览器里只有搜索用不了。
