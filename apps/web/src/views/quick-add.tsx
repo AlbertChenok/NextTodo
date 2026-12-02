@@ -199,7 +199,11 @@ export function QuickAdd({
   const [narrow, setNarrow] = useState(false);
   useLayoutEffect(() => {
     const el = form.current!;
-    const resized = new ResizeObserver(() => setNarrow(el.clientWidth < 480));
+    const measure = () => setNarrow(el.clientWidth < 480);
+    // Before the first paint too: the observer's first word comes a frame late, and the buttons would
+    // flash as each page opens.
+    measure();
+    const resized = new ResizeObserver(measure);
     resized.observe(el);
     return () => resized.disconnect();
   }, []);

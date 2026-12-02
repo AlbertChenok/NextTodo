@@ -15,6 +15,7 @@ import { useNextFolders } from "../next-folders";
 import { usePrefs, useView } from "../session";
 import { Seg } from "../ui/controls";
 import { Tip } from "../ui/feedback";
+import { useWide } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { useSwipeTurn } from "../ui/swipe";
 import { tint } from "../ui/tint";
@@ -149,7 +150,13 @@ export function CalendarBody({
     }
     navigate(location, { replace: true });
   });
-  const setPicked = (date: string) => pick(date);
+  const { selected, close } = useSelection();
+  const wide = useWide();
+  const setPicked = (date: string, time?: string) => {
+    // On a phone the details cover the calendar: left open on another day, they'd be on the wrong one.
+    if (!wide && selected && date !== picked) close();
+    pick(date, time);
+  };
   const today = isoDate(now);
   const shown = day(picked);
   const days =
@@ -233,7 +240,7 @@ export function CalendarBody({
             }}
           />
         ) : view === "time" ? (
-          <TimeGrid days={isoDays} today={today} picked={picked} at={at} now={now} onPick={pick} onWrite={write} />
+          <TimeGrid days={isoDays} today={today} picked={picked} at={at} now={now} onPick={setPicked} onWrite={write} />
         ) : titles ? (
           <>
             <div className="cal-week" aria-hidden>

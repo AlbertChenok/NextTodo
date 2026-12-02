@@ -147,8 +147,10 @@
 
 /* The time grid (docs/ui/calendar.md): a week by the hour in half-hour cells, edge to edge on phones. The days
    and the row of what is due on a day alone stay on top as the hours scroll. */
-.tg { --hour: 4rem; --gutter: 32px; }
-.desk .tg { --gutter: 40px; }
+/* The gutter in the text's digits, 32 and 40 px at its size: Android's system font enlarges text, not px
+   or rem, and would cut its 18:00. */
+.tg { --hour: 4rem; --gutter: 3.6ch; }
+.desk .tg { --gutter: 4.5ch; }
 .tg-head { position: sticky; top: 0; z-index: 5; background: var(--surface); }
 .tg-row { display: grid; grid-template-columns: var(--gutter) repeat(7, minmax(0, 1fr)); }
 .tg-day { position: relative; height: 52px; margin: 2px 1px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 10px; font-variant-numeric: tabular-nums; outline: none; transition: box-shadow .15s; }
