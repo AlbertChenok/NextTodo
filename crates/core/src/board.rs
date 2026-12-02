@@ -128,6 +128,8 @@ pub struct Board<'a> {
     /// Position of each folder when the tree is listed top to bottom, root first.
     rank: HashMap<Option<FolderId>, usize>,
     completions: &'a [Completion],
+    /// The shared folders whose others' tasks the user keeps off their calendars.
+    only_mine: &'a [FolderId],
 }
 
 impl<'a> Board<'a> {
@@ -198,6 +200,7 @@ impl<'a> Board<'a> {
             contents,
             rank,
             completions: &s.completions,
+            only_mine: s.prefs.calendar_only_mine.as_deref().unwrap_or_default(),
         }
     }
 
@@ -270,6 +273,12 @@ impl<'a> Board<'a> {
     /// nobody.
     pub fn mine(&self, t: &Task) -> bool {
         self.share(t.folder_id).is_none_or(|s| s.edits(self.me) && (t.assignees.is_empty() || t.assignees.iter().any(|a| a == self.me)))
+    }
+
+    /// Whether it is on the user's calendars: theirs to do, or in a shared folder whose others' tasks
+    /// they have not taken off them (docs/design/sharing.md).
+    pub fn on_calendar(&self, t: &Task) -> bool {
+        self.mine(t) || self.share(t.folder_id).is_some_and(|s| !self.only_mine.contains(&s.folder_id))
     }
 
     /// The folders others share with the user.
@@ -491,7 +500,7 @@ impl<'a> Board<'a> {
         first
     }
 
-    /// When the first of the user's open tasks still to start does, or a repeating task holds up the
+    /// When the first open task on the user's calendars still to start does, or a repeating task holds up the
     /// open tasks after it again, which may change what is ready and the deadlines those before it
     /// are to make (`due_by`): the date, and the time if it has one. Shown with what is ready, so that
     /// what shows it can be fetched again then.
@@ -500,7 +509,7 @@ impl<'a> Board<'a> {
             .tasks
             .values()
             .copied()
-            .filter(|t| t.done_at.is_none() && self.mine(t))
+            .filter(|t| t.done_at.is_none() && self.on_calendar(t))
             .filter_map(|t| Some((t.start.as_ref()?, t.start_time.as_ref())));
         let again = self
             .after

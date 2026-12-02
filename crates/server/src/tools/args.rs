@@ -450,6 +450,12 @@ pub struct SetPrefsArgs {
     pub add_to: Option<Option<String>>,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
+        with = "Option<Vec<String>>",
+        description = "日历和 agenda 里只列我的事项的共享的文件夹路径：其余共享的文件夹里交给别人的、只能看的文件夹里的也列出；整组换掉原来的，[] 或 null 是都列出；不给就不改"
+    )]
+    pub calendar_only_mine: Option<Option<Vec<String>>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(
         with = "Option<Vec<TidyPromptInput>>",
         description = "“AI 整理事项”里的快捷指令，按显示的顺序，整个换掉原来的，最多 50 条；[] 一条不留；null 改回自带的“整理标题和描述”；不给就不改"
     )]

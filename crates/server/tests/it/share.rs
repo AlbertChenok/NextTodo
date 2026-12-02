@@ -665,3 +665,27 @@ async fn a_folder_moved_into_a_shared_one_keeps_the_due_dates_its_prerequisites_
     // The one whose only prerequisite stayed behind has none left.
     assert_eq!(task(&snap, "换盆")["due"]["date"], "2026-11-25");
 }
+
+#[tokio::test]
+async fn the_agenda_lists_what_others_are_to_do_in_shared_folders_till_one_keeps_them_off_it() {
+    let s = shared().await;
+    let t = &s.t;
+    t.ok(&s.alice, "add", json!({ "title": "买灯", "folder": "/装修", "due": "2026-12-10", "assign": ["bob"] })).await;
+    let agenda = || t.ok(&s.alice, "agenda", json!({ "from": "2026-12-10", "days": 1 }));
+    let listed = agenda().await;
+    assert_eq!(listed["data"]["days"][0]["tasks"][0]["title"], "买灯", "{}", text(&listed));
+    assert_eq!(listed["data"]["days"][0]["tasks"][0]["mine"], false);
+    assert!(text(&listed).contains("买灯 · /装修 · 负责 bob"), "{}", text(&listed));
+    // Not to be ticked off by one who can only view it; who can change it, can.
+    t.ok(&s.alice, "share", json!({ "folder": "/装修", "users": ["carol"], "view": true })).await;
+    let viewed = t.ok(&s.carol, "agenda", json!({ "from": "2026-12-10", "days": 1 })).await;
+    assert_eq!(viewed["data"]["days"][0]["tasks"][0]["editable"], false, "{}", text(&viewed));
+    assert_eq!(listed["data"]["days"][0]["tasks"][0].get("editable"), None);
+
+    t.ok(&s.alice, "set_prefs", json!({ "calendar_only_mine": ["/装修"] })).await;
+    assert_eq!(agenda().await["data"]["days"], json!([]));
+    let prefs = t.ok(&s.alice, "prefs", json!({})).await;
+    assert_eq!(prefs["data"]["calendar_only_mine"], json!(["/装修"]));
+    let r = t.tool(&s.alice, "set_prefs", json!({ "calendar_only_mine": ["/私人"] })).await;
+    assert_eq!((r.status, r.body["message"].as_str()), (StatusCode::BAD_REQUEST, Some("/私人 不是共享的文件夹")));
+}

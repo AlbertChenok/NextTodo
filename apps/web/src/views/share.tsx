@@ -14,8 +14,8 @@ import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
 import type { Role } from "../api/types/Role";
 import type { Board } from "../domain/board";
-import { useView } from "../session";
-import { Box } from "../ui/controls";
+import { usePrefs, useSetPrefs, useView } from "../session";
+import { Box, Switch } from "../ui/controls";
 import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
@@ -149,6 +149,8 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const onlyMine = usePrefs().calendar_only_mine ?? [];
+  const setPrefs = useSetPrefs();
   const f = board.folder(folder);
   // Gone meanwhile, deleted, or no longer shared with the user.
   if (!f) return null;
@@ -156,6 +158,11 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
   const owner = share?.owner ?? board.me;
   const members = share?.members ?? [];
   const roleOf = (user: string): Role => (share?.viewers.includes(user) ? "view" : "edit");
+  // Each for themselves, in the settings that go with the account; folders no longer there drop out.
+  const showOthers = (on: boolean) => {
+    const list = onlyMine.filter((id) => id !== folder && board.hasFolder(id));
+    setPrefs({ calendar_only_mine: on ? (list.length ? list : null) : [...list, folder] });
+  };
   const mine = owner === board.me;
 
   const undo = (id: MutationId) =>
@@ -297,6 +304,11 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
           </div>
         ))}
       </div>
+      {members.length > 0 && (
+        <div className="group share-calendar">
+          <Switch label="日历里显示别人负责的事项" sub="关掉后，日历和小组件里只显示我要做的" on={!onlyMine.includes(folder)} onChange={showOthers} />
+        </div>
+      )}
     </Modal>
   );
 }

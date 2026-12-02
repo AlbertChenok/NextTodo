@@ -114,11 +114,12 @@ private fun EntryItem(context: Context, entry: Entry, first: Boolean, overdue: B
     val colors = LocalColors.current
     Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(open(context, "nexttodo://task/${entry.id}"))) {
         if (!first) Spacer(GlanceModifier.fillMaxWidth().height(1.dp).background(colors.divider))
-        val title = TextStyle(color = colors.text, fontSize = 15.sp * scale)
-        val faint = TextStyle(color = colors.secondary, fontSize = 12.sp * scale)
+        val ink = if (entry.mine) colors else colors.theirs
+        val title = TextStyle(color = ink.text, fontSize = 15.sp * scale)
+        val faint = TextStyle(color = ink.secondary, fontSize = 12.sp * scale)
         // A later time is due when the one now is done: it is late only by that one, which is not its own.
         val time = if (overdue) entry.due.label(now) else entry.due.time?.let { "%02d:%02d".format(it.hour, it.minute) }
-        val timeStyle = TextStyle(color = if (!entry.later && entry.due.overdue(now)) colors.overdue else colors.secondary, fontSize = 12.sp * scale)
+        val timeStyle = TextStyle(color = if (!entry.later && entry.due.overdue(now)) ink.overdue else ink.secondary, fontSize = 12.sp * scale)
         Column(GlanceModifier.fillMaxWidth().padding(top = (if (compact) 6.dp else 8.dp) * scale, bottom = (if (compact) 6.dp else 8.dp) * scale)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(entry.title, GlanceModifier.defaultWeight(), style = title, maxLines = 1)

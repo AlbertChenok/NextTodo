@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -123,12 +124,10 @@ private fun color(s: String): Color = when (s) {
     else -> hexColor(s)
 }
 
-private fun fixed(c: Color) = ColorProvider(day = c, night = c)
-
 /** The colours the widgets are drawn in, of `palettes` as `look` has them. The text and the marks, those
  * of the palette that go on a light background or on a dark one; one's own text colour, fainter for what
- * is less to the fore. */
-internal class Colors(look: Look, palettes: Palettes) {
+ * is less to the fore. `faded`, each halfway to the background's: those of `theirs`. */
+internal class Colors(private val look: Look, private val palettes: Palettes, private val faded: Boolean = false) {
     /** The background, by day and by night. */
     private val ground = if (look.background == "system") palettes.light.surface to palettes.dark.surface else color(look.background).let { it to it }
 
@@ -147,7 +146,16 @@ internal class Colors(look: Look, palettes: Palettes) {
 
     private fun Palette.tint(path: String?) = path?.let(folders::get)
 
-    private fun of(c: Palette.() -> Color) = ColorProvider(day = tones.first.c(), night = tones.second.c())
+    private fun pair(day: Color, night: Color) =
+        if (faded) ColorProvider(day = half(day, ground.first), night = half(night, ground.second)) else ColorProvider(day = day, night = night)
+
+    private fun of(c: Palette.() -> Color) = pair(tones.first.c(), tones.second.c())
+
+    private fun fixed(c: Color) = pair(c, c)
+
+    /** Those of what is someone else's to do (docs/android/widgets.md), fainter, as in the app: a block
+     * and the text on it alike, which stays solid, no line behind showing through. */
+    val theirs by lazy { Colors(look, palettes, faded = true) }
 
     /** One's own text colour, `alpha` of it, or else the palette's `c`. */
     private fun faint(alpha: Float, c: Palette.() -> Color) = own?.let { fixed(it.copy(alpha = alpha)) } ?: of(c)
@@ -207,6 +215,9 @@ internal class Colors(look: Look, palettes: Palettes) {
 
         /** Whether dark text reads better on `c` than light: it is nearer white than black by contrast. */
         fun light(c: Color) = c.luminance() > 0.179f
+
+        /** `c` on `ground`, and then halfway to it: as the app's half transparent wash of the background. */
+        fun half(c: Color, ground: Color) = c.compositeOver(ground).let { Color((it.red + ground.red) / 2, (it.green + ground.green) / 2, (it.blue + ground.blue) / 2) }
     }
 }
 

@@ -274,6 +274,8 @@ export function widgetAgenda(board: Board, folders: (FolderId | null)[]) {
     due: t.due,
     completions: t.completions,
     status: board.status(t),
+    ...(!board.mine(t) && { mine: false }),
+    ...(!board.editable(t.folder_id) && { editable: false }),
     ...more,
   });
   const dueOn = new Map(due);

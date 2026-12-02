@@ -66,6 +66,8 @@
 .cal-dots { display: flex; gap: 3px; height: 4px; margin-top: 4px; }
 .cal-dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--primary); }
 .cal-dots i.overdue { background: var(--error); }
+/* Others' (docs/ui/sharing.md). */
+.cal-dots i.theirs { opacity: .5; }
 .cal-grid .out { color: var(--outline); }
 .cal-grid .out small { color: inherit; }
 .cal-grid [aria-current="date"] .cal-num { color: var(--primary); font-weight: 700; }
@@ -201,6 +203,9 @@
 :is(.tg-block, .tg-label).later { background: var(--group-bg); box-shadow: inset 0 0 0 1px var(--outline-variant); color: var(--primary); }
 :is(.tg-block, .tg-label).ready.fc { background: var(--tc); color: var(--tc-on); }
 :is(.tg-block, .tg-label).later.fc { color: var(--tc-text); }
+/* Others' (docs/ui/sharing.md): under a wash of what they are on, half through; solid, so that no line
+   behind shows. */
+:is(.tg-block, .tg-label).theirs::before { content: ""; position: absolute; inset: 0; background: var(--surface); opacity: .5; pointer-events: none; }
 :is(.tg-block, .tg-label):active::after { content: ""; position: absolute; inset: 0; background: var(--press); }
 /* The half hour picked to add to, under what is added there. */
 .tg-new { position: absolute; z-index: 1; display: grid; place-items: center; border: 1.5px solid var(--primary); border-radius: 6px; color: var(--primary); }

@@ -167,10 +167,11 @@ internal fun Days(week: Week, picked: LocalDate?, today: LocalDate, scale: Float
                         if (dots) Row(GlanceModifier.height(7.dp).padding(top = 3.dp)) {
                             week.due[d].orEmpty().take(3).forEachIndexed { i, entry ->
                                 if (i > 0) Spacer(GlanceModifier.width(3.dp))
+                                val ink = if (entry.mine) colors else colors.theirs
                                 val dot = when {
                                     chosen -> colors.onPrimary
-                                    !entry.later && entry.due.overdue(week.now) -> colors.overdue
-                                    else -> colors.mark(entry.folder).first
+                                    !entry.later && entry.due.overdue(week.now) -> ink.overdue
+                                    else -> ink.mark(entry.folder).first
                                 }
                                 Image(ImageProvider(R.drawable.ic_widget_dot), null, GlanceModifier.size(4.dp), colorFilter = ColorFilter.tint(dot))
                             }
@@ -202,11 +203,11 @@ internal fun HolidayMark(holiday: String, picked: Boolean, faint: Boolean, scale
 }
 
 /** A task on the day picked, as the agenda's, with a circle: one to do ticks it off, as in the “接下来”
- * widget, `ticked` showing it done meanwhile; one waiting, or a later time, can't be, and is open to see
- * why, as the app's are. The rest of it, the line above it too, opens the task. */
+ * widget, `ticked` showing it done meanwhile, unless only to view; one waiting, or a later time, can't be,
+ * and is open to see why, as the app's are. The rest of it, the line above it too, opens the task. */
 @Composable
 private fun WeekEntry(context: Context, entry: Entry, first: Boolean, ticked: Boolean, day: LocalDate, now: LocalDateTime, compact: Boolean, scale: Float) {
-    val colors = LocalColors.current
+    val colors = LocalColors.current.let { if (entry.mine) it else it.theirs }
     Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(open(context, "nexttodo://task/${entry.id}"))) {
             if (!first) Divider()
@@ -230,12 +231,14 @@ private fun WeekEntry(context: Context, entry: Entry, first: Boolean, ticked: Bo
                 if (!compact && entry.folder != "/") Text(folderName(entry.folder), style = faint, maxLines = 1)
             }
         }
-        if (entry.ready && !entry.later) {
-            Tick(entry.id, entry.title, entry.folder, entry.occurrence, ticked)
+        val todo = entry.ready && !entry.later
+        if (todo && entry.editable) {
+            CompositionLocalProvider(LocalColors provides colors) { Tick(entry.id, entry.title, entry.folder, entry.occurrence, ticked) }
         } else {
             // Not to be tapped: a tap here opens the task, as on the rest of the line.
+            val (circle, tint) = if (todo) R.drawable.ic_widget_check to colors.mark(entry.folder).first else R.drawable.ic_widget_dashed to colors.rail
             Box(GlanceModifier.width(EDGE + CIRCLE).height(CIRCLE).padding(start = EDGE), contentAlignment = Alignment.CenterStart) {
-                Image(ImageProvider(R.drawable.ic_widget_dashed), null, GlanceModifier.size(26.dp).padding(2.dp), colorFilter = ColorFilter.tint(colors.rail))
+                Image(ImageProvider(circle), null, GlanceModifier.size(26.dp).padding(2.dp), colorFilter = ColorFilter.tint(tint))
             }
         }
     }

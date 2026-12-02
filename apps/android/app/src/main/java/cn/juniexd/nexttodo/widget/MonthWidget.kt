@@ -285,11 +285,11 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
         when {
             // As the app's month, only what has not ended.
             lines == 0 -> if (dots) Dots(entries.zip(states).filter { it.second != State.DONE })
-            lines == 1 && entries.size > 1 -> Label("${entries.size} 项", states.min(), null, titles, scale)
+            lines == 1 && entries.size > 1 -> Label("${entries.size} 项", states.min(), null, entries.none { it.mine }, titles, scale)
             else -> {
                 // The last line says how many more there are.
                 val shown = if (entries.size <= lines) entries.size else lines - 1
-                for (i in 0 until shown) Label(entries[i].title, states[i], entries[i].folder, titles, scale)
+                for (i in 0 until shown) Label(entries[i].title, states[i], entries[i].folder, !entries[i].mine, titles, scale)
                 if (shown < entries.size) {
                     Text("+${entries.size - shown}", GlanceModifier.padding(start = 3.dp, top = 1.dp), style = TextStyle(color = colors.secondary, fontSize = 9.sp * scale), maxLines = 1)
                 }
@@ -299,13 +299,13 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
 }
 
 /** A title on a day, a line, on the ground of its `state` as the time grid's blocks, of a task in the
- * folder at `path` or of several; that of a later time,
+ * folder at `path` or of several, `theirs` as there; that of a later time,
  * a ring there, on a faint one here: a ground of an image takes two views more. None between two: a view
  * each, the rounded corners part them. */
 @Composable
-private fun Label(title: String, state: State, path: String?, width: Int, scale: Float) {
-    val colors = LocalColors.current
-    val (_, ground, text) = blockOf(state, path)
+private fun Label(title: String, state: State, path: String?, theirs: Boolean, width: Int, scale: Float) {
+    val colors = LocalColors.current.let { if (theirs) it.theirs else it }
+    val (_, ground, text) = blockOf(state, path, theirs)
     val label = GlanceModifier.fillMaxWidth().background(if (state == State.LATER) colors.divider else ground).cornerRadius(4.dp).padding(horizontal = LABEL_PADDING, vertical = 1.dp)
     // Cut where it ends, as the app's: from Android 12 the line after it is out of its height. Glance's `Text`
     // ends what doesn't fit with “…”, as it does before, where a fixed height takes two views more than the
@@ -348,7 +348,8 @@ private fun Dots(entries: List<Pair<Entry, State>>) {
     val colors = LocalColors.current
     val runs = mutableListOf<Pair<ColorProvider, Int>>()
     for ((entry, state) in entries.take(3).sortedBy { it.second != State.OVERDUE }) {
-        val c = if (state == State.OVERDUE) colors.overdue else colors.mark(entry.folder).first
+        val ink = if (entry.mine) colors else colors.theirs
+        val c = if (state == State.OVERDUE) ink.overdue else ink.mark(entry.folder).first
         if (runs.lastOrNull()?.first == c) runs[runs.lastIndex] = c to runs.last().second + 1 else runs += c to 1
     }
     Row(GlanceModifier.fillMaxWidth().padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {

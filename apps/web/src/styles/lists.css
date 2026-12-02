@@ -50,6 +50,8 @@
 /* Whole, however long the title before it. */
 .task-step { flex: none; font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
 .task.waiting .task-title { color: var(--on-surface-variant); }
+/* Others', in the calendar's lists (docs/ui/sharing.md): fainter, but for who is to do them. */
+.task.theirs > .row-inner > :not(.people) { opacity: .55; }
 .task.done .task-title, .task.dropped .task-title { color: var(--outline); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--outline), transparent 40%); }
 .task-meta { display: flex; gap: 10px; margin-top: 2px; font-size: 13px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; }
 .task-meta > span { display: inline-flex; align-items: center; gap: 3px; }

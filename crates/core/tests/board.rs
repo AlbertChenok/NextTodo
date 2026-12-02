@@ -23,6 +23,9 @@ struct Case {
     /// Shared folders: `{folder, owner, members}`, people by username; the user is `me`.
     #[serde(default)]
     shares: Vec<Value>,
+    /// The shared folders the user keeps others' tasks off their calendar in, by name.
+    #[serde(default)]
+    calendar_only_mine: Vec<String>,
     /// The times repeating tasks were done: `{task, due, done, again?}`, the task by name.
     #[serde(default)]
     completions: Vec<Value>,
@@ -61,7 +64,8 @@ struct AgendaWant {
     from: Option<String>,
     days: u32,
     overdue: Vec<String>,
-    /// By day, a time a repeating task is due later marked `+`.
+    /// By day, a time a repeating task is due later marked `+`. Here and in the others, one not the
+    /// user's to do is marked `*`.
     due: BTreeMap<String, Vec<String>>,
     /// What has ended, by the day it was due, a time a repeating task was done marked `✓`.
     #[serde(default)]
@@ -134,6 +138,7 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
         .collect();
     serde_json::from_value(json!({
         "folders": folders, "tasks": tasks, "dependencies": dependencies, "completions": completions, "ai_jobs": [], "shares": shares, "people": people,
+        "prefs": { "calendar_only_mine": case.calendar_only_mine.iter().map(|f| names.id(f)).collect::<Vec<_>>() },
     }))
     .unwrap()
 }
@@ -204,19 +209,18 @@ fn board_matches_fixtures() {
         if let Some(want) = &case.expect.agenda {
             let from = want.from.clone().map_or_else(|| board.now().today.clone(), |d| Date::try_from(d).unwrap());
             let got = calendar::agenda(&board, &from, want.days);
-            assert_eq!(list(&names, got.overdue), want.overdue, "{c}: overdue");
+            let name = |t: &Task| names.name(t) + if board.mine(t) { "" } else { "*" };
+            assert_eq!(got.overdue.iter().map(|t| name(t)).collect::<Vec<_>>(), want.overdue, "{c}: overdue");
             let due: BTreeMap<String, Vec<String>> = got
                 .days
                 .into_iter()
-                .map(|(day, list)| {
-                    (day.as_str().to_owned(), list.iter().map(|d| names.name(d.task) + if d.later { "+" } else { "" }).collect())
-                })
+                .map(|(day, list)| (day.as_str().to_owned(), list.iter().map(|d| name(d.task) + if d.later { "+" } else { "" }).collect()))
                 .collect();
             assert_eq!(due, want.due, "{c}: agenda");
             let done: BTreeMap<String, Vec<String>> = calendar::ended_between(&board, &from, &from.plus(want.days - 1))
                 .into_iter()
                 .map(|(day, list)| {
-                    (day.as_str().to_owned(), list.iter().map(|d| names.name(d.task) + if d.record.is_some() { "✓" } else { "" }).collect())
+                    (day.as_str().to_owned(), list.iter().map(|d| name(d.task) + if d.record.is_some() { "✓" } else { "" }).collect())
                 })
                 .collect();
             assert_eq!(done, want.done, "{c}: done");
@@ -247,6 +251,7 @@ fn ordering_stays_linear_through_a_shared_task() {
         tasks,
         deps,
         shares: Vec::new(),
+        calendar_only_mine: Vec::new(),
         completions: Vec::new(),
         expect: serde_json::from_value(json!({})).unwrap(),
     };

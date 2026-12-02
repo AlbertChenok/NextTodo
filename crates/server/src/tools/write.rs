@@ -877,6 +877,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         a.task_colors.is_some(),
         a.keep_done.is_some(),
         a.add_to.is_some(),
+        a.calendar_only_mine.is_some(),
         a.tidy_prompts.is_some(),
     ];
     if !some.contains(&true) {
@@ -920,6 +921,13 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         Some(None) => Some(None),
         None => None,
     };
+    let shared = |path: &String| -> Result<FolderId, ApiError> {
+        let f = find_folder(w.board, path)?;
+        let root = f.filter(|&id| w.board.share(Some(id)).is_some_and(|s| s.folder_id == id));
+        root.ok_or_else(|| invalid(format!("{} 不是共享的文件夹", w.board.path(f))))
+    };
+    let calendar_only_mine =
+        a.calendar_only_mine.map(|paths| paths.map(|ps| ps.iter().map(shared).collect::<Result<Vec<_>, _>>()).transpose()).transpose()?;
     Ok(vec![Op::PrefsSet {
         reminders,
         accent: a.accent,
@@ -928,6 +936,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         task_colors: a.task_colors.map(Some),
         keep_done: a.keep_done.map(Some),
         add_to,
+        calendar_only_mine,
         tidy_prompts: a.tidy_prompts,
         if_unset: false,
     }]

@@ -40,6 +40,11 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub add_to: Option<AddTo>,
+    /// The shared folders whose tasks are on the user's calendars only if they are theirs to do
+    /// (docs/design/sharing.md).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub calendar_only_mine: Option<Vec<FolderId>>,
     /// The requests a tidying can be started with, picked by name (docs/ai.md#整理文件夹).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

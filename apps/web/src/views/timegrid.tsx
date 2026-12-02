@@ -184,7 +184,7 @@ export function TimeGrid({
                           <button
                             key={`merged ${slot}`}
                             type="button"
-                            className={`tg-block merged ${firstLook(merged)}`}
+                            className={`tg-block merged ${firstLook(merged)}${merged.every((b) => b.theirs) ? " theirs" : ""}`}
                             style={place(slot, k - 1, k)}
                             onClick={(e) => (e.stopPropagation(), setCell({ date: d, slot }))}
                           >
@@ -209,7 +209,7 @@ export function TimeGrid({
               ) : b.record ? (
                 <Occurrence key={keyOf(b)} done task={b.task} meta={`${b.time} · 完成一次 · ${lateness(b.record)}`} onOpen={() => fromPanel.open(b.task)} />
               ) : (
-                <TaskRow key={keyOf(b)} task={b.task} board={board} now={now} path selected={selected === b.task.id} actions={fromPanel} />
+                <TaskRow key={keyOf(b)} task={b.task} board={board} now={now} path theirs={b.theirs} selected={selected === b.task.id} actions={fromPanel} />
               ),
             )}
           </div>
@@ -235,7 +235,7 @@ export function DayBlock({
 /** A block or a label; `rest`, where it goes and what a menu around it adds. */
 function BlockButton({ block, label, onOpen, ...rest }: { block: Block; label: boolean; onOpen(): void } & ComponentProps<"button">) {
   const color = useTaskColor();
-  const look = blockTint(`${label ? "tg-label" : "tg-block"} ${block.look}`, color(block.task));
+  const look = blockTint(`${label ? "tg-label" : "tg-block"} ${block.look}${block.theirs ? " theirs" : ""}`, color(block.task));
   return (
     <button {...rest} type="button" className={look.className} style={{ ...rest.style, ...look.style }} title={block.task.title} onClick={(e) => (e.stopPropagation(), onOpen())}>
       <span key={block.task.title} ref={label ? undefined : fitTitle}>

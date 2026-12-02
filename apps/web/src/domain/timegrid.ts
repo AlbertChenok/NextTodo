@@ -20,6 +20,8 @@ export interface Block {
   time: string | null;
   later?: boolean;
   record?: Completion;
+  /** Not the user's to do, in a shared folder (docs/ui/sharing.md). */
+  theirs?: boolean;
 }
 
 /** The half hour of the day a time is in, from 0 at midnight to 47. */
@@ -42,12 +44,12 @@ export function weekBlocks(board: Board, days: string[], now: Date): Map<string,
     for (const { task, later } of list) {
       const status = board.status(task);
       const look: Look = later ? "later" : dueKind(task.due!, now) === "overdue" ? "overdue" : status === "ready" ? "ready" : "waiting";
-      week.get(day)!.push({ task, look, time: task.due!.time ?? null, ...(later && { later }) });
+      week.get(day)!.push({ task, look, time: task.due!.time ?? null, ...(later && { later }), ...(!board.mine(task) && { theirs: true }) });
     }
   }
   for (const [day, list] of endedBetween(board, from, to)) {
     for (const { task, record } of list) {
-      week.get(day)!.push({ task, look: task.dropped && !record ? "dropped" : "done", time: task.due?.time ?? null, ...(record && { record }) });
+      week.get(day)!.push({ task, look: task.dropped && !record ? "dropped" : "done", time: task.due?.time ?? null, ...(record && { record }), ...(!board.mine(task) && { theirs: true }) });
     }
   }
   for (const list of week.values()) list.sort((a, b) => cmp(a.time ?? "", b.time ?? ""));

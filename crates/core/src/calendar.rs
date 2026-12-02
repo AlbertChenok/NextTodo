@@ -1,5 +1,5 @@
-//! What the user is to do each day (docs/design.md#日历): the agenda the `agenda` tool and the Android
-//! widget give. The web app has a TypeScript twin, `apps/web/src/domain/calendar.ts`; both are checked
+//! What the user is to do each day, and in shared folders others too (docs/design/sharing.md): the
+//! agenda the `agenda` tool and the Android widget give. The web app has a TypeScript twin, `apps/web/src/domain/calendar.ts`; both are checked
 //! against `fixtures/board.json`.
 
 use std::collections::BTreeMap;
@@ -13,11 +13,11 @@ pub struct DueOn<'a> {
     pub later: bool,
 }
 
-/// The user's tasks due from `from` to `to`, both in, by day: those with a time first by the time,
+/// The tasks on the user's calendar due from `from` to `to`, both in, by day: those with a time first by the time,
 /// then in folder order and manual order. A repeating one is due again each time on from its due
 /// date, as if done on the day, up to the day it repeats until.
 pub fn due_between<'a>(b: &Board<'a>, from: &Date, to: &Date) -> BTreeMap<Date, Vec<DueOn<'a>>> {
-    let mut tasks: Vec<&Task> = b.tasks().filter(|t| t.done_at.is_none() && b.mine(t)).collect();
+    let mut tasks: Vec<&Task> = b.tasks().filter(|t| t.done_at.is_none() && b.on_calendar(t)).collect();
     b.sort(&mut tasks);
     let mut days: BTreeMap<Date, Vec<DueOn>> = BTreeMap::new();
     for task in tasks {
@@ -59,13 +59,13 @@ pub fn ending_record<'a>(b: &Board<'a>, task: &Task) -> Option<&'a Completion> {
 }
 
 /// What was due from `from` to `to`, both in, and has ended, by the day it was due, as the calendar's
-/// month with titles shows it: the user's tasks done or given up, and the times repeating ones were done,
+/// month with titles shows it: the tasks on the user's calendar done or given up, and the times repeating ones were done,
 /// but for the one that ended a task, which is there as the task. Those with a time first by the time,
 /// then the tasks in folder order and manual order, then the times.
 pub fn ended_between<'a>(b: &Board<'a>, from: &Date, to: &Date) -> BTreeMap<Date, Vec<DoneOn<'a>>> {
     let within = |d: &Date| (from..=to).contains(&d);
     let mut ended: Vec<&Task> =
-        b.tasks().filter(|t| t.done_at.is_some() && b.mine(t) && t.due.as_ref().is_some_and(|d| within(&d.date))).collect();
+        b.tasks().filter(|t| t.done_at.is_some() && b.on_calendar(t) && t.due.as_ref().is_some_and(|d| within(&d.date))).collect();
     b.sort(&mut ended);
     let mut days: BTreeMap<Date, Vec<DoneOn>> = BTreeMap::new();
     let mut ending = Vec::new();
@@ -74,7 +74,7 @@ pub fn ended_between<'a>(b: &Board<'a>, from: &Date, to: &Date) -> BTreeMap<Date
         ending.extend(ending_record(b, task));
     }
     for record in b.completions() {
-        let Some(task) = b.task(record.task_id).filter(|t| b.mine(t)) else { continue };
+        let Some(task) = b.task(record.task_id).filter(|t| b.on_calendar(t)) else { continue };
         if within(&record.due) && !ending.iter().any(|e| std::ptr::eq(*e, record)) {
             days.entry(record.due.clone()).or_default().push(DoneOn { task, record: Some(record) });
         }
@@ -87,7 +87,7 @@ pub fn ended_between<'a>(b: &Board<'a>, from: &Date, to: &Date) -> BTreeMap<Date
 
 /// What is due over some days, and what is overdue before them.
 pub struct Agenda<'a> {
-    /// The user's open tasks due before today and before the days, in the order of `Board::by_due`.
+    /// The open tasks on the user's calendar due before today and before the days, in the order of `Board::by_due`.
     pub overdue: Vec<&'a Task>,
     /// The days with something due.
     pub days: BTreeMap<Date, Vec<DueOn<'a>>>,
@@ -98,7 +98,7 @@ pub struct Agenda<'a> {
 pub fn agenda<'a>(b: &Board<'a>, from: &Date, days: u32) -> Agenda<'a> {
     let before = from.min(&b.now().today);
     let mut overdue: Vec<&Task> =
-        b.tasks().filter(|t| t.done_at.is_none() && b.mine(t) && t.due.as_ref().is_some_and(|d| d.date < *before)).collect();
+        b.tasks().filter(|t| t.done_at.is_none() && b.on_calendar(t) && t.due.as_ref().is_some_and(|d| d.date < *before)).collect();
     b.by_due(&mut overdue);
     Agenda { overdue, days: due_between(b, from, &from.plus(days - 1)) }
 }

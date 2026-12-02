@@ -422,7 +422,7 @@
     }
   },
   {
-    "name": "日程只列我的事项：共享的文件夹里交给别人的不列",
+    "name": "接下来只列我的事项，日程也列共享的文件夹里交给别人的",
     "today": "2026-11-19",
     "folders": [{ "id": "home", "name": "家", "key": "a0" }],
     "tasks": [
@@ -433,7 +433,7 @@
     "shares": [{ "folder": "home", "owner": "me", "members": ["bob"] }],
     "expect": {
       "next": ["买菜"],
-      "agenda": { "days": 3, "overdue": [], "due": { "2026-11-20": ["买菜"] } }
+      "agenda": { "days": 3, "overdue": [], "due": { "2026-11-20": ["倒垃圾*", "买菜"] } }
     }
   },
   {
@@ -557,6 +557,52 @@
     "expect": {
       "due_by": { "prepare": "urgent", "weekly": "urgent" },
       "next": ["prepare"]
+    }
+  },
+  {
+    "name": "日历：共享的文件夹里交给别人的和只能看的文件夹里的也在日程里（* 是不是我的），共享面板里关掉的文件夹只剩我的；接下来仍只列我的；日程里的事项开始时要再取一次",
+    "today": "2026-11-19",
+    "time": "08:00",
+    "folders": [
+      { "id": "proj", "name": "项目", "key": "a0" },
+      { "id": "reno", "name": "装修", "key": "a0" },
+      { "id": "garden", "name": "花园", "key": "a0" },
+      { "id": "club", "name": "读书会", "key": "a1" }
+    ],
+    "tasks": [
+      { "id": "own", "key": "a0", "due": { "date": "2026-11-19" } },
+      { "id": "forbob", "folder": "proj", "key": "a0", "assignees": ["bob"], "due": { "date": "2026-11-20" } },
+      { "id": "donebob", "folder": "proj", "key": "a1", "assignees": ["bob"], "due": { "date": "2026-11-20" }, "done_at": 1 },
+      { "id": "free", "folder": "reno", "key": "a0", "due": { "date": "2026-11-21" } },
+      { "id": "bobs", "folder": "reno", "key": "a1", "assignees": ["bob"], "start": "2026-11-20", "start_time": "09:00", "due": { "date": "2026-11-21" } },
+      { "id": "late", "folder": "reno", "key": "a2", "assignees": ["bob"], "due": { "date": "2026-11-17" } },
+      { "id": "weed", "folder": "garden", "key": "a0", "due": { "date": "2026-11-22" } },
+      { "id": "abbys", "folder": "garden", "key": "a1", "assignees": ["abby"], "start": "2026-11-19", "start_time": "12:00", "due": { "date": "2026-11-22" } },
+      { "id": "look", "folder": "club", "key": "a0", "due": { "date": "2026-11-23" } }
+    ],
+    "deps": [],
+    "shares": [
+      { "folder": "proj", "owner": "me", "members": ["bob"] },
+      { "folder": "reno", "owner": "alice", "members": ["me", "bob"] },
+      { "folder": "garden", "owner": "abby", "members": ["me"] },
+      { "folder": "club", "owner": "alice", "members": ["me", "bob"], "viewers": ["me"] }
+    ],
+    "calendar_only_mine": ["garden"],
+    "expect": {
+      "next": ["own", "free", "weed"],
+      "next_start": "2026-11-20 09:00",
+      "agenda": {
+        "days": 7,
+        "overdue": ["late*"],
+        "due": {
+          "2026-11-19": ["own"],
+          "2026-11-20": ["forbob*"],
+          "2026-11-21": ["free", "bobs*"],
+          "2026-11-22": ["weed"],
+          "2026-11-23": ["look*"]
+        },
+        "done": { "2026-11-20": ["donebob*"] }
+      }
     }
   }
 ]

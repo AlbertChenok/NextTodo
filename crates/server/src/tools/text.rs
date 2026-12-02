@@ -73,6 +73,9 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     let gone = p.add_to.as_ref().is_some_and(|a| a.folder.is_some_and(|id| b.folder(id).is_none()));
     let add_to = p.add_to.as_ref().filter(|_| !gone).map(|a| b.path(a.folder));
     let tidy = p.tidy_prompts();
+    // Those still shared with the user; one they have left is no longer anything.
+    let only_mine: Vec<String> =
+        p.calendar_only_mine.iter().flatten().filter(|&&id| b.folder(id).is_some()).map(|&id| b.path(Some(id))).collect();
     let lines = vec![
         format!("有具体时间的事项默认提醒：{}", listed(&timed)),
         format!("只有日期的事项默认提醒：{}", listed(&dated)),
@@ -82,6 +85,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         format!("事项用文件夹的颜色：{}", words(on(p.task_colors))),
         format!("保留最近完成的事项：{keep_done} 项"),
         format!("快速添加到：{}", if gone { "固定的文件夹已不在，改用默认位置" } else { add_to.as_deref().unwrap_or("上次选的文件夹") }),
+        format!("日历里只列我的事项的共享文件夹：{}", if only_mine.is_empty() { "无".to_owned() } else { only_mine.join("、") }),
         format!(
             "AI 整理的快捷指令：{}",
             if tidy.is_empty() { "无".to_owned() } else { tidy.iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join("、") }
@@ -96,6 +100,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "task_colors": on(p.task_colors),
         "keep_done": keep_done,
         "add_to": add_to,
+        "calendar_only_mine": only_mine,
         "tidy_prompts": tidy,
     });
     if gone {

@@ -1,5 +1,6 @@
-// What the calendar shows (docs/design.md#日历): what the user is to do each day, the times repeating
-// tasks will be due later included, and what they did each day. What is due is also in the core
+// What the calendar shows (docs/design.md#日历): what the user is to do each day, and in shared folders
+// others too (docs/design/sharing.md), the times repeating tasks will be due later included, and what
+// was done each day. What is due is also in the core
 // library, `crates/core/src/calendar.rs`, for the agenda; both are checked against
 // `fixtures/board.json`.
 
@@ -28,12 +29,12 @@ function add<T>(days: Map<string, T[]>, day: string, item: T) {
   else days.set(day, [item]);
 }
 
-/** The user's tasks due from `from` to `to` (`YYYY-MM-DD`, both in), by day: those with a time first
+/** The tasks on the user's calendar due from `from` to `to` (`YYYY-MM-DD`, both in), by day: those with a time first
  * by the time, then in folder order and manual order. A repeating one is due again each time on from
  * its due date, as if done on the day, up to the day it repeats until. */
 export function dueBetween(board: Board, from: string, to: string): Map<string, DueOn[]> {
   const days = new Map<string, DueOn[]>();
-  for (const task of board.sort(board.snapshot.tasks.filter((t) => t.done_at === null && board.mine(t)))) {
+  for (const task of board.sort(board.snapshot.tasks.filter((t) => t.done_at === null && board.onCalendar(t)))) {
     if (!task.due) continue;
     const { date, repeat } = task.due;
     if (date >= from && date <= to) add(days, date, { task, later: false });
@@ -50,39 +51,39 @@ export function dueBetween(board: Board, from: string, to: string): Map<string, 
   return days;
 }
 
-/** The user's tasks given up, by the day they were due, in folder order and manual order: listed
+/** The tasks on the user's calendar given up, by the day they were due, in folder order and manual order: listed
  * with what is due then (docs/design.md#放弃). */
 export function droppedByDay(board: Board): Map<string, Task[]> {
   const days = new Map<string, Task[]>();
-  for (const task of board.sort(board.snapshot.tasks.filter((t) => t.dropped && board.mine(t)))) if (task.due) add(days, task.due.date, task);
+  for (const task of board.sort(board.snapshot.tasks.filter((t) => t.dropped && board.onCalendar(t)))) if (task.due) add(days, task.due.date, task);
   return days;
 }
 
 /** What was due from `from` to `to` (both in) and has ended, by the day it was due, as the month with
- * titles shows it: the user's tasks done or given up, and the times repeating ones were done, but for the
+ * titles shows it: the tasks on the user's calendar done or given up, and the times repeating ones were done, but for the
  * one that ended a task, which is there as the task. Those with a time first by the time, then the tasks
  * in folder order and manual order, then the times. */
 export function endedBetween(board: Board, from: string, to: string): Map<string, DoneOn[]> {
   const days = new Map<string, DoneOn[]>();
   const within = (d: string) => d >= from && d <= to;
   const ending = new Set<Completion>();
-  for (const task of board.sort(board.snapshot.tasks.filter((t) => t.done_at !== null && t.due && within(t.due.date) && board.mine(t)))) {
+  for (const task of board.sort(board.snapshot.tasks.filter((t) => t.done_at !== null && t.due && within(t.due.date) && board.onCalendar(t)))) {
     add(days, task.due!.date, { task });
     const record = endingRecord(board, task);
     if (record) ending.add(record);
   }
   for (const record of board.snapshot.completions) {
     const task = board.task(record.task_id);
-    if (task && board.mine(task) && within(record.due) && !ending.has(record)) add(days, record.due, { task, record });
+    if (task && board.onCalendar(task) && within(record.due) && !ending.has(record)) add(days, record.due, { task, record });
   }
   const time = (d: DoneOn) => d.task.due?.time ?? "24:00";
   for (const list of days.values()) list.sort((a, b) => cmp(time(a), time(b)));
   return days;
 }
 
-/** The user's open tasks due before `day`, in the order of `Board.byDue`. */
+/** The open tasks on the user's calendar due before `day`, in the order of `Board.byDue`. */
 export const overdue = (board: Board, day: string) =>
-  board.byDue(board.snapshot.tasks.filter((t) => t.done_at === null && t.due !== null && t.due.date < day && board.mine(t)));
+  board.byDue(board.snapshot.tasks.filter((t) => t.done_at === null && t.due !== null && t.due.date < day && board.onCalendar(t)));
 
 /** What is due over `days` days from `from`, which may be before the board's today, by day in order;
  * and before them, what is `overdue`: the days before today have what is overdue from then on. */
@@ -129,7 +130,7 @@ function editCompletion({ task_id, due, again }: Completion, done: string): Op {
   return { op: "completion.update", task_id, due, again, done };
 }
 
-/** What the user did, by day: the tasks done, on the day they were here, and the times repeating tasks
+/** What was done, by day: the tasks on the user's calendar done, on the day they were here, and the times repeating tasks
  * were done, those given up since too. A task done for good the last time it repeated is there once,
  * as the task, on the day of its `endingRecord`: `done_at` is when the server took it, which may be a
  * day later for one done offline. */
@@ -137,14 +138,14 @@ export function doneByDay(board: Board): Map<string, DoneOn[]> {
   const days = new Map<string, DoneOn[]>();
   const last = new Set<Completion>();
   for (const task of board.snapshot.tasks) {
-    if (task.done_at === null || task.dropped || !board.mine(task)) continue;
+    if (task.done_at === null || task.dropped || !board.onCalendar(task)) continue;
     const record = endingRecord(board, task);
     if (record) last.add(record);
     add(days, record?.done ?? isoDate(new Date(task.done_at)), { task });
   }
   for (const record of board.snapshot.completions) {
     const task = board.task(record.task_id);
-    if (task && board.mine(task) && !last.has(record)) add(days, record.done, { task, record });
+    if (task && board.onCalendar(task) && !last.has(record)) add(days, record.done, { task, record });
   }
   return days;
 }

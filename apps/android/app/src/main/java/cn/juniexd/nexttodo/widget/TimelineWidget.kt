@@ -90,10 +90,10 @@ internal fun stateOf(entry: Entry, now: LocalDateTime) = when {
 }
 
 /** A block of `state`: its ground, an image tinted, and the colour of the text on it; of a task in the
- * folder at `path`, or of several, none. */
+ * folder at `path`, or of several, none; fainter when all are `theirs`, someone else's. */
 @Composable
-internal fun blockOf(state: State, path: String?): Triple<ImageProvider, ColorProvider, ColorProvider> {
-    val colors = LocalColors.current
+internal fun blockOf(state: State, path: String?, theirs: Boolean): Triple<ImageProvider, ColorProvider, ColorProvider> {
+    val colors = LocalColors.current.let { if (theirs) it.theirs else it }
     val (ground, text) = when (state) {
         State.OVERDUE -> colors.late to colors.overdue
         State.READY -> colors.ready(path)
@@ -201,7 +201,7 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, hou
         return
     }
     val one = entries.singleOrNull()
-    val (block, ground, text) = blockOf(entries.minOf { stateOf(it, now) }, one?.folder)
+    val (block, ground, text) = blockOf(entries.minOf { stateOf(it, now) }, one?.folder, entries.none { it.mine })
     Box(
         modifier.fillMaxHeight().background(block, colorFilter = ColorFilter.tint(ground)).padding(horizontal = 4.dp)
             .clickable(if (one != null) open(context, "nexttodo://task/${one.id}") else open(context, "nexttodo://calendar/time/$day")),

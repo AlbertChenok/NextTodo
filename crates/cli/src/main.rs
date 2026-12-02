@@ -209,6 +209,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             keep_done,
             add_to,
             no_add_to,
+            calendar_only_mine,
+            no_calendar_only_mine,
             tidy_prompts,
             no_tidy_prompts,
         } => {
@@ -226,6 +228,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 ("remind_dated", remind_dated.map(Value::from), no_remind_dated),
                 ("accent", accent.map(Value::from), no_accent),
                 ("add_to", add_to.map(Value::from), no_add_to),
+                ("calendar_only_mine", calendar_only_mine.map(Value::from), no_calendar_only_mine),
                 ("tidy_prompts", tidy_prompts.map(Value::from), no_tidy_prompts),
             ];
             let set = [

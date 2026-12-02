@@ -15,6 +15,8 @@ interface Case {
   deps: [string, string][];
   /** People by username; the user is `me`. */
   shares?: { folder: string; owner: string; members: string[]; viewers?: string[] }[];
+  /** The shared folders the user keeps others' tasks off their calendar in. */
+  calendar_only_mine?: string[];
   /** The times repeating tasks were done, the task by name. */
   completions?: { task: string; due: string; done: string; again?: number }[];
   expect: {
@@ -85,7 +87,7 @@ function snapshot(c: Case, id: (name: string) => string): Snapshot {
   const shares = (c.shares ?? []).map((sh) => ({ folder_id: id(sh.folder), owner: id(sh.owner), members: people(sh.members), viewers: people(sh.viewers ?? []) }));
   const usernames = [...new Set(["me", ...(c.shares ?? []).flatMap((sh) => [sh.owner, ...sh.members])])].sort();
   const completions = (c.completions ?? []).map((r) => ({ task_id: id(r.task), due: r.due, done: r.done, again: r.again ?? 0 }));
-  return { folders, tasks, dependencies, completions, attachments: [], ai_jobs: [], shares, people: usernames.map((u) => ({ id: id(u), username: u, display_name: u })), prefs: {} };
+  return { folders, tasks, dependencies, completions, attachments: [], ai_jobs: [], shares, people: usernames.map((u) => ({ id: id(u), username: u, display_name: u })), prefs: { calendar_only_mine: (c.calendar_only_mine ?? []).map(id) } };
 }
 
 describe.each(cases as unknown as Case[])("$name", (c) => {
@@ -137,12 +139,14 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
     const want = c.expect.agenda!;
     const from = want.from ?? board.now.today;
     const got = agenda(board, from, want.days);
-    expect(titles(got.overdue), "overdue").toEqual(want.overdue);
-    expect(got.days.map(([date, list]) => [date, list.map((d) => d.task.title + (d.later ? "+" : ""))])).toEqual(Object.entries(want.due));
+    // One not the user's to do marked `*`.
+    const name = (t: Task) => t.title + (board.mine(t) ? "" : "*");
+    expect(got.overdue.map(name), "overdue").toEqual(want.overdue);
+    expect(got.days.map(([date, list]) => [date, list.map((d) => name(d.task) + (d.later ? "+" : ""))])).toEqual(Object.entries(want.due));
     const d = day(from);
     const to = isoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + want.days - 1));
     const done = [...endedBetween(board, from, to)].sort(([a], [b]) => (a < b ? -1 : 1));
-    expect(done.map(([date, list]) => [date, list.map((d) => d.task.title + (d.record ? "✓" : ""))])).toEqual(Object.entries(want.done ?? {}));
+    expect(done.map(([date, list]) => [date, list.map((d) => name(d.task) + (d.record ? "✓" : ""))])).toEqual(Object.entries(want.done ?? {}));
   });
 });
 

@@ -65,6 +65,7 @@ export function TaskRow({
   batchable,
   selected,
   chain,
+  theirs,
   actions,
 }: {
   task: Task;
@@ -87,6 +88,8 @@ export function TaskRow({
   /** In “接下来”, for an open task with open ones after it: whether they are unfolded under the row
    * (docs/ui/next.md#接下来里的后续). */
   chain?: { open: boolean; toggle(): void };
+  /** In the calendar's lists, one not the user's to do, drawn fainter (docs/ui/sharing.md). */
+  theirs?: boolean;
   actions: RowActions;
 }) {
   const marks = useMarks();
@@ -181,7 +184,7 @@ export function TaskRow({
   const act = (a: SwipeAction | null) => a && (() => (a === "done" ? actions.toggle(t) : actions.remove(t)));
   const swiped = useSwipe(inner, choosing || viewing ? null : { left: act(left), right: act(right) });
   const { menu, picker } = useTaskMenu(t, now, actions, { selected, path });
-  const cls = ["row", "task", status, marks.flash.has(t.id) && "unlocked", leaving && "leaving", selected && "selected", chosen && "chosen", chain?.open && "chain-open"].filter(Boolean).join(" ");
+  const cls = ["row", "task", status, theirs && "theirs", marks.flash.has(t.id) && "unlocked", leaving && "leaving", selected && "selected", chosen && "chosen", chain?.open && "chain-open"].filter(Boolean).join(" ");
   const tap = (e: React.MouseEvent) => {
     if (swiped.current) return;
     if (choosing) choice.tap(t.id, e.shiftKey);
@@ -245,11 +248,23 @@ export function TaskRow({
 }
 
 /** A time a repeating task is due later, or was `done`: not a task to tick, but one to open. */
-export function Occurrence({ task, meta, done, time, onOpen }: { task: Task; meta: string; done?: boolean; time?: string | null; onOpen(): void }) {
+export function Occurrence({
+  task,
+  meta,
+  done,
+  time,
+  onOpen,
+}: {
+  task: Task;
+  meta: string;
+  done?: boolean;
+  time?: string | null;
+  onOpen(): void;
+}) {
   const { board } = useView();
   const color = useTaskColor();
   return (
-    <div className="row task occurrence" onClick={onOpen}>
+    <div className={board.mine(task) ? "row task occurrence" : "row task occurrence theirs"} onClick={onOpen}>
       <div className="row-inner">
         <span {...tint(`check ${done ? "done" : "waiting"}`, color(task))} aria-hidden>
           <Icon of={CheckIcon} size={15} width={2.6} />

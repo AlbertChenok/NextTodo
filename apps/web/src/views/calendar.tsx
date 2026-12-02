@@ -299,7 +299,11 @@ export function CalendarBody({
                         <DayNote date={iso} marks={marks} />
                         <span className="cal-dots">
                           {dots.slice(0, 3).map((o, j) =>
-                            !o.later && dueKind(o.task.due!, now) === "overdue" ? <i key={j} className="overdue" /> : <i key={j} {...tint("", color(o.task))} />,
+                            !o.later && dueKind(o.task.due!, now) === "overdue" ? (
+                              <i key={j} className={board.mine(o.task) ? "overdue" : "overdue theirs"} />
+                            ) : (
+                              <i key={j} {...tint(board.mine(o.task) ? "" : "theirs", color(o.task))} />
+                            ),
                           )}
                         </span>
                       </span>
@@ -338,7 +342,7 @@ export function AgendaBody({ now }: { now: Date }) {
   }
   const shown = [...groups].filter(([, due]) => due.length > 0).sort(([a], [b]) => a.localeCompare(b));
   if (!late.length && !shown.length) return <p className="empty">这 7 天没有截止的事项</p>;
-  const row = (task: Task) => <TaskRow key={task.id} task={task} board={board} now={now} path dueTimeOnly leaving={task.done_at !== null && leaving.has(task.id)} selected={false} actions={actions} />;
+  const row = (task: Task) => <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} dueTimeOnly leaving={task.done_at !== null && leaving.has(task.id)} selected={false} actions={actions} />;
   return (
     <>
       {late.length > 0 && (
@@ -435,7 +439,7 @@ function DayList({ date, now, overdue, due, dropped, done }: { date: string; now
           <h3 className="group-title overdue">已逾期</h3>
           <div className="group">
             {overdue.map((task) => (
-              <TaskRow key={task.id} task={task} board={board} now={now} path selected={selected === task.id} actions={actions} />
+              <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
             ))}
           </div>
         </>
@@ -448,11 +452,11 @@ function DayList({ date, now, overdue, due, dropped, done }: { date: string; now
               later ? (
                 <Occurrence key={`later ${task.id}`} task={task} meta="以后的一次" onOpen={() => actions.open(task)} />
               ) : (
-                <TaskRow key={task.id} task={task} board={board} now={now} path selected={selected === task.id} actions={actions} />
+                <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
               ),
             )}
             {dropped.map((task) => (
-              <TaskRow key={task.id} task={task} board={board} now={now} path selected={selected === task.id} actions={actions} />
+              <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
             ))}
           </div>
         </>
@@ -465,7 +469,7 @@ function DayList({ date, now, overdue, due, dropped, done }: { date: string; now
               record ? (
                 <Occurrence key={`record ${completionKey(record)}`} done task={task} meta={`完成一次 · ${lateness(record)}`} onOpen={() => actions.open(task)} />
               ) : (
-                <TaskRow key={task.id} task={task} board={board} now={now} path selected={selected === task.id} actions={actions} />
+                <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
               ),
             )}
           </div>

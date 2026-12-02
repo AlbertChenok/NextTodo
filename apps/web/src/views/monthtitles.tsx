@@ -101,7 +101,7 @@ export function MonthTitles({
                 // Tab goes through the picked day's alone, the arrow keys to the others.
                 <DayBlock key={keyOf(b)} block={b} now={now} actions={actions} label tabIndex={d === picked ? 0 : -1} />
               ) : (
-                <span key={keyOf(b)} {...blockTint(`tg-label ${b.look}`, color(b.task))}>
+                <span key={keyOf(b)} {...blockTint(`tg-label ${b.look}${b.theirs ? " theirs" : ""}`, color(b.task))}>
                   {b.task.title}
                 </span>
               ),

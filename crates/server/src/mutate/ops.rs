@@ -485,7 +485,18 @@ impl Cx<'_> {
                 }
                 self.set_role(&f, &owner, user_id, *role)
             }
-            Op::PrefsSet { reminders, accent, time_grid, holidays, task_colors, keep_done, add_to, tidy_prompts, if_unset } => {
+            Op::PrefsSet {
+                reminders,
+                accent,
+                time_grid,
+                holidays,
+                task_colors,
+                keep_done,
+                add_to,
+                calendar_only_mine,
+                tidy_prompts,
+                if_unset,
+            } => {
                 let before = store::prefs(self.c, self.user)?;
                 let mut p = before.clone();
                 set(&mut p.reminders, reminders, *if_unset);
@@ -495,6 +506,7 @@ impl Cx<'_> {
                 set(&mut p.task_colors, task_colors, *if_unset);
                 set(&mut p.keep_done, keep_done, *if_unset);
                 set(&mut p.add_to, add_to, *if_unset);
+                set(&mut p.calendar_only_mine, calendar_only_mine, *if_unset);
                 set(&mut p.tidy_prompts, tidy_prompts, *if_unset);
                 if p == before {
                     return Ok(());

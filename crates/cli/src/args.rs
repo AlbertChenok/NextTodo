@@ -137,6 +137,16 @@ pub enum Command {
         no_add_to: bool,
         #[arg(
             long,
+            num_args = 1..,
+            value_name = "路径",
+            conflicts_with = "no_calendar_only_mine",
+            help = "日历和 agenda 里只列我的事项的共享的文件夹，整组换掉原来的"
+        )]
+        calendar_only_mine: Option<Vec<String>>,
+        #[arg(long, help = "日历和 agenda 里列出每个共享的文件夹里别人的事项")]
+        no_calendar_only_mine: bool,
+        #[arg(
+            long,
             num_args = 0..,
             value_name = "名字=内容",
             conflicts_with = "no_tidy_prompts",

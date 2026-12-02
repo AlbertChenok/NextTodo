@@ -2,6 +2,7 @@
 import type { Accent } from "./Accent";
 import type { AddTo } from "./AddTo";
 import type { DefaultReminders } from "./DefaultReminders";
+import type { FolderId } from "./FolderId";
 import type { KeepDone } from "./KeepDone";
 import type { TidyPrompts } from "./TidyPrompts";
 
@@ -33,6 +34,11 @@ keep_done?: KeepDone,
  * The folder the quick add bars put a task in until another is picked, fixed in the settings.
  */
 add_to?: AddTo, 
+/**
+ * The shared folders whose tasks are on the user's calendars only if they are theirs to do
+ * (docs/design/sharing.md).
+ */
+calendar_only_mine?: Array<FolderId>, 
 /**
  * The requests a tidying can be started with, picked by name (docs/ai.md#整理文件夹).
  */

@@ -541,6 +541,7 @@ class Applier {
           task_colors: to(was.task_colors, op.task_colors),
           keep_done: to(was.keep_done, op.keep_done),
           add_to: to(was.add_to, op.add_to),
+          calendar_only_mine: to(was.calendar_only_mine, op.calendar_only_mine),
           tidy_prompts: to(was.tidy_prompts, op.tidy_prompts),
         };
         if (!same(was, prefs)) this.push({ kind: "prefs", before: was, after: prefs });

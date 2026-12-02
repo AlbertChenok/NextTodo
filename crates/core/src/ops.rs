@@ -344,6 +344,9 @@ pub enum Op {
         add_to: Option<Option<AddTo>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
+        calendar_only_mine: Option<Option<Vec<FolderId>>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
         tidy_prompts: Option<Option<TidyPrompts>>,
         /// Only those not set yet: a device's own settings going into the account
         /// (docs/ui/settings.md#跟着账号的设置).

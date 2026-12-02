@@ -288,6 +288,17 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         lines.extend(done.into_iter().flatten().map(done_line));
     }
     let text = lines.join("\n");
+    // Of a shared folder's, one someone else is to do, or in one the user can only view.
+    let task_view = |b: &Board, t: &Task| {
+        let mut v = task_view(b, t);
+        if !b.mine(t) {
+            v["mine"] = false.into();
+        }
+        if b.share(t.folder_id).is_some_and(|s| !s.edits(b.me())) {
+            v["editable"] = false.into();
+        }
+        v
+    };
     let view = |t: &Task, later: bool| {
         let mut v = task_view(&b, t);
         if later {

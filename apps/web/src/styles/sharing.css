@@ -9,6 +9,7 @@
 .share-add input { flex: 1; min-width: 0; }
 .share-note { margin: 0 16px 14px; font-size: 14px; line-height: 1.55; color: var(--on-surface-variant); }
 .share-people { --sep-left: 60px; }
+.share-calendar { margin-top: 14px; }
 /* Its right edge in line with the chevron of the role buttons the owner sees. */
 .share-role { padding-right: 10px; font-size: 13px; color: var(--on-surface-variant); }
 .row.selected .people, .row.chosen .people { --ring: var(--secondary-container); }

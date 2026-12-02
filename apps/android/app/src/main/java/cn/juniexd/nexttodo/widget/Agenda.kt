@@ -26,8 +26,20 @@ import org.json.JSONObject
 
 /** A task on a day of the agenda, in the folder at `folder`: due then, or `later`, a time a repeating one is due after the one
  * due now; `ready` to do, not waiting for others or its start; `occurrence` the time due now, should it
- * repeat, for completing it. `ended`, it was due then and is done or given up, or that time of it done. */
-data class Entry(val id: String, val title: String, val folder: String, val due: Due, val later: Boolean, val ready: Boolean, val occurrence: Occurrence?, val ended: Boolean = false) {
+ * repeat, for completing it. `ended`, it was due then and is done or given up, or that time of it done.
+ * Not `mine` in a shared folder, someone else's (docs/design/sharing.md); not `editable` there, only to view. */
+data class Entry(
+    val id: String,
+    val title: String,
+    val folder: String,
+    val due: Due,
+    val later: Boolean,
+    val ready: Boolean,
+    val occurrence: Occurrence?,
+    val ended: Boolean = false,
+    val mine: Boolean = true,
+    val editable: Boolean = true,
+) {
     /** Whether both are the time due now of a task, the same one. */
     fun same(other: Entry) = !later && !other.later && id == other.id && occurrence == other.occurrence
 }
@@ -326,7 +338,7 @@ object Agenda {
         // be waiting, and its time due now is not known.
         val ready = endedOn == null && t.optString("status") == "ready"
         val due = endedOn?.let { Due(it, t.optJSONObject("due")?.let(Due::from)?.time) } ?: Due.from(t.getJSONObject("due"))
-        Entry(t.getString("id"), t.getString("title"), t.getString("folder"), due, t.optBoolean("later"), ready, Occurrence.of(t), endedOn != null)
+        Entry(t.getString("id"), t.getString("title"), t.getString("folder"), due, t.optBoolean("later"), ready, Occurrence.of(t), endedOn != null, t.optBoolean("mine", true), t.optBoolean("editable", true))
     }
 
     /** What to show, each time the data, the sign-in or the look changes. */

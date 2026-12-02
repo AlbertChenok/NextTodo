@@ -208,6 +208,14 @@ export class Board {
     return !this.share(t.folder_id) || (this.editable(t.folder_id) && (!t.assignees.length || t.assignees.includes(this.me)));
   }
 
+  /** Whether it is on the user's calendars: theirs to do, or in a shared folder whose others' tasks
+   * they have not taken off them (docs/design/sharing.md). The prefs are not known yet from a server
+   * that has none. */
+  onCalendar(t: Task): boolean {
+    const share = this.share(t.folder_id);
+    return this.mine(t) || (share !== undefined && !this.snapshot.prefs?.calendar_only_mine?.includes(share.folder_id));
+  }
+
   /** Whether `a` and `b` are in the same place, where tasks can be linked: both private, or in the
    * same shared folder (docs/design/sharing.md). */
   together(a: Task, b: Task): boolean {
@@ -261,14 +269,14 @@ export class Board {
     return t.start !== null && before(this.now, t.start, t.start_time);
   }
 
-  /** When the first of the user's open tasks still to start does, or a repeating task holds up the
+  /** When the first open task on the user's calendars still to start does, or a repeating task holds up the
    * open tasks after it again, which may change what is ready and the deadlines those before it are
    * to make (`dueBy`): the date, and the time if it has one. Shown with what is ready, so that what
    * shows it can be fetched again then. */
   nextStart(): Moment | null {
     const moments: Moment[] = [];
     for (const t of this.snapshot.tasks) {
-      if (t.done_at === null && this.mine(t) && t.start !== null) moments.push({ date: t.start, time: t.start_time });
+      if (t.done_at === null && this.onCalendar(t) && t.start !== null) moments.push({ date: t.start, time: t.start_time });
     }
     for (const [id, after] of this.dependents) {
       const a = after.some((x) => this.tasks.get(x)!.done_at === null) && again(this.tasks.get(id)!);
