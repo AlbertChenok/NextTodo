@@ -137,6 +137,8 @@ export class ApiError extends Error {
 }
 
 export const OFFLINE = "offline";
+/** The code of an answer that is not the server's: a proxy's page, or something else at that address. */
+export const FOREIGN = "foreign";
 
 declare global {
   interface Window {
@@ -215,7 +217,7 @@ async function bulk(method: "GET" | "PUT", path: string, stop: AbortSignal, time
   }
   if (res.ok) return { answer, headers: res.headers };
   const error = parseError(await answer.text());
-  throw new ApiError(res.status, error.code ?? "error", error.message ?? `服务器错误（${res.status}），请稍后重试`);
+  throw new ApiError(res.status, error.code ?? FOREIGN, error.message ?? `服务器错误（${res.status}），请稍后重试`);
 }
 
 export async function api<T>(method: string, path: string, body?: unknown, timeoutMs = TIMEOUT_MS): Promise<T> {
@@ -248,7 +250,7 @@ export async function api<T>(method: string, path: string, body?: unknown, timeo
   if (res.ok) return (text ? JSON.parse(text) : undefined) as T;
   const error = parseError(text);
   const field = (error.details as { field?: string } | undefined)?.field;
-  throw new ApiError(res.status, error.code ?? "error", error.message ?? `服务器错误（${res.status}），请稍后重试`, field);
+  throw new ApiError(res.status, error.code ?? FOREIGN, error.message ?? `服务器错误（${res.status}），请稍后重试`, field);
 }
 
 /** The server's error, or nothing when a proxy in between answers with a page of its own. */

@@ -46,7 +46,7 @@ pub(crate) fn transport(e: ureq::Error) -> Failed {
 /// done, or failed on the drive's side, and maybe done.
 pub(crate) fn refused(status: u16) -> Failed {
     match status {
-        401 => Failed::Unsent("网盘身份验证失败（HTTP 401），请检查用户名、密码或密钥".into()),
+        401 => Failed::Unsent("网盘身份验证失败（HTTP 401），请检查用户名、密码或密钥；坚果云须填写应用密码，而非登录密码".into()),
         // S3 says so of a wrong key too.
         403 => Failed::Unsent("网盘拒绝访问（HTTP 403），请检查密钥和账号对这个文件夹的权限".into()),
         429 | 503 => Failed::Unsent("网盘暂时限制了请求".into()),

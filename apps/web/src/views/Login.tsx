@@ -1,7 +1,7 @@
 import { ChevronRight, Cloud, MonitorSmartphone } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { NextTodo } from "../mobile";
-import { ApiError, api, deviceName, keepSession, native, phoneApp, serverUrl, setServer } from "../api/http";
+import { ApiError, FOREIGN, api, deviceName, keepSession, native, phoneApp, serverUrl, setServer } from "../api/http";
 import type { Session as SignedIn } from "../api/types/Session";
 import type { User } from "../api/types/User";
 import * as local from "../local";
@@ -60,7 +60,7 @@ export function Login({
       });
     } catch (e) {
       // Saving on this device can fail too, say in a private window.
-      setError(e instanceof ApiError ? { message: e.message, field: e.field } : { message: forUser(mode === "login" ? "登录" : "注册", e) });
+      setError(e instanceof ApiError ? apiError(e) : { message: forUser(mode === "login" ? "登录" : "注册", e) });
       setBusy(false);
     }
   };
@@ -96,8 +96,8 @@ export function Login({
       <div key="choosing" className="login" data-tauri-drag-region="deep">
         <div className="login-card">
           <Brand />
-          <Way icon={MonitorSmartphone} title="在本机使用" sub="数据只存在这台设备上，无须服务器和账号" disabled={busy} onClick={enterLocal} />
-          <Way icon={Cloud} title="连接服务器" sub="在多台设备之间同步，须先部署服务端" disabled={busy} onClick={() => setChoosing(false)} />
+          <Way icon={MonitorSmartphone} title="在本机使用" sub="无须服务器和账号，可借网盘在多台设备间同步" disabled={busy} onClick={enterLocal} />
+          <Way icon={Cloud} title="连接服务器" sub="连接自行部署的服务端，实时同步，可共享文件夹" disabled={busy} onClick={() => setChoosing(false)} />
           {error && <p className="form-error">{error.message}</p>}
           <p className="help-line">
             <Help to="#modes">了解两种用法</Help>
@@ -143,12 +143,21 @@ export function Login({
             <button type="button" className="text-btn" disabled={busy} onClick={enterLocal}>
               在本机使用
             </button>
-            <p>数据只存在这台设备上，不同步</p>
+            <p>无须服务器，可借网盘同步</p>
           </div>
         )}
       </form>
     </div>
   );
+}
+
+/** What the server said. In the apps, an answer that isn't NextTodo's to a sign-in is often from a
+ * drive's WebDAV address meant for 借网盘同步, but may be a proxy's or a redirect's, so it doesn't say
+ * which; a proxy whose NextTodo is down says 502–504. */
+function apiError(e: ApiError): { message: string; field?: string } {
+  if (native && e.code === FOREIGN && e.status >= 400 && (e.status < 502 || e.status > 504))
+    return { message: `该地址没有正常回应登录（HTTP ${e.status}），请检查服务器地址。借网盘同步无须登录，请选择下方的“在本机使用”`, field: "server" };
+  return { message: e.message, field: e.field };
 }
 
 function Way({ icon, title, sub, disabled, onClick }: { icon: typeof Cloud; title: string; sub: string; disabled: boolean; onClick(): void }) {
