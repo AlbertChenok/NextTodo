@@ -142,46 +142,42 @@ pub struct LogArgs {
     pub batch: Option<i64>,
 }
 
+/// What `add`, a plan and `edit` say alike (`add` is a plan of one task), written once so it stays alike.
+mod about {
+    pub const TITLE: &str = "标题，以动作表述";
+    pub const FOLDER: &str = "文件夹路径；默认根目录 /；不存在时一起新建";
+    pub const DESCRIPTION: &str = "描述，Markdown；写清怎样算完成";
+    pub const START: &str = "开始时间：2026-11-14 或 2026-11-14 09:30，农历的写法同 due，没到时事项等着，不进“接下来”；不能晚于截止";
+    pub const DUE: &str = "截止时间：2026-11-20 或 2026-11-20 18:00；按农历的写 农历八月十五、农历腊月廿三 18:00，是今天起最近的那一天（小月没有三十的取最后一天，除夕写农历腊月三十），不写月份的 农历初一 是今天起的第一个初一；配上按农历每个月几号的重复（如 1lm:1,15）时，从写的那个月起（不写月份或写的是本月的，从现在起）、不早于开始时间，取这几天里最先到的那天，要定下第一次的写公历日期";
+    pub const DUE_AFTER: &str = "代替 due：前置（after）都完成后多久以内截止，30d（天）、2w（周）或 3d 18:00，从前置都完成的那天起算，0d 是当天。用在期限从另一件事做完时算的事项上，如拿到发票后 30 天内报销；没有前置时就从今天算。remind 照样给，不能和 repeat 一起用";
+    pub const REMIND: &str = "提醒，一个或几个（列表）：提前多久写 \"30m\"、\"2h\"、\"1d\"、\"1w\" 或分钟数，0 是截止时，要有带具体时间的截止（只有日期的截止上，整天的如 \"1d\"、0 是提前那么多天的 09:00）；\"09:00\" 是截止那天的几点，\"1d 20:00\" 是提前 1 天的 20:00，只有日期的截止也能设；按开始时间算的前面加 start，如 \"start 30m\"、\"start 0\"，要有开始时间；某个时刻提醒一次的写日期和几点，如 \"2026-12-15 10:00\"，没有截止也能设。如 [\"30m\", \"1d 20:00\"]";
+    pub const REPEAT: &str = "重复：间隔数加单位，1d 每天、2w 每两周、3m 每三个月、1y 每年；按周的可以在冒号后写周几（1 周一到 7 周日），1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五；workdays 每个法定工作日（周一到周五，跳过放假、算上补班的周末），用户说每个工作日的一般是它；按月的可以在冒号后写几号（1–31，没有这天的月份取最后一天），1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天；按农历的在单位前加 l，可以在冒号后写几号（1–30，初一到三十），不写的是截止日期的农历日子：1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五；要有截止时间。完成时顺延截止时间，开始时间跟着顺延，不会真的完成（repeat_until 前的最后一次除外）";
+    pub const REPEAT_FROM: &str = "下一次从哪天算：due 按截止日期（默认），done 从完成那天；只能和 repeat 一起给";
+    pub const REPEAT_UNTIL: &str = "重复到哪天（YYYY-MM-DD，含这天），不给就一直重复；做完最后一次，事项就完成了。只能和 repeat 一起给";
+}
+
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AddArgs {
-    #[schemars(with = "String", description = "标题，以动作表述")]
+    #[schemars(with = "String", description = about::TITLE)]
     pub title: Title,
-    #[schemars(description = "文件夹路径；默认根目录 /；不存在时一起新建")]
+    #[schemars(description = about::FOLDER)]
     pub folder: Option<String>,
-    #[schemars(with = "Option<String>", description = "描述，Markdown；写清怎样算完成")]
+    #[schemars(with = "Option<String>", description = about::DESCRIPTION)]
     pub description: Option<Description>,
-    #[schemars(
-        with = "Option<String>",
-        description = "开始时间：2026-11-14 或 2026-11-14 09:30，农历的写法同 due，没到时事项等着，不进“接下来”；不能晚于截止"
-    )]
+    #[schemars(with = "Option<String>", description = about::START)]
     pub start: Option<WhenText>,
-    #[schemars(
-        with = "Option<String>",
-        description = "截止时间：2026-11-20 或 2026-11-20 18:00；按农历的写 农历八月十五、农历腊月廿三 18:00，是今天起最近的那一天（小月没有三十的取最后一天，除夕写农历腊月三十），不写月份的 农历初一 是今天起的第一个初一；配上按农历每个月几号的重复（如 1lm:1,15）时，从写的那个月起（不写月份或写的是本月的，从现在起）、不早于开始时间，取这几天里最先到的那天，要定下第一次的写公历日期"
-    )]
+    #[schemars(with = "Option<String>", description = about::DUE)]
     pub due: Option<WhenText>,
-    #[schemars(
-        with = "Option<String>",
-        description = "代替 due：前置（after）都完成后多久以内截止，30d（天）、2w（周）或 3d 18:00，从前置都完成的那天起算，0d 是当天。用在期限从另一件事做完时算的事项上，如拿到发票后 30 天内报销；没有前置时就从今天算。remind 照样给，不能和 repeat 一起用"
-    )]
+    #[schemars(with = "Option<String>", description = about::DUE_AFTER)]
     pub due_after: Option<DueAfterText>,
-    #[schemars(
-        with = "Option<RemindInput>",
-        description = "提醒，一个或几个（列表）：提前多久写 \"30m\"、\"2h\"、\"1d\"、\"1w\" 或分钟数，0 是截止时，要有带具体时间的截止（只有日期的截止上，整天的如 \"1d\"、0 是提前那么多天的 09:00）；\"09:00\" 是截止那天的几点，\"1d 20:00\" 是提前 1 天的 20:00，只有日期的截止也能设；按开始时间算的前面加 start，如 \"start 30m\"、\"start 0\"，要有开始时间；某个时刻提醒一次的写日期和几点，如 \"2026-12-15 10:00\"，没有截止也能设。如 [\"30m\", \"1d 20:00\"]"
-    )]
+    #[schemars(with = "Option<RemindInput>", description = about::REMIND)]
     pub remind: Option<RemindText>,
-    #[schemars(
-        with = "Option<String>",
-        description = "重复：间隔数加单位，1d 每天、2w 每两周、3m 每三个月、1y 每年；按周的可以在冒号后写周几（1 周一到 7 周日），1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五；workdays 每个法定工作日（周一到周五，跳过放假、算上补班的周末），用户说每个工作日的一般是它；按月的可以在冒号后写几号（1–31，没有这天的月份取最后一天），1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天；按农历的在单位前加 l，可以在冒号后写几号（1–30，初一到三十），不写的是截止日期的农历日子：1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五；要有截止时间。完成时顺延截止时间，开始时间跟着顺延，不会真的完成（repeat_until 前的最后一次除外）"
-    )]
+    #[schemars(with = "Option<String>", description = about::REPEAT)]
     pub repeat: Option<RepeatText>,
-    #[schemars(with = "Option<String>", description = "下一次从哪天算：due 按截止日期（默认），done 从完成那天；只能和 repeat 一起给")]
+    #[schemars(with = "Option<String>", description = about::REPEAT_FROM)]
     pub repeat_from: Option<RepeatFrom>,
-    #[schemars(
-        with = "Option<String>",
-        description = "重复到哪天（YYYY-MM-DD，含这天），不给就一直重复；做完最后一次，事项就完成了。只能和 repeat 一起给"
-    )]
+    #[schemars(with = "Option<String>", description = about::REPEAT_UNTIL)]
     pub repeat_until: Option<Date>,
     #[serde(default)]
     #[schemars(description = "负责人的用户名：共享的文件夹里才能设，须是共享人或成员；不设就是谁都可以做")]
@@ -240,12 +236,9 @@ pub struct EditArgs {
         description = "重复：间隔数加单位，1d 每天、2w 每两周、3m 每三个月、1y 每年；按周的可以在冒号后写周几（1 周一到 7 周日），1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五；workdays 每个法定工作日（周一到周五，跳过放假、算上补班的周末），用户说每个工作日的一般是它；按月的可以在冒号后写几号（1–31，没有这天的月份取最后一天），1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天；按农历的在单位前加 l，可以在冒号后写几号（1–30，初一到三十），不写的是截止日期的农历日子：1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五；null 不再重复。只改截止时间时重复保留"
     )]
     pub repeat: Option<Option<RepeatText>>,
-    #[schemars(with = "Option<String>", description = "下一次从哪天算：due 按截止日期（默认），done 从完成那天；只能和 repeat 一起给")]
+    #[schemars(with = "Option<String>", description = about::REPEAT_FROM)]
     pub repeat_from: Option<RepeatFrom>,
-    #[schemars(
-        with = "Option<String>",
-        description = "重复到哪天（YYYY-MM-DD，含这天），不给就一直重复；做完最后一次，事项就完成了。只能和 repeat 一起给"
-    )]
+    #[schemars(with = "Option<String>", description = about::REPEAT_UNTIL)]
     pub repeat_until: Option<Date>,
     #[serde(default)]
     #[schemars(description = "加为负责人的用户名，在服务端当时的负责人上加；须是共享人或成员")]
@@ -535,7 +528,7 @@ pub struct ApplyArgs {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Plan {
-    #[schemars(description = "文件夹路径；默认根目录 /；不存在时一起新建")]
+    #[schemars(description = about::FOLDER)]
     pub folder: Option<String>,
     #[schemars(length(min = 1))]
     pub tasks: Vec<PlanTask>,
@@ -547,43 +540,25 @@ pub struct PlanTask {
     #[serde(rename = "ref")]
     #[schemars(rename = "ref", description = "计划内的临时名称，供 after、before 引用；不可重复")]
     pub name: Option<String>,
-    #[schemars(with = "String", description = "标题，以动作表述")]
+    #[schemars(with = "String", description = about::TITLE)]
     pub title: Title,
-    #[schemars(with = "Option<String>", description = "描述，Markdown；写清怎样算完成")]
+    #[schemars(with = "Option<String>", description = about::DESCRIPTION)]
     pub description: Option<Description>,
     #[schemars(description = "文件夹：相对计划的 folder，以 / 开头则是完整路径；不存在时一起新建")]
     pub folder: Option<String>,
-    #[schemars(
-        with = "Option<String>",
-        description = "开始时间：2026-11-14 或 2026-11-14 09:30，农历的写法同 due，没到时事项等着，不进“接下来”；不能晚于截止"
-    )]
+    #[schemars(with = "Option<String>", description = about::START)]
     pub start: Option<WhenText>,
-    #[schemars(
-        with = "Option<String>",
-        description = "截止时间：2026-11-20 或 2026-11-20 18:00；按农历的写 农历八月十五、农历腊月廿三 18:00，是今天起最近的那一天（小月没有三十的取最后一天，除夕写农历腊月三十），不写月份的 农历初一 是今天起的第一个初一；配上按农历每个月几号的重复（如 1lm:1,15）时，从写的那个月起（不写月份或写的是本月的，从现在起）、不早于开始时间，取这几天里最先到的那天，要定下第一次的写公历日期"
-    )]
+    #[schemars(with = "Option<String>", description = about::DUE)]
     pub due: Option<WhenText>,
-    #[schemars(
-        with = "Option<String>",
-        description = "代替 due：前置（after）都完成后多久以内截止，30d（天）、2w（周）或 3d 18:00，从前置都完成的那天起算，0d 是当天。用在期限从另一件事做完时算的事项上，如拿到发票后 30 天内报销；没有前置时就从今天算。remind 照样给，不能和 repeat 一起用"
-    )]
+    #[schemars(with = "Option<String>", description = about::DUE_AFTER)]
     pub due_after: Option<DueAfterText>,
-    #[schemars(
-        with = "Option<RemindInput>",
-        description = "提醒，一个或几个（列表）：提前多久写 \"30m\"、\"2h\"、\"1d\"、\"1w\" 或分钟数，0 是截止时，要有带具体时间的截止（只有日期的截止上，整天的如 \"1d\"、0 是提前那么多天的 09:00）；\"09:00\" 是截止那天的几点，\"1d 20:00\" 是提前 1 天的 20:00，只有日期的截止也能设；按开始时间算的前面加 start，如 \"start 30m\"、\"start 0\"，要有开始时间；某个时刻提醒一次的写日期和几点，如 \"2026-12-15 10:00\"，没有截止也能设。如 [\"30m\", \"1d 20:00\"]"
-    )]
+    #[schemars(with = "Option<RemindInput>", description = about::REMIND)]
     pub remind: Option<RemindText>,
-    #[schemars(
-        with = "Option<String>",
-        description = "重复：间隔数加单位，1d 每天、2w 每两周、3m 每三个月、1y 每年；按周的可以在冒号后写周几（1 周一到 7 周日），1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五；workdays 每个法定工作日（周一到周五，跳过放假、算上补班的周末），用户说每个工作日的一般是它；按月的可以在冒号后写几号（1–31，没有这天的月份取最后一天），1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天；按农历的在单位前加 l，可以在冒号后写几号（1–30，初一到三十），不写的是截止日期的农历日子：1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五；要有截止时间。完成时顺延截止时间，不会真的完成（repeat_until 前的最后一次除外）"
-    )]
+    #[schemars(with = "Option<String>", description = about::REPEAT)]
     pub repeat: Option<RepeatText>,
-    #[schemars(with = "Option<String>", description = "下一次从哪天算：due 按截止日期（默认），done 从完成那天；只能和 repeat 一起给")]
+    #[schemars(with = "Option<String>", description = about::REPEAT_FROM)]
     pub repeat_from: Option<RepeatFrom>,
-    #[schemars(
-        with = "Option<String>",
-        description = "重复到哪天（YYYY-MM-DD，含这天），不给就一直重复；做完最后一次，事项就完成了。只能和 repeat 一起给"
-    )]
+    #[schemars(with = "Option<String>", description = about::REPEAT_UNTIL)]
     pub repeat_until: Option<Date>,
     #[serde(default)]
     #[schemars(description = "负责人的用户名：共享的文件夹里才能设")]
