@@ -344,7 +344,8 @@ pub fn plan(
     Ok(OrganizedPlan { ops, first, holders })
 }
 
-/// The answer without what models put around JSON: their thinking, and a code fence.
+/// The answer without what models put around JSON: their thinking, and a code fence with whatever
+/// some relays add after it.
 pub fn unwrap(answer: &str) -> &str {
     let mut s = answer.trim();
     if let Some(rest) = s.strip_prefix("<think>") {
@@ -352,7 +353,13 @@ pub fn unwrap(answer: &str) -> &str {
     }
     if let Some(rest) = s.strip_prefix("```") {
         let rest = rest.strip_prefix("json").unwrap_or(rest).trim();
-        s = rest.strip_suffix("```").unwrap_or(rest).trim();
+        // The fence that closes it starts a line, which no fence in a description can: a JSON string
+        // holds no line break.
+        s = match rest.find("\n```") {
+            Some(end) => &rest[..end],
+            None => rest.strip_suffix("```").unwrap_or(rest),
+        }
+        .trim();
     }
     s
 }
@@ -440,6 +447,11 @@ mod tests {
     fn takes_json_out_of_thinking_and_fences() {
         assert_eq!(unwrap("<think>先想想</think>\n```json\n{\"tasks\": []}\n```"), "{\"tasks\": []}");
         assert_eq!(unwrap("```\n{}\n```"), "{}");
+        assert_eq!(unwrap("```json\n{}\n```\n以上是整理结果。"), "{}");
+        assert_eq!(unwrap("```json\n{\"d\": \"```sh\\nls\\n```\"}\n```"), "{\"d\": \"```sh\\nls\\n```\"}");
+        assert_eq!(unwrap("```json\n{\"d\": \"```sh\\nls\\n```\"}"), "{\"d\": \"```sh\\nls\\n```\"}");
+        assert_eq!(unwrap("```json\n{}\n```\n要改的话：\n```\n…\n```"), "{}");
+        assert_eq!(unwrap("```json {}```"), "{}");
         assert_eq!(unwrap(" {} "), "{}");
     }
 

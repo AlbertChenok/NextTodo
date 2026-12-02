@@ -79,7 +79,7 @@
 | `reasoning_effort` | `"minimal"` | `"low"` | `"high"` |
 
 - DeepSeek 默认开着思考，所以“关闭”也要明确发出。
-- JSON：提示词里写明只输出 JSON、给出格式（DeepSeek 和千问要求提示词里出现“json”）；支持 JSON 模式的同时发 `response_format: {type: "json_object"}`。解析前去掉代码块围栏和 `<think>` 段落，再按下面的格式严格校验。
+- JSON：提示词里写明只输出 JSON、给出格式（DeepSeek 和千问要求提示词里出现“json”）；支持 JSON 模式的同时发 `response_format: {type: "json_object"}`。解析前去掉 `<think>` 段落和代码块围栏（到第一个在行首的围栏为止：有的中转站在围栏后面再加一段话；描述里也可能有围栏，但 JSON 的字符串里没有换行，它们不在行首），再按下面的格式严格校验。
 - 预设的地址、模型和参数写在服务端一处，客户端从 `GET /ai/providers` 读取。
 - 接口地址以 `http://` 或 `https://` 开头。服务端不走代理，不跟随重定向，模型的回复最多取 1 MB。
 - 服务端默认只替用户访问公网上的 HTTPS 接口，免得有人借它读到服务器内网里的东西：
