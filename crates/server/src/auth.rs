@@ -32,6 +32,19 @@ pub(crate) fn random_string(len: usize) -> String {
     (0..len).map(|_| char::from(BASE62[rand::random_range(0..BASE62.len())])).collect()
 }
 
+/// What a setup code is made of: no 0, O, 1, I or L, which are read wrong for each other.
+const SETUP: &[u8] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+
+/// A code to make the first administrator with, for a server with no account yet to log
+/// (docs/deploy.md#第一个管理员).
+pub fn setup_code() -> String {
+    (0..8).map(|_| char::from(SETUP[rand::random_range(0..SETUP.len())])).collect()
+}
+
+pub fn no_account(c: &Connection) -> rusqlite::Result<bool> {
+    c.query_row("SELECT NOT EXISTS (SELECT 1 FROM users)", [], |r| r.get(0))
+}
+
 /// 43 base62 characters carry 256 bits.
 fn new_secret() -> String {
     format!("nt_{}", random_string(43))
@@ -336,7 +349,11 @@ pub async fn login(State(st): State<AppState>, headers: HeaderMap, Json(req): Js
     // The dummy hash is made on first use, so that goes inside the limit too.
     let matches = hashing(move || verify_password(&password, stored.as_deref().unwrap_or(&DUMMY_HASH))).await;
     let Some((user_id, verified)) = found.filter(|_| matches) else {
-        return Err(ApiError::unauthenticated("用户名或密码错误"));
+        return Err(if st.db.call(|c| Ok(no_account(c)?)).await? {
+            ApiError::setup_needed()
+        } else {
+            ApiError::unauthenticated("用户名或密码错误")
+        });
     };
     let (now, device) = (st.clock.now(), req.device.0);
     let session = st
@@ -349,6 +366,59 @@ pub async fn login(State(st): State<AppState>, headers: HeaderMap, Json(req): Js
             }
             let secret = create_session(c, &user_id, &device, now)?;
             Ok(Session { secret, user: load_user(c, &user_id)? })
+        })
+        .await?;
+    Ok(with_session_cookie(&headers, session))
+}
+
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub struct SetupNeeded {
+    needed: bool,
+}
+
+pub async fn setup_needed(State(st): State<AppState>) -> Result<Json<SetupNeeded>, ApiError> {
+    st.db.call(|c| Ok(SetupNeeded { needed: no_account(c)? })).await.map(Json)
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct Setup {
+    code: String,
+    username: Username,
+    password: Password,
+    display_name: DisplayName,
+    device: DeviceName,
+}
+
+/// The first administrator, made with the code the server logged as it started with no account, and
+/// signed in.
+pub async fn setup(State(st): State<AppState>, headers: HeaderMap, Json(req): Json<Setup>) -> Result<Response, ApiError> {
+    let Setup { code, username, password, display_name, device } = req;
+    let taken = || ApiError::conflict("服务器已经有账号，请登录");
+    // Checked before the costly hashing, and again in the transaction that makes it.
+    if !st.db.call(|c| Ok(no_account(c)?)).await? {
+        return Err(taken());
+    }
+    if st.setup.as_deref() != Some(code.trim().to_uppercase().as_str()) {
+        return Err(ApiError::invalid("设置码不对，请看服务端日志里最新的一个", Some("code".into())));
+    }
+    let hash = hashing(move || hash_password(&password.0)).await;
+    let now = st.clock.now();
+    let session = st
+        .db
+        .call(move |c| {
+            // Writing from the start: `create-admin`, another process, may make one after a deferred read.
+            let tx = c.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            if !no_account(&tx)? {
+                return Err(taken());
+            }
+            let user_id = create_user(&tx, &username.0, &display_name.0, &hash, true, now)?;
+            let secret = create_session(&tx, &user_id, &device.0, now)?;
+            let user = load_user(&tx, &user_id)?;
+            tx.commit()?;
+            Ok(Session { secret, user })
         })
         .await?;
     Ok(with_session_cookie(&headers, session))

@@ -57,6 +57,43 @@ async fn a_page_on_plain_http_gets_a_cookie_it_can_keep() {
 }
 
 #[tokio::test]
+async fn the_first_administrator_is_made_once_with_the_setup_code() {
+    let t = TestApp::with_setup("K7MX3PQA");
+    assert_eq!(t.call("GET", "/auth/setup", None, None).await.body, json!({ "needed": true }));
+    let refused = t.login("alice", "whatever").await;
+    assert_eq!((refused.status, refused.body["code"].as_str()), (StatusCode::CONFLICT, Some("setup_needed")));
+    let setup = |code: &str, username: &str| json!({ "code": code, "username": username, "password": "correct horse", "display_name": "Alice", "device": "网页" });
+    let wrong = t.call("POST", "/auth/setup", None, Some(setup("K7MX3PQB", "alice"))).await;
+    assert_eq!((wrong.status, wrong.body["details"]["field"].as_str()), (StatusCode::BAD_REQUEST, Some("code")));
+    // Typed as it may be, in lower case with spaces around.
+    let made = t.call("POST", "/auth/setup", None, Some(setup(" k7mx3pqa ", "alice"))).await;
+    assert_eq!(made.status, StatusCode::OK);
+    assert_eq!(made.body["user"]["is_admin"], true);
+    let secret = made.body["secret"].as_str().unwrap();
+    assert_eq!(t.call("GET", "/me", Some(secret), None).await.status, StatusCode::OK, "signed in");
+    assert_eq!(t.call("GET", "/auth/setup", None, None).await.body, json!({ "needed": false }));
+    let again = t.call("POST", "/auth/setup", None, Some(setup("K7MX3PQA", "mallory"))).await;
+    assert_eq!(again.status, StatusCode::CONFLICT, "the code is spent once there is an account");
+    assert_eq!(t.login("alice", "wrong").await.status, StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn a_server_started_with_accounts_has_no_setup() {
+    let t = TestApp::new();
+    t.admin().await;
+    assert_eq!(t.call("GET", "/auth/setup", None, None).await.body, json!({ "needed": false }));
+    let refused = t
+        .call(
+            "POST",
+            "/auth/setup",
+            None,
+            Some(json!({ "code": "", "username": "bob", "password": "correct horse", "display_name": "Bob", "device": "网页" })),
+        )
+        .await;
+    assert_eq!(refused.status, StatusCode::CONFLICT);
+}
+
+#[tokio::test]
 async fn invites_registration_and_token_permissions() {
     let t = TestApp::new();
     let admin = t.admin().await;

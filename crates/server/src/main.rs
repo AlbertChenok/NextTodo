@@ -104,6 +104,13 @@ async fn main() -> anyhow::Result<()> {
                 Some(u) => started.state.clone().with_upgrade(u.clone()),
                 None => started.state.clone(),
             };
+            let state = if state.db.call(|c| Ok(auth::no_account(c)?)).await? {
+                let code = auth::setup_code();
+                tracing::info!("no account yet: create the administrator in the web app or the app with setup code {code}");
+                state.with_setup(code)
+            } else {
+                state
+            };
             let router = match &web {
                 Some(dir) => with_web(app(state), dir),
                 None => app(state),

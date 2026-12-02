@@ -57,6 +57,11 @@ impl ApiError {
         Self::new(StatusCode::CONFLICT, "conflict", message)
     }
 
+    /// A sign-in to a server with no account yet: the first administrator is to be made.
+    pub fn setup_needed() -> Self {
+        Self::new(StatusCode::CONFLICT, "setup_needed", "服务器还没有账号，请先创建管理员")
+    }
+
     /// An attachment's file is not on the server: never uploaded, or cleared away unused. The client
     /// uploads it again and sends the same change (docs/web.md#附件).
     pub fn file_missing() -> Self {

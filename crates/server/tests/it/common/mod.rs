@@ -53,6 +53,11 @@ impl TestApp {
         Self::build(Db::open_in_memory().unwrap(), |s| s.with_ai(ai))
     }
 
+    /// A server that started with no account, as `serve` makes it.
+    pub fn with_setup(code: &str) -> Self {
+        Self::build(Db::open_in_memory().unwrap(), |s| s.with_setup(code.into()))
+    }
+
     pub fn with_upgrade(upgrade: Arc<Upgrade>) -> Self {
         Self::build(Db::open_in_memory().unwrap(), |s| s.with_upgrade(upgrade))
     }

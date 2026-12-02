@@ -1,8 +1,9 @@
 import { ChevronRight, Cloud, MonitorSmartphone } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { NextTodo } from "../mobile";
 import { ApiError, FOREIGN, api, deviceName, keepSession, native, phoneApp, serverUrl, setServer } from "../api/http";
 import type { Session as SignedIn } from "../api/types/Session";
+import type { SetupNeeded } from "../api/types/SetupNeeded";
 import type { User } from "../api/types/User";
 import * as local from "../local";
 import type { Session } from "../session";
@@ -23,16 +24,23 @@ export function Login({
   notice?: string;
 }) {
   const invite = new URLSearchParams(location.search).get("invite") ?? "";
-  const [mode, setMode] = useState<"login" | "register">(invite ? "register" : "login");
+  const [mode, setMode] = useState<"login" | "register" | "setup">(invite ? "register" : "login");
   // The app opened for the first time asks how it is to be used; the form is for a server.
   const [choosing, setChoosing] = useState(native && !serverUrl() && !invite && !notice);
-  const [form, setForm] = useState({ server: serverUrl(), invite, username: "", display_name: "", password: "" });
+  const [form, setForm] = useState({ server: serverUrl(), invite, code: "", username: "", display_name: "", password: "" });
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const { confirm } = useFeedback();
+  // A server with no account yet makes its first administrator (docs/deploy.md#第一个管理员). The apps
+  // hear of it as they sign in, the server's address typed in.
+  useEffect(() => {
+    if (!native && !invite) void api<SetupNeeded>("GET", "/auth/setup").then((s) => s.needed && setMode("setup"));
+  }, [invite]);
   const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm({ ...form, [key]: e.target.value });
     setError(null);
+    // Having no account yet was what the server typed in before said.
+    if (key === "server" && mode === "setup") setMode("login");
   };
 
   // The fields shown, each to be filled in, as `field` puts them on the page.
@@ -43,14 +51,13 @@ export function Login({
     if (empty) return setError({ message: `请填写${empty[1]}`, field: empty[0] });
     setBusy(true);
     try {
-      const { server, ...fields } = form;
-      if (native) setServer(server);
-      const body =
-        mode === "login"
-          ? { username: fields.username.trim(), password: fields.password, device: deviceName() }
-          : { ...fields, invite: fields.invite.trim(), username: fields.username.trim(), display_name: fields.display_name.trim(), device: deviceName() };
+      if (native) setServer(form.server);
+      const account = { username: form.username.trim(), password: form.password, device: deviceName() };
+      const named = { ...account, display_name: form.display_name.trim() };
+      const [path, body] =
+        mode === "login" ? ["/auth/login", account] : mode === "register" ? ["/auth/register", { ...named, invite: form.invite.trim() }] : ["/auth/setup", { ...named, code: form.code.trim() }];
       await onSignIn(async () => {
-        const session = await api<SignedIn>("POST", mode === "login" ? "/auth/login" : "/auth/register", body);
+        const session = await api<SignedIn>("POST", path, body);
         // First: in the phone apps, leaving local mode takes the session there with it.
         await local.forgetMode();
         if (phoneApp) await NextTodo.signIn({ user: session.user.id });
@@ -59,8 +66,15 @@ export function Login({
         return session.user;
       });
     } catch (e) {
-      // Saving on this device can fail too, say in a private window.
-      setError(e instanceof ApiError ? apiError(e) : { message: forUser(mode === "login" ? "登录" : "注册", e) });
+      const code = e instanceof ApiError ? e.code : undefined;
+      // The form says why it changed.
+      if (code === "setup_needed") setMode("setup");
+      else {
+        // Another server's address typed in, or the administrator made on the server meanwhile.
+        if (mode === "setup" && code === "conflict") setMode("login");
+        // Saving on this device can fail too, say in a private window.
+        setError(e instanceof ApiError ? apiError(e) : { message: forUser(ACT[mode], e) });
+      }
       setBusy(false);
     }
   };
@@ -109,34 +123,47 @@ export function Login({
     <div key="form" className="login" data-tauri-drag-region="deep">
       <form className="login-card" onSubmit={submit}>
         <Brand />
-        <Seg
-          label="方式"
-          items={[
-            ["login", "登录"],
-            ["register", "邀请码注册"],
-          ]}
-          value={mode}
-          onChange={(m) => (setMode(m), setError(null))}
-        />
+        {mode === "setup" ? (
+          <p className="login-setup">服务器还没有账号，先创建管理员。</p>
+        ) : (
+          <Seg
+            label="方式"
+            items={[
+              ["login", "登录"],
+              ["register", "邀请码注册"],
+            ]}
+            value={mode}
+            onChange={(m) => (setMode(m), setError(null))}
+          />
+        )}
         {notice && !error && <p className="form-error">{notice}</p>}
         {native &&
           field(
             "server",
             "服务器地址",
-            { autoComplete: "url", autoCapitalize: "none", inputMode: "url", placeholder: "todo.example.com" },
+            // Not changed while it answers: what it says is of this address.
+            { autoComplete: "url", autoCapitalize: "none", inputMode: "url", placeholder: "todo.example.com", readOnly: busy },
             <Help to="server">如何部署</Help>,
           )}
         {mode === "register" && field("invite", "邀请码", { autoComplete: "off" })}
-        {field("username", "用户名", { autoComplete: "username", autoCapitalize: "none" }, mode === "register" ? "字母、数字和下划线，3–32 位" : undefined)}
-        {mode === "register" && field("display_name", "显示名", { autoComplete: "nickname" }, "向他人显示的名称")}
-        {field("password", "密码", { type: "password", autoComplete: mode === "login" ? "current-password" : "new-password" }, mode === "register" ? "至少 8 位" : undefined)}
+        {mode === "setup" && field(
+            "code",
+            "设置码",
+            { autoComplete: "off", autoCapitalize: "characters", spellCheck: false },
+            <>
+              在服务端的日志里，<Help to="server#account">如何查看</Help>
+            </>,
+          )}
+        {field("username", "用户名", { autoComplete: "username", autoCapitalize: "none" }, mode === "login" ? undefined : "字母、数字和下划线，3–32 位")}
+        {mode !== "login" && field("display_name", "显示名", { autoComplete: "nickname" }, "向他人显示的名称")}
+        {field("password", "密码", { type: "password", autoComplete: mode === "login" ? "current-password" : "new-password" }, mode === "login" ? undefined : "至少 8 位")}
         {error && (
           <p className="form-error" role="alert">
             {error.message}
           </p>
         )}
         <button className="filled-btn" disabled={busy}>
-          {mode === "login" ? "登录" : "注册"}
+          {mode === "setup" ? "创建并登录" : ACT[mode]}
         </button>
         {native && (
           <div className="login-local">
@@ -150,6 +177,8 @@ export function Login({
     </div>
   );
 }
+
+const ACT = { login: "登录", register: "注册", setup: "创建管理员" };
 
 /** What the server said. In the apps, an answer that isn't NextTodo's to a sign-in is often from a
  * drive's WebDAV address meant for 借网盘同步, but may be a proxy's or a redirect's, so it doesn't say

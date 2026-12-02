@@ -11,8 +11,10 @@ mkdir nexttodo && cd nexttodo
 curl -fsSLO https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml
 mkdir data && sudo chown 65534:65534 data
 docker compose up -d
-docker compose exec nexttodo /nexttodo-server create-admin <用户名>
+docker compose logs nexttodo | grep "setup code"
 ```
+
+然后打开网页，创建第一个管理员，见下面的[第一个管理员](#第一个管理员)。
 
 - 服务端以 65534 用户运行，`data/` 要归它所有，里面是 SQLite 数据库、每日快照和附件的文件（`files/`）。
 - 默认只监听本机的 `127.0.0.1:8080`，交给同一台机器上的反向代理。换端口在同目录的 `.env` 里写 `NEXTTODO_PORT=8790`。
@@ -22,9 +24,15 @@ docker compose exec nexttodo /nexttodo-server create-admin <用户名>
 - 想让 AI 整理用这台机器或它所在网络里的模型（比如 Ollama），在 `compose.yaml` 的 `environment` 里加上 `NEXTTODO_AI_PRIVATE_NETWORK: "true"`。这样模型的接口地址可以是内网地址，也可以用 `http://`，见 [AI 整理](ai.md#保存位置和安全)。
   - 默认不行，免得这台服务器上的用户借它访问它所在的内网，所以只在信任所有用户时打开。
   - 服务端在容器里，`127.0.0.1` 是容器自己：同一台机器上的 Ollama，地址要填这台机器的局域网 IP，并让 Ollama 只监听这个地址（`OLLAMA_HOST=<局域网 IP>`）。Ollama 没有密码，不能监听公网地址。
-- `create-admin` 会让你输两次密码。其他人用邀请码注册：管理员在设置“服务器”的“邀请注册”一组里生成邀请码或复制邀请链接。
+- 其他人用邀请码注册：管理员在设置“服务器”的“邀请注册”一组里生成邀请码或复制邀请链接。
 - 有人忘了密码（包括管理员自己）：运行 `docker compose exec nexttodo /nexttodo-server reset-password <用户名>`，同样输两次新密码。这个账号已登录的设备都要重新登录，API 令牌照常能用。在设置里升级过、镜像还是旧的，旧的服务端认不出这个命令，先按[升级](#升级)里的命令拉取新镜像。
 - 用 Portainer 这类界面部署、没有 compose 目录的，把这两个命令里的 `docker compose exec nexttodo` 换成 `docker exec -it <容器名>`。少了 `-it` 无法输入密码。
+
+### 第一个管理员
+
+- 服务端启动时还没有任何账号，就生成一个设置码，写进日志：`no account yet: create the administrator in the web app or the app with setup code K7MX3PQA`。设置码 8 位，是大写字母和数字，不含容易看错的 0、O、1、I、L；只在内存里，服务端重启后换一个新的，写进日志；第一个管理员建好后作废，以后不再生成。
+- 打开网页：服务器还没有账号时，登录页就是“创建管理员”：设置码、用户名、显示名、密码，点“创建并登录”。App 里填好服务器地址、用户名和密码点“登录”，服务端回答还没有账号，也换成这一页，填过的都留着；这时改了服务器地址就回到登录。设置码填错时，设置码一栏标红，写“设置码不对，请看服务端日志里最新的一个”；提交时服务器已经有账号了（管理员已在服务器上建好），回到登录，写“服务器已经有账号，请登录”。
+- 也可以在服务器上用命令行创建：`docker compose exec nexttodo /nexttodo-server create-admin <用户名>`，会让你输两次密码。
 
 ## 反向代理
 

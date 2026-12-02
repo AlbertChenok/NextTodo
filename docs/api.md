@@ -17,6 +17,8 @@
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
+| GET | `/auth/setup` | 不用登录：`{needed}`，服务器还没有任何账号时为 true，见[第一个管理员](deploy.md#第一个管理员) |
+| POST | `/auth/setup` | 凭服务端日志里的设置码创建第一个管理员：`{code, username, password, display_name, device}`，成功后直接登录，同注册；已经有账号时 409 `conflict`，设置码不对时 400 `invalid`（`field` 是 `code`） |
 | POST | `/auth/register` | 凭邀请码注册：`{invite, username, password, display_name, device}`，成功后直接登录 |
 | POST | `/auth/login` | `{username, password, device}` → `{secret, user}`，同时设置 Cookie |
 | POST | `/auth/logout` | 注销当前会话，清除 Cookie；API 令牌调用返回 403 |
@@ -201,6 +203,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | 409 | `folder_cycle` | 文件夹移到了自己的子孙下面 |
 | 404 | `file_missing` | 加附件时服务器上没有这个文件：还没上传，或者上传后一直没加为附件、已被清理。客户端重新上传后再发 |
 | 409 | `conflict` | 用户名已被占用、邀请码已用过、依赖已存在、同一层已有同名文件夹、附件 ID 已被别人用过 |
+| 409 | `setup_needed` | 登录时服务器还没有任何账号，要先[创建管理员](deploy.md#第一个管理员) |
 | 409 | `has_data` | 开启借网盘同步时，网盘的这个文件夹里已有数据 |
 | 409 | `files_not_here` | 停止借网盘同步时，在用的附件有文件还没能从网盘下载下来 |
 | 413 | `too_large` | 上传的文件超过 20 MB |

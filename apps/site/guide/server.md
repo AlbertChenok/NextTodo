@@ -153,21 +153,31 @@ HTTP 不加密：同一网络里的人能看到你的密码和待办，也能篡
 
 用浏览器打开 `https://todo.example.com`（只用 IP 的打开 `https://` 加 IP；[直接用 HTTP](#http) 的打开 `http://` 加 IP 和端口），能看到 NextTodo 的登录页就成功了。用 HTTPS 的，地址栏还要没有证书警告。WebSocket 是否正常，要在下一步登录以后才看得出来，见[遇到问题](#troubleshooting)。
 
-## 3. 创建账号并登录
+## 3. 创建管理员并登录 {#account}
 
-回到 `nexttodo` 目录，创建管理员账号。下面的 `admin` 是用户名，可以换成自己想用的（字母、数字和下划线），然后按提示输入两次密码：
+第一次启动时还没有账号，NextTodo 会在日志里写一个 8 位的设置码。回到 `nexttodo` 目录查看：
+
+```sh
+docker compose logs nexttodo | grep "setup code"
+```
+
+最后一段就是设置码，如 `K7MX3PQA`。用 Portainer 或 NAS 的容器界面部署、没有 `nexttodo` 目录的，在容器的“日志”里找 `setup code`。服务端重启后会换一个新的，以最新的为准。
+
+用浏览器打开 NextTodo 的地址，登录页会变成“创建管理员”：填设置码、用户名（字母、数字和下划线）、显示名和密码，点“创建并登录”。在 App 里也行：点“连接服务器”，填好服务器地址、用户名和密码点“登录”，就会换成这一页，再填上设置码和显示名。管理员建好后设置码作废。
+
+也可以在服务器上用命令行创建，下面的 `admin` 是用户名，然后按提示输入两次密码：
 
 ```sh
 docker compose exec nexttodo /nexttodo-server create-admin admin
 ```
 
-用 Portainer 或 NAS 的容器界面部署、没有 `nexttodo` 目录的，改用 `docker exec -it` 加容器名（用 `docker ps` 查看，比如 `nexttodo-nexttodo-1`）。`-it` 不能少，少了无法输入密码。下面的 `reset-password` 也这样运行。
+没有 `nexttodo` 目录的，改用 `docker exec -it` 加容器名（用 `docker ps` 查看，比如 `nexttodo-nexttodo-1`）。`-it` 不能少，少了无法输入密码。下面的 `reset-password` 也这样运行。
 
 ```sh
 docker exec -it nexttodo-nexttodo-1 /nexttodo-server create-admin admin
 ```
 
-然后在 App 里点“连接服务器”，服务器地址填浏览器里打开的那个地址（如 `todo.example.com`），再填用户名和密码登录。[直接用 HTTP](#http) 的，局域网地址可以不写 `http://`，公网地址要写上。浏览器里打开这个地址就是网页版。
+以后在 App 里点“连接服务器”，服务器地址填浏览器里打开的那个地址（如 `todo.example.com`），再填用户名和密码登录。[直接用 HTTP](#http) 的，局域网地址可以不写 `http://`，公网地址要写上。浏览器里打开这个地址就是网页版。
 
 谁忘了密码（包括管理员自己），在 `nexttodo` 目录里运行下面的命令，把 `admin` 换成那个人的用户名，再按提示输入两次新密码。这个账号的设备都要用新密码重新登录，API 令牌不受影响。
 

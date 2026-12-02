@@ -75,6 +75,9 @@ pub struct AppState {
     pub local: Option<PathBuf>,
     /// Syncing through a drive, every change to the shared data goes through it (docs/local/drive.md).
     pub drive: Arc<drive::Syncing>,
+    /// The code the first administrator is made with, where the server started with no account
+    /// (docs/deploy.md#第一个管理员).
+    pub setup: Option<Arc<str>>,
 }
 
 impl AppState {
@@ -89,11 +92,16 @@ impl AppState {
             files: Arc::new(files),
             local: None,
             drive: Arc::default(),
+            setup: None,
         }
     }
 
     pub fn with_ai(self, ai: ai::Ai) -> Self {
         AppState { ai: Arc::new(ai), ..self }
+    }
+
+    pub fn with_setup(self, code: String) -> Self {
+        AppState { setup: Some(code.into()), ..self }
     }
 
     pub fn with_upgrade(self, upgrade: Arc<upgrade::Upgrade>) -> Self {
@@ -133,6 +141,7 @@ impl Hub {
 
 pub fn app(state: AppState) -> Router {
     let api = Router::new()
+        .route("/auth/setup", get(auth::setup_needed).post(auth::setup))
         .route("/auth/register", post(auth::register))
         .route("/auth/login", post(auth::login))
         .route("/auth/logout", post(auth::logout))

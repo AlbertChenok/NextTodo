@@ -138,7 +138,7 @@ AI 整理是 App 里的功能：写一段话，用你配置的模型整理成事
 
 ### 运行 create-admin 时没让输入密码，直接报错 {#create-admin}
 
-命令里少了 `-it`。用 Portainer 或 NAS 的容器界面部署的，用 `docker exec -it` 加容器名运行，见[部署服务器](./server)第 3 步“创建账号并登录”。
+命令里少了 `-it`。用 Portainer 或 NAS 的容器界面部署的，用 `docker exec -it` 加容器名运行，见[部署服务器](./server#account)第 3 步。
 
 ## 其他
 
