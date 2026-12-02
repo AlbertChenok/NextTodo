@@ -1,4 +1,4 @@
-import { Check as CheckIcon, ChevronRight, ChevronsUpDown, Copy, type LucideIcon, Minus, Plus, X } from "lucide-react";
+import { Check as CheckIcon, ChevronDown, ChevronRight, ChevronsUpDown, Copy, type LucideIcon, Minus, Plus, X } from "lucide-react";
 import { Select as Choice, DropdownMenu, RadioGroup, Switch as Toggle } from "radix-ui";
 import { type ReactNode, useContext, useState } from "react";
 import type { Status } from "../domain/board";
@@ -132,18 +132,18 @@ export function Seg<T extends string>({
 }
 
 /** One of `items`, too many for a `Seg`, from a menu like the "…" button's, the current one ticked. A
- * `row` of settings, `label` on the left and the value on the right; or a box like a text field's,
- * labelled above by the field. */
+ * `row` of settings, `label` on the left and the value on the right; `text`, the value and ▾ among the
+ * buttons of a title row; or a box like a text field's, labelled above by the field. */
 export function Select<T extends string>({
   label,
-  row,
+  look,
   items,
   value,
   onChange,
   disabled,
 }: {
   label: string;
-  row?: boolean;
+  look?: "row" | "text";
   items: [T, string][];
   value: T;
   onChange(v: T): void;
@@ -156,7 +156,7 @@ export function Select<T extends string>({
   const chevron = <Icon of={ChevronsUpDown} size={16} />;
   return (
     <Choice.Root value={value} onValueChange={(v) => onChange(v as T)} open={open} onOpenChange={setOpen} disabled={disabled}>
-      {row ? (
+      {look === "row" ? (
         <Choice.Trigger className="row pick" aria-label={label}>
           <div className="row-inner">
             {/* Its name already: what is read out after it is the value. */}
@@ -165,6 +165,11 @@ export function Select<T extends string>({
             {chevron}
           </div>
         </Choice.Trigger>
+      ) : look === "text" ? (
+        <Choice.Trigger className="text-btn select-text" aria-label={label}>
+          {text}
+          <Icon of={ChevronDown} size={16} />
+        </Choice.Trigger>
       ) : (
         <Choice.Trigger className="select" aria-label={label}>
           {text}
@@ -172,7 +177,7 @@ export function Select<T extends string>({
         </Choice.Trigger>
       )}
       <Choice.Portal container={root}>
-        <Choice.Content className="menu choose" position="popper" align={row ? "end" : "start"} sideOffset={4}>
+        <Choice.Content className="menu choose" position="popper" align={look ? "end" : "start"} sideOffset={4}>
           <Choice.Viewport>
             {items.map(([v, text]) => (
               <Choice.Item key={v} value={v} className="menu-item">

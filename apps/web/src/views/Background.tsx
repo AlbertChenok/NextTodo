@@ -152,7 +152,7 @@ function CalendarSettings({ allowed, onAllowed }: { allowed: boolean; onAllowed(
     const items: [string, string][] = [["off", "关闭"], ["own", "NextTodo"], ...calendars.map((c): [string, string] => [`${c.id}`, c.name === c.account ? c.name : `${c.name}（${c.account}）`])];
     body = (
       <>
-        <Select row label="写进系统日历" items={items} value={`${target}`} onChange={(v) => change(v === "off" || v === "own" ? v : Number(v))} />
+        <Select look="row" label="写进系统日历" items={items} value={`${target}`} onChange={(v) => change(v === "off" || v === "own" ? v : Number(v))} />
         <CalendarFolders />
       </>
     );

@@ -26,12 +26,14 @@
 :is(.cal-days, .cal-months) button:not([aria-pressed="true"], :disabled):active span { background: var(--press); }
 
 /* The calendar page (docs/ui/calendar.md): a month or a week of days tinted by how much was done on each,
-   or a year of small ones. As wide as the settings' column on desktops. */
-.desk .cal-page:not(.time, .titles) { max-width: 600px; margin-inline: auto; }
+   or a year of small ones. A column on desktops, its title row in one line above it. */
+.desk .cal-page:not(.time, .titles) { max-width: 680px; margin-inline: auto; }
 /* Sideways is the page's own, to turn it; up and down scroll. */
 .cal-swipe { touch-action: pan-y pinch-zoom; }
-/* As high with “今天” as without it. */
 .cal-bar { display: flex; align-items: center; gap: 4px; height: 40px; margin: 14px 16px 6px; scroll-margin-top: 14px; }
+.cal-tools { display: flex; align-items: center; gap: 4px; }
+/* As high and as wide with “今天” as without it: kept in its place, nothing beside it moves. */
+.cal-tools > .text-btn:disabled { visibility: hidden; }
 /* Over the time grid and the window's month with titles, the month and its arrows stay on top too, the
    days of the week under them; a day the arrow keys move to, below them. Not in a widget, whose own
    colours are behind it. */
@@ -40,14 +42,19 @@
 .cal-page.time .tg-head { top: var(--bar); }
 .cal-page.titles:not(.fill) .cal-week { position: sticky; top: var(--bar); z-index: 5; background: var(--surface); }
 .cal-page.titles:not(.fill) .cal-titled-day { scroll-margin-top: calc(var(--bar) + 28px); }
-/* On a computer the month and its buttons are beside the page's title (docs/ui/calendar.md), and what
-   stays on top while the calendar scrolls stays at its top. */
+/* In the page's title row the month is the title (docs/ui/calendar.md), and what stays on top while the
+   calendar scrolls stays at its top. */
 .cal-page.headed:is(.time, .titles) { --bar: 0px; }
-.head-bar { flex: 1 0 auto; display: flex; }
+.head-bar { flex: 1 1 auto; min-width: 0; display: flex; }
 .head-bar .cal-bar { flex: 1; margin: 0; }
-/* In the views no wider than the settings, a line of its own under the title, which has no room for it. */
-.main-head.narrow .head-bar { order: 1; flex-basis: 100%; }
-.cal-bar > span { flex: 1; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cal-bar > :first-child { flex: 1; margin: 0; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* As a title, below the other tabs' on a phone: at 32 “2026年12月” and “今天” beside it take two lines 360
+   wide. Its buttons go together on a line below it, on the right, where they don't fit beside it, as in a
+   narrow middle column or window or with a large system font. */
+:is(.cal-hero, .head-bar) .cal-bar { flex-wrap: wrap; justify-content: flex-end; height: auto; min-height: 40px; }
+:is(.cal-hero, .head-bar) .cal-bar > h1 { flex: 1 0 auto; font-size: 28px; font-weight: 700; line-height: 1.2; }
+/* As high as the other pages' titles, under the line of where they are. */
+.main-head .cal-bar { margin-top: 18px; }
 .cal-page .cal-week, .cal-grid { margin: 0 12px; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .cal-grid button { height: 56px; display: grid; place-items: center; font-variant-numeric: tabular-nums; outline: none; }

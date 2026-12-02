@@ -144,8 +144,8 @@ function Calls({ onClose }: { onClose(): void }) {
         />
       </div>
       <div className="group">
-        <Select<AiUsageKind | ""> row label="种类" items={[["", "全部"], ...KINDS]} value={filter.kind} onChange={(kind) => set({ kind })} />
-        <Select row label="模型" items={[["", "全部"], ...models.map((m): [string, string] => [m, m])]} value={filter.model} onChange={(model) => set({ model })} />
+        <Select<AiUsageKind | ""> look="row" label="种类" items={[["", "全部"], ...KINDS]} value={filter.kind} onChange={(kind) => set({ kind })} />
+        <Select look="row" label="模型" items={[["", "全部"], ...models.map((m): [string, string] => [m, m])]} value={filter.model} onChange={(model) => set({ model })} />
       </div>
       {t && (
         <p className="usage-total">

@@ -13,7 +13,7 @@ import { lunarDate, lunarText } from "../domain/lunar";
 import { useKept } from "../kept";
 import { useNextFolders } from "../next-folders";
 import { usePrefs, useView } from "../session";
-import { Seg } from "../ui/controls";
+import { Seg, Select } from "../ui/controls";
 import { Tip } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Icon } from "../ui/icons";
@@ -52,22 +52,15 @@ export function useCalendarView(key = VIEW_KEY): [CalendarView, (v: CalendarView
   return [view === "time" && !grid ? "week" : ((view as CalendarView | null) ?? "month"), keep];
 }
 
+function useViews(): [CalendarView, string][] {
+  const grid = useTimeGridOn();
+  return [["month", "月"], ["week", "周"], ["year", "年"], ...(grid ? [["time", "时间轴"] satisfies [CalendarView, string]] : [])];
+}
+
+/** On a computer, the views side by side. */
 export function CalendarViewSeg() {
   const [view, setView] = useCalendarView();
-  const grid = useTimeGridOn();
-  return (
-    <Seg<CalendarView>
-      label="日历的视图"
-      items={[
-        ["month", "月"],
-        ["week", "周"],
-        ["year", "年"],
-        ...(grid ? [["time", "时间轴"] satisfies [CalendarView, string]] : []),
-      ]}
-      value={view}
-      onChange={setView}
-    />
-  );
+  return <Seg<CalendarView> label="日历的视图" items={useViews()} value={view} onChange={setView} />;
 }
 
 /** The day picked in the calendar and, in the time grid, the half hour on it picked to add to: gone once
@@ -107,9 +100,20 @@ function turned(date: string, view: CalendarView, by: number): string {
   return isoDate(new Date(y, m, Math.min(d.getDate(), last)));
 }
 
-/** The calendar in `view`, which the year turns into the month of a day picked in it. In the main
- * window on a computer, its month and the buttons beside it go into the page's `head`, once there, and
- * the month written with titles fills the height. */
+/** Keeps the phone's title row's height on its parent as `--hero`, where what sticks under it sits: it grows
+ * with the system's font size and with the buttons going on a line of their own. Measured as it renders
+ * too, before the time grid, new with another view, scrolls to the hour under it. */
+function heroHeight(el: HTMLDivElement) {
+  const keep = () => el.parentElement!.style.setProperty("--hero", `${el.getBoundingClientRect().height}px`);
+  keep();
+  const watch = new ResizeObserver(keep);
+  watch.observe(el, { box: "border-box" });
+  return () => watch.disconnect();
+}
+
+/** The calendar in `view`, which the year turns into the month of a day picked in it. Its month and the
+ * buttons beside it are the page's title row: on a phone, the `hero` it draws first, with the views in a
+ * menu; on a computer, in the page's `head` once there, the month written with titles filling the height. */
 export function CalendarBody({
   now,
   view,
@@ -117,6 +121,7 @@ export function CalendarBody({
   pick: { picked, at, pick, write },
   compact = false,
   head,
+  hero = false,
 }: {
   now: Date;
   view: CalendarView;
@@ -124,6 +129,7 @@ export function CalendarBody({
   pick: CalendarPick;
   compact?: boolean;
   head?: HTMLElement | null;
+  hero?: boolean;
 }) {
   const { board } = useView();
   // A view and a day in it, as the “时间轴” widget and the panel link to them (`?view=time&on=2026-11-26`):
@@ -134,6 +140,7 @@ export function CalendarBody({
   const linked = VIEWS.find((v) => v === asked);
   const on = params.get("on");
   const timeGrid = useTimeGridOn();
+  const views = useViews();
   const marks = useHolidayMarks();
   const color = useTaskColor();
   const [titled, setTitled] = useMonthTitles();
@@ -190,111 +197,122 @@ export function CalendarBody({
   useLayoutEffect(() => {
     if (view !== "time") top.current!.scrollIntoView({ block: "nearest" });
   }, [view]);
-  const headed = head !== undefined;
-  const classes = ["cal-page", view === "time" ? "time" : titles && "titles", titles && compact && "fill", titles && headed && "stretch", headed && "headed"].filter(Boolean).join(" ");
+  const headed = hero || head !== undefined;
+  const tall = headed && wide;
+  const classes = ["cal-page", view === "time" ? "time" : titles && "titles", titles && compact && "fill", titles && tall && "stretch", headed && "headed"].filter(Boolean).join(" ");
+  // The month is the page's title where the page has no other.
+  const Month = headed ? "h1" : "span";
   const bar = (
     <div className="cal-bar">
-      <span aria-live="polite">{view === "year" ? `${shown.getFullYear()}年` : `${shown.getFullYear()}年${shown.getMonth() + 1}月`}</span>
-      {view === "month" && !compact && (
-        <Tip label="显示标题">
-          <button type="button" className="icon-btn sm" aria-pressed={titled} onClick={() => setTitled(!titled)}>
-            <Icon of={LetterText} size={18} />
-          </button>
-        </Tip>
-      )}
-      {!current && (
-        <button type="button" className="text-btn" onClick={() => setPicked(today)}>
+      <Month aria-live="polite">{view === "year" ? `${shown.getFullYear()}年` : `${shown.getFullYear()}年${shown.getMonth() + 1}月`}</Month>
+      <div className="cal-tools">
+        <button type="button" className="text-btn" disabled={current} onClick={() => setPicked(today)}>
           今天
         </button>
-      )}
-      <Tip label={view === "year" ? "上一年" : view === "month" ? "上个月" : "上一周"}>
-        <button type="button" className="icon-btn sm" onClick={() => step(-1, -grid.current!.offsetWidth / 4)}>
-          <Icon of={ChevronLeft} size={18} />
-        </button>
-      </Tip>
-      <Tip label={view === "year" ? "下一年" : view === "month" ? "下个月" : "下一周"}>
-        <button type="button" className="icon-btn sm" onClick={() => step(1, grid.current!.offsetWidth / 4)}>
-          <Icon of={ChevronRight} size={18} />
-        </button>
-      </Tip>
+        {view === "month" && !compact && (
+          <Tip label="显示标题">
+            <button type="button" className="icon-btn sm" aria-pressed={titled} onClick={() => setTitled(!titled)}>
+              <Icon of={LetterText} size={18} />
+            </button>
+          </Tip>
+        )}
+        <Tip label={view === "year" ? "上一年" : view === "month" ? "上个月" : "上一周"}>
+          <button type="button" className="icon-btn sm turn" onClick={() => step(-1, -grid.current!.offsetWidth / 4)}>
+            <Icon of={ChevronLeft} size={18} />
+          </button>
+        </Tip>
+        <Tip label={view === "year" ? "下一年" : view === "month" ? "下个月" : "下一周"}>
+          <button type="button" className="icon-btn sm turn" onClick={() => step(1, grid.current!.offsetWidth / 4)}>
+            <Icon of={ChevronRight} size={18} />
+          </button>
+        </Tip>
+        {hero && <Select look="text" label="日历的视图" items={views} value={view} onChange={onView} />}
+      </div>
     </div>
   );
   return (
-    <div className={classes}>
-      <div ref={top} className="cal-top" />
-      {!headed ? bar : head && createPortal(bar, head)}
-      <div ref={grid} className="cal-swipe" {...handlers}>
-        {view === "year" ? (
-          <Year
-            year={shown.getFullYear()}
-            today={today}
-            picked={picked}
-            done={done}
-            onMove={move}
-            onPick={(d) => {
-              flushSync(() => {
-                setPicked(d);
-                onView("month");
-              });
-              focus(d);
-            }}
-          />
-        ) : view === "time" ? (
-          <TimeGrid days={isoDays} today={today} picked={picked} at={at} now={now} onPick={setPicked} onWrite={write} />
-        ) : titles ? (
-          <>
-            <div className="cal-week" aria-hidden>
-              {[...WEEKDAYS].map((w) => (
-                <span key={w}>{w}</span>
-              ))}
-            </div>
-            <MonthTitles days={isoDays} month={shown.getMonth()} today={today} picked={picked} now={now} fill={compact || headed} onPick={setPicked} onMove={(e, d) => move(e, day(d))} />
-          </>
-        ) : (
-          <>
-            <div className="cal-week" aria-hidden>
-              {[...WEEKDAYS].map((w) => (
-                <span key={w}>{w}</span>
-              ))}
-            </div>
-            <div className="cal-grid">
-              {days.map((d, i) => {
-                const iso = isoDays[i];
-                const dots = due.get(iso) ?? [];
-                const n = done.get(iso)?.length ?? 0;
-                // The other months' days, in their faint colour, aren't tinted: on a tint it would be hard to read.
-                const out = view === "month" && d.getMonth() !== shown.getMonth();
-                return (
-                  <button
-                    key={iso}
-                    type="button"
-                    data-date={iso}
-                    className={out ? "out" : undefined}
-                    tabIndex={iso === picked ? 0 : -1}
-                    aria-pressed={iso === picked}
-                    aria-current={iso === today ? "date" : undefined}
-                    aria-label={`${d.getMonth() + 1}月${d.getDate()}日${daySpoken(iso, marks)}，${dots.length} 项截止${n ? `，完成 ${n} 项` : ""}`}
-                    onClick={() => setPicked(iso)}
-                    onKeyDown={(e) => move(e, d)}
-                  >
-                    <span className={n && !out ? `heat-${heat(n)}` : undefined}>
-                      <span className="cal-num">{d.getDate()}</span>
-                      <DayNote date={iso} marks={marks} />
-                      <span className="cal-dots">
-                        {dots.slice(0, 3).map((o, j) =>
-                          !o.later && dueKind(o.task.due!, now) === "overdue" ? <i key={j} className="overdue" /> : <i key={j} {...tint("", color(o.task))} />,
-                        )}
+    <>
+      {hero && (
+        <div ref={(el: HTMLDivElement) => heroHeight(el)} className="hero cal-hero">
+          {bar}
+        </div>
+      )}
+      <div className={classes}>
+        <div ref={top} className="cal-top" />
+        {!headed ? bar : head && createPortal(bar, head)}
+        <div ref={grid} className="cal-swipe" {...handlers}>
+          {view === "year" ? (
+            <Year
+              year={shown.getFullYear()}
+              today={today}
+              picked={picked}
+              done={done}
+              onMove={move}
+              onPick={(d) => {
+                flushSync(() => {
+                  setPicked(d);
+                  onView("month");
+                });
+                focus(d);
+              }}
+            />
+          ) : view === "time" ? (
+            <TimeGrid days={isoDays} today={today} picked={picked} at={at} now={now} onPick={setPicked} onWrite={write} />
+          ) : titles ? (
+            <>
+              <div className="cal-week" aria-hidden>
+                {[...WEEKDAYS].map((w) => (
+                  <span key={w}>{w}</span>
+                ))}
+              </div>
+              <MonthTitles days={isoDays} month={shown.getMonth()} today={today} picked={picked} now={now} fill={compact || tall} onPick={setPicked} onMove={(e, d) => move(e, day(d))} />
+            </>
+          ) : (
+            <>
+              <div className="cal-week" aria-hidden>
+                {[...WEEKDAYS].map((w) => (
+                  <span key={w}>{w}</span>
+                ))}
+              </div>
+              <div className="cal-grid">
+                {days.map((d, i) => {
+                  const iso = isoDays[i];
+                  const dots = due.get(iso) ?? [];
+                  const n = done.get(iso)?.length ?? 0;
+                  // The other months' days, in their faint colour, aren't tinted: on a tint it would be hard to read.
+                  const out = view === "month" && d.getMonth() !== shown.getMonth();
+                  return (
+                    <button
+                      key={iso}
+                      type="button"
+                      data-date={iso}
+                      className={out ? "out" : undefined}
+                      tabIndex={iso === picked ? 0 : -1}
+                      aria-pressed={iso === picked}
+                      aria-current={iso === today ? "date" : undefined}
+                      aria-label={`${d.getMonth() + 1}月${d.getDate()}日${daySpoken(iso, marks)}，${dots.length} 项截止${n ? `，完成 ${n} 项` : ""}`}
+                      onClick={() => setPicked(iso)}
+                      onKeyDown={(e) => move(e, d)}
+                    >
+                      <span className={n && !out ? `heat-${heat(n)}` : undefined}>
+                        <span className="cal-num">{d.getDate()}</span>
+                        <DayNote date={iso} marks={marks} />
+                        <span className="cal-dots">
+                          {dots.slice(0, 3).map((o, j) =>
+                            !o.later && dueKind(o.task.due!, now) === "overdue" ? <i key={j} className="overdue" /> : <i key={j} {...tint("", color(o.task))} />,
+                          )}
+                        </span>
                       </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </>
-        )}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+        {((view === "month" && !compact) || view === "week") && <DayList date={picked} now={now} overdue={picked === today ? overdue(board, today) : []} due={due.get(picked) ?? []} dropped={dropped.get(picked) ?? []} done={done.get(picked) ?? []} />}
       </div>
-      {((view === "month" && !compact) || view === "week") && <DayList date={picked} now={now} overdue={picked === today ? overdue(board, today) : []} due={due.get(picked) ?? []} dropped={dropped.get(picked) ?? []} done={done.get(picked) ?? []} />}
-    </div>
+    </>
   );
 }
 

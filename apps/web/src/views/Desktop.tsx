@@ -2,13 +2,13 @@
 // open task's details on the right.
 
 import { CalendarDays, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck, History, ListChecks, Lock, PanelLeft, RefreshCw, Search } from "lucide-react";
-import { Fragment, type ReactNode, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, Redirect, useLocation, useSearchParams } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import { formatToday } from "../domain/dates";
 import { lockNow, usePrivacyLock } from "../lock";
 import { useConnection, useSession, useView } from "../session";
-import { useBack } from "../ui/back";
+import { back, useBack } from "../ui/back";
 import { Tip } from "../ui/feedback";
 import { Fold } from "../ui/fold";
 import { useNow } from "../ui/hooks";
@@ -31,6 +31,11 @@ import { FolderName, SharedWith, sharer } from "./share";
 import { useSyncNow } from "./DriveSync";
 import * as local from "../local";
 
+/** What a click in the middle column is meant for; anywhere else there it closes the details. The
+ * time grid's blank half hours and the month's days written with titles are picked, the column edges
+ * dragged. */
+const MEANT = "button, a, input, textarea, select, label, form, [role], [tabindex], .row, .tg, .cal-titles, .col-edge, svg";
+
 export function Desktop({ onSignOut }: { onSignOut(): void }) {
   const [location, navigate] = useLocation();
   const { board } = useView();
@@ -40,6 +45,15 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   const open = selected !== null && board.task(selected) !== undefined;
   const columns = useColumns({ sidebar: sideOpen, pane: open });
   useBack("panel", open ? close : null);
+  // Esc closes what is open over the page, the latest first, as back does on Android: the details, the
+  // graph's linking, which then leaves Esc alone. Not what a field, a dialog or a menu takes.
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !(e.target as Element).closest("input, textarea") && back("panel")) e.preventDefault();
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, []);
   // The pane keeps showing the task it was closed on while it slides away, and lets go of it after.
   const [shown, setShown] = useState(open ? selected : null);
   if (open && selected !== shown) setShown(selected);
@@ -113,7 +127,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
               </Link>
             )
           }
-          narrow
+          narrow="settings"
         >
           {section ? <SettingsPage section={section} onSignOut={onSignOut} /> : <SettingsHome />}
         </Page>
@@ -178,7 +192,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       onTransitionEnd={(e) => e.target === e.currentTarget && !open && setShown(null)}
     >
       <Sidebar at={query.trim() ? null : at} query={query} setQuery={search} />
-      <main className={`main${batch.on ? " choosing" : ""}`}>
+      <main className={`main${batch.on ? " choosing" : ""}`} onClick={(e) => open && !(e.target as Element).closest(MEANT) && close()}>
         {sideOpen && <div className="col-edge sidebar-edge" {...columns.edge("sidebar")} />}
         {open && <div className="col-edge pane-edge" {...columns.edge("pane")} />}
         <div className="main-tools" data-tauri-drag-region="deep">
@@ -202,11 +216,11 @@ function CalendarPage({ now }: { now: Date }) {
   const [view, setView] = useCalendarView();
   const pick = useCalendarPick(now, view);
   const [titled] = useMonthTitles();
-  // Where the month and the buttons beside it go: beside the title, to leave the calendar the height.
+  // Where the month and the buttons beside it go: the title row, the month the title, to leave the
+  // calendar the height.
   const [head, setHead] = useState<HTMLDivElement | null>(null);
   return (
     <Page
-      title="日历"
       actions={
         <>
           <div ref={setHead} className="head-bar" />
@@ -216,36 +230,39 @@ function CalendarPage({ now }: { now: Date }) {
         </>
       }
       add={<QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} />}
-      narrow={view !== "time" && !(view === "month" && titled)}
+      narrow={view !== "time" && !(view === "month" && titled) ? "calendar" : undefined}
     >
       <CalendarBody now={now} view={view} onView={setView} pick={pick} head={head} />
     </Page>
   );
 }
 
-/** A page in the middle column; `narrow`, its title above the one column of the settings. */
+/** A page in the middle column; `narrow`, its title above the one column of the settings, or of the
+ * calendar, a little wider. With no `title`, its `actions` hold one. */
 function Page(p: {
-  title: string;
+  title?: string;
   /** Before the title: a folder's, when it has a colour or icon chosen. */
   icon?: ReactNode;
   crumbs?: ReactNode;
   actions?: ReactNode;
   add?: ReactNode;
   scroll?: boolean;
-  narrow?: boolean;
+  narrow?: "settings" | "calendar";
   children: ReactNode;
 }) {
   const { title, icon, crumbs, actions, add, scroll = true, children } = p;
   return (
     <>
-      <header className={`main-head${p.narrow ? " narrow" : ""}`} data-tauri-drag-region="deep">
-        <div>
-          <div className="crumbs">{crumbs}</div>
-          <h1 className="main-title">
-            {icon}
-            {title}
-          </h1>
-        </div>
+      <header className={`main-head${p.narrow ? " narrow" : ""}${p.narrow === "calendar" ? " cal-narrow" : ""}`} data-tauri-drag-region="deep">
+        {title !== undefined && (
+          <div>
+            <div className="crumbs">{crumbs}</div>
+            <h1 className="main-title">
+              {icon}
+              {title}
+            </h1>
+          </div>
+        )}
         {actions}
       </header>
       {add}

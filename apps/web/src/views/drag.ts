@@ -132,7 +132,8 @@ function hearDrags(el: HTMLElement, rows: string, g: Gesture): { cancel(): void;
   addEventListener("pointerup", up);
   addEventListener("pointercancel", up);
   addEventListener("blur", blur);
-  addEventListener("keydown", key);
+  // Before what Esc closes otherwise, such as the details (views/Desktop.tsx), whenever that listens from.
+  addEventListener("keydown", key, true);
   el.addEventListener("touchmove", touchMove, { passive: false });
   el.addEventListener("contextmenu", menu);
   el.addEventListener("click", click, true);
@@ -145,7 +146,7 @@ function hearDrags(el: HTMLElement, rows: string, g: Gesture): { cancel(): void;
       removeEventListener("pointerup", up);
       removeEventListener("pointercancel", up);
       removeEventListener("blur", blur);
-      removeEventListener("keydown", key);
+      removeEventListener("keydown", key, true);
       el.removeEventListener("touchmove", touchMove);
       el.removeEventListener("contextmenu", menu);
       el.removeEventListener("click", click, true);

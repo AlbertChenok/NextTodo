@@ -178,7 +178,7 @@ export function DueEditor({
         <TimeRow value={time} extra={timing?.time} min={(after ? afterDays === 0 : date === start) ? startTime : undefined} onChange={setTime} optional />
         {!after && <Select<typeof menu>
           label="重复"
-          row
+          look="row"
           items={[
             ["off", endedAs ? `${endedAs}的事项不能重复` : "不重复"],
             ["day", "每天"],

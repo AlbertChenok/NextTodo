@@ -26,9 +26,10 @@ export function useBack(layer: Layer, step: (() => void) | null) {
   }, [on, layer]);
 }
 
-/** Takes the step on top; false when there is none. */
-export function back(): boolean {
+/** Takes the step on top, if it is on layer `least` or over it; false when there is none. */
+export function back(least: Layer = "page"): boolean {
   const top = steps.reduce<(typeof steps)[number] | undefined>((top, s) => (!top || s.layer >= top.layer ? s : top), undefined);
-  top?.take();
-  return top !== undefined;
+  if (!top || top.layer < LAYERS.indexOf(least)) return false;
+  top.take();
+  return true;
 }
