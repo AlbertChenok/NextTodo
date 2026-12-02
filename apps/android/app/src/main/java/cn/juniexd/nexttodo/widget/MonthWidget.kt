@@ -114,7 +114,13 @@ private val WIDTH = intPreferencesKey("width")
 private val HEIGHT = intPreferencesKey("height")
 
 /** Below the weeks. */
-private val BOTTOM = 6.dp
+private val BOTTOM = 4.dp
+
+/** The header, lower than the other widgets' to leave the weeks the height: above and below its text, and all
+ * of it (docs/android/widgets.md#月历). */
+private val HEAD_TOP = 6.dp
+private val HEAD_UNDER = 2.dp
+private val HEAD = HEAD_TOP + 30.dp + HEAD_UNDER
 
 @Composable
 private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
@@ -147,14 +153,16 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
         val start = first.minusDays(first.dayOfWeek.value - 1L)
         // Four to six, as the app's month.
         val weeks = (first.dayOfWeek.value - 1 + first.lengthOfMonth() + 6) / 7
-        val row = (size.height - headerHeight(look, look.add) - WEEKDAYS * grow - BOTTOM) / weeks
-        val room = row - (DAY_LINE + 4.dp) * grow
-        val lines = (room / (LINE * grow)).toInt().coerceIn(0, 3)
-        val dots = room >= DOTS * grow
+        val row = (size.height - (if (look.title) HEAD else headerHeight(look, look.add)) - WEEKDAYS * grow - BOTTOM) / weeks
+        val room = row - (DAY_LINE + CELL_TOP + 1.dp) * grow
         // What a title has of a day's width, in pixels as Glance has them: the least of the seven, and each
         // side's margin and padding off it apart.
         val px = { dp: Dp -> (dp.value * context.resources.displayMetrics.density).toInt() }
         val titles = px(size.width) / 7 - 2 * px(DAY_MARGIN) - 2 * px(LABEL_PADDING)
+        // A line as high as the fonts here make one, where labels are cut to it.
+        val label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) lineHeight(context, "国", titles, scale) else LINE * grow
+        val lines = (room / label).toInt().coerceIn(0, 3)
+        val dots = room >= DOTS * grow
         val line = GlanceModifier.background(ImageProvider(R.drawable.widget_hour), colorFilter = ColorFilter.tint(LocalColors.current.divider))
         Column(GlanceModifier.defaultWeight().fillMaxWidth().padding(bottom = BOTTOM)) {
             for (w in 0 until weeks) {
@@ -172,13 +180,16 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
 }
 
 /** The weekdays' row. */
-private val WEEKDAYS = 18.dp
+private val WEEKDAYS = 14.dp
 
 /** The line of a day's number. */
 private val DAY_LINE = 15.dp
 
-/** A line under a day's number, a title. */
+/** A line under a day's number, a title, before Android 12. */
 private val LINE = 16.dp
+
+/** Above a day's number. */
+private val CELL_TOP = 2.dp
 
 /** Each side of a day, and of a title in it. */
 private val DAY_MARGIN = 1.dp
@@ -205,8 +216,7 @@ private fun size(): DpSize {
 private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int, overdue: Int, today: LocalDate, calendar: Action, refresh: Action, add: Action) {
     val colors = LocalColors.current
     val scale = look.scale
-    val height = TOP + 32.dp + UNDER_HEADER
-    val text = GlanceModifier.fillMaxHeight().padding(top = TOP, bottom = UNDER_HEADER)
+    val text = GlanceModifier.fillMaxHeight().padding(top = HEAD_TOP, bottom = HEAD_UNDER)
     // The arrow that goes nowhere, faint, opens the calendar as the title does: no gap is left.
     val arrow = @Composable { label: String, step: Int, start: Boolean ->
         val turns = by + step in MONTHS
@@ -218,7 +228,7 @@ private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int,
             Text(label, style = TextStyle(color = if (turns) colors.text else colors.done, fontSize = 20.sp * scale))
         }
     }
-    Row(GlanceModifier.fillMaxWidth().height(height), verticalAlignment = Alignment.CenterVertically) {
+    Row(GlanceModifier.fillMaxWidth().height(HEAD), verticalAlignment = Alignment.CenterVertically) {
         arrow("‹", -1, true)
         Box(text.clickable(calendar), contentAlignment = Alignment.CenterStart) {
             // No year, the months a few apart: four cells may be as narrow as 250dp.
@@ -234,7 +244,7 @@ private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int,
         ) {
             if (late) Text("逾期 $overdue", style = TextStyle(color = colors.overdue, fontSize = 12.sp * scale, fontWeight = FontWeight.Medium), maxLines = 1)
         }
-        Buttons(look, refresh, add, TOP, UNDER_HEADER)
+        Buttons(look, refresh, add, HEAD_TOP, HEAD_UNDER)
     }
 }
 
@@ -246,7 +256,7 @@ private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int,
 @Composable
 private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inMonth: Boolean, today: Boolean, entries: List<Entry>, label: DayLabel?, lines: Int, dots: Boolean, titles: Int, now: LocalDateTime, scale: Float) {
     val colors = LocalColors.current
-    val cell = modifier.fillMaxHeight().padding(start = DAY_MARGIN, end = DAY_MARGIN, top = 3.dp).clickable(open(context, "nexttodo://calendar/month/$day"))
+    val cell = modifier.fillMaxHeight().padding(start = DAY_MARGIN, end = DAY_MARGIN, top = CELL_TOP).clickable(open(context, "nexttodo://calendar/month/$day"))
     Column(if (today) cell.background(colors.todayColumn) else cell) {
         Row(GlanceModifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(

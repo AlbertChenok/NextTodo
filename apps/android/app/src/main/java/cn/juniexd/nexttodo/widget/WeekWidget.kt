@@ -101,7 +101,7 @@ private fun WeekContent(context: Context, week: Week, picked: LocalDate?) {
         // Today's list starts with what is overdue, in a group of its own, as the agenda's does.
         val overdue = if (day == today) week.overdue else emptyList()
         val entries = overdue + week.due[day].orEmpty()
-        val compact = LocalSize.current.height < COMPACT_BELOW
+        val compact = LocalSize.current.height < COMPACT_BELOW || LocalColors.current.byFolder
         if (entries.isEmpty()) {
             DayTitle(context, day, today, look.scale)
             Note(if (day.isBefore(today)) "这天没有没完成的事项" else "这天没有截止的事项", calendar)

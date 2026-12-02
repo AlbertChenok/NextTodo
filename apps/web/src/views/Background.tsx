@@ -20,12 +20,12 @@ let wantCard = false;
 
 async function reminderSettings(): Promise<ReminderSettings> {
   const now = await NextTodo.reminderSettings();
-  if (wantCard && now.overlay && !now.card) {
-    await NextTodo.setCard({ on: true });
-    now.card = true;
-  }
+  const card = wantCard && now.overlay && !now.card;
   wantCard = false;
-  return now;
+  if (!card) return now;
+  await NextTodo.setCard({ on: true });
+  // Read again: with the card on, its channel counts too.
+  return NextTodo.reminderSettings();
 }
 
 const calendarAllowed = async () => (await NextTodo.checkPermissions()).calendar === "granted";
@@ -69,7 +69,7 @@ export function NotificationSettings() {
       <h2 className="group-title">通知</h2>
       <div className="group">
         {notify}
-        <Row title="铃声和振动" sub="在系统设置中选择" action={["打开设置", () => NextTodo.openReminderSound()]} />
+        <Row title="铃声和振动" sub={state.notify && state.quiet ? "系统调低了“提醒”这类通知，到点可能不响或不弹出" : "在系统设置中选择"} action={["打开设置", () => NextTodo.openReminderSound()]} />
         <Row title="准时提醒" sub={state.exact ? "已允许" : "未允许时提醒可能延迟几分钟"} action={state.exact ? undefined : ["前往设置", () => NextTodo.openExactAlarmSettings()]} />
         <Switch label="弹窗提醒" sub="到时在屏幕底部弹出卡片，直到手动关闭" on={state.card} onChange={card} />
         {state.card && !state.overlay && <Row title="显示在其他应用上层" sub="未允许时弹窗提醒改用顶部横幅" action={["前往设置", () => NextTodo.openOverlaySettings()]} />}

@@ -110,8 +110,17 @@ class NextTodoPlugin : Plugin() {
                 .put("notify", context.getSystemService(NotificationManager::class.java).areNotificationsEnabled())
                 .put("exact", Reminders.exact(context))
                 .put("card", Reminders.cardOn(context))
-                .put("overlay", Settings.canDrawOverlays(context)),
+                .put("overlay", Settings.canDrawOverlays(context))
+                .put("quiet", quiet()),
         )
+    }
+
+    /** Whether the channel reminders go through is turned down, by the user or by the system as the app came:
+     * no banner or no sound (docs/android/reminders.md#通知). */
+    private fun quiet(): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        fun below(channel: String, importance: Int) = manager.getNotificationChannel(channel)!!.importance < importance
+        return below(Channels.DUE, NotificationManager.IMPORTANCE_HIGH) || Reminders.cardOn(context) && below(Channels.DUE_QUIET, NotificationManager.IMPORTANCE_DEFAULT)
     }
 
     /** Asks for notifications, where Android asks; whether they are allowed. */

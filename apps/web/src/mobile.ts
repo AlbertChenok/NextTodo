@@ -40,12 +40,14 @@ export interface DeviceCalendar {
 export type CalendarTarget = "own" | number;
 
 /** What reminders are allowed: `notify`, to show; `exact`, to come on time; and whether the reminder
- * card is on and allowed to draw over other apps (`overlay`). */
+ * card is on and allowed to draw over other apps (`overlay`). On Android, whether their channel is turned
+ * down (`quiet`): no banner or no sound. */
 export interface ReminderSettings {
   notify: boolean;
   exact: boolean;
   card: boolean;
   overlay: boolean;
+  quiet?: boolean;
 }
 
 /** The app's own plugin, in `apps/android` and `apps/ios`; iOS has what it needs only

@@ -114,7 +114,7 @@ class NextWidget : GlanceAppWidget() {
 }
 
 /** Lower than this, a task takes a line, its folder left out: on most home screens, under three rows,
- * which the 4×2 the widget starts as is. */
+ * which the 4×2 the widget starts as is. So does it at any height with tasks in their folders' colours. */
 internal val COMPACT_BELOW = 260.dp
 
 /** Narrower than this, two cells on most phones, the title has the line to itself: what is to its
@@ -139,7 +139,7 @@ private fun Content(context: Context, shown: Shown) {
     val now = shown.now
     val look = shown.look
     val tiny = LocalSize.current.width < TINY_BELOW
-    val compact = tiny || LocalSize.current.height < COMPACT_BELOW
+    val compact = tiny || LocalSize.current.height < COMPACT_BELOW || LocalColors.current.byFolder
     val narrow = LocalSize.current.width < NARROW_BELOW
     Card {
         Header(look, "接下来", open(context, "nexttodo://home"), actionRunCallback<RefreshAction>(), actionStartActivity(Intent(context, QuickAddActivity::class.java)))
