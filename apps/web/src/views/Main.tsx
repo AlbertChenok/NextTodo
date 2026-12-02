@@ -10,6 +10,7 @@ import type { LogEntry } from "../api/types/LogEntry";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
+import { startLabel } from "../domain/dates";
 import { inPanel } from "../desktop";
 import { inCard } from "../mobile";
 import { type Session, SessionContext, useSession, useUndo } from "../session";
@@ -217,7 +218,13 @@ function concerning(entry: LogEntry, board: Board): { text: string; open: TaskId
 function describe(entry: LogEntry, board: Board): string {
   const tasks = entry.effects.filter((e) => e.kind === "task");
   const created = tasks.filter((e) => !e.before).map((e) => e.after!);
-  if (entry.actor === AI_ACTOR && created.length) return `AI 整理完成，添加了 ${created.length} 项`;
+  if (entry.actor === AI_ACTOR && created.length) {
+    // One with a start to come stays out of 接下来 and looks never added: say when it shows.
+    const later = created.filter((t) => board.notStarted(t));
+    const [t] = later;
+    if (created.length === 1 && t) return `AI 整理完成，添加了“${t.title}”，${startLabel(t.start!, t.start_time, new Date())}`;
+    return `AI 整理完成，添加了 ${created.length} 项${later.length ? `，其中 ${later.length} 项未到开始时间` : ""}`;
+  }
   if (created.length && created.length === tasks.length) {
     const folders = new Set(created.map((t) => t.folder_id));
     const [only] = folders;
