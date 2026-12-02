@@ -466,6 +466,18 @@ class NextTodoPlugin : Plugin() {
         call.resolve()
     }
 
+    /** Scans a QR code that starts with `prefix`: `text`, or nothing when the user went back. */
+    @PluginMethod
+    fun scanQr(call: PluginCall) {
+        startActivityForResult(call, Intent(context, ScanActivity::class.java).putExtra(ScanActivity.PREFIX, call.getString("prefix")), "scanned")
+    }
+
+    @ActivityCallback
+    private fun scanned(call: PluginCall?, result: ActivityResult) {
+        val text = result.data?.getStringExtra(ScanActivity.TEXT)
+        call?.resolve(if (text == null) JSObject() else JSObject().put("text", text))
+    }
+
     /** Asks where to save a backup, offering `name`, and writes it there: `saved`, the file's name, or
      * nothing when the user cancelled. Through a file in the cache, which the server writes. */
     @PluginMethod

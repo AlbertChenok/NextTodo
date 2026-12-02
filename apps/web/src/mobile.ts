@@ -143,6 +143,8 @@ interface NextTodoPlugin {
   /** Ends the app's process and opens the app again; iOS, where an app cannot, stops local mode's
    * server and loads the page again (docs/ios.md#本机模式). */
   restart(): Promise<void>;
+  /** Scans a QR code that starts with `prefix`: its `text`, nothing when the user went back. */
+  scanQr(o: { prefix: string }): Promise<{ text?: string }>;
   /** Asks where to save a backup, offering `name`, and writes it there; `saved` is what the file is
    * called, nothing when the user cancelled. */
   backupLocal(o: { name: string }): Promise<{ saved?: string }>;

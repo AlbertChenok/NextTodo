@@ -21,6 +21,7 @@
 		066B713A211D988ED21141FE /* Server.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0622536230D4D1322FF0F3D5 /* Server.swift */; };
 		5AC67918AD5D9C589088A030 /* Changes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 746D1F5691265098258ACF36 /* Changes.swift */; };
 		98B243D14D75706F920257B6 /* Reminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60A13AE1029F2E993300F1A5 /* Reminders.swift */; };
+		7C31A3067EE2AB1C78AA0EF5 /* ScanViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D415FF8CDA3DBAA6ED92ED80 /* ScanViewController.swift */; };
 		687E84DDC5268C8A1AED7316 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 792A07963EE22D7A336BEFE5 /* MainViewController.swift */; };
 		9B78001300769A0233733ADA /* NextTodoPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC194B19CF61D2196583B273 /* NextTodoPlugin.swift */; };
 /* End PBXBuildFile section */
@@ -42,6 +43,7 @@
 		0622536230D4D1322FF0F3D5 /* Server.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Server.swift; sourceTree = "<group>"; };
 		746D1F5691265098258ACF36 /* Changes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Changes.swift; sourceTree = "<group>"; };
 		60A13AE1029F2E993300F1A5 /* Reminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Reminders.swift; sourceTree = "<group>"; };
+		D415FF8CDA3DBAA6ED92ED80 /* ScanViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanViewController.swift; sourceTree = "<group>"; };
 		792A07963EE22D7A336BEFE5 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
 		DC194B19CF61D2196583B273 /* NextTodoPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextTodoPlugin.swift; sourceTree = "<group>"; };
 		2B0FA645BFB85416968807A9 /* NextTodo-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NextTodo-Bridging-Header.h; sourceTree = "<group>"; };
@@ -85,6 +87,7 @@
 				0622536230D4D1322FF0F3D5 /* Server.swift */,
 				746D1F5691265098258ACF36 /* Changes.swift */,
 				60A13AE1029F2E993300F1A5 /* Reminders.swift */,
+				D415FF8CDA3DBAA6ED92ED80 /* ScanViewController.swift */,
 				792A07963EE22D7A336BEFE5 /* MainViewController.swift */,
 				DC194B19CF61D2196583B273 /* NextTodoPlugin.swift */,
 				2B0FA645BFB85416968807A9 /* NextTodo-Bridging-Header.h */,
@@ -207,6 +210,7 @@
 				066B713A211D988ED21141FE /* Server.swift in Sources */,
 				5AC67918AD5D9C589088A030 /* Changes.swift in Sources */,
 				98B243D14D75706F920257B6 /* Reminders.swift in Sources */,
+				7C31A3067EE2AB1C78AA0EF5 /* ScanViewController.swift in Sources */,
 				687E84DDC5268C8A1AED7316 /* MainViewController.swift in Sources */,
 				9B78001300769A0233733ADA /* NextTodoPlugin.swift in Sources */,
 			);

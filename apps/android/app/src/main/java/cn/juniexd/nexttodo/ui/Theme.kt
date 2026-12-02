@@ -16,10 +16,9 @@ import cn.juniexd.nexttodo.widget.Widget
 val LocalPalette = staticCompositionLocalOf { Palette.light }
 
 /** The app's colours in Material 3's roles, of its theme colour as it last handed it to the widgets, light
- * or dark as the system is: the native parts can't read whether the app is light or dark. */
+ * or dark as the system is, the native parts can't read whether the app is; `dark` on a dark screen. */
 @Composable
-fun NextTodoTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun NextTodoTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val context = LocalContext.current
     val p = remember(context) { Widget.palettes(context) }.onto(!dark)
     val colors = if (dark) {

@@ -68,6 +68,12 @@
             </intent-filter>
         </service>
 
+        <!-- Scanning the QR code a desktop shows to pair with: docs/android.md#扫码连接. -->
+        <activity
+            android:name=".ScanActivity"
+            android:exported="false"
+            android:theme="@style/AppTheme.NoActionBar" />
+
         <!-- Restarts the app from a process of its own: Restart.kt. -->
         <activity
             android:name=".Restart"
@@ -187,4 +193,7 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Scanning a QR code to pair with a desktop: docs/android.md#扫码连接. Not needed to install. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 </manifest>

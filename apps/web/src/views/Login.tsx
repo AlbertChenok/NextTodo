@@ -1,4 +1,4 @@
-import { ChevronRight, Cloud, MonitorSmartphone } from "lucide-react";
+import { ChevronRight, Cloud, MonitorSmartphone, ScanQrCode } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { NextTodo } from "../mobile";
 import { ApiError, FOREIGN, api, deviceName, keepSession, native, phoneApp, serverUrl, setServer } from "../api/http";
@@ -24,12 +24,12 @@ export function Login({
   notice?: string;
 }) {
   const invite = new URLSearchParams(location.search).get("invite") ?? "";
-  const [mode, setMode] = useState<"login" | "register" | "setup" | "pair">(invite ? "register" : "login");
+  const [mode, setMode] = useState<Mode>(invite ? "register" : "login");
   // Served by a desktop that other devices connect to (docs/local/lan.md), where only its code signs in.
   const [paired, setPaired] = useState(false);
   // The app opened for the first time asks how it is to be used; the form is for a server.
   const [choosing, setChoosing] = useState(native && !serverUrl() && !invite && !notice);
-  const [form, setForm] = useState({ server: serverUrl(), invite, code: "", username: "", display_name: "", password: "" });
+  const [form, setForm] = useState<Form>({ server: serverUrl(), invite, code: "", username: "", display_name: "", password: "" });
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const { confirm } = useFeedback();
@@ -54,10 +54,13 @@ export function Login({
 
   // The fields shown, each to be filled in, as `field` puts them on the page.
   const asked: [keyof typeof form, string][] = [];
-  const submit = async (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const empty = asked.find(([key]) => !form[key]);
     if (empty) return setError({ message: `请填写${empty[1]}`, field: empty[0] });
+    void signIn(mode, form);
+  };
+  const signIn = async (mode: Mode, form: Form) => {
     setBusy(true);
     try {
       if (native) setServer(form.server);
@@ -91,6 +94,34 @@ export function Login({
       }
       setBusy(false);
     }
+  };
+
+  // A desktop's QR code (docs/local/lan.md#配对): the first of its addresses that answers as one, the
+  // local network's before an overlay network's.
+  const scan = async () => {
+    const { text } = await NextTodo.scanQr({ prefix: PAIR_LINK });
+    if (!text) return;
+    const link = new URLSearchParams(text.slice(PAIR_LINK.length));
+    const [code, servers] = [link.get("code") ?? "", link.getAll("server")];
+    setMode("pair");
+    setError(null);
+    setBusy(true);
+    for (const server of servers) {
+      setServer(server);
+      try {
+        // Another program there may answer with nothing.
+        if (!(await api<SetupNeeded | undefined>("GET", "/auth/setup", undefined, REACH_MS))?.pairing) continue;
+      } catch (e) {
+        if (!(e instanceof ApiError)) throw e;
+        continue;
+      }
+      const scanned = { ...form, server, code };
+      setForm(scanned);
+      return signIn("pair", scanned);
+    }
+    setForm({ ...form, server: servers[0] ?? "", code });
+    setError({ message: "无法连接这台电脑，请确认手机和电脑在同一网络", field: "server" });
+    setBusy(false);
   };
 
   const enterLocal = async () => {
@@ -156,7 +187,7 @@ export function Login({
             "服务器地址",
             // Not changed while it answers: what it says is of this address.
             { autoComplete: "url", autoCapitalize: "none", inputMode: "url", placeholder: "todo.example.com", readOnly: busy },
-            <Help to="server">如何部署</Help>,
+            mode === "pair" ? undefined : <Help to="server">如何部署</Help>,
           )}
         {mode === "register" && field("invite", "邀请码", { autoComplete: "off" })}
         {mode === "setup" && field(
@@ -179,6 +210,13 @@ export function Login({
         <button className="filled-btn" disabled={busy}>
           {mode === "setup" ? "创建并登录" : ACT[mode]}
         </button>
+        {/* The phones' apps have a QR scanner. */}
+        {phoneApp && mode !== "setup" && (
+          <button type="button" className="tonal-btn" disabled={busy} onClick={() => void scan()}>
+            <Icon of={ScanQrCode} size={20} />
+            扫码连接
+          </button>
+        )}
         {native && (
           <div className="login-local">
             <button type="button" className="text-btn" disabled={busy} onClick={enterLocal}>
@@ -192,13 +230,22 @@ export function Login({
   );
 }
 
+type Mode = "login" | "register" | "setup" | "pair";
+type Form = { server: string; invite: string; code: string; username: string; display_name: string; password: string };
+
 const ACT = { login: "登录", register: "注册", setup: "创建管理员", pair: "连接" };
 
+/** What a desktop's QR code to pair with holds, its code and addresses after (`pairing_code` in
+ * apps/desktop/src-tauri/src/lan.rs). */
+const PAIR_LINK = "nexttodo://connect?";
+/** How long an address in it may take to answer: on another network, it never does. */
+const REACH_MS = 4000;
+
 /** What the server said. In the apps, an answer that isn't NextTodo's to a sign-in is often from a
- * drive's WebDAV address meant for 借网盘同步, but may be a proxy's or a redirect's, so it doesn't say
- * which; a proxy whose NextTodo is down says 502–504. */
+ * drive's WebDAV address meant for 借网盘同步, but may be a proxy's, a redirect's or a website's, so it
+ * doesn't say which; a proxy whose NextTodo is down says 502–504. */
 function apiError(e: ApiError): { message: string; field?: string } {
-  if (native && e.code === FOREIGN && e.status >= 400 && (e.status < 502 || e.status > 504))
+  if (native && e.code === FOREIGN && (e.status < 502 || e.status > 504))
     return { message: `该地址没有正常回应登录（HTTP ${e.status}），请检查服务器地址。借网盘同步无须登录，请选择下方的“在本机使用”`, field: "server" };
   return { message: e.message, field: e.field };
 }

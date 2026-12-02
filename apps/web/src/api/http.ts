@@ -246,17 +246,24 @@ export async function api<T>(method: string, path: string, body?: unknown, timeo
     // Answered, the request is not aborted: the desktop app's HTTP plugin would cancel it again.
     clearTimeout(timer);
   }
-  // 202 and 204 come without a body.
-  if (res.ok) return (text ? JSON.parse(text) : undefined) as T;
+  if (res.ok) {
+    // 202 and 204 come without a body. Not JSON, it is another program's page: a router's, say.
+    try {
+      return (text ? JSON.parse(text) : undefined) as T;
+    } catch {
+      throw new ApiError(res.status, FOREIGN, `服务器的回应无法识别（HTTP ${res.status}），请检查服务器地址`);
+    }
+  }
   const error = parseError(text);
   const field = (error.details as { field?: string } | undefined)?.field;
   throw new ApiError(res.status, error.code ?? FOREIGN, error.message ?? `服务器错误（${res.status}），请稍后重试`, field);
 }
 
-/** The server's error, or nothing when a proxy in between answers with a page of its own. */
+/** The server's error, or nothing when a proxy in between answers with a page of its own, or another
+ * program with JSON of its own, `null` say. */
 function parseError(text: string): Partial<ErrorBody> {
   try {
-    return JSON.parse(text);
+    return JSON.parse(text) ?? {};
   } catch {
     return {};
   }

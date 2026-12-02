@@ -92,6 +92,10 @@ dependencies {
     implementation "androidx.compose.material3:material3"
     implementation "androidx.activity:activity-compose:$androidxActivityVersion"
     implementation "androidx.work:work-runtime-ktx:$workVersion"
+    // Scanning the QR code a desktop shows to pair with (docs/android.md#扫码连接).
+    implementation "androidx.camera:camera-camera2:$cameraxVersion"
+    implementation "androidx.camera:camera-view:$cameraxVersion"
+    implementation "com.google.zxing:core:$zxingVersion"
     implementation project(':capacitor-android')
     implementation project(':capacitor-cordova-android-plugins')
 }

@@ -25,6 +25,10 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 - 状态栏的文字颜色随 App 里选的主题变（Capacitor 的 `SystemBars`，`theme.ts`），否则 App 选了深色、系统是浅色时，状态栏会是深色底上的深色字。
 - 启动画面是 Android 启动画面的绿色，中间是 88pt 的标志；图标和启动画面的标志由 `apps/web/scripts/icons.js` 生成，见[界面](ui.md#产品图标)。
 
+## 扫码连接
+
+和 [Android](android.md#扫码连接) 相同，扫码页是原生的 `ScanViewController`：AVFoundation 识别二维码（`AVCaptureMetadataOutput`），取景画面随屏幕转向。相机权限的说明是“拍照后加为事项的附件，或扫码连接电脑”。拒绝后扫码页同样写“无法使用相机”和“打开设置”，没有相机时（模拟器）只写“无法使用相机”；在系统设置里改了相机权限，iOS 会结束 App，回来时重新打开。
+
 ## 提醒
 
 网页算出提醒，交给原生排定，和 [Android](android/reminders.md) 相同：同样的时机、同样的列表（`setReminders`）。不同在于到点由系统弹出，App 不用运行，原生不用闹钟：

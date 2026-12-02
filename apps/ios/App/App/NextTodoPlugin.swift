@@ -25,7 +25,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     public let pluginMethods: [CAPPluginMethod] = [
         "setReminders", "clearReminders", "reminderSettings", "allowNotifications", "signIn", "takeChanges", "forgetChanges",
         "openAppSettings", "appInfo", "openLocal", "startLocal", "setLocalMode", "restart", "backupLocal", "prepareRestore",
-        "commitRestore", "writeAttachment", "openAttachment", "saveAttachment",
+        "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
     /// In the temporary directory, the attachments' files written to be opened or saved.
@@ -153,6 +153,15 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
             Local.stop()
             call.resolve()
             DispatchQueue.main.async { page?.loadWebView() }
+        }
+    }
+
+    /// Scans a QR code that starts with `prefix`: `text`, or nothing when the user closed the scanner.
+    @objc func scanQr(_ call: CAPPluginCall) {
+        let prefix = call.getString("prefix")!
+        DispatchQueue.main.async {
+            let scan = ScanViewController(prefix: prefix) { text in call.resolve(text.map { ["text": $0] } ?? [:]) }
+            self.bridge?.viewController?.present(scan, animated: true)
         }
     }
 
