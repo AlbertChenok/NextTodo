@@ -24,6 +24,7 @@ docker compose exec nexttodo /nexttodo-server create-admin <用户名>
   - 服务端在容器里，`127.0.0.1` 是容器自己：同一台机器上的 Ollama，地址要填这台机器的局域网 IP，并让 Ollama 只监听这个地址（`OLLAMA_HOST=<局域网 IP>`）。Ollama 没有密码，不能监听公网地址。
 - `create-admin` 会让你输两次密码。其他人用邀请码注册：管理员在设置“服务器”的“邀请注册”一组里生成邀请码或复制邀请链接。
 - 有人忘了密码（包括管理员自己）：运行 `docker compose exec nexttodo /nexttodo-server reset-password <用户名>`，同样输两次新密码。这个账号已登录的设备都要重新登录，API 令牌照常能用。在设置里升级过、镜像还是旧的，旧的服务端认不出这个命令，先按[升级](#升级)里的命令拉取新镜像。
+- 用 Portainer 这类界面部署、没有 compose 目录的，把这两个命令里的 `docker compose exec nexttodo` 换成 `docker exec -it <容器名>`。少了 `-it` 无法输入密码。
 
 ## 反向代理
 

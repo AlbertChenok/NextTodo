@@ -175,11 +175,13 @@ fn lock(data: &Path, alone: bool) -> anyhow::Result<File> {
     }
 }
 
-/// Asks twice on a terminal; reads one line when the password is piped in (scripts, `docker exec` without `-t`).
+/// Asks twice on a terminal; reads one line when the password is piped in (scripts, `docker exec -i`).
 fn read_password() -> anyhow::Result<String> {
     if !std::io::stdin().is_terminal() {
         let mut line = String::new();
-        std::io::stdin().read_line(&mut line)?;
+        if std::io::stdin().read_line(&mut line)? == 0 {
+            anyhow::bail!("未读到密码：在终端里用 docker exec 运行时须加 -it");
+        }
         return Ok(line.trim_end_matches(['\r', '\n']).to_owned());
     }
     let password = rpassword::prompt_password("密码：")?;

@@ -161,6 +161,12 @@ HTTP 不加密：同一网络里的人能看到你的密码和待办，也能篡
 docker compose exec nexttodo /nexttodo-server create-admin admin
 ```
 
+用 Portainer 或 NAS 的容器界面部署、没有 `nexttodo` 目录的，改用 `docker exec -it` 加容器名（用 `docker ps` 查看，比如 `nexttodo-nexttodo-1`）。`-it` 不能少，少了无法输入密码。下面的 `reset-password` 也这样运行。
+
+```sh
+docker exec -it nexttodo-nexttodo-1 /nexttodo-server create-admin admin
+```
+
 然后在 App 里点“连接服务器”，服务器地址填浏览器里打开的那个地址（如 `todo.example.com`），再填用户名和密码登录。[直接用 HTTP](#http) 的，局域网地址可以不写 `http://`，公网地址要写上。浏览器里打开这个地址就是网页版。
 
 谁忘了密码（包括管理员自己），在 `nexttodo` 目录里运行下面的命令，把 `admin` 换成那个人的用户名，再按提示输入两次新密码。这个账号的设备都要用新密码重新登录，API 令牌不受影响。
