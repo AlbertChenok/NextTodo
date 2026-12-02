@@ -36,15 +36,15 @@
 
 ### tokens
 
-会话和 API 令牌放在同一张表。
+会话、API 令牌和[日历订阅](design/ical.md)的链接放在同一张表。
 
 | 列 | 类型 | 说明 |
 |---|---|---|
 | id | TEXT PK | |
 | user_id | TEXT → users | |
-| kind | TEXT | `session`（登录设备）或 `api`（给 agent 和命令行） |
-| name | TEXT | 设备名或令牌名，用作改动来源的显示名 |
-| scope | TEXT | `read` 或 `write`；会话总是 `write` |
+| kind | TEXT | `session`（登录设备）、`api`（给 agent 和命令行）或 `calendar`（日历订阅的链接，只能取日历） |
+| name | TEXT | 设备名、令牌名或链接的名字；令牌名用作改动来源的显示名 |
+| scope | TEXT | `read` 或 `write`；会话总是 `write`，日历订阅总是 `read` |
 | secret_hash | BLOB UNIQUE | 令牌明文的 SHA-256 |
 | created_at / last_used_at | INTEGER | |
 

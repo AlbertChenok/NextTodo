@@ -26,9 +26,10 @@
 | PATCH | `/me` | 改显示名：`{display_name}` → 用户 |
 | POST | `/auth/password` | 改密码：`{old_password, new_password}`；只能用会话，成功后注销这个用户的其他会话 |
 | POST | `/auth/verify` | 核对密码：`{password}`，对了返回 204，不对返回 400；只能用会话。[隐私锁](design.md#隐私锁)用账号密码解锁时用 |
-| GET | `/tokens` | 当前用户的会话和 API 令牌（不含明文）。令牌、邀请码和升级只能用会话管理，API 令牌调用返回 403 |
+| GET | `/tokens` | 当前用户的会话、API 令牌和[日历订阅](design/ical.md)的链接（不含明文），`kind` 分别是 `session`、`api`、`calendar`。令牌、邀请码和升级只能用会话管理，API 令牌调用返回 403 |
 | POST | `/tokens` | 生成 API 令牌：`{name, scope}` → `{token, secret}` |
-| DELETE | `/tokens/{id}` | 注销会话或删除令牌 |
+| POST | `/tokens/calendar` | 生成日历订阅的链接：`{name}` → `{token, secret}`，链接是 `/api/v1/calendar/<secret>.ics` |
+| DELETE | `/tokens/{id}` | 注销会话、删除令牌或停用日历订阅的链接 |
 | GET | `/invites` | 管理员：自己生成的邀请码 |
 | POST | `/invites` | 管理员：生成一个邀请码 |
 | GET | `/admin/upgrade` | 管理员：[在设置里升级](deploy.md#在设置里升级)的状态 `{state, …}`。`state` 是 `idle`；`downloading`，带 `version`、`received`、`total`（字节数）；`switching`，带 `version`；`failed`，带 `version` 和给用户看的 `message`；不能这样升级的（开发版）是 `unsupported` |
@@ -43,6 +44,7 @@
 | POST | `/import` | 把上传了的备份加进这个账号：`{id, database, files}` → `{tasks, folders, batch}`，加了几个事项、几个文件夹，和批次序号。`id` 是客户端生成的改动 ID，重发不会导入两次，撤销也用它。见[导入](local/backup.md#导入)；只读令牌返回 403，本机模式没有 |
 | GET | `/settings` | 服务器的设置：`{compress_images}`，是否在上传前[压缩图片](design/attachments.md) |
 | PUT | `/settings` | 管理员改服务器的设置，本机模式下是本机用户：`{compress_images}` → 设置；只能用会话 |
+| GET | `/calendar/<secret>.ics` | 不用登录，凭路径里的密钥：[日历订阅](design/ical.md)的 iCalendar 文件；密钥不对或已停用时 401 |
 | GET | `/tools` | 工具列表，见 [agent 接入](agent.md#工具接口) |
 | POST | `/tools/{name}` | 调用一个工具 |
 | | `/ai/…` | AI 整理的服务商、配置和测试，见 [AI 整理](ai.md#接口) |

@@ -10,6 +10,7 @@ pub mod db;
 pub mod drive;
 pub mod error;
 pub mod files;
+pub mod ical;
 pub mod local;
 pub mod mcp;
 pub mod mutate;
@@ -149,6 +150,7 @@ pub fn app(state: AppState) -> Router {
         .route("/auth/password", post(auth::change_password))
         .route("/auth/verify", post(auth::verify))
         .route("/tokens", get(auth::list_tokens).post(auth::create_token))
+        .route("/tokens/calendar", post(auth::create_calendar_token))
         .route("/tokens/{id}", delete(auth::delete_token))
         .route("/invites", get(auth::list_invites).post(auth::create_invite))
         .route("/admin/upgrade", get(upgrade::status).post(upgrade::start))
@@ -157,6 +159,7 @@ pub fn app(state: AppState) -> Router {
         .route("/mutations", post(sync::mutate))
         .route("/sync", get(ws::sync))
         .route("/tools", get(tools::list_tools))
+        .route("/calendar/{file}", get(ical::feed))
         .route("/files/{id}", get(attachments::get_file).put(attachments::put_file).layer(page_cors()))
         .route("/export", get(transfer::export).layer(page_cors()))
         .route("/import", post(transfer::import))
@@ -175,7 +178,13 @@ pub fn app(state: AppState) -> Router {
     let mcp = Router::new()
         .route_service("/mcp", mcp::service(state.clone()))
         .route_layer(middleware::from_fn_with_state(state.clone(), mcp::authenticate));
-    Router::new().nest("/api/v1", api).merge(mcp).layer(CompressionLayer::new()).layer(TraceLayer::new_for_http()).with_state(state)
+    // Not the calendar's path, which is its secret (docs/design/ical.md).
+    let trace = TraceLayer::new_for_http().make_span_with(|req: &Request| {
+        let path = req.uri().path();
+        let path = if path.starts_with("/api/v1/calendar/") { "/api/v1/calendar/…" } else { path };
+        tracing::debug_span!("request", method = %req.method(), path)
+    });
+    Router::new().nest("/api/v1", api).merge(mcp).layer(CompressionLayer::new()).layer(trace).with_state(state)
 }
 
 /// Lets the apps' pages, at `https://localhost` on Android and `capacitor://localhost` on iOS, call the

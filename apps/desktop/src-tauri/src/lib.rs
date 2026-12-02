@@ -44,10 +44,10 @@ fn show(app: &AppHandle) {
 }
 
 /// Links that would open a new window, like those in descriptions, open in the default browser or
-/// mail app instead.
+/// mail app instead; `webcal:` ones in the calendar app, to subscribe to (docs/design/ical.md).
 fn links<R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) -> WebviewWindowBuilder<'_, R, M> {
     builder.on_new_window(|url, _| {
-        if matches!(url.scheme(), "http" | "https" | "mailto") {
+        if matches!(url.scheme(), "http" | "https" | "mailto" | "webcal") {
             // Nothing to do about a link the system won't open.
             let _ = open::that_detached(url.as_str());
         }

@@ -1,6 +1,6 @@
 # NextTodo 总体设计
 
-这里写整体的设计和各处共用的规则；下面这些另有单独的一篇：[开始、截止和提醒](design/dates.md)、[重复、农历和放假](design/repeat.md)、[附件](design/attachments.md)、[共享](design/sharing.md)、[改动记录和撤销](design/history.md)、[App 更新](design/updates.md)。
+这里写整体的设计和各处共用的规则；下面这些另有单独的一篇：[开始、截止和提醒](design/dates.md)、[重复、农历和放假](design/repeat.md)、[附件](design/attachments.md)、[共享](design/sharing.md)、[改动记录和撤销](design/history.md)、[App 更新](design/updates.md)、[日历订阅](design/ical.md)。
 
 ## 定位
 
@@ -143,6 +143,7 @@
 - 完成了几项：那天列出的完成的事项和完成记录一共几项。热力图分 4 档：1 项、2–3 项、4–6 项、7 项及以上。
 - 都在设备上算，离线也能看。以后的每一次按重复的规则从现在的截止日期往后推，推到看的那个月为止，设了重复到的到那天为止；“从完成那天算”的按每次都在截止那天完成来推。和[排序](#排序)一样，核心库和网页端各算一份，用同一套测试数据校验。
 - Android 另有[日程小组件](android/widgets.md#日程)，列出今天起 7 天的；agent 用 [`agenda`](agent.md#工具) 看同样的内容。
+- 可以用链接[订阅](design/ical.md)到别的日历 App 里看（iPhone 和 Mac 的日历、Google 日历、Outlook 等），只读。
 
 ### 文件夹
 
@@ -328,7 +329,7 @@ React 单页应用，可以安装成 PWA。第一版网页不做提醒。
 
 ### 哈希用途
 
-只用在这几处：密码用 Argon2id；令牌在数据库里存 SHA-256；前端构建产物的文件名带内容哈希（Vite 默认行为，用于长期缓存）；在设置里升级服务端时，按 SHA-256 摘要校验下载的镜像清单和镜像层（OCI 镜像的标准做法，`docker pull` 也这样校验）；[借网盘同步](local/drive.md)用 S3 时，请求按 S3 的规定签名（AWS 签名第 4 版，HMAC-SHA256），用七牛云时上传凭证按七牛的规定签名（HMAC-SHA1）；[隐私锁](#隐私锁)的 PIN 和恢复码在本机只存 PBKDF2-HMAC-SHA256 的结果（60 万次，每台设备一个随机的盐，用浏览器的 Web Crypto）。
+只用在这几处：密码用 Argon2id；令牌（包括[日历订阅](design/ical.md)链接里的密钥）在数据库里存 SHA-256；前端构建产物的文件名带内容哈希（Vite 默认行为，用于长期缓存）；在设置里升级服务端时，按 SHA-256 摘要校验下载的镜像清单和镜像层（OCI 镜像的标准做法，`docker pull` 也这样校验）；[借网盘同步](local/drive.md)用 S3 时，请求按 S3 的规定签名（AWS 签名第 4 版，HMAC-SHA256），用七牛云时上传凭证按七牛的规定签名（HMAC-SHA1）；[隐私锁](#隐私锁)的 PIN 和恢复码在本机只存 PBKDF2-HMAC-SHA256 的结果（60 万次，每台设备一个随机的盐，用浏览器的 Web Crypto）。
 
 ## 部署
 

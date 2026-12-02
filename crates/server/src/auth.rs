@@ -108,6 +108,7 @@ field!(Password, |s| if (8..=128).contains(&s.chars().count()) { Ok(s) } else { 
 field!(DisplayName, |s| line(s, "显示名", 50));
 field!(DeviceName, |s| line(s, "设备名", 100));
 field!(TokenName, |s| line(s, "令牌名", 50));
+field!(LinkName, |s| line(s, "名字", 50));
 
 macro_rules! sql_enum {
     ($name:ident { $($variant:ident = $text:literal),* }) => {
@@ -131,7 +132,8 @@ macro_rules! sql_enum {
 }
 
 sql_enum!(Scope { Read = "read", Write = "write" });
-sql_enum!(TokenKind { Session = "session", Api = "api" });
+// `Calendar` tokens only read the calendar to subscribe to (docs/design/ical.md), with no other API.
+sql_enum!(TokenKind { Session = "session", Api = "api", Calendar = "calendar" });
 
 /// The authenticated caller.
 #[derive(Clone)]
@@ -200,8 +202,8 @@ pub async fn authenticate(state: &AppState, secret: String) -> Result<Auth, ApiE
             let (auth, last_used): (Auth, Option<i64>) = c
                 .query_row(
                     "SELECT t.id, t.user_id, t.kind, t.scope, t.name, u.is_admin, t.last_used_at
-                         FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.secret_hash = ?1",
-                    [secret_hash(&secret)],
+                         FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.secret_hash = ?1 AND t.kind != ?2",
+                    params![secret_hash(&secret), TokenKind::Calendar],
                     |r| {
                         let auth = Auth {
                             token_id: r.get(0)?,
@@ -216,12 +218,38 @@ pub async fn authenticate(state: &AppState, secret: String) -> Result<Auth, ApiE
                 )
                 .optional()?
                 .ok_or_else(|| ApiError::unauthenticated("登录已失效，请重新登录"))?;
-            if last_used.is_none_or(|t| now - t >= LAST_USED_RESOLUTION_MS) {
-                c.execute("UPDATE tokens SET last_used_at = ?1 WHERE id = ?2", params![now, auth.token_id])?;
-            }
+            used(c, &auth.token_id, last_used, now)?;
             Ok(auth)
         })
         .await
+}
+
+/// Whose calendar the secret of a `calendar` token reads.
+pub async fn calendar_user(state: &AppState, secret: String) -> Result<String, ApiError> {
+    let now = state.clock.now();
+    state
+        .db
+        .call(move |c| {
+            let (id, user, last_used): (String, String, Option<i64>) = c
+                .query_row(
+                    "SELECT id, user_id, last_used_at FROM tokens WHERE secret_hash = ?1 AND kind = ?2",
+                    params![secret_hash(&secret), TokenKind::Calendar],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?
+                .ok_or_else(|| ApiError::unauthenticated("订阅链接不对或已停用"))?;
+            used(c, &id, last_used, now)?;
+            Ok(user)
+        })
+        .await
+}
+
+/// Notes that token `id` was used `now`, last `last_used`: once a minute at most.
+fn used(c: &Connection, id: &str, last_used: Option<i64>, now: i64) -> rusqlite::Result<()> {
+    if last_used.is_none_or(|t| now - t >= LAST_USED_RESOLUTION_MS) {
+        c.execute("UPDATE tokens SET last_used_at = ?1 WHERE id = ?2", params![now, id])?;
+    }
+    Ok(())
 }
 
 #[derive(Serialize, TS)]
@@ -630,7 +658,27 @@ pub struct CreatedToken {
     secret: String,
 }
 
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct NewCalendarToken {
+    name: LinkName,
+}
+
 pub async fn create_token(State(st): State<AppState>, auth: Auth, Json(req): Json<NewToken>) -> Result<Json<CreatedToken>, ApiError> {
+    new_token(st, auth, TokenKind::Api, req.name.0, req.scope).await
+}
+
+/// A link to subscribe to the calendar with (docs/design/ical.md).
+pub async fn create_calendar_token(
+    State(st): State<AppState>,
+    auth: Auth,
+    Json(req): Json<NewCalendarToken>,
+) -> Result<Json<CreatedToken>, ApiError> {
+    new_token(st, auth, TokenKind::Calendar, req.name.0, Scope::Read).await
+}
+
+async fn new_token(st: AppState, auth: Auth, kind: TokenKind, name: String, scope: Scope) -> Result<Json<CreatedToken>, ApiError> {
     auth.require_session()?;
     let now = st.clock.now();
     st.db
@@ -638,17 +686,9 @@ pub async fn create_token(State(st): State<AppState>, auth: Auth, Json(req): Jso
             let (id, secret) = (Uuid::now_v7().to_string(), new_secret());
             c.execute(
                 "INSERT INTO tokens (id, user_id, kind, name, scope, secret_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![id, auth.user_id, TokenKind::Api, req.name.0, req.scope, secret_hash(&secret), now],
+                params![id, auth.user_id, kind, name, scope, secret_hash(&secret), now],
             )?;
-            let token = TokenInfo {
-                id,
-                kind: TokenKind::Api,
-                name: req.name.0,
-                scope: req.scope,
-                created_at: now,
-                last_used_at: None,
-                current: false,
-            };
+            let token = TokenInfo { id, kind, name, scope, created_at: now, last_used_at: None, current: false };
             Ok(CreatedToken { token, secret })
         })
         .await

@@ -13,6 +13,7 @@ import { About } from "./About";
 import { AiPage, useAiSummary } from "./AiSettings";
 import { NotificationSettings, SystemSettings } from "./Background";
 import { DesktopSystem } from "./DesktopSystem";
+import { CalendarLinks } from "./ical";
 import { RemindSettings } from "./RemindSettings";
 import { syncLine, useDriveSync } from "./DriveSync";
 import { LockPage } from "./Lock";
@@ -67,11 +68,13 @@ const icon = (section: Exclude<SettingsSection, "account">) => (section === "ser
 function useSections(): SettingsSection[][] {
   const { user } = useSession();
   const inLocal = local.inLocalMode();
+  const apps = app === "android" || app === "desktop";
   // Phones have a lock screen of their own (docs/design.md#隐私锁).
   const groups: SettingsSection[][] = [
     [inLocal ? "local" : "account", "log", ...(phoneApp ? [] : (["lock"] as const))],
-    // Only the apps run on a system to set things of: the web has the browser's.
-    ["appearance", "lists", "reminders", ...(app === "android" || app === "desktop" ? (["widget", "system"] as const) : [])],
+    // Widgets and the system's settings only in the apps, the web has the browser's; with a server, the
+    // calendar to subscribe to everywhere (docs/design/ical.md).
+    ["appearance", "lists", "reminders", ...(apps ? (["widget"] as const) : []), ...(apps || !inLocal ? (["system"] as const) : [])],
   ];
   groups.push(!inLocal || app === "desktop" ? ["ai", "agent"] : ["ai"]);
   // The server's own: its admin's, or in local mode the user's, who has it alone.
@@ -170,7 +173,12 @@ export function SettingsPage({ section, onSignOut }: { section: SettingsSection;
       </>
     ),
     widget: () => <WidgetSettings />,
-    system: () => (app === "android" ? <SystemSettings /> : <DesktopSystem />),
+    system: () => (
+      <>
+        {!local.inLocalMode() && <CalendarLinks />}
+        {app === "android" ? <SystemSettings /> : app === "desktop" && <DesktopSystem />}
+      </>
+    ),
     ai: () => <AiPage />,
     agent: () => <Agent />,
     server: () => <ServerPage />,

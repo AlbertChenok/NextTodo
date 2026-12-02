@@ -18,9 +18,12 @@ export function useTokens(kind: TokenInfo["kind"], failed: (e: unknown) => void)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loads once when opened
   }, []);
   const revoke = async (t: TokenInfo) => {
-    const what = t.kind === "session" ? "退出该设备" : `删除令牌“${t.name}”`;
-    const body = t.kind === "session" ? `“${t.name}”将需要重新登录。` : "使用此令牌的 agent 和命令行将立即失去访问权限。";
-    if (!(await confirm({ title: `${what}？`, body, ok: t.kind === "session" ? "退出" : "删除", danger: true }))) return;
+    const [title, body, ok] = {
+      session: ["退出该设备", `“${t.name}”将需要重新登录。`, "退出"],
+      api: [`删除令牌“${t.name}”`, "使用此令牌的 agent 和命令行将立即失去访问权限。", "删除"],
+      calendar: [`停用订阅链接“${t.name}”`, "用此链接订阅的日历将不再更新。", "停用"],
+    }[t.kind];
+    if (!(await confirm({ title: `${title}？`, body, ok, danger: true }))) return;
     await api("DELETE", `/tokens/${t.id}`).then(load, failed);
   };
   return { tokens, load, revoke };

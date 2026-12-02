@@ -79,3 +79,4 @@ export function checkNoteText(s: string): Checked {
 export const checkDisplayName = (s: string) => line(s, "显示名", 50);
 
 export const checkTokenName = (s: string) => line(s, "令牌名", 50);
+export const checkLinkName = (s: string) => line(s, "名字", 50);

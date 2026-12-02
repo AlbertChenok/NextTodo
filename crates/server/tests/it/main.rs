@@ -7,6 +7,7 @@ mod ai;
 mod api;
 mod apply;
 mod attachments;
+mod ical;
 mod local;
 mod share;
 mod snapshot;
