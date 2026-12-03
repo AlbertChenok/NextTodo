@@ -19,7 +19,7 @@ use crate::error::ApiError;
 use crate::{AppState, app, db, start};
 
 const USERNAME: &str = "local";
-const DISPLAY_NAME: &str = "本机";
+const DISPLAY_NAME: &str = "我";
 /// The app's session's name: to the devices that connect to it, the one they connect to.
 const SESSION: &str = "主机";
 

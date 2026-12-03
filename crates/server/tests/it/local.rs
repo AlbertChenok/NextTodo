@@ -73,7 +73,7 @@ async fn a_new_device_gets_a_local_user_who_never_signs_in() {
     assert_eq!(status, 200);
     assert_eq!(
         me,
-        json!({ "id": local.user, "username": "local", "display_name": "本机", "is_admin": false, "local": true, "email": null, "email_reminders": false })
+        json!({ "id": local.user, "username": "local", "display_name": "我", "is_admin": false, "local": true, "email": null, "email_reminders": false })
     );
     for password in ["", "correct horse"] {
         let login = json!({ "username": "local", "password": password, "device": "浏览器" });
