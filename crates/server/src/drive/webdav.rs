@@ -16,7 +16,8 @@ pub(crate) struct WebDav {
     agent: ureq::Agent,
     /// The folder's address, ending in `/`.
     root: String,
-    authorization: String,
+    /// None for a drive anyone may use, with no user nor password given.
+    authorization: Option<String>,
 }
 
 impl WebDav {
@@ -28,7 +29,9 @@ impl WebDav {
             root.push_str(&encode(part));
         }
         root.push('/');
-        WebDav { agent: http::agent(), root, authorization: format!("Basic {}", BASE64.encode(format!("{user}:{password}"))) }
+        let authorization =
+            (!user.is_empty() || !password.is_empty()).then(|| format!("Basic {}", BASE64.encode(format!("{user}:{password}"))));
+        WebDav { agent: http::agent(), root, authorization }
     }
 
     fn url(&self, path: &str) -> String {
@@ -36,7 +39,10 @@ impl WebDav {
     }
 
     fn send(&self, method: &str, path: &str, headers: &[(&str, &str)], body: &[u8]) -> Result<Response<ureq::Body>, Failed> {
-        let mut req = Request::builder().method(method).uri(self.url(path)).header("Authorization", &self.authorization);
+        let mut req = Request::builder().method(method).uri(self.url(path));
+        if let Some(a) = &self.authorization {
+            req = req.header("Authorization", a);
+        }
         for (name, value) in headers {
             req = req.header(*name, *value);
         }
@@ -159,5 +165,32 @@ mod tests {
             WebDav::new("https://dav.example.com/dav/", "u", "p", "同步").url("g/"),
             "https://dav.example.com/dav/%E5%90%8C%E6%AD%A5/g/"
         );
+    }
+
+    #[test]
+    fn with_no_user_nor_password_it_asks_as_anyone() {
+        use std::io::{BufRead, BufReader, Write};
+        // Like IIS letting anyone in: credentials it doesn't know are refused.
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/dav/", server.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in server.incoming() {
+                let mut stream = stream.unwrap();
+                let signed = BufReader::new(&stream)
+                    .lines()
+                    .map(Result::unwrap)
+                    .take_while(|l| !l.is_empty())
+                    .any(|l| l.to_ascii_lowercase().starts_with("authorization:"));
+                let status = if signed { "401 Unauthorized" } else { "404 Not Found" };
+                write!(stream, "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").unwrap();
+            }
+        });
+        // Straight to it, whatever proxy the environment names.
+        let at = |user, password| WebDav {
+            agent: ureq::Agent::config_builder().proxy(None).http_status_as_error(false).build().into(),
+            ..WebDav::new(&url, user, password, "NextTodo")
+        };
+        assert!(matches!(at("", "").get("nexttodo.json"), Ok(None)));
+        assert!(at("u", "p").get("nexttodo.json").is_err());
     }
 }
