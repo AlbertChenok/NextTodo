@@ -22,11 +22,15 @@
 
             <!-- The widgets and reminders open a task, the home page or the calendar as
                  nexttodo://task/<id>, nexttodo://home, nexttodo://calendar; the quick add card
-                 another page as nexttodo://page/<path>. -->
+                 another page as nexttodo://page/<path>. nexttodo://add is the card's. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="nexttodo" />
+                <data android:host="task" />
+                <data android:host="home" />
+                <data android:host="calendar" />
+                <data android:host="page" />
             </intent-filter>
 
         </activity>
@@ -115,6 +119,28 @@
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
+            </intent-filter>
+            <!-- From tools that open links, with the text to add: nexttodo://add?text=… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="nexttodo" android:host="add" />
+            </intent-filter>
+        </activity>
+
+        <!-- The quick add card as a shortcut made the old way, by home screens and tools that only
+             know that: docs/android.md#快速添加小窗. -->
+        <activity
+            android:name=".QuickAddShortcut"
+            android:exported="true"
+            android:label="@string/quick_add"
+            android:icon="@drawable/ic_shortcut_add"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.CREATE_SHORTCUT" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
 

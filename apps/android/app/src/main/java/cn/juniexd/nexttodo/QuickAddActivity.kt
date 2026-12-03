@@ -66,20 +66,23 @@ class QuickAddActivity : BridgeActivity() {
     /** What another app shared, for the page to add, once: the text, with the subject first, a web
      * page's title say; the files, copied into the cache for the page to fetch, but for those larger
      * than `max` bytes and not of type `shrunk`, which is made smaller later; and, for one that could
-     * not be read, why. Null when nothing was shared, or it was taken already. */
+     * not be read, why. A link, `nexttodo://add?text=…`, gives its text alone. Null when nothing was
+     * shared, or it was taken already. */
     @Synchronized
     fun takeShared(max: Long, shrunk: String?): JSObject? {
-        val intent = intent.takeIf { it.action == Intent.ACTION_SEND || it.action == Intent.ACTION_SEND_MULTIPLE } ?: return null
+        val linked = intent.action == Intent.ACTION_VIEW && intent.data?.host == "add"
+        val intent = intent.takeIf { linked || it.action == Intent.ACTION_SEND || it.action == Intent.ACTION_SEND_MULTIPLE } ?: return null
         setIntent(Intent())
-        val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
+        val given = if (linked) listOf(intent.data?.getQueryParameter("text")) else listOf(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
+        val text = given.filterNotNull()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
             .joinToString("\n")
-        val uris = if (intent.action == Intent.ACTION_SEND) {
-            listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
-        } else {
-            IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+        val uris = when (intent.action) {
+            Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
+            Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+            else -> emptyList()
         }
         val dir = File(cacheDir, SHARED).apply { deleteRecursively() }
         val files = JSArray()

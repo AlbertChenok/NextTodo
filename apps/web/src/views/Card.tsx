@@ -62,8 +62,9 @@ export function Card() {
     void close(session, taking.promise, () => told.current).finally(() => (closing.current = false));
   }, [session, taking]);
 
-  // What another app shared joins what the bar has: the text, and the files staged. Shared text goes to
-  // AI organizing where it is set up, being a passage or a screenshot more often than a title.
+  // What another app shared, or a link gave (nexttodo://add?text=…), joins what the bar has: the text, and
+  // the files staged. Such text goes to AI organizing where it is set up, being a passage or a screenshot
+  // more often than a title.
   useEffect(() => {
     const user = session.user.id;
     const take = async () => {
