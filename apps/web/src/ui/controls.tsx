@@ -7,6 +7,7 @@ import { useBack } from "./back";
 import { useCopy } from "./clipboard";
 import { RootContext, Tip } from "./feedback";
 import { Icon } from "./icons";
+import { useTapOpens } from "./menu";
 import { tint } from "./tint";
 
 /** The round check box of a task, in `color`, its folder's, or the theme's: solid ring when ready, dashed
@@ -229,6 +230,7 @@ export function MultiSelect<T extends string>({
 }) {
   const root = useContext(RootContext);
   const [open, setOpen] = useState(false);
+  const tap = useTapOpens(() => setOpen(true));
   useBack("dialog", open ? () => setOpen(false) : null);
   const tick = (
     <DropdownMenu.ItemIndicator className="tick">
@@ -237,7 +239,7 @@ export function MultiSelect<T extends string>({
   );
   return (
     <DropdownMenu.Root open={open} onOpenChange={setOpen}>
-      <DropdownMenu.Trigger className={icon ? "row prop" : "row pick"} aria-label={label}>
+      <DropdownMenu.Trigger className={icon ? "row prop" : "row pick"} aria-label={label} {...tap.trigger}>
         <div className="row-inner">
           {icon && <Icon of={icon} />}
           <span className="row-name" aria-hidden>
@@ -248,7 +250,7 @@ export function MultiSelect<T extends string>({
         </div>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={root}>
-        <DropdownMenu.Content className="menu choose multi" align="end" sideOffset={4}>
+        <DropdownMenu.Content className="menu choose multi" align="end" sideOffset={4} {...tap.content}>
           <div className="menu-scroll">
             <DropdownMenu.CheckboxItem className="menu-item" checked={value.length === 0} onSelect={(e) => e.preventDefault()} onCheckedChange={() => onChange([])}>
               {none}

@@ -67,6 +67,30 @@ export function ContextMenu({ items, off, children }: { items: MenuItem[]; off?:
   );
 }
 
+/** Radix opens a menu as its button goes down. A finger's opens it, with `open`, once the tap is done,
+ * as the system's menus do: the press shows, and a scroll or a long press begun on it opens nothing. A
+ * click with no pointer behind it, from a screen reader say, opens it too. Props for the button and
+ * for the menu. */
+export function useTapOpens(open: () => void) {
+  // A finger come down on the button, to open the menu once the tap is done.
+  const tap = useRef(false);
+  return {
+    trigger: {
+      onPointerDown(e: React.PointerEvent) {
+        tap.current = e.pointerType !== "mouse";
+        if (tap.current) e.preventDefault();
+      },
+      onClick(e: React.MouseEvent) {
+        if (tap.current || !(e.nativeEvent as PointerEvent).pointerType) open();
+        tap.current = false;
+      },
+    },
+    // A tap on the button while the menu is open comes down outside it: it closes the menu, and its
+    // click opens nothing.
+    content: { onPointerDownOutside: () => (tap.current = false) },
+  };
+}
+
 /** A button opening a menu of `items`: by default a "…" one, which `label` names. */
 export function MenuButton({
   label,
@@ -83,23 +107,15 @@ export function MenuButton({
 }) {
   const root = useContext(RootContext);
   const [menu, setMenu] = useState(false);
-  // A finger come down on the button, to open the menu once the tap is done.
-  const tap = useRef(false);
+  const tap = useTapOpens(() => setMenu(true));
   useBack("dialog", menu ? () => setMenu(false) : null);
   const trigger = (
     <DropdownMenu.Trigger
       className={className}
-      // Radix opens the menu as the button goes down. A finger's opens it once the tap is done, as the
-      // system's menus do: the press shows, and a scroll or a long press begun on it opens nothing. A
-      // click with no pointer behind it, from a screen reader say, opens it too.
-      onPointerDown={(e) => {
-        tap.current = e.pointerType !== "mouse";
-        if (tap.current) e.preventDefault();
-      }}
+      onPointerDown={tap.trigger.onPointerDown}
       onClick={(e) => {
         e.stopPropagation();
-        if (tap.current || !(e.nativeEvent as PointerEvent).pointerType) setMenu(true);
-        tap.current = false;
+        tap.trigger.onClick(e);
       }}
     >
       {children}
@@ -113,9 +129,7 @@ export function MenuButton({
           className="menu"
           align={align}
           sideOffset={4}
-          // A tap on the button while the menu is open comes down outside it: it closes the menu, and
-          // its click opens nothing.
-          onPointerDownOutside={() => (tap.current = false)}
+          {...tap.content}
           // Rendered elsewhere, its clicks still reach what holds the button in React, such as a row
           // that opens on a click.
           onClick={(e) => e.stopPropagation()}

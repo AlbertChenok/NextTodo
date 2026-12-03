@@ -20,6 +20,7 @@ import { Seg, Switch } from "../ui/controls";
 import { forUser, RootContext, Tip, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
 import { Icon } from "../ui/icons";
+import { useTapOpens } from "../ui/menu";
 import { type DesktopLook, setDesktopLook, useDesktopLook } from "../widget";
 import { setZoom, useZoom } from "../zoom";
 import { useTimeGridOn } from "./calendar";
@@ -77,6 +78,8 @@ function DesktopWidget() {
   }, [snack]);
   const root = useContext(RootContext);
   const grid = useTimeGridOn();
+  const [menu, setMenu] = useState(false);
+  const tap = useTapOpens(() => setMenu(true));
   const add = (page: string) => void desktopWidget.add(page).catch((e: unknown) => snack(forUser("添加桌面小组件", e)));
   return (
     <>
@@ -85,15 +88,15 @@ function DesktopWidget() {
         {widgets?.labels.map((label) => (
           <DesktopWidgetRow key={label} label={label} />
         ))}
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger className="row" disabled={!widgets || widgets.full}>
+        <DropdownMenu.Root open={menu} onOpenChange={setMenu}>
+          <DropdownMenu.Trigger className="row" disabled={!widgets || widgets.full} {...tap.trigger}>
             <span className="row-inner">
               <Icon of={Plus} size={18} />
               <span className="row-name">添加小组件</span>
             </span>
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal container={root}>
-            <DropdownMenu.Content className="menu" align="start" sideOffset={4}>
+            <DropdownMenu.Content className="menu" align="start" sideOffset={4} {...tap.content}>
               {PAGES.filter((p) => grid || p.path !== "/calendar/time").map((p) => (
                 <DropdownMenu.Item key={p.path} className="menu-item" onSelect={() => add(p.path)}>
                   <Icon of={p.icon} />

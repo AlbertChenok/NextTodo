@@ -12,6 +12,7 @@ import { useConnection, useSession, useView } from "../session";
 import { forUser, RootContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
+import { useTapOpens } from "../ui/menu";
 import { BatchBar, BatchHead, useBatch } from "./batch";
 import { AgendaBody, CalendarBody, type CalendarView, useCalendarPick, useTimeGridOn } from "./calendar";
 import { useSyncNow } from "./DriveSync";
@@ -180,6 +181,8 @@ function Pages({ path }: { path: string }) {
   const root = useContext(RootContext);
   const { snack } = useFeedback();
   const grid = useTimeGridOn();
+  const [menu, setMenu] = useState(false);
+  const tap = useTapOpens(() => setMenu(true));
   const item = (to: string, icon: ReactNode, name: ReactNode, depth = 0) => (
     <DropdownMenu.Item key={to} className="menu-item" style={{ paddingLeft: 12 + depth * 16 }} onSelect={() => navigate(to)}>
       {icon}
@@ -205,15 +208,15 @@ function Pages({ path }: { path: string }) {
     if (widgetLabel) void desktopWidget.remove(widgetLabel).catch((e: unknown) => snack(forUser("移除桌面小组件", e)));
   };
   return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger className="panel-pages">
+    <DropdownMenu.Root open={menu} onOpenChange={setMenu}>
+      <DropdownMenu.Trigger className="panel-pages" {...tap.trigger}>
         <span className="truncate">
           <PanelPageName path={path} />
         </span>
         <Icon of={ChevronDown} size={18} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={root}>
-        <DropdownMenu.Content className="menu panel-menu" align="start" sideOffset={4}>
+        <DropdownMenu.Content className="menu panel-menu" align="start" sideOffset={4} {...tap.content}>
           {PAGES.filter((p) => grid || p.path !== "/calendar/time").map((p) => item(p.path, <Icon of={p.icon} />, p.name))}
           <DropdownMenu.Separator className="menu-sep" />
           {tree(null, 0)}
