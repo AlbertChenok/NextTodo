@@ -10,6 +10,8 @@ QQ 群里问得多的问题。每条先说结论，详细的步骤点链接去�
 |---|---|
 | Android 手机 | `NextTodo-android.apk` |
 | Windows 电脑 | `NextTodo-windows-x64-setup.exe` |
+| Linux 电脑（Ubuntu、Debian 等） | `NextTodo-linux-x64.deb` |
+| Linux 电脑（其他发行版） | `NextTodo-linux-x64.AppImage` |
 | Mac（Apple 芯片） | `NextTodo-macos-arm64.dmg` |
 | Mac（Intel 芯片） | `NextTodo-macos-x64.dmg` |
 | iPhone | 不直接下载，用 SideStore 安装，见 [iOS](./install#ios) |
@@ -26,7 +28,7 @@ QQ 群里问得多的问题。每条先说结论，详细的步骤点链接去�
 
 ### Linux 上能用吗？ {#linux}
 
-没有 Linux 的桌面 App。连接服务器时可以在浏览器里用[网页版](./install#网页版)。网页版不弹提醒，服务器配了发信邮箱的，可以打开[邮件提醒](./basics#email)，到点收邮件。发布页上的 `nexttodo-linux-x64` 是命令行。
+能。x86_64 的电脑有 deb 和 AppImage 两种安装包，见 [Linux](./install#linux)。ARM 的 Linux 电脑没有桌面 App，连接服务器时可以在浏览器里用[网页版](./install#网页版)。发布页上的 `nexttodo-linux-x64` 和 `nexttodo-linux-arm64` 是命令行，不是 App。
 
 ## 两种用法和同步
 

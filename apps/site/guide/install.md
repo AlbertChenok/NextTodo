@@ -1,6 +1,6 @@
 # 下载和安装
 
-NextTodo 有 Android、iOS、macOS 和 Windows App。连接自己的服务器时，也可以在浏览器里使用网页版。下面的下载链接总是最新版。
+NextTodo 有 Android、iOS、macOS、Windows 和 Linux App。连接自己的服务器时，也可以在浏览器里使用网页版。下面的下载链接总是最新版。
 
 ## Android
 
@@ -82,6 +82,33 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
 
 关掉窗口后，NextTodo 仍在任务栏右下角的托盘里，继续同步和提醒。点托盘图标弹出小窗，用法和 macOS 一样；想点托盘图标直接打开主窗口，在“设置 → 系统”里把“点击托盘图标”改成“打开主窗口”。右键托盘图标选“退出”才会退出。小窗快捷键同样在“设置 → 系统”里设。要开机时自动运行，在“设置 → 系统”里开启“登录时启动”。界面大小同样在“设置 → 外观”里调，桌面小组件同样在“设置 → 小组件”里添加。
 
+## Linux
+
+要求 x86_64。安装包有两种，选一种：
+
+- **deb**：Ubuntu 22.04、Debian 12 及更新的版本，以及基于它们的发行版。下载 [NextTodo-linux-x64.deb](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.deb)，在下载目录里打开终端，运行：
+
+  ```sh
+  sudo apt install ./NextTodo-linux-x64.deb
+  ```
+
+  装好后在应用列表里打开 NextTodo。卸载时运行 `sudo apt remove next-todo`。
+
+- **AppImage**：其他发行版，要求 glibc 2.35 及以上，2022 年以后发布的版本大多满足。下载 [NextTodo-linux-x64.AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage)，放到一个长期存放、路径里没有空格的目录（如 `~/Applications`），在那里打开终端，运行：
+
+  ```sh
+  chmod +x NextTodo-linux-x64.AppImage
+  ./NextTodo-linux-x64.AppImage
+  ```
+
+  以后双击它就能打开。它不用安装，删掉这个文件就是卸载。
+
+两种安装包选一种用：AppImage 自带的网页组件通常比系统的旧，用过 deb 再换成 AppImage，会读不了 deb 版留下的数据。
+
+然后[选择用法](./#modes)。
+
+关掉窗口后，NextTodo 仍在系统托盘里，继续同步和提醒。点托盘图标弹出菜单：“快速添加”弹出小窗，用法和 macOS 一样；“打开 NextTodo”回到主窗口；“退出”才会退出。Ubuntu 和 KDE 直接显示托盘图标；Fedora 等原版 GNOME 要先装“AppIndicator and KStatusNotifierItem Support”扩展，没装时再打开一次 NextTodo 也能回到主窗口。要开机时自动运行，在“设置 → 系统”里开启“登录时启动”；AppImage 换了位置的，从新位置打开后把它关掉再打开。界面大小同样在“设置 → 外观”里调。Linux 上没有小窗快捷键和桌面小组件。
+
 ## 网页版
 
 只在连接服务器时可用：用浏览器打开服务器的地址，登录即可。
@@ -94,6 +121,8 @@ Android 和电脑上的 App 会自己检查更新：
 
 - **连接服务器时**：App 从服务器获取更新，服务器升级后随之更新。Android 平时只更新界面部分，下次打开时生效，需要换安装包时会提示；电脑上在后台下载，提示“重启”后生效。
 - **在本机使用时**：App 从 GitHub 获取更新，有新版本时会提示：Android 每个新版本都要点“下载安装”换安装包，电脑上同样在后台下载、提示“重启”。
+
+Linux 上的 App 不管哪种用法，都从 GitHub 获取更新。deb 版点“重启”时会要求输入管理员密码来安装；AppImage 直接替换原来的文件，它所在的目录要有写入权限。
 
 iOS 的 App 不能自己更新：有新版本时会提示，到 SideStore 的“My Apps”页更新。
 

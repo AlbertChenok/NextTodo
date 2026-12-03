@@ -7,7 +7,7 @@
   <p>
     <a href="https://github.com/JunieXD/NextTodo/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/JunieXD/NextTodo?label=%E7%89%88%E6%9C%AC&color=2E8E6C"></a>
     <a href="LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-MIT-2E8E6C"></a>
-    <img alt="网页、Android、iOS、macOS、Windows" src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-%E7%BD%91%E9%A1%B5%20%C2%B7%20Android%20%C2%B7%20iOS%20%C2%B7%20macOS%20%C2%B7%20Windows-2E8E6C">
+    <img alt="网页、Android、iOS、macOS、Windows、Linux" src="https://img.shields.io/badge/%E5%B9%B3%E5%8F%B0-%E7%BD%91%E9%A1%B5%20%C2%B7%20Android%20%C2%B7%20iOS%20%C2%B7%20macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-2E8E6C">
   </p>
 </div>
 
@@ -26,7 +26,7 @@
 
 事项之间可以设置依赖，组成一张有向无环图。NextTodo 据此算出每个事项的状态：前置都已结束（完成或放弃）、也到了开始时间的可以开始，其余的等着。首页随时列出现在能做的事，完成一项，它解锁的后续随即出现。
 
-App 可以只在本机使用，不需要服务器和账号，几台设备之间可以借网盘同步；也可以连接自己部署的服务器，网页、Android、iOS、macOS 和 Windows 实时同步，离线时照常使用。agent 可以通过命令行和 MCP 管理全部待办，每次改动都有记录，可以撤销。
+App 可以只在本机使用，不需要服务器和账号，几台设备之间可以借网盘同步；也可以连接自己部署的服务器，网页、Android、iOS、macOS、Windows 和 Linux 实时同步，离线时照常使用。agent 可以通过命令行和 MCP 管理全部待办，每次改动都有记录，可以撤销。
 
 ## 功能
 
@@ -44,7 +44,7 @@ App 可以只在本机使用，不需要服务器和账号，几台设备之间�
 - **离线可用**：操作在本地立即生效，联网后同步到所有设备；默认提醒、主题色这类常用设置也跟着账号同步。
 - **AI 整理**：把随手写的一大段话交给自己配置的大模型（OpenAI 兼容接口，预设 DeepSeek、通义千问、OpenAI，也可以填其他兼容的地址，包括在自己电脑上运行的 Ollama），在后台整理成带依赖的事项，原文的信息不丢；模型能看懂图片时，附带的截图和照片也一起整理。也可以用自己的话让 AI 整理一个文件夹里的事项：改写、调整先后和截止时间、完成、删除、移动、新建、给文件夹配颜色和图标，逐条确认后再应用，也可以整理完直接应用。可以存几套模型配置随时换用，看得到每次调用花了多少 token。日历里交给 AI 的，没说日子的记到选中的那天。配置可以只存在本机，也可以加密保存在服务器上，本机模式借网盘同步时可以随网盘同步到各设备。
 - **agent 接入**：命令行、MCP 和 HTTP 接口使用同一组工具，支持一次提交整份计划，也能添加和读取附件；令牌分只读和读写。
-- **本机模式**：Android、iOS、macOS 和 Windows App 可以不连服务器，数据存在这台设备上，可以备份和恢复，也能用备份文件和服务器互相搬数据；也可以借 WebDAV 网盘（如坚果云）或 S3 兼容的对象存储（如七牛云、MinIO）在几台设备之间同步，界面上写着上次同步的时间，点一下立即同步。电脑上的 App 还可以让同一局域网（或 Tailscale 这类组网）里的手机、电脑和浏览器用配对码连进来，实时同步，手机 App 还可以扫码连接。
+- **本机模式**：Android、iOS、macOS、Windows 和 Linux App 可以不连服务器，数据存在这台设备上，可以备份和恢复，也能用备份文件和服务器互相搬数据；也可以借 WebDAV 网盘（如坚果云）或 S3 兼容的对象存储（如七牛云、MinIO）在几台设备之间同步，界面上写着上次同步的时间，点一下立即同步。电脑上的 App 还可以让同一局域网（或 Tailscale 这类组网）里的手机、电脑和浏览器用配对码连进来，实时同步，手机 App 还可以扫码连接。
 - **多账号**：服务器第一次启动时，凭日志里的设置码在网页或 App 上创建管理员。管理员生成邀请码，其他人凭邀请码注册，数据彼此独立，需要时共享文件夹；管理员可以重设别人的密码、删除账号。
 - **Android 小组件和日历**：五个小组件：“接下来”直接勾选完成或快速添加，“日程”列出已逾期和 7 天内截止的事项，“一周”“时间轴”“月历”按天、按钟点、按月看；外观可以调，颜色跟着主题色和文件夹的颜色。不打开 App 也能从图标菜单、控制中心或别的 App 的分享弹出快速添加。带截止时间的事项可以写进系统日历。
 - **菜单栏小窗**：桌面 App 点菜单栏或托盘图标（也可以设全局快捷键）随时弹出小窗，也可以设成点图标直接打开主窗口；小窗里看接下来要做的事、日程或月历，勾选完成、快速添加；桌面上还可以摆几个小组件，各看接下来、日历或某个文件夹，可以置顶。
@@ -71,9 +71,11 @@ App 可以只在本机使用，不需要服务器和账号，几台设备之间�
 | macOS | [NextTodo-macos-arm64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-arm64.dmg) | Apple 芯片，macOS 14 及以上 |
 | macOS | [NextTodo-macos-x64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-x64.dmg) | Intel 芯片，macOS 14 及以上 |
 | Windows | [NextTodo-windows-x64-setup.exe](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-setup.exe) | Windows 10 或 11，x64 |
+| Linux | [NextTodo-linux-x64.deb](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.deb) | Ubuntu 22.04、Debian 12 及更新的版本，x86_64 |
+| Linux | [NextTodo-linux-x64.AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage) | 其他发行版，glibc 2.35 及以上，x86_64 |
 | 网页 | 用浏览器打开服务器的地址，可以安装为 PWA | 需要先部署服务端 |
 
-iOS App 不上架 App Store，用 [SideStore](https://sidestore.io) 和自己的 Apple ID 安装，不用花钱，但每 7 天要在 SideStore 里续签一次。macOS 和 Windows 的安装包没有经过商业签名。macOS 首次打开会被拦下，到“系统设置 → 隐私与安全性”中点击“仍要打开”；Windows 出现 SmartScreen 提示时，点击“更多信息 → 仍要运行”；双击安装只装给当前用户，以管理员身份运行装给所有用户。详见官网的[下载和安装](https://juniexd.github.io/NextTodo/guide/install)。
+iOS App 不上架 App Store，用 [SideStore](https://sidestore.io) 和自己的 Apple ID 安装，不用花钱，但每 7 天要在 SideStore 里续签一次。macOS 和 Windows 的安装包没有经过商业签名。macOS 首次打开会被拦下，到“系统设置 → 隐私与安全性”中点击“仍要打开”；Windows 出现 SmartScreen 提示时，点击“更多信息 → 仍要运行”；双击安装只装给当前用户，以管理员身份运行装给所有用户。Linux 上用 `sudo apt install ./NextTodo-linux-x64.deb` 安装 deb；AppImage 加上可执行权限后直接运行。详见官网的[下载和安装](https://juniexd.github.io/NextTodo/guide/install)。
 
 ### 2. 选择用法
 
@@ -132,7 +134,7 @@ Android、iOS 和桌面 App 的构建见 [Android](docs/android.md#构建和签�
 | [网页端](docs/web.md) | 前端结构、本地数据和同步 |
 | [Android](docs/android.md) | Android App 和小组件 |
 | [iOS](docs/ios.md) | iOS App、提醒和 SideStore 安装 |
-| [桌面 App](docs/desktop.md) | macOS 和 Windows App |
+| [桌面 App](docs/desktop.md) | macOS、Windows 和 Linux App |
 | [部署](docs/deploy.md) | 自己部署、升级、备份、构建发布和官网 |
 
 ## 交流
