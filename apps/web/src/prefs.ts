@@ -3,6 +3,7 @@
 // before the update, or from a server too old to keep them (docs/design/updates.md).
 
 import type { Prefs } from "./api/types/Prefs";
+import type { WeekStart } from "./api/types/WeekStart";
 import type { Board } from "./domain/board";
 import { keep } from "./kept";
 import type { Session } from "./session";
@@ -41,6 +42,9 @@ function devicePrefs(user: string): Prefs {
 
 /** The settings in effect: the account's, or else, until they are known, this device's. */
 export const prefsOf = (board: Board): Prefs => board.snapshot.prefs ?? devicePrefs(board.me);
+
+/** The day the calendars' weeks start on. */
+export const weekStartOf = (p: Prefs): WeekStart => p.week_start ?? "monday";
 
 type Following = Pick<Session, "store" | "user">;
 

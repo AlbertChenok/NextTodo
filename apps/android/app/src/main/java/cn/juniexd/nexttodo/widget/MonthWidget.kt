@@ -61,6 +61,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import cn.juniexd.nexttodo.QuickAddActivity
 import cn.juniexd.nexttodo.R
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -144,15 +145,15 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
         // Heights in dp as the text in them grows, with the system's font size too.
         val grow = scale * LocalContext.current.resources.configuration.fontScale
         Row(GlanceModifier.fillMaxWidth().height(WEEKDAYS * grow).clickable(calendar), verticalAlignment = Alignment.CenterVertically) {
-            for (w in "一二三四五六日") {
+            for (w in if (week.weekStart == DayOfWeek.SUNDAY) "日一二三四五六" else "一二三四五六日") {
                 Text("$w", GlanceModifier.defaultWeight(), style = TextStyle(color = LocalColors.current.secondary, fontSize = 11.sp * scale, textAlign = TextAlign.Center))
             }
         }
         // As many lines as there is room for under a day's number, up to three, as many views as there are;
         // none, a dot each, as the app's month, should there be room for them.
-        val start = first.minusDays(first.dayOfWeek.value - 1L)
+        val start = first.minusDays(intoWeek(first, week.weekStart))
         // Four to six, as the app's month.
-        val weeks = (first.dayOfWeek.value - 1 + first.lengthOfMonth() + 6) / 7
+        val weeks = (intoWeek(first, week.weekStart).toInt() + first.lengthOfMonth() + 6) / 7
         val row = (size.height - (if (look.title) HEAD else headerHeight(look, look.add)) - WEEKDAYS * grow - BOTTOM) / weeks
         val room = row - (DAY_LINE + CELL_TOP + 1.dp) * grow
         // What a title has of a day's width, in pixels as Glance has them: the least of the seven, and each

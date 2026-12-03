@@ -1,7 +1,8 @@
 // The look (docs/ui/settings.md): the theme, the accent colour, tasks in their folder's, the calendar and,
 // in the phone apps the app icon, in the desktop app the zoom.
 
-import { usePrefs, useSetPrefs, useView } from "../session";
+import type { WeekStart } from "../api/types/WeekStart";
+import { usePrefs, useSetPrefs, useView, useWeekStart } from "../session";
 import { useEffect, useState } from "react";
 import { app, desktopOs, phoneApp } from "../api/http";
 import { baseOf, follow, following } from "../app-icon";
@@ -20,6 +21,11 @@ const THEMES: [Theme, string][] = [
   ["system", "跟随系统"],
   ["light", "浅色"],
   ["dark", "深色"],
+];
+
+const WEEK_STARTS: [WeekStart, string][] = [
+  ["monday", "周一"],
+  ["sunday", "周日"],
 ];
 
 const ACCENTS: ["emerald" | Preset, string][] = [
@@ -41,7 +47,10 @@ export function Appearance() {
   const theme = useTheme();
   const grid = useTimeGridOn();
   const marks = useHolidayMarks();
-  const taskColors = usePrefs().task_colors !== false;
+  const weekStart = useWeekStart();
+  const prefs = usePrefs();
+  const taskColors = prefs.task_colors !== false;
+  const lunar = prefs.lunar !== false;
   const setPrefs = useSetPrefs();
   const setAccent = (accent: string) => {
     clearTimeout(resting);
@@ -99,8 +108,17 @@ export function Appearance() {
       {app === "desktop" && <Zooms />}
       <h2 className="group-title">日历</h2>
       <div className="group settings">
-        <Switch label="时间轴视图" sub="在日历中按小时查看一周的事项" on={grid} onChange={(on) => setPrefs({ time_grid: on })} />
+        <div className="row">
+          <div className="row-inner controls">
+            一周的第一天
+            <span className="row-value">
+              <Seg<WeekStart> small label="一周的第一天" items={WEEK_STARTS} value={weekStart} onChange={(week_start) => setPrefs({ week_start })} />
+            </span>
+          </div>
+        </div>
+        <Switch label="农历" sub="在日历中写出农历日子和节气" on={lunar} onChange={(on) => setPrefs({ lunar: on })} />
         <Switch label="放假和补班" sub="在日历中标出国家规定的放假和补班" on={marks} onChange={(on) => setPrefs({ holidays: on })} />
+        <Switch label="时间轴视图" sub="在日历中按小时查看一周的事项" on={grid} onChange={(on) => setPrefs({ time_grid: on })} />
       </div>
     </>
   );

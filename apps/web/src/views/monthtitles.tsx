@@ -8,7 +8,7 @@ import { cmp } from "../domain/board";
 import { fit, weekBlocks } from "../domain/timegrid";
 import { useWide } from "../ui/hooks";
 import { blockTint } from "../ui/tint";
-import { DayNote, daySpoken, useHolidayMarks } from "./daynote";
+import { DayNote, daySpoken, useDayShown } from "./daynote";
 import { useTaskActions } from "./actions";
 import { useTaskColor } from "./folder-look";
 import { DayBlock, keyOf } from "./timegrid";
@@ -43,7 +43,7 @@ export function MonthTitles({
   const { board } = useView();
   const precise = useWide() || fill;
   const actions = useTaskActions();
-  const marks = useHolidayMarks();
+  const noted = useDayShown();
   const color = useTaskColor();
   const blocks = weekBlocks(board, days, now);
   const grid = useRef<HTMLDivElement>(null);
@@ -90,11 +90,11 @@ export function MonthTitles({
               tabIndex={d === picked ? 0 : -1}
               aria-pressed={d === picked}
               aria-current={d === today ? "date" : undefined}
-              aria-label={`${Number(d.slice(5, 7))}月${Number(d.slice(8))}日${daySpoken(d, marks)}，${list.length} 项`}
+              aria-label={`${Number(d.slice(5, 7))}月${Number(d.slice(8))}日${daySpoken(d, noted)}，${list.length} 项`}
               onKeyDown={(e) => onMove(e, d)}
             >
               <span className="cal-num">{Number(d.slice(8))}</span>
-              <DayNote date={d} marks={marks} />
+              <DayNote date={d} shown={noted} />
             </button>
             {shown.map((b) =>
               precise ? (

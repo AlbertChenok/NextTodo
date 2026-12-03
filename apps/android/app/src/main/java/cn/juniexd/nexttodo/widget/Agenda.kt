@@ -12,6 +12,7 @@ import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.Palettes
 import cn.juniexd.nexttodo.Server
 import cn.juniexd.nexttodo.reminders.Reminders
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
@@ -65,10 +66,15 @@ data class Week(
     val overdue: List<Entry>,
     val ticked: List<Entry>,
     val labels: Map<LocalDate, DayLabel>,
+    /** The day the calendars' weeks start on, as the app's settings have it. */
+    val weekStart: DayOfWeek,
     val look: Look,
     val palettes: Palettes,
     val now: LocalDateTime,
 )
+
+/** How many days `day` is into its week, weeks starting on `start`. */
+fun intoWeek(day: LocalDate, start: DayOfWeek) = Math.floorMod(day.dayOfWeek.value - start.value, 7).toLong()
 
 /** What a calendar writes with a day (docs/design/repeat.md#节日和放假), as the app works it out: its festival or
  * solar term, a `note`, or else its lunar day; and whether it is a day off, `off`, or a made-up working
@@ -85,11 +91,11 @@ object Agenda {
     const val DAYS = 7
 
     /** The first day the data has, and how many: from the first of last month's six weeks to the last of
-     * the month after next's, which the “月历” widget turns through (docs/android/widgets.md#月历). The
-     * app's data has as many (`apps/web/src/mobile.ts`). */
-    fun span(today: LocalDate): Pair<LocalDate, Int> {
+     * the month after next's, which the “月历” widget turns through (docs/android/widgets.md#月历), its
+     * weeks from `start`. The app's data has as many (`apps/web/src/mobile.ts`). */
+    fun span(today: LocalDate, start: DayOfWeek): Pair<LocalDate, Int> {
         val month = today.withDayOfMonth(1)
-        val grid = { first: LocalDate -> first.minusDays(first.dayOfWeek.value - 1L) }
+        val grid = { first: LocalDate -> first.minusDays(intoWeek(first, start)) }
         val from = grid(month.minusMonths(1))
         val last = grid(month.plusMonths(2)).plusDays(41)
         return from to ChronoUnit.DAYS.between(from, last).toInt() + 1
@@ -229,6 +235,12 @@ object Agenda {
         changed
     }
 
+    /** The day weeks start on, given with what is written with each day: Monday until the app gives it. */
+    private fun weekStart(prefs: SharedPreferences): DayOfWeek {
+        val kept = prefs.getString(LABELS, null)?.let(::JSONObject)
+        return if (kept?.optString("week_start") == "sunday") DayOfWeek.SUNDAY else DayOfWeek.MONDAY
+    }
+
     /** What is kept of what is written with each day. */
     private fun labels(prefs: SharedPreferences): Map<LocalDate, DayLabel> {
         val kept = JSONObject(prefs.getString(LABELS, null) ?: return emptyMap())
@@ -250,7 +262,7 @@ object Agenda {
         redraw(context)
         val token = Server.token(context) ?: return
         val picked = Widget.folders(context)
-        val (from, days) = span(LocalDate.now())
+        val (from, days) = span(LocalDate.now(), weekStart(prefs(context)))
         val (data, seq) = try {
             Server.agenda(context, token, from, days, picked?.let(::JSONArray))
         } catch (e: HttpError) {
@@ -275,13 +287,14 @@ object Agenda {
         return Agendas(Server.token(context) != null, listed, all.sumOf { it.entries.size } - MOST + left, Widget.look(context), Widget.palettes(context), now)
     }
 
-    /** What the “一周” widget shows now: from today, or from this week's Monday as its look says; the
+    /** What the “一周” widget shows now: from today, or from the start of this week as its look says; the
      * days before today have what was due then and is open still, which the overdue has. */
     fun week(context: Context): Week {
         val now = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
         val today = now.toLocalDate()
         val look = Widget.look(context)
-        val first = if (look.week == "monday") today.minusDays(today.dayOfWeek.value - 1L) else today
+        val start = weekStart(prefs(context))
+        val first = if (look.week == "week") today.minusDays(intoWeek(today, start)) else today
         val ticked = Widget.ticked(context)
         val stored = kept(prefs(context), ticked.map { it.value })
         val (before, coming) = dated(stored, today)
@@ -292,7 +305,7 @@ object Agenda {
         for ((i, t) in late) overdue.add(minOf(i, overdue.size), t)
         val due = coming.associate { (date, entries) -> date to entries.toMutableList() }.toMutableMap()
         for ((i, t) in soon) due.getOrPut(t.due.date) { mutableListOf() }.let { it.add(minOf(i, it.size), t) }
-        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due + overdue.groupBy { it.due.date }, ended(prefs(context)), overdue, ticked.map { it.value }, labels(prefs(context)), look, Widget.palettes(context), now)
+        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due + overdue.groupBy { it.due.date }, ended(prefs(context)), overdue, ticked.map { it.value }, labels(prefs(context)), start, look, Widget.palettes(context), now)
     }
 
     /** Where `task`'s time `occurrence`, the one due now, is in the “一周” widget's lists: with what is

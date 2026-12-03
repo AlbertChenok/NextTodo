@@ -7,8 +7,8 @@ import { type Hex, luminance, parseHex, rgbOf } from "./color";
 
 export type WidgetTextSize = "small" | "standard" | "large";
 
-/** The “一周” widget's days: today and the six after, or Monday to Sunday of this week. */
-export type WidgetWeek = "today" | "monday";
+/** The “一周” widget's days: today and the six after, or this week, from the day weeks start on. */
+export type WidgetWeek = "today" | "week";
 
 /** A colour is `white`, `black` or `#rrggbb`. */
 export interface WidgetLook {

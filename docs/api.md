@@ -71,7 +71,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 |---|---|---|
 | `reminders` | `{timed, dated}`：有具体时间的事项默认带的提醒 `[{before}]`，只有日期的 `[{days, time}]`，写法同事项的[提醒](data-model.md#tasks) | 都不带 |
 | `accent` | 预设的 `emerald`、`lime`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`gray`，或 `#rrggbb` | `emerald` |
-| `time_grid`、`holidays` | 日历有没有时间轴视图、标不标放假和补班 | `true` |
+| `week_start` | 日历里一周从哪天开始：`monday`、`sunday` | `monday` |
+| `time_grid`、`holidays`、`lunar` | 日历有没有时间轴视图、标不标放假和补班、写不写农历日子和节气（节日照常写） | `true` |
 | `task_colors` | 事项的勾选圆圈和日历里的事项块用不用所在文件夹的颜色 | `true` |
 | `keep_done` | 0–20 | 0 |
 | `add_to` | `{folder}`：快速添加固定放进的文件夹，`folder` 为 `null` 是根目录 | 不固定，用上次选的 |

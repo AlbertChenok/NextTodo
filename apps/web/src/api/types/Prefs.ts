@@ -6,6 +6,7 @@ import type { FolderId } from "./FolderId";
 import type { KeepDone } from "./KeepDone";
 import type { TidyPrompts } from "./TidyPrompts";
 import type { TimeZone } from "./TimeZone";
+import type { WeekStart } from "./WeekStart";
 
 /**
  * What the user has set: anything not set is the app's default.
@@ -14,7 +15,7 @@ export type Prefs = {
 /**
  * The reminders a task gets as it is given a due date.
  */
-reminders?: DefaultReminders, accent?: Accent, 
+reminders?: DefaultReminders, accent?: Accent, week_start?: WeekStart, 
 /**
  * Whether the calendar offers the time grid.
  */
@@ -23,6 +24,10 @@ time_grid?: boolean,
  * Whether calendars mark days off and made-up working days.
  */
 holidays?: boolean, 
+/**
+ * Whether calendars write the lunar days and the solar terms, festivals aside (docs/design/repeat.md#农历).
+ */
+lunar?: boolean, 
 /**
  * Whether tasks' marks are drawn in their folder's colour (docs/ui.md#事项的颜色).
  */

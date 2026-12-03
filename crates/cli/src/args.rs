@@ -206,10 +206,14 @@ pub struct PrefsArgs {
     pub accent: Option<String>,
     #[arg(long, help = "主题色改回默认")]
     pub no_accent: bool,
+    #[arg(long, value_parser = ["monday", "sunday"], help = "日历里一周从周一还是周日开始")]
+    pub week_start: Option<String>,
     #[arg(long, value_name = "true|false", help = "日历里有没有时间轴视图")]
     pub time_grid: Option<bool>,
     #[arg(long, value_name = "true|false", help = "日历里标不标放假和补班")]
     pub holidays: Option<bool>,
+    #[arg(long, value_name = "true|false", help = "日历里写不写农历日子和节气")]
+    pub lunar: Option<bool>,
     #[arg(long, value_name = "true|false", help = "事项的勾选圆圈和日历里的事项块用不用所在文件夹的颜色")]
     pub task_colors: Option<bool>,
     #[arg(long, value_name = "0–20", help = "文件夹里最近完成的几项留在原处")]

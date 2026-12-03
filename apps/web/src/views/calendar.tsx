@@ -7,12 +7,11 @@ import { createPortal, flushSync } from "react-dom";
 import { useLocation, useSearchParams } from "wouter";
 import { completionKey } from "../domain/apply";
 import { type DoneOn, type DueOn, agenda, doneByDay, droppedByDay, dueBetween, heat, lateness, overdue } from "../domain/calendar";
-import { day, dueKind, formatToday, isoDate, monthGrid, weeksOf } from "../domain/dates";
+import { day, dueKind, formatToday, intoWeek, isoDate, monthGrid, weekdayOf, weekdays, weeksOf } from "../domain/dates";
 import type { Task } from "../api/types/Task";
-import { lunarDate, lunarText } from "../domain/lunar";
 import { useKept } from "../kept";
 import { useNextFolders } from "../next-folders";
-import { usePrefs, useView } from "../session";
+import { usePrefs, useView, useWeekStart } from "../session";
 import { Seg, Select } from "../ui/controls";
 import { Tip } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
@@ -21,10 +20,10 @@ import { useSwipeTurn } from "../ui/swipe";
 import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useTaskColor } from "./folder-look";
-import { DayNote, DayNotes, daySpoken, useHolidayMarks } from "./daynote";
+import { DayNote, DayNotes, daySpoken, useDayShown } from "./daynote";
 import { useMarks } from "./marks";
 import { MonthTitles } from "./monthtitles";
-import { ARROWS, WEEKDAYS } from "./due";
+import { ARROWS } from "./due";
 import { useSelection } from "./nav";
 import { Occurrence, TaskRow } from "./rows";
 import { TimeGrid } from "./timegrid";
@@ -141,7 +140,7 @@ export function CalendarBody({
   const on = params.get("on");
   const timeGrid = useTimeGridOn();
   const views = useViews();
-  const marks = useHolidayMarks();
+  const noted = useDayShown();
   const color = useTaskColor();
   const [titled, setTitled] = useMonthTitles();
   // The panel's and the desktop widgets' month is written with titles, filling the window, as Android's
@@ -166,11 +165,12 @@ export function CalendarBody({
   };
   const today = isoDate(now);
   const shown = day(picked);
+  const start = useWeekStart();
   const days =
     view === "week" || view === "time"
-      ? Array.from({ length: 7 }, (_, i) => new Date(shown.getFullYear(), shown.getMonth(), shown.getDate() - ((shown.getDay() + 6) % 7) + i))
+      ? Array.from({ length: 7 }, (_, i) => new Date(shown.getFullYear(), shown.getMonth(), shown.getDate() - intoWeek(shown, start) + i))
       : view === "month"
-        ? monthGrid(shown.getFullYear(), shown.getMonth(), weeksOf(shown.getFullYear(), shown.getMonth()))
+        ? monthGrid(shown.getFullYear(), shown.getMonth(), start, weeksOf(shown.getFullYear(), shown.getMonth(), start))
         : [];
   const isoDays = days.map(isoDate);
   // The year shows only what was done; the time grid finds what it shows itself.
@@ -262,7 +262,7 @@ export function CalendarBody({
           ) : titles ? (
             <>
               <div className="cal-week" aria-hidden>
-                {[...WEEKDAYS].map((w) => (
+                {[...weekdays(start)].map((w) => (
                   <span key={w}>{w}</span>
                 ))}
               </div>
@@ -271,7 +271,7 @@ export function CalendarBody({
           ) : (
             <>
               <div className="cal-week" aria-hidden>
-                {[...WEEKDAYS].map((w) => (
+                {[...weekdays(start)].map((w) => (
                   <span key={w}>{w}</span>
                 ))}
               </div>
@@ -291,13 +291,13 @@ export function CalendarBody({
                       tabIndex={iso === picked ? 0 : -1}
                       aria-pressed={iso === picked}
                       aria-current={iso === today ? "date" : undefined}
-                      aria-label={`${d.getMonth() + 1}月${d.getDate()}日${daySpoken(iso, marks)}，${dots.length} 项截止${n ? `，完成 ${n} 项` : ""}`}
+                      aria-label={`${d.getMonth() + 1}月${d.getDate()}日${daySpoken(iso, noted)}，${dots.length} 项截止${n ? `，完成 ${n} 项` : ""}`}
                       onClick={() => setPicked(iso)}
                       onKeyDown={(e) => move(e, d)}
                     >
                       <span className={n && !out ? `heat-${heat(n)}` : undefined}>
                         <span className="cal-num">{d.getDate()}</span>
-                        <DayNote date={iso} marks={marks} />
+                        <DayNote date={iso} shown={noted} />
                         <span className="cal-dots">
                           {dots.slice(0, 3).map((o, j) =>
                             !o.later && dueKind(o.task.due!, now) === "overdue" ? (
@@ -354,7 +354,7 @@ export function AgendaBody({ now }: { now: Date }) {
       )}
       {shown.map(([date, due]) => {
         const d = day(date);
-        const heading = date === board.now.today ? "今天" : date === tomorrow ? "明天" : `周${WEEKDAYS[(d.getDay() + 6) % 7]} ${d.getMonth() + 1}月${d.getDate()}日`;
+        const heading = date === board.now.today ? "今天" : date === tomorrow ? "明天" : `周${weekdayOf(d)} ${d.getMonth() + 1}月${d.getDate()}日`;
         const order = new Map(board.sort(due.map(({ task }) => task)).map((task, i) => [task.id, i]));
         const time = (o: DueOn) => o.task.due?.time ?? "24:00";
         due.sort((a, b) => time(a).localeCompare(time(b)) || order.get(a.task.id)! - order.get(b.task.id)!);
@@ -384,6 +384,7 @@ function Year(p: {
   onPick(day: string): void;
 }) {
   const { year, today, picked, done, onMove, onPick } = p;
+  const start = useWeekStart();
   return (
     <div className="cal-year">
       {Array.from({ length: 12 }, (_, m) => {
@@ -392,7 +393,7 @@ function Year(p: {
         return (
           <section key={m} className="cal-mini">
             <h3>{m + 1}月</h3>
-            <div style={{ "--skip": (first.getDay() + 6) % 7 }}>
+            <div style={{ "--skip": intoWeek(first, start) }}>
               {Array.from({ length }, (_, i) => {
                 const iso = isoDate(new Date(year, m, i + 1));
                 const n = done.get(iso)?.length ?? 0;
@@ -425,14 +426,12 @@ function DayList({ date, now, overdue, due, dropped, done }: { date: string; now
   const { board } = useView();
   const { selected } = useSelection();
   const actions = useTaskActions();
-  const lunar = lunarDate(date);
-  const marks = useHolidayMarks();
+  const shown = useDayShown();
   return (
     <section className="cal-day">
       <h2 className="cal-date">
         {formatToday(day(date))}
-        {lunar && <span className="cal-lunar">农历{lunarText(lunar)}</span>}
-        <DayNotes date={date} marks={marks} />
+        <DayNotes date={date} shown={shown} />
       </h2>
       {!overdue.length && !due.length && !dropped.length && !done.length && <p className="empty">这天没有事项</p>}
       {overdue.length > 0 && (

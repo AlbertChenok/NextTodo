@@ -3,7 +3,8 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
-    AiJob, Date, DefaultReminders, Due, DueAfter, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Task, Time, Weekdays,
+    AiJob, Date, DefaultReminders, Due, DueAfter, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Task, Time, WeekStart,
+    Weekdays,
 };
 
 use super::args::remind_text;
@@ -80,8 +81,10 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         format!("有具体时间的事项默认提醒：{}", listed(&timed)),
         format!("只有日期的事项默认提醒：{}", listed(&dated)),
         format!("主题色：{accent}"),
+        format!("一周的第一天：{}", if p.week_start == Some(WeekStart::Sunday) { "周日" } else { "周一" }),
         format!("时间轴视图：{}", words(on(p.time_grid))),
         format!("放假和补班：{}", words(on(p.holidays))),
+        format!("农历：{}", words(on(p.lunar))),
         format!("事项用文件夹的颜色：{}", words(on(p.task_colors))),
         format!("保留最近完成的事项：{keep_done} 项"),
         format!("快速添加到：{}", if gone { "固定的文件夹已不在，改用默认位置" } else { add_to.as_deref().unwrap_or("上次选的文件夹") }),
@@ -95,8 +98,10 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "remind_timed": timed.iter().map(remind_text).collect::<Vec<_>>(),
         "remind_dated": dated.iter().map(remind_text).collect::<Vec<_>>(),
         "accent": accent,
+        "week_start": p.week_start.unwrap_or(WeekStart::Monday),
         "time_grid": on(p.time_grid),
         "holidays": on(p.holidays),
+        "lunar": on(p.lunar),
         "task_colors": on(p.task_colors),
         "keep_done": keep_done,
         "add_to": add_to,

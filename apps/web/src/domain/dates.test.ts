@@ -2,7 +2,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import type { Remind } from "../api/types/Remind";
 import type { Task } from "../api/types/Task";
 import durations from "../../../../fixtures/duration.json";
-import { deadline, dueIn, duration, dueKind, formatDue, inOrder, nextFive, parseTime, remindAt, remindAtLabel, remindLabel, remindersLabel, timesInOrder, took, weeksOf } from "./dates";
+import { deadline, dueIn, duration, dueKind, formatDue, inOrder, nextFive, parseTime, remindAt, remindAtLabel, remindLabel, remindersLabel, timesInOrder, took, weeksOf, monthGrid } from "./dates";
 
 // Monday 2 November 2026, 10:30
 const now = new Date(2026, 10, 2, 10, 30);
@@ -88,9 +88,13 @@ test("times typed", () => {
 test("a month's calendar has as many weeks as its days reach into", () => {
   // February 2027 starts on a Monday; December 2026 on a Tuesday; November 2026 on a Sunday; August 2027
   // on a Sunday, with 31 days.
-  expect([weeksOf(2027, 1), weeksOf(2026, 11), weeksOf(2026, 10), weeksOf(2027, 7)]).toEqual([4, 5, 6, 6]);
+  expect([weeksOf(2027, 1, "monday"), weeksOf(2026, 11, "monday"), weeksOf(2026, 10, "monday"), weeksOf(2027, 7, "monday")]).toEqual([4, 5, 6, 6]);
   // March 2027 starts on a Monday, with 31 days.
-  expect(weeksOf(2027, 2)).toBe(5);
+  expect(weeksOf(2027, 2, "monday")).toBe(5);
+  // Weeks from Sunday: February 2027 reaches back into the Sunday before; the Sundays November 2026 and
+  // August 2027 start on are their weeks' first days.
+  expect([weeksOf(2027, 1, "sunday"), weeksOf(2026, 10, "sunday"), weeksOf(2027, 7, "sunday")]).toEqual([5, 5, 5]);
+  expect(monthGrid(2026, 11, "sunday")[0].getDate()).toBe(29);
 });
 
 test("durations read in their two largest units, none under a minute, as fixtures/duration.json has them", () => {

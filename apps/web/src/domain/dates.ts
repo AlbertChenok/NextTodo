@@ -6,6 +6,7 @@ import type { Remind } from "../api/types/Remind";
 import type { RemindAt } from "../api/types/RemindAt";
 import type { RemindOn } from "../api/types/RemindOn";
 import type { Task } from "../api/types/Task";
+import type { WeekStart } from "../api/types/WeekStart";
 
 const WEEK = "日一二三四五六";
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -111,18 +112,28 @@ export function startBeforeLabel(days: number, time: string | undefined): string
   return time ? `${back} ${time}` : back;
 }
 
-/** The day of the month, 1 or before, of the Monday its calendar starts on. */
-const firstMonday = (year: number, month: number) => 1 - ((new Date(year, month, 1).getDay() + 6) % 7);
+/** How many days `d` is into its week, as the calendars lay weeks out from `start` (docs/ui/calendar.md). */
+export const intoWeek = (d: Date, start: WeekStart) => (d.getDay() + (start === "sunday" ? 0 : 6)) % 7;
 
-/** The days a month's calendar shows: `weeks` weeks from the Monday on or before its first day, six by
+/** `五` for a Friday. */
+export const weekdayOf = (d: Date) => "日一二三四五六"[d.getDay()];
+
+/** The weekdays' names in the order the calendars lay a week out. */
+export const weekdays = (start: WeekStart) => (start === "sunday" ? "日一二三四五六" : "一二三四五六日");
+
+/** The day of the month, 1 or before, its calendar starts on. */
+const gridStart = (year: number, month: number, start: WeekStart) => 1 - intoWeek(new Date(year, month, 1), start);
+
+/** The days a month's calendar shows: `weeks` weeks from the start of the week of its first day, six by
  * default, which every month fits in. */
-export function monthGrid(year: number, month: number, weeks = 6): Date[] {
-  const start = firstMonday(year, month);
-  return Array.from({ length: weeks * 7 }, (_, i) => new Date(year, month, start + i));
+export function monthGrid(year: number, month: number, start: WeekStart, weeks = 6): Date[] {
+  const first = gridStart(year, month, start);
+  return Array.from({ length: weeks * 7 }, (_, i) => new Date(year, month, first + i));
 }
 
 /** How many weeks a month's days reach into, from four to six. */
-export const weeksOf = (year: number, month: number) => Math.ceil((new Date(year, month + 1, 0).getDate() - firstMonday(year, month) + 1) / 7);
+export const weeksOf = (year: number, month: number, start: WeekStart) =>
+  Math.ceil((new Date(year, month + 1, 0).getDate() - gridStart(year, month, start) + 1) / 7);
 
 /** `11月2日 星期一` */
 export const formatToday = (now: Date) => `${now.getMonth() + 1}月${now.getDate()}日 星期${WEEK[now.getDay()]}`;

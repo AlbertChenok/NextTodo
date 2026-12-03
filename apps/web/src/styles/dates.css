@@ -65,6 +65,8 @@
 .cal-grid button > span { position: relative; width: min(100% - 6px, 48px); height: 50px; display: flex; flex-direction: column; align-items: center; padding-top: 4px; border-radius: 12px; outline: 1px solid transparent; outline-offset: -1px; transition: outline-color .15s, outline-width .15s, outline-offset .15s; }
 .cal-num { font-size: 15px; line-height: 1.2; }
 .cal-grid .cal-num { line-height: 22px; }
+/* With the lunar calendar off most days have nothing under their number: the line stays, the days line up. */
+:is(.cal-grid, .cal-days, .cal-titled, .tg-day) small:empty::before { content: "\00a0"; }
 .cal-grid small { font-size: 10px; line-height: 1.3; color: var(--on-surface-variant); }
 .cal-dots { display: flex; gap: 3px; height: 4px; margin-top: 4px; }
 .cal-dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--primary); }

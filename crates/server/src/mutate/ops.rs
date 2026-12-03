@@ -488,8 +488,10 @@ impl Cx<'_> {
             Op::PrefsSet {
                 reminders,
                 accent,
+                week_start,
                 time_grid,
                 holidays,
+                lunar,
                 task_colors,
                 keep_done,
                 add_to,
@@ -502,8 +504,10 @@ impl Cx<'_> {
                 let mut p = before.clone();
                 set(&mut p.reminders, reminders, *if_unset);
                 set(&mut p.accent, accent, *if_unset);
+                set(&mut p.week_start, week_start, *if_unset);
                 set(&mut p.time_grid, time_grid, *if_unset);
                 set(&mut p.holidays, holidays, *if_unset);
+                set(&mut p.lunar, lunar, *if_unset);
                 set(&mut p.task_colors, task_colors, *if_unset);
                 set(&mut p.keep_done, keep_done, *if_unset);
                 set(&mut p.add_to, add_to, *if_unset);

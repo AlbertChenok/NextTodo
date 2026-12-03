@@ -20,6 +20,9 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub accent: Option<Accent>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub week_start: Option<WeekStart>,
     /// Whether the calendar offers the time grid.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -28,6 +31,10 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub holidays: Option<bool>,
+    /// Whether calendars write the lunar days and the solar terms, festivals aside (docs/design/repeat.md#农历).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub lunar: Option<bool>,
     /// Whether tasks' marks are drawn in their folder's colour (docs/ui.md#事项的颜色).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -68,6 +75,16 @@ text_enum!(
     /// An accent from the presets (docs/ui.md#颜色).
     AccentPreset { Emerald = "emerald", Lime = "lime", Cyan = "cyan", Blue = "blue", Indigo = "indigo", Purple = "purple", Pink = "pink", Gray = "gray" }
 );
+
+/// The day the calendars' weeks start on (docs/ui/calendar.md): how they are laid out, not what a week is
+/// in repeats and dates written out, which start on Monday everywhere.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum WeekStart {
+    Monday,
+    Sunday,
+}
 
 /// The accent colour: a preset by its name, or one of the user's own, `#rrggbb`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

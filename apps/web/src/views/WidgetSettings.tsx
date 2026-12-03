@@ -13,7 +13,7 @@ import { type WidgetLook, type WidgetTextSize, type WidgetWeek, nativePalettes, 
 import { NextTodo } from "../mobile";
 import { nextFolders, readyIn } from "../next-folders";
 import { useKept } from "../kept";
-import { useView } from "../session";
+import { useView, useWeekStart } from "../session";
 import { useAccent, useDark } from "../theme";
 import { ColorPicker } from "../ui/color-picker";
 import { Seg, Switch } from "../ui/controls";
@@ -146,6 +146,7 @@ function AndroidWidgets() {
   const { snack } = useFeedback();
   const [look, setLook] = useState(chosen);
   const dark = useMedia("(prefers-color-scheme: dark)");
+  const weekStart = useWeekStart();
   useEffect(() => {
     if (!chosen) NextTodo.widgetLook().then(setLook, (e: unknown) => snack(forUser("读取小组件的外观", e)));
   }, [snack]);
@@ -183,7 +184,7 @@ function AndroidWidgets() {
           label="“一周”的日子"
           items={[
             ["today", "从今天起 7 天"],
-            ["monday", "本周一到周日"],
+            ["week", weekStart === "sunday" ? "本周日到周六" : "本周一到周日"],
           ]}
           value={look.week}
           onChange={(week) => change({ week })}

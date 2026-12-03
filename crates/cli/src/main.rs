@@ -203,8 +203,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             no_remind_dated,
             accent,
             no_accent,
+            week_start,
             time_grid,
             holidays,
+            lunar,
             task_colors,
             keep_done,
             add_to,
@@ -232,8 +234,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 ("tidy_prompts", tidy_prompts.map(Value::from), no_tidy_prompts),
             ];
             let set = [
+                ("week_start", week_start.map(Value::from)),
                 ("time_grid", time_grid.map(Value::from)),
                 ("holidays", holidays.map(Value::from)),
+                ("lunar", lunar.map(Value::from)),
                 ("task_colors", task_colors.map(Value::from)),
                 ("keep_done", keep_done.map(Value::from)),
             ];

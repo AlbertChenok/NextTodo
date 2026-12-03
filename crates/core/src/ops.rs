@@ -6,7 +6,7 @@ use ts_rs::TS;
 use crate::model::{
     Accent, AddTo, AiJobId, AttachmentId, Date, DefaultReminders, Description, Due, DueAfter, FileName, FileSize, FolderColor, FolderIcon,
     FolderId, JobKind, JobText, KeepDone, LocalTime, MediaType, MutationId, Name, Occurrence, Remind, RemindAt, Role, SortKey, TaskId,
-    TidyPrompts, Time, TimeZone, Title, nullable,
+    TidyPrompts, Time, TimeZone, Title, WeekStart, nullable,
 };
 
 pub const MAX_OPS: usize = 1000;
@@ -329,10 +329,16 @@ pub enum Op {
         accent: Option<Option<Accent>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
+        week_start: Option<Option<WeekStart>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
         time_grid: Option<Option<bool>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         holidays: Option<Option<bool>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        lunar: Option<Option<bool>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         task_colors: Option<Option<bool>>,

@@ -5,7 +5,7 @@ import { Plus } from "lucide-react";
 import { type ComponentProps, type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { completionKey } from "../domain/apply";
 import { lateness } from "../domain/calendar";
-import { day, isoTime } from "../domain/dates";
+import { day, isoTime, weekdayOf } from "../domain/dates";
 import { type Block, fit, firstLook, opensAt, slotOf, slotTime, weekBlocks } from "../domain/timegrid";
 import { useView } from "../session";
 import { Modal } from "../ui/feedback";
@@ -15,8 +15,7 @@ import { ContextMenu } from "../ui/menu";
 import { blockTint } from "../ui/tint";
 import { useTaskActions } from "./actions";
 import { useTaskColor } from "./folder-look";
-import { DayNote, daySpoken, useHolidayMarks } from "./daynote";
-import { WEEKDAYS } from "./due";
+import { DayNote, daySpoken, useDayShown } from "./daynote";
 import { useSelection } from "./nav";
 import { Occurrence, type RowActions, TaskRow, useTaskMenu } from "./rows";
 
@@ -41,7 +40,7 @@ const place = (slot: number, i: number, k: number): CSSProperties => ({
 /** `11月25日 周三` */
 const dayName = (date: string) => {
   const d = day(date);
-  return `${d.getMonth() + 1}月${d.getDate()}日 周${WEEKDAYS[(d.getDay() + 6) % 7]}`;
+  return `${d.getMonth() + 1}月${d.getDate()}日 周${weekdayOf(d)}`;
 };
 
 /** The week of `days`, `picked` among them; `at`, the half hour picked on it to add to. `onPick` picks a
@@ -66,7 +65,7 @@ export function TimeGrid({
 }) {
   const { board } = useView();
   const wide = useWide();
-  const marks = useHolidayMarks();
+  const noted = useDayShown();
   const actions = useTaskActions();
   const { selected } = useSelection();
   const week = weekBlocks(board, days, now);
@@ -107,19 +106,19 @@ export function TimeGrid({
       <div ref={head} className="tg-head">
         <div className="tg-row">
           <span />
-          {days.map((d, i) => (
+          {days.map((d) => (
             <button
               key={d}
               type="button"
               className="tg-day"
               aria-pressed={d === picked}
               aria-current={d === today ? "date" : undefined}
-              aria-label={`星期${WEEKDAYS[i]}，${Number(d.slice(5, 7))}月${Number(d.slice(8))}日${daySpoken(d, marks)}`}
+              aria-label={`星期${weekdayOf(day(d))}，${Number(d.slice(5, 7))}月${Number(d.slice(8))}日${daySpoken(d, noted)}`}
               onClick={() => onPick(d)}
             >
-              <small>{d === today ? "今" : WEEKDAYS[i]}</small>
+              <small>{d === today ? "今" : weekdayOf(day(d))}</small>
               <span className="cal-num">{Number(d.slice(8))}</span>
-              <DayNote date={d} marks={marks} />
+              <DayNote date={d} shown={noted} />
             </button>
           ))}
         </div>

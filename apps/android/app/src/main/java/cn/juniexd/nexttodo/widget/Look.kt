@@ -49,7 +49,7 @@ data class Look(
     val add: Boolean = true,
     /** `small`, `standard` or `large`. */
     val size: String = "standard",
-    /** The “一周” widget's days: `today` and the six after, or `monday` to Sunday of this week. */
+    /** The “一周” widget's days: `today` and the six after, or this `week`, from the day weeks start on. */
     val week: String = "today",
 ) {
     /** How much larger or smaller than standard the text is. */
@@ -97,7 +97,7 @@ data class Look(
             o.getBoolean("refresh"),
             o.getBoolean("add"),
             o.getString("size").also { require(it in SCALES) { "文字大小只能是 small、standard 或 large" } },
-            o.getString("week").also { require(it == "today" || it == "monday") { "一周的日子只能是 today 或 monday" } },
+            o.getString("week").also { require(it == "today" || it == "week") { "一周的日子只能是 today 或 week" } },
         )
 
         /** As kept in `prefs`; as at first where nothing is. */
@@ -111,7 +111,8 @@ data class Look(
                 prefs.getBoolean(REFRESH, d.refresh),
                 prefs.getBoolean(ADD, d.add),
                 prefs.getString(SIZE, d.size)!!,
-                prefs.getString(WEEK, d.week)!!,
+                // `monday` before weeks could start on Sunday.
+                prefs.getString(WEEK, d.week)!!.let { if (it == "monday") "week" else it },
             )
         }
     }

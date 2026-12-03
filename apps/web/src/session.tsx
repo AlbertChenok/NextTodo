@@ -14,7 +14,7 @@ import type { Op } from "./api/types/Op";
 import type { SeqSnapshot } from "./api/types/SeqSnapshot";
 import type { User } from "./api/types/User";
 import { Rejected } from "./domain/apply";
-import { prefsOf } from "./prefs";
+import { prefsOf, weekStartOf } from "./prefs";
 import * as mobile from "./mobile";
 import * as desktop from "./desktop";
 import { type FileMessage, Files } from "./sync/files";
@@ -470,6 +470,8 @@ export function useCommit() {
 
 /** The settings that go with the account, in effect (`prefs.ts`). */
 export const usePrefs = () => prefsOf(useView().board);
+
+export const useWeekStart = () => weekStartOf(usePrefs());
 
 /** Changes settings that go with the account; `null` takes one back to the default. Not in the history,
  * and not undone. Until the account's are known they cannot be changed. */

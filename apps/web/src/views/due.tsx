@@ -9,11 +9,11 @@ import type { DueAfter } from "../api/types/DueAfter";
 import type { Repeat } from "../api/types/Repeat";
 import type { RepeatFrom } from "../api/types/RepeatFrom";
 import type { RepeatUnit } from "../api/types/RepeatUnit";
-import { MAX_REMINDERS, day, formatDue, inOrder, isoDate, monthGrid, nextFive, parseTime, startLabel } from "../domain/dates";
+import { MAX_REMINDERS, day, formatDue, inOrder, isoDate, monthGrid, nextFive, parseTime, startLabel, weekdays } from "../domain/dates";
 import { dayName, lunarDate, lunarText } from "../domain/lunar";
 import { WORKDAYS, daysBefore, plus, repeatLabel } from "../domain/repeat";
 import { defaultReminders } from "../remind-settings";
-import { useView } from "../session";
+import { useView, useWeekStart } from "../session";
 import { useBack } from "../ui/back";
 import { Seg, Select, Stepper, Switch } from "../ui/controls";
 import { Modal, RootContext, Tip } from "../ui/feedback";
@@ -21,7 +21,7 @@ import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { composing } from "../ui/keys";
 import { useSwipeTurn } from "../ui/swipe";
-import { DayNote, daySpoken, useHolidayMarks } from "./daynote";
+import { DayNote, daySpoken, useDayShown, useHolidayMarks } from "./daynote";
 
 const UNITS: [RepeatUnit, string][] = [
   ["day", "天"],
@@ -396,12 +396,13 @@ export function Calendar({
   onPicked?(date: string): void;
 }) {
   const today = isoDate(useNow());
-  const marks = useHolidayMarks();
+  const noted = useDayShown();
   const [shown, setShown] = useState(() => monthOf(day(value || (min && min > today ? min : today))));
   const [months, setMonths] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const out = (iso: string) => (min !== undefined && iso < min) || (max !== undefined && iso > max);
-  const weeks = monthGrid(shown.year, shown.month);
+  const start = useWeekStart();
+  const weeks = monthGrid(shown.year, shown.month, start);
   // Tab comes to the day picked, or with none there to the first of the month that can be.
   const tabStop =
     weeks.some((d) => isoDate(d) === value) && !out(value) ? value : isoDate(weeks.find((d) => d.getMonth() === shown.month && !out(isoDate(d))) ?? new Date(shown.year, shown.month, 1));
@@ -477,7 +478,7 @@ export function Calendar({
       ) : (
         <>
           <div className="cal-week" aria-hidden>
-            {[...WEEKDAYS].map((w) => (
+            {[...weekdays(start)].map((w) => (
               <span key={w}>{w}</span>
             ))}
           </div>
@@ -493,13 +494,13 @@ export function Calendar({
                   aria-pressed={iso === value}
                   aria-current={iso === today ? "date" : undefined}
                   disabled={out(iso)}
-                  aria-label={`${d.getMonth() + 1}月${d.getDate()}日${daySpoken(iso, marks)}`}
+                  aria-label={`${d.getMonth() + 1}月${d.getDate()}日${daySpoken(iso, noted)}`}
                   onClick={() => (pick(d), onPicked?.(iso))}
                   onKeyDown={(e) => move(e, d)}
                 >
                   <span>
                     {d.getDate()}
-                    <DayNote date={iso} marks={marks} />
+                    <DayNote date={iso} shown={noted} />
                   </span>
                 </button>
               );

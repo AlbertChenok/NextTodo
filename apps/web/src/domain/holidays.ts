@@ -68,9 +68,15 @@ export function holiday(date: string): Holiday | undefined {
   return undefined;
 }
 
+/** The solar term on `date` as calendars write it: with `lunar` off, only 清明, a festival too. */
+export function shownTerm(date: string, lunar: boolean): string | undefined {
+  const term = solarTerm(date);
+  return lunar || term === "清明" ? term : undefined;
+}
+
 /** What a calendar writes under day `date`: its festival or solar term, as a `note`, or else its lunar
- * day (on the 1st, its month); nothing outside the tables. */
-export function dayLabel(date: string): { text: string; note: boolean } {
-  const note = festival(date) ?? solarTerm(date);
-  return note ? { text: note, note: true } : { text: lunarLabel(date), note: false };
+ * day (on the 1st, its month); with `lunar` off, only its festival; nothing outside the tables. */
+export function dayLabel(date: string, lunar: boolean): { text: string; note: boolean } {
+  const note = festival(date) ?? shownTerm(date, lunar);
+  return note ? { text: note, note: true } : { text: lunar ? lunarLabel(date) : "", note: false };
 }

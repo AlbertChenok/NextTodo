@@ -11,6 +11,7 @@ import { sizeLimit, tooLarge } from "./attach";
 import type { FolderId } from "./api/types/FolderId";
 import type { Mutation } from "./api/types/Mutation";
 import type { Task } from "./api/types/Task";
+import type { WeekStart } from "./api/types/WeekStart";
 import { type Board, nowOf } from "./domain/board";
 import { agenda, endedBetween } from "./domain/calendar";
 import { day as parseDay, isoDate, monthGrid } from "./domain/dates";
@@ -26,7 +27,7 @@ import { blockTones, folderColor } from "./domain/folder-color";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
 import { nextFolders, onNextFolders, readyIn } from "./next-folders";
-import { prefsOf } from "./prefs";
+import { prefsOf, weekStartOf } from "./prefs";
 
 /** A calendar on the device the app may write to; `synced` unless it is on this device alone. */
 export interface DeviceCalendar {
@@ -262,11 +263,11 @@ function dueBy(board: Board, t: Task) {
 }
 
 /** The days the widgets' data has: from the first of last month's six weeks to the last of the month
- * after next's, which the “月历” widget turns through (docs/android/widgets.md#月历). The widgets ask the
- * server for as many (`Agenda.span`). */
-function agendaSpan(today: string) {
+ * after next's, which the “月历” widget turns through (docs/android/widgets.md#月历), its weeks from
+ * `start`. The widgets ask the server for as many (`Agenda.span`). */
+function agendaSpan(today: string, start: WeekStart) {
   const d = parseDay(today);
-  const [first, last] = [monthGrid(d.getFullYear(), d.getMonth() - 1)[0], monthGrid(d.getFullYear(), d.getMonth() + 2)[41]];
+  const [first, last] = [monthGrid(d.getFullYear(), d.getMonth() - 1, start)[0], monthGrid(d.getFullYear(), d.getMonth() + 2, start)[41]];
   return { from: isoDate(first), to: isoDate(last), days: Math.round((last.getTime() - first.getTime()) / 86_400_000) + 1 };
 }
 
@@ -274,7 +275,7 @@ function agendaSpan(today: string) {
  * ended, as the `agenda` tool gives it with `done`; with whether each can be done now, and the times a
  * repeating one was done, for “一周” to tick them off. */
 export function widgetAgenda(board: Board, folders: (FolderId | null)[]) {
-  const { from, to, days } = agendaSpan(board.now.today);
+  const { from, to, days } = agendaSpan(board.now.today, weekStartOf(prefsOf(board)));
   const { overdue, days: due } = agenda(board, from, days);
   const ended = endedBetween(board, from, to);
   const listed = (t: Task) => folders.some((f) => board.inSubtree(t.folder_id, f));
@@ -308,7 +309,7 @@ export function widgetAgenda(board: Board, folders: (FolderId | null)[]) {
 const LABELLED = 400;
 
 /** The first day of the widgets' data, from which they are given what is written with the days. */
-const labelledFrom = (today: string) => agendaSpan(today).from;
+const labelledFrom = (today: string, start: WeekStart) => agendaSpan(today, start).from;
 
 /** What the widgets write with each day (docs/design/repeat.md#节日和放假), `from` on: its festival, solar term
  * or lunar day, and with `marks`, whether it is a day off or a made-up working day. */
@@ -324,15 +325,19 @@ function nativeColors(board: Board) {
   return { ...nativePalettes(accentOf(prefs.accent)), folders: Object.fromEntries(folders) };
 }
 
-function widgetDays(from: string, marks: boolean) {
+/** How the settings have the calendars: with 休 and 班 (`marks`), with the lunar days and solar terms, and
+ * the day their weeks start on. */
+type Calendars = { marks: boolean; lunar: boolean; week_start: WeekStart };
+
+function widgetDays(from: string, { marks, lunar, week_start }: Calendars) {
   const start = parseDay(from);
   const days = Array.from({ length: LABELLED }, (_, i) => {
     const date = isoDate(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
-    const { text, note } = dayLabel(date);
+    const { text, note } = dayLabel(date, lunar);
     const h = marks ? holiday(date) : undefined;
     return { text, ...(note && { note }), ...(h && { holiday: h }) };
   });
-  return { from, days };
+  return { from, week_start, days };
 }
 
 /** What the device reminds of (docs/android/reminders.md): every reminder, past ones too, with its
@@ -410,7 +415,7 @@ export function setCalendarFolders(userId: string, folders: (FolderId | null)[])
 export function watch(store: Store, user: string, failed: (e: unknown) => void): () => Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   // What the widgets were last given to write with the days: from which day, and whether marking days off.
-  let labelled: { from: string; marks: boolean } | undefined;
+  let labelled: string | undefined;
   // And the colours they were last given, as JSON.
   let painted: string | undefined;
   const update = async () => {
@@ -426,12 +431,14 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
       const folders = listed.includes(null) ? undefined : JSON.stringify(listed.map((f) => board.folderPath(f)));
       await NextTodo.updateWidget({ tasks: JSON.stringify(widgetTasks(board, listed)), seq, nextStart, folders });
       await NextTodo.updateAgenda({ agenda: JSON.stringify(widgetAgenda(board, listed)), seq });
-      const from = labelledFrom(board.now.today);
-      const marks = prefsOf(board).holidays !== false;
+      const prefs = prefsOf(board);
+      const calendars: Calendars = { marks: prefs.holidays !== false, lunar: prefs.lunar !== false, week_start: weekStartOf(prefs) };
+      const from = labelledFrom(board.now.today, calendars.week_start);
+      const days = JSON.stringify({ from, ...calendars });
       // Not the quick add card, whose copy may be behind the app's: the days last the widgets 400 days.
-      if (!inCard && (labelled?.from !== from || labelled.marks !== marks)) {
-        await NextTodo.updateDays({ days: JSON.stringify(widgetDays(from, marks)) });
-        labelled = { from, marks };
+      if (!inCard && days !== labelled) {
+        await NextTodo.updateDays({ days: JSON.stringify(widgetDays(from, calendars)) });
+        labelled = days;
       }
       const colors = JSON.stringify(nativeColors(board));
       if (!inCard && colors !== painted) {

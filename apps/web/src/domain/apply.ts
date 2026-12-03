@@ -533,18 +533,20 @@ class Applier {
         if (!was) throw new Rejected("invalid", "服务器还不能保存这项设置");
         // In the order the server writes them, for `same`.
         const to = <T,>(was: T | undefined, now: T | null | undefined) => (now === undefined || (op.if_unset && was !== undefined) ? was : (now ?? undefined));
-        const prefs: Prefs = {
+        const prefs = {
           reminders: to(was.reminders, op.reminders),
           accent: to(was.accent, op.accent),
+          week_start: to(was.week_start, op.week_start),
           time_grid: to(was.time_grid, op.time_grid),
           holidays: to(was.holidays, op.holidays),
+          lunar: to(was.lunar, op.lunar),
           task_colors: to(was.task_colors, op.task_colors),
           keep_done: to(was.keep_done, op.keep_done),
           add_to: to(was.add_to, op.add_to),
           calendar_only_mine: to(was.calendar_only_mine, op.calendar_only_mine),
           tidy_prompts: to(was.tidy_prompts, op.tidy_prompts),
           time_zone: to(was.time_zone, op.time_zone),
-        };
+        } satisfies Record<keyof Prefs, unknown>;
         if (!same(was, prefs)) this.push({ kind: "prefs", before: was, after: prefs });
         return;
       }
