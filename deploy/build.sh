@@ -5,7 +5,7 @@
 #                           arm64, the web app, and under its `/app/` the apps' updates
 #   target/release-assets   what is downloaded: the Android APK, the iOS IPA and SideStore's source for
 #                           it, the macOS dmgs for Apple silicon and Intel, the Windows setup, the Linux
-#                           AppImage and deb, the command line for macOS, Linux and Windows, and the
+#                           AppImage, deb and rpm, the command line for macOS, Linux and Windows, and the
 #                           apps' updates for local mode
 #
 # The apps are signed with keys given in the environment, never in the repository:
@@ -93,6 +93,7 @@ bundle=apps/desktop/src-tauri/target/release/bundle
 intel=apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle
 windows=apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/NextTodo_${version}_x64-setup.exe
 linux=apps/desktop/src-tauri/target/linux-amd64/NextTodo_${version}_amd64
+rpm=apps/desktop/src-tauri/target/linux-amd64/NextTodo-${version}-1.x86_64.rpm
 cp "$bundle/macos/NextTodo.app.tar.gz" "$app/"
 cp "$intel/macos/NextTodo.app.tar.gz" "$app/NextTodo-x64.app.tar.gz"
 cp "$windows" "$app/NextTodo-setup.exe"
@@ -116,6 +117,7 @@ cp "$intel/dmg/NextTodo_${version}_x64.dmg" "$assets/NextTodo-macos-x64.dmg"
 cp "$windows" "$assets/NextTodo-windows-x64-setup.exe"
 cp "$linux.AppImage" "$assets/NextTodo-linux-x64.AppImage"
 cp "$linux.deb" "$assets/NextTodo-linux-x64.deb"
+cp "$rpm" "$assets/NextTodo-linux-x64.rpm"
 cp target/aarch64-apple-darwin/release/nexttodo "$assets/nexttodo-macos-arm64"
 cp target/x86_64-apple-darwin/release/nexttodo "$assets/nexttodo-macos-x64"
 cp target/x86_64-unknown-linux-musl/release/nexttodo "$assets/nexttodo-linux-x64"
@@ -128,15 +130,18 @@ release=https://github.com/JunieXD/NextTodo/releases/download/v$version
 cp "$bundle/macos/NextTodo.app.tar.gz" "$assets/"
 cp "$intel/macos/NextTodo.app.tar.gz" "$assets/NextTodo-x64.app.tar.gz"
 jq --arg url "$release/NextTodo-android.apk" '.url = $url' "$app/android.json" > "$assets/android.json"
-# Linux only here: the server's image leaves its bundles out, 113 MB together (docs/design/updates.md).
+# Linux only here: the server's image leaves its bundles out, about 140 MB together (docs/design/updates.md).
 appimage_signature=$(cat "$linux.AppImage.sig")
 deb_signature=$(cat "$linux.deb.sig")
+rpm_signature=$(cat "$rpm.sig")
 jq --arg mac "$release/NextTodo.app.tar.gz" --arg intel "$release/NextTodo-x64.app.tar.gz" --arg windows "$release/NextTodo-windows-x64-setup.exe" \
   --arg appimage "$release/NextTodo-linux-x64.AppImage" --arg appimage_signature "$appimage_signature" \
   --arg deb "$release/NextTodo-linux-x64.deb" --arg deb_signature "$deb_signature" \
+  --arg rpm "$release/NextTodo-linux-x64.rpm" --arg rpm_signature "$rpm_signature" \
   '.platforms["darwin-aarch64"].url = $mac | .platforms["darwin-x86_64"].url = $intel | .platforms["windows-x86_64"].url = $windows
    | .platforms["linux-x86_64-appimage"] = {signature: $appimage_signature, url: $appimage}
-   | .platforms["linux-x86_64-deb"] = {signature: $deb_signature, url: $deb}' "$app/desktop.json" > "$assets/desktop.json"
+   | .platforms["linux-x86_64-deb"] = {signature: $deb_signature, url: $deb}
+   | .platforms["linux-x86_64-rpm"] = {signature: $rpm_signature, url: $rpm}' "$app/desktop.json" > "$assets/desktop.json"
 # SideStore's source for the iOS app, which it also checks for updates (docs/ios.md#更新): this version
 # alone, its download named in full. The permissions are read from the app, as SideStore refuses one
 # whose permissions differ from its source's.

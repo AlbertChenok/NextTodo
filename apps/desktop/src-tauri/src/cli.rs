@@ -162,7 +162,7 @@ mod platform {
 
     use super::*;
 
-    /// The deb puts the command line in /usr/bin: there is nothing to install. An AppImage is mounted
+    /// The deb and the rpm put the command line in /usr/bin: there is nothing to install. An AppImage is mounted
     /// only while it runs, so a link goes to a copy of it in the app's data, kept up to date as the
     /// app starts (`refresh`).
     fn appimage(app: &AppHandle) -> bool {

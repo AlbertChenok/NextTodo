@@ -84,7 +84,7 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
 
 ## Linux
 
-要求 x86_64。安装包有两种，选一种：
+要求 x86_64。安装包有三种，按发行版选一种：
 
 - **deb**：Ubuntu 22.04、Debian 12 及更新的版本，以及基于它们的发行版。下载 [NextTodo-linux-x64.deb](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.deb)，在下载目录里打开终端，运行：
 
@@ -94,7 +94,21 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
 
   装好后在应用列表里打开 NextTodo。卸载时运行 `sudo apt remove next-todo`。
 
-- **AppImage**：其他发行版，要求 glibc 2.39 及以上，2024 年以后发布的版本大多满足。下载 [NextTodo-linux-x64.AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage)，放到一个长期存放、路径里没有空格的目录（如 `~/Applications`），在那里打开终端，运行：
+- **rpm**：Fedora 38、openSUSE Tumbleweed 及更新的版本。下载 [NextTodo-linux-x64.rpm](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.rpm)，在下载目录里打开终端。Fedora 上运行：
+
+  ```sh
+  sudo dnf install ./NextTodo-linux-x64.rpm
+  ```
+
+  openSUSE 上运行：
+
+  ```sh
+  sudo zypper install --allow-unsigned-rpm ./NextTodo-linux-x64.rpm
+  ```
+
+  装好后在应用列表里打开 NextTodo。卸载时运行 `sudo dnf remove next-todo` 或 `sudo zypper remove next-todo`。
+
+- **AppImage**：其他发行版（如 Arch），要求 glibc 2.39 及以上，2024 年以后发布的版本大多满足。下载 [NextTodo-linux-x64.AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage)，放到一个长期存放、路径里没有空格的目录（如 `~/Applications`），在那里打开终端，运行：
 
   ```sh
   chmod +x NextTodo-linux-x64.AppImage
@@ -103,7 +117,7 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
 
   以后双击它就能打开。它不用安装，删掉这个文件就是卸载。
 
-两种安装包选一种用：AppImage 自带的网页组件可能比系统的旧，用过 deb 再换成 AppImage，会读不了 deb 版留下的数据。
+安装包选一种用：AppImage 自带的网页组件可能比系统的旧，用过 deb 或 rpm 再换成 AppImage，会读不了之前留下的数据。Fedora 和 openSUSE 上请用 rpm，AppImage 在那里连不上 HTTPS 的服务器。
 
 然后[选择用法](./#modes)。
 
@@ -122,7 +136,7 @@ Android 和电脑上的 App 会自己检查更新：
 - **连接服务器时**：App 从服务器获取更新，服务器升级后随之更新。Android 平时只更新界面部分，下次打开时生效，需要换安装包时会提示；电脑上在后台下载，提示“重启”后生效。
 - **在本机使用时**：App 从 GitHub 获取更新，有新版本时会提示：Android 每个新版本都要点“下载安装”换安装包，电脑上同样在后台下载、提示“重启”。
 
-Linux 上的 App 不管哪种用法，都从 GitHub 获取更新。deb 版点“重启”时会要求输入管理员密码来安装；AppImage 直接替换原来的文件，它所在的目录要有写入权限。
+Linux 上的 App 不管哪种用法，都从 GitHub 获取更新。deb 和 rpm 版点“重启”时会要求输入管理员密码来安装；AppImage 直接替换原来的文件，它所在的目录要有写入权限。
 
 iOS 的 App 不能自己更新：有新版本时会提示，到 SideStore 的“My Apps”页更新。
 

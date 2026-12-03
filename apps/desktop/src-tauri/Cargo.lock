@@ -3040,6 +3040,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "tempfile",
  "tracing",
  "tracing-subscriber",
  "windows",

@@ -5,18 +5,19 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 
+use tauri::utils::config::BundleType;
 use tauri::{AppHandle, Manager, State, Url};
 use tauri_plugin_http::reqwest;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-/// A version downloaded on Windows or as a deb, installed when the app restarts: Windows's installer
-/// quits the app at once, and a deb's asks for the password (`pkexec`). macOS and an AppImage install
-/// it in place right away, to run from the next start.
+/// A version downloaded on Windows or as a deb or an rpm, installed when the app restarts: Windows's
+/// installer quits the app at once, and a deb or an rpm asks for the password (`pkexec`). macOS and
+/// an AppImage install it in place right away, to run from the next start.
 #[derive(Default)]
 pub struct Downloaded(Mutex<Option<(Update, Vec<u8>)>>);
 
 fn installs_on_restart() -> bool {
-    cfg!(windows) || tauri::utils::platform::bundle_type() == Some(tauri::utils::config::BundleType::Deb)
+    cfg!(windows) || matches!(tauri::utils::platform::bundle_type(), Some(BundleType::Deb | BundleType::Rpm))
 }
 
 /// Why looking for or getting a version failed, which the page tells the user in its words
@@ -102,8 +103,8 @@ pub async fn update(app: AppHandle, downloaded: State<'_, Downloaded>, manifest:
 }
 
 /// Starts the app again, running the version downloaded if there is one: on Windows its installer
-/// does, once it has installed it; a deb is installed first, off the thread that runs the app, which
-/// would stop answering while the system asks for the password. The app exits first as when quit,
+/// does, once it has installed it; a deb or an rpm is installed first, off the thread that runs the app,
+/// which would stop answering while the system asks for the password. The app exits first as when quit,
 /// letting go of what it holds, such as the single instance's socket and local mode's data directory.
 #[tauri::command]
 pub async fn restart(app: AppHandle) -> Result<(), Failure> {
@@ -114,7 +115,7 @@ pub async fn restart(app: AppHandle) -> Result<(), Failure> {
         let state = handle.state::<Downloaded>();
         let mut downloaded = state.0.lock().expect("never poisoned");
         if let Some((update, bytes)) = downloaded.as_ref() {
-            update.install(bytes).map_err(|e| Failure::Install.logged("安装更新", e))?;
+            install(update, bytes).map_err(|e| Failure::Install.logged("安装更新", e))?;
             *downloaded = None;
         }
         Ok(())
@@ -122,5 +123,26 @@ pub async fn restart(app: AppHandle) -> Result<(), Failure> {
     .await
     .map_err(|e| Failure::Install.logged("安装更新", e))??;
     app.request_restart();
+    Ok(())
+}
+
+fn install(update: &Update, bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(target_os = "linux")]
+    if tauri::utils::platform::bundle_type() == Some(BundleType::Rpm) {
+        return install_rpm(bytes);
+    }
+    Ok(update.install(bytes)?)
+}
+
+/// The plugin installs an rpm with `rpm -U`, which Fedora's rpm refuses for a package without an rpm
+/// signature, as ours are: their bytes were checked against the update's own signature on download.
+#[cfg(target_os = "linux")]
+fn install_rpm(bytes: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
+    let file = tempfile::Builder::new().suffix(".rpm").tempfile()?;
+    std::fs::write(file.path(), bytes)?;
+    let status = std::process::Command::new("pkexec").args(["rpm", "-U", "--nosignature"]).arg(file.path()).status()?;
+    if !status.success() {
+        return Err(format!("pkexec rpm -U：{status}").into());
+    }
     Ok(())
 }
