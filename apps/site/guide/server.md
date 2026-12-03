@@ -218,7 +218,13 @@ docker compose exec nexttodo /nexttodo-server delete-user bob
 1. 在 `nexttodo` 目录里运行下面的命令，生成密钥并写进 `.env` 文件：
 
    ```sh
-   echo "NEXTTODO_SECRET_KEY=$(openssl rand -base64 32)" >> .env
+   printf '\nNEXTTODO_SECRET_KEY=%s\n' "$(openssl rand -base64 32)" >> .env
+   ```
+
+   在 Windows 上用 Docker Desktop 部署的，在 PowerShell 里运行：
+
+   ```powershell
+   $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); "`nNEXTTODO_SECRET_KEY=" + [Convert]::ToBase64String($b) | Add-Content .env
    ```
 
 2. 运行 `docker compose up -d` 让它生效。
