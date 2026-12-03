@@ -1,5 +1,5 @@
 use std::fs::{File, OpenOptions, TryLockError};
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use nexttodo_server::ai::{Ai, llm::Http, secret::SecretKey};
 use nexttodo_server::files::{self, Files};
 use nexttodo_server::mail::{self, Mail};
 use nexttodo_server::upgrade::{self, Upgrade};
-use nexttodo_server::{AppState, Clock, Db, app, auth, db, start, with_web};
+use nexttodo_server::{AppState, Clock, Db, accounts, app, auth, db, start, with_web};
 use tracing_subscriber::EnvFilter;
 
 /// The release's version, as `deploy/build.sh` builds it; the crate's for a development build.
@@ -56,6 +56,10 @@ enum Command {
     /// Set the password of a user who has forgotten it, signing out their devices; asks for it, or
     /// reads it from stdin
     ResetPassword { username: String },
+    /// List every account: username, display name, whether an administrator, when registered and last used
+    Users,
+    /// Delete an account with all that is theirs, once its username is entered again
+    DeleteUser { username: String },
 }
 
 #[tokio::main]
@@ -175,6 +179,33 @@ async fn main() -> anyhow::Result<()> {
             let user = auth::user_named(&state, username).await?;
             auth::reset_password(&state, user, read_password()?).await?;
             println!("已重设密码，这个账号已登录的设备要重新登录");
+            Ok(())
+        }
+        Command::Users => {
+            let _lock = lock(&cli.data, false)?;
+            let state = AppState::new(Db::open(&db)?, Clock::system(), Files::new(cli.data.join(files::DIR)));
+            let now = state.clock.now();
+            for a in state.db.call(|c| Ok(accounts::accounts(c)?)).await? {
+                println!("{}", accounts::describe(&a, now));
+            }
+            Ok(())
+        }
+        Command::DeleteUser { username } => {
+            let _lock = lock(&cli.data, false)?;
+            let state = AppState::new(Db::open(&db)?, Clock::system(), Files::new(cli.data.join(files::DIR)));
+            let user = auth::user_named(&state, username.clone()).await?;
+            print!("将删除账号 {username}，连同事项、文件夹、附件和共享给别人的文件夹，不能撤销。确认请再输入一次用户名：");
+            std::io::stdout().flush()?;
+            let mut again = String::new();
+            if std::io::stdin().read_line(&mut again)? == 0 {
+                anyhow::bail!("未读到用户名：在终端里用 docker exec 运行时须加 -it");
+            }
+            if again.trim() != username {
+                anyhow::bail!("用户名不一致，没有删除");
+            }
+            let now = state.clock.now();
+            state.db.call(move |c| accounts::delete(c, &user, now).map(drop)).await?;
+            println!("已删除账号 {username}");
             Ok(())
         }
     }

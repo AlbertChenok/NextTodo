@@ -869,7 +869,7 @@ fn who(b: &Board, user: &str, via: Option<&str>) -> String {
     if user == b.me() {
         return via.unwrap_or("本人").to_owned();
     }
-    source(b.person(user).map_or(user, |p| p.display_name.as_str()), via)
+    source(b.person(user).map_or(text::LEFT, |p| p.display_name.as_str()), via)
 }
 
 /// Someone else's change, by name: `Bob`, or by their token: `Bob 的 Claude Code`.

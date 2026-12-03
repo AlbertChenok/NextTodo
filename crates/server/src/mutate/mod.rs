@@ -560,7 +560,8 @@ impl<'a> Cx<'a> {
             }
         }
         for (id, users) in met.into_iter().filter(|(_, users)| !users.is_empty()) {
-            let person = store::person(self.c, &id)?;
+            // Deleted since, they are no one to meet (docs/design.md#账号).
+            let Some(person) = store::person(self.c, &id).optional()? else { continue };
             self.push(Effect::Person(Change::Created(person)), Side::default(), Side::of(users.into_iter().collect()), false);
         }
         Ok(())

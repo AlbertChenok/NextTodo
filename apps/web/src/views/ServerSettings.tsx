@@ -1,11 +1,13 @@
-// The server's own settings, its admin's: its version and upgrading it, invites, and attachments; in
+// The server's own settings, its admin's: its version and upgrading it, accounts, invites, and attachments; in
 // local mode the attachments alone, the server being the app's (docs/ui/settings.md).
 
-import { Copy, Mail } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Copy, KeyRound, Mail, Trash2 } from "lucide-react";
+import { useEffect, useId, useState } from "react";
 import { ApiError, api, serverUrl } from "../api/http";
+import type { Account } from "../api/types/Account";
 import type { Invite } from "../api/types/Invite";
 import type { ServerSettings } from "../api/types/ServerSettings";
+import type { SetPassword } from "../api/types/SetPassword";
 import { fetchServerSettings, keepServerSettings, serverSettings } from "../attach";
 import { ago } from "../domain/dates";
 import { inLocalMode } from "../local";
@@ -13,10 +15,12 @@ import { type ServerVersions, checkServer, followUpgrade, upgrade, useServerVers
 import { useSession } from "../session";
 import { copyText, useCopy } from "../ui/clipboard";
 import { Switch } from "../ui/controls";
-import { Tip, forUser, useFailure, useFeedback } from "../ui/feedback";
+import { Modal, Tip, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
+import { MenuButton } from "../ui/menu";
 import { newer } from "../updates";
+import { Avatar } from "./share";
 
 export function ServerPage() {
   const { user } = useSession();
@@ -37,6 +41,8 @@ export function ServerPage() {
           </div>
         </>
       )}
+      <h2 className="group-title">用户</h2>
+      <Accounts />
       <h2 className="group-title">邀请注册</h2>
       <Invites />
       <h2 className="group-title">附件</h2>
@@ -103,6 +109,118 @@ function ServerVersion({ server }: { server: ServerVersions }) {
         {button}
       </div>
     </div>
+  );
+}
+
+/** Every account on the server; someone else's password set, or their account deleted
+ * (docs/design.md#账号). */
+function Accounts() {
+  const { user } = useSession();
+  const [accounts, setAccounts] = useState<Account[] | null>(null);
+  const [resetting, setResetting] = useState<Account | null>(null);
+  const [error, failed] = useFailure();
+  const { confirm, snack } = useFeedback();
+  useEffect(() => {
+    api<Account[]>("GET", "/admin/users").then(setAccounts, failed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loads once when opened
+  }, []);
+  const remove = async (a: Account) => {
+    const body = `${a.display_name} 的事项、文件夹、附件和共享给别人的文件夹都会删除，不能撤销。`;
+    if (!(await confirm({ title: `删除“${a.display_name}”的账号？`, body, ok: "删除", danger: true }))) return;
+    if (!(await api("DELETE", `/admin/users/${a.id}`).then(() => true, failed))) return;
+    setAccounts((list) => list && list.filter((x) => x.id !== a.id));
+    snack(`已删除“${a.display_name}”的账号`);
+  };
+  const now = new Date();
+  return (
+    <>
+      {error && <p className="form-error">{error}</p>}
+      <div className="group">
+        {accounts?.map((a) => (
+          <div key={a.id} className="row">
+            <div className="row-inner">
+              <Avatar name={a.display_name} size={32} />
+              <span className="folder-main">
+                <span>
+                  {a.display_name}
+                  {a.id === user.id && "（我）"}
+                </span>
+                <span className="folder-sub">
+                  {[`用户名 ${a.username}`, a.is_admin && "管理员", a.last_used_at !== null && `${ago(a.last_used_at, now)}用过`].filter(Boolean).join(" · ")}
+                </span>
+              </span>
+              {a.id !== user.id && (
+                <MenuButton
+                  label="账号操作"
+                  items={[
+                    { icon: KeyRound, label: "重设密码", onSelect: () => setResetting(a) },
+                    { icon: Trash2, label: "删除账号", danger: true, onSelect: () => void remove(a) },
+                  ]}
+                />
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+      {resetting && <ResetPassword account={resetting} onClose={() => setResetting(null)} />}
+    </>
+  );
+}
+
+/** A new password for someone who has forgotten theirs. */
+function ResetPassword({ account, onClose }: { account: Account; onClose(): void }) {
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const { snack } = useFeedback();
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!password) return setError("请填写新密码");
+    try {
+      await api("POST", `/admin/users/${account.id}/password`, { password } satisfies SetPassword);
+      snack(`已重设“${account.display_name}”的密码`);
+      onClose();
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      setError(e.message);
+    }
+  };
+  const form = useId();
+  return (
+    <Modal
+      title={`重设“${account.display_name}”的密码`}
+      onClose={onClose}
+      footer={
+        <>
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <button type="button" className="text-btn" onClick={onClose}>
+            取消
+          </button>
+          <button className="filled-btn" form={form}>
+            重设
+          </button>
+        </>
+      }
+    >
+      <form id={form} onSubmit={submit}>
+        <label className={`field${error ? " error" : ""}`}>
+          <span>
+            新密码 <span className="hint">至少 8 位</span>
+          </span>
+          <input
+            type="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => (setPassword(e.target.value), setError(""))}
+            aria-invalid={!!error}
+          />
+        </label>
+      </form>
+      <p className="group-note">{account.display_name} 已登录的设备都要用新密码重新登录。</p>
+    </Modal>
   );
 }
 

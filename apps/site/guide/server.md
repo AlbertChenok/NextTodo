@@ -171,7 +171,7 @@ docker compose logs nexttodo | grep "setup code"
 docker compose exec nexttodo /nexttodo-server create-admin admin
 ```
 
-没有 `nexttodo` 目录的，改用 `docker exec -it` 加容器名（用 `docker ps` 查看，比如 `nexttodo-nexttodo-1`）。`-it` 不能少，少了无法输入密码。下面的 `reset-password` 也这样运行。
+没有 `nexttodo` 目录的，改用 `docker exec -it` 加容器名（用 `docker ps` 查看，比如 `nexttodo-nexttodo-1`）。`-it` 不能少，少了无法输入密码。后面[管理账号](#accounts)的命令也这样运行。
 
 ```sh
 docker exec -it nexttodo-nexttodo-1 /nexttodo-server create-admin admin
@@ -179,19 +179,35 @@ docker exec -it nexttodo-nexttodo-1 /nexttodo-server create-admin admin
 
 以后在 App 里点“连接服务器”，服务器地址填浏览器里打开的那个地址（如 `todo.example.com`），再填用户名和密码登录。[直接用 HTTP](#http) 的，局域网地址可以不写 `http://`，公网地址要写上。浏览器里打开这个地址就是网页版。
 
-谁忘了密码（包括管理员自己），在 `nexttodo` 目录里运行下面的命令，把 `admin` 换成那个人的用户名，再按提示输入两次新密码。这个账号的设备都要用新密码重新登录，API 令牌不受影响。
-
-```sh
-docker compose exec nexttodo /nexttodo-server reset-password admin
-```
-
-提示认不出 `reset-password` 时，说明镜像还是旧的（在设置里升级过），先按[用命令升级](#用命令升级)拉取新镜像。
+有人忘了密码（包括管理员自己），见[管理账号](#accounts)。
 
 ## 4. 邀请其他人 {#invite}
 
 每人一个账号，数据彼此独立，要一起做的事可以[共享文件夹](./share)。管理员在“设置 → 服务器”的“邀请注册”一组里点“生成邀请码”，邀请链接会自动复制，发给对方即可。对方打开链接，或者在登录页选“邀请码注册”并填入邀请码，就能注册。每个邀请码只能注册一个账号。
 
-## 5. 让服务器替你整理 {#ai}
+## 5. 管理账号 {#accounts}
+
+管理员在“设置 → 服务器”的“用户”一组里能看到所有账号。点别人那一行右边的“…”：
+
+- **重设密码**：有人忘了密码时，给对方设一个新密码，再告诉对方。对方已登录的设备都要用新密码重新登录。
+- **删除账号**：这个账号的事项、文件夹、附件，连同共享给别人的文件夹都会删除，不能撤销。在别人共享的文件夹里添加的事项会留下。
+
+自己的密码在“设置 → 账号”里修改。
+
+也可以在 `nexttodo` 目录里用命令行，把 `bob` 换成那个人的用户名：
+
+```sh
+# 列出所有账号
+docker compose exec nexttodo /nexttodo-server users
+# 重设密码，按提示输入两次新密码；管理员忘了自己的密码也用它
+docker compose exec nexttodo /nexttodo-server reset-password bob
+# 删除账号，按提示再输入一次用户名确认
+docker compose exec nexttodo /nexttodo-server delete-user bob
+```
+
+提示认不出这些命令时，说明镜像还是旧的（在设置里升级过），先按[用命令升级](#用命令升级)拉取新镜像。
+
+## 6. 让服务器替你整理 {#ai}
 
 [AI 整理](./ai)的配置默认只能保存在各自的设备上，整理时设备要联网。想让服务器自己整理、提交后设备可以离线，要给服务器设一个加密密钥：
 

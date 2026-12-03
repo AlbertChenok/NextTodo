@@ -801,9 +801,9 @@ fn person_row(r: &Row) -> rusqlite::Result<Person> {
     Ok(Person { id: r.get(0)?, username: r.get(1)?, display_name: r.get(2)? })
 }
 
-/// The people with these ids.
-pub fn people(c: &Connection, ids: &[String]) -> rusqlite::Result<Vec<Person>> {
-    ids.iter().map(|id| person(c, id)).collect()
+/// The people with these ids, but for those deleted since (docs/design.md#账号).
+pub fn people(c: &Connection, ids: impl IntoIterator<Item = impl AsRef<str>>) -> rusqlite::Result<Vec<Person>> {
+    ids.into_iter().filter_map(|id| person(c, id.as_ref()).optional().transpose()).collect()
 }
 
 pub fn person(c: &Connection, id: &str) -> rusqlite::Result<Person> {
@@ -861,16 +861,16 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let visible = "owner_id = ?1 OR folder_id IN shared";
     let tasks: Vec<Task> = all(c, &format!("{SHARED} SELECT {TASK_SELECT} FROM tasks WHERE {visible} ORDER BY id"), [user], task_row)?;
-    let mut people: Vec<&str> = shares
+    let mut ids: Vec<&str> = shares
         .iter()
         .flat_map(|s| std::iter::once(&s.owner).chain(&s.members))
         .chain(tasks.iter().flat_map(|t| [&t.created_by, &t.updated_by]))
         .map(String::as_str)
         .collect();
-    people.push(user);
-    people.sort();
-    people.dedup();
-    let people = people.into_iter().map(|id| person(c, id)).collect::<rusqlite::Result<_>>()?;
+    ids.push(user);
+    ids.sort();
+    ids.dedup();
+    let people = people(c, ids)?;
     Ok(Snapshot {
         folders: all(
             c,

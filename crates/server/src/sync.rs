@@ -31,7 +31,13 @@ pub struct SeqSnapshot {
 pub async fn snapshot(State(st): State<AppState>, auth: Auth) -> Result<Json<SeqSnapshot>, ApiError> {
     st.db
         .call(move |c| {
-            Ok(SeqSnapshot { seq: store::latest_seq(c, &auth.user_id)?, snapshot: store::snapshot(c, &auth.user_id)?, user: auth.user_id })
+            // One read: the `delete-user` command may write between two (docs/design.md#账号).
+            let c = c.transaction()?;
+            Ok(SeqSnapshot {
+                seq: store::latest_seq(&c, &auth.user_id)?,
+                snapshot: store::snapshot(&c, &auth.user_id)?,
+                user: auth.user_id,
+            })
         })
         .await
         .map(Json)
@@ -75,6 +81,9 @@ pub async fn changes(
 /// The changes `user` is to see after `since`, or a `resync` error when they are no longer kept, or
 /// the user has joined or left a shared folder since.
 pub fn changes_since(c: &Connection, user: &str, since: i64) -> Result<Changes, ApiError> {
+    // One read: the `delete-user` command may write between two, past the point it has copies download
+    // everything again (docs/design.md#账号).
+    let c = &c.unchecked_transaction()?;
     let pruned: i64 = c.query_row("SELECT pruned_seq FROM users WHERE id = ?1", [user], |r| r.get(0))?;
     if since < pruned {
         return Err(ApiError::resync());

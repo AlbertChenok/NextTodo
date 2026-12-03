@@ -1,5 +1,6 @@
 //! NextTodo server: the HTTP API over SQLite. See `docs/api.md`.
 
+pub mod accounts;
 #[cfg(feature = "agent-port")]
 mod agent_port;
 pub mod ai;
@@ -177,6 +178,9 @@ pub fn app(state: AppState) -> Router {
         .route("/tokens/{id}", delete(auth::delete_token))
         .route("/invites", get(auth::list_invites).post(auth::create_invite))
         .route("/admin/upgrade", get(upgrade::status).post(upgrade::start))
+        .route("/admin/users", get(accounts::list))
+        .route("/admin/users/{id}", delete(accounts::remove))
+        .route("/admin/users/{id}/password", post(accounts::set_password))
         .route("/snapshot", get(sync::snapshot))
         .route("/changes", get(sync::changes))
         .route("/mutations", post(sync::mutate))

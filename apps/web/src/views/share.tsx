@@ -31,10 +31,10 @@ async function send(ops: Op[]): Promise<{ id: MutationId; effects: Effect[] }> {
 const sized = (size: number): CSSProperties => ({ "--size": `${size}px` });
 
 /** Someone's avatar, `size` across: the first character of their name, beside which it stands. */
-function Avatar({ board, id, size }: { board: Board; id: string; size: number }) {
+export function Avatar({ name, size }: { name: string; size: number }) {
   return (
     <span className="person" style={sized(size)} aria-hidden>
-      {[...board.name(id)][0]}
+      {[...name][0]}
     </span>
   );
 }
@@ -126,7 +126,7 @@ export function lost(effects: Effect[]): string {
 function Person({ board, id, children }: { board: Board; id: string; children?: React.ReactNode }) {
   return (
     <div className="row-inner">
-      <Avatar board={board} id={id} size={32} />
+      <Avatar name={board.name(id)} size={32} />
       <span className="folder-main">
         <span>
           {board.name(id)}

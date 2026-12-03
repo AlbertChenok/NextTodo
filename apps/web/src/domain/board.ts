@@ -161,9 +161,10 @@ export class Board {
     return this.people.get(id);
   }
 
-  /** Someone's display name; their id if this copy doesn't know them yet. */
+  /** Someone's display name; for someone this copy doesn't know, no longer sharing a folder with the
+   * user or deleted, `已离开的成员` (docs/design.md#账号). */
   name(id: string): string {
-    return this.people.get(id)?.display_name ?? id;
+    return this.people.get(id)?.display_name ?? "已离开的成员";
   }
 
   private username(id: string): string {

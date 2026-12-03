@@ -384,7 +384,8 @@ impl Cx<'_> {
                         self.remove_member(&f, &owner, user)?;
                     }
                     for user in b.members.iter().filter(|u| !a.members.contains(u) && !now.contains(u)) {
-                        let person = store::person(self.c, user)?;
+                        // Deleted since, they are not back (docs/design.md#账号).
+                        let Some(person) = store::person(self.c, user).optional()? else { continue };
                         self.add_member(&f, &owner, person)?;
                         self.set_role(&f, &owner, user, role(user))?;
                     }

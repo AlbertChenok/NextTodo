@@ -3,6 +3,7 @@
 
 mod common;
 
+mod accounts;
 mod ai;
 mod api;
 mod apply;

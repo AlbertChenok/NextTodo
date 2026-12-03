@@ -146,7 +146,7 @@ pub(crate) fn reported(
 fn rendered(c: &Connection, user: &str, now: i64, local: Option<Now>, batch: Option<i64>, effects: &[Effect]) -> Result<Output, ApiError> {
     let after = store::snapshot(c, user)?;
     let b = Board::new(&after, local.unwrap_or_else(|| Now::utc(now)), user);
-    let names = Names::new(&after, user, store::people(c, &log::strangers(&after, effects))?);
+    let names = Names::new(&after, user, store::people(c, log::strangers(&after, effects))?);
     Ok(report(&b, names, batch, effects))
 }
 

@@ -329,6 +329,10 @@ pub fn count(n: i64) -> String {
     format!("{} {of}", x.strip_suffix(".0").unwrap_or(&x))
 }
 
+/// Someone the user's data no longer knows: no longer sharing a folder with them, or deleted
+/// (docs/design.md#账号).
+pub const LEFT: &str = "已离开的成员";
+
 /// How long ago, without needing the reader's time zone.
 pub fn ago(now: i64, then: i64) -> String {
     match (now - then).max(0) / 1000 {

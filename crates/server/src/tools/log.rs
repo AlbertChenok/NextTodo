@@ -8,7 +8,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use ts_rs::TS;
 
-use super::text::{SHORT, due_after, excerpt, job_item, moment, reminders, repeat, start};
+use super::text::{LEFT, SHORT, due_after, excerpt, job_item, moment, reminders, repeat, start};
 
 /// Folder paths, task numbers and people as they were at one point in the change log, for the user
 /// `me`.
@@ -69,7 +69,7 @@ impl Names {
 
     /// Someone's display name.
     pub fn person(&self, id: &str) -> String {
-        self.people.get(id).map_or_else(|| id.to_owned(), |p| p.display_name.clone())
+        self.people.get(id).map_or_else(|| LEFT.to_owned(), |p| p.display_name.clone())
     }
 
     /// A task's number in data, with whose it is when it is someone else's.

@@ -221,6 +221,15 @@ pub(crate) fn ours(c: &Connection) -> anyhow::Result<bool> {
     Ok(done > 0 && schema(c)? == schema(&empty)?)
 }
 
+/// Skips a sequence number, past every one given, and returns it, as a restore does: copies older than
+/// it, set to download everything again, miss nothing that comes after.
+pub(crate) fn skip_seq(c: &Connection) -> rusqlite::Result<i64> {
+    let cut = last_seq(c)? + 1;
+    c.execute("DELETE FROM sqlite_sequence WHERE name = 'mutations'", [])?;
+    c.execute("INSERT INTO sqlite_sequence (name, seq) VALUES ('mutations', ?1)", [cut])?;
+    Ok(cut)
+}
+
 /// The last sequence number given to a mutation.
 fn last_seq(c: &Connection) -> rusqlite::Result<i64> {
     c.query_row("SELECT coalesce(max(seq), 0) FROM sqlite_sequence WHERE name = 'mutations'", [], |r| r.get(0))
