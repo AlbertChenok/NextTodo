@@ -11,6 +11,7 @@ use nexttodo_server::ai::Ai;
 use nexttodo_server::files::Files;
 #[cfg(feature = "mail")]
 use nexttodo_server::mail::Mail;
+#[cfg(unix)]
 use nexttodo_server::upgrade::Upgrade;
 use nexttodo_server::{AppState, Clock, Db, app, auth};
 use serde_json::{Value, json};
@@ -60,6 +61,7 @@ impl TestApp {
         Self::build(Db::open_in_memory().unwrap(), |s, _| s.with_setup(code.into()))
     }
 
+    #[cfg(unix)]
     pub fn with_upgrade(upgrade: Arc<Upgrade>) -> Self {
         Self::build(Db::open_in_memory().unwrap(), |s, _| s.with_upgrade(upgrade))
     }

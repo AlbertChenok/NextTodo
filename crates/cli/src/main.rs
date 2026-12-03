@@ -6,7 +6,7 @@ mod files;
 mod mcp;
 mod server;
 
-use crate::args::{Cli, Command, Dep, Skill, items};
+use crate::args::*;
 use crate::files::{attach, download, export, import};
 use crate::mcp::mcp;
 use crate::server::{Config, LOCAL, Server, connect, read_config, write_config};
@@ -159,10 +159,10 @@ impl Out {
 fn run(cli: Cli) -> anyhow::Result<()> {
     let j = &Out { json: cli.json, request_id: cli.request_id };
     match cli.command {
-        Command::Login { url, name, read_only } => login(url, name, read_only),
+        Command::Login(LoginArgs { url, name, read_only }) => login(url, name, read_only),
         Command::Tree => read("tree", json!({}), j),
-        Command::Ls { folder, all, limit } => read("list", json!({ "folder": folder, "all": all, "limit": limit }), j),
-        Command::Next { folders, limit } => {
+        Command::Ls(LsArgs { folder, all, limit }) => read("list", json!({ "folder": folder, "all": all, "limit": limit }), j),
+        Command::Next(NextArgs { folders, limit }) => {
             let mut args = json!({ "limit": limit });
             // Only with a filter: servers before it turn down arguments they don't know.
             if let Some(folders) = folders {
@@ -170,7 +170,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             read("next", args, j)
         }
-        Command::Agenda { from, days, done, folders } => {
+        Command::Agenda(AgendaArgs { from, days, done, folders }) => {
             let mut args = json!({ "days": days, "folders": folders });
             // Only when given: servers before them turn down arguments they don't know.
             if let Some(from) = from {
@@ -181,10 +181,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             read("agenda", args, j)
         }
-        Command::Show { task } => read("show", json!({ "task": task }), j),
-        Command::Search { query, limit } => read("search", json!({ "query": query.join(" "), "limit": limit }), j),
-        Command::Graph { folder, all, mermaid } => read("graph", json!({ "folder": folder, "all": all, "mermaid": mermaid }), j),
-        Command::Log { batch, limit, before, deleted } => {
+        Command::Show(ShowArgs { task }) => read("show", json!({ "task": task }), j),
+        Command::Search(SearchArgs { query, limit }) => read("search", json!({ "query": query.join(" "), "limit": limit }), j),
+        Command::Graph(GraphArgs { folder, all, mermaid }) => read("graph", json!({ "folder": folder, "all": all, "mermaid": mermaid }), j),
+        Command::Log(LogArgs { batch, limit, before, deleted }) => {
             let mut args = json!({ "limit": limit, "before": before, "deleted": deleted });
             // Only for one batch: servers before it turn down arguments they don't know.
             if let Some(batch) = batch {
@@ -193,10 +193,10 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             read("log", args, j)
         }
         Command::Jobs => read("jobs", json!({}), j),
-        Command::Usage { days, kind, model, before } => {
+        Command::Usage(UsageArgs { days, kind, model, before }) => {
             read("ai_usage", json!({ "days": days, "kind": kind, "model": model, "before": before }), j)
         }
-        Command::Prefs {
+        Command::Prefs(PrefsArgs {
             remind_timed,
             no_remind_timed,
             remind_dated,
@@ -213,7 +213,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             no_calendar_only_mine,
             tidy_prompts,
             no_tidy_prompts,
-        } => {
+        }) => {
             let tidy_prompts = tidy_prompts
                 .map(|ps| {
                     ps.iter()
@@ -247,7 +247,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             if args == json!({}) { read("prefs", args, j) } else { write("set_prefs", args, j) }
         }
         Command::Sync => read("sync", json!({}), j),
-        Command::Add {
+        Command::Add(AddArgs {
             title,
             folder,
             description,
@@ -261,7 +261,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             assign,
             after,
             before,
-        } => write(
+        }) => write(
             "add",
             json!({
                 "title": title, "folder": folder, "description": description, "start": start, "due": due, "due_after": due_after,
@@ -269,7 +269,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }),
             j,
         ),
-        Command::Edit {
+        Command::Edit(EditArgs {
             task,
             title,
             description,
@@ -289,7 +289,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             assign,
             unassign,
             done_at,
-        } => {
+        }) => {
             let mut args = Map::new();
             args.insert("task".into(), task.into());
             if let Some(title) = title {
@@ -336,30 +336,30 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             write("edit", args.into(), j)
         }
-        Command::Done { tasks, end_repeat, at } => {
+        Command::Done(DoneArgs { tasks, end_repeat, at }) => {
             let mut args = json!({ "tasks": tasks, "end_repeat": end_repeat });
             if !at.is_empty() {
                 args["at"] = at.join(" ").into();
             }
             write("done", args, j)
         }
-        Command::Drop { tasks, with_after } => write("drop", json!({ "tasks": tasks, "with_after": with_after }), j),
-        Command::Reopen { tasks } => write("reopen", json!({ "tasks": tasks }), j),
-        Command::Skip { tasks } => write("skip", json!({ "tasks": tasks }), j),
-        Command::Mkdir { path } => write("mkdir", json!({ "path": path }), j),
-        Command::Rename { target, name, attachment: true } => write("rename", json!({ "attachment": target, "name": name }), j),
-        Command::Rename { target, name, attachment: false } => write("rename", json!({ "folder": target, "name": name }), j),
-        Command::Attach { task, files, name } => attach(&task, &files, name, j),
-        Command::Detach { attachments } => write("detach", json!({ "attachments": attachments }), j),
-        Command::Download { id, output } => download(&id, output, j.json),
-        Command::Export { file } => export(file, j.json),
-        Command::Import { file } => import(&file, j),
-        Command::Mv { items: mut list } => {
+        Command::Drop(DropArgs { tasks, with_after }) => write("drop", json!({ "tasks": tasks, "with_after": with_after }), j),
+        Command::Reopen(ReopenArgs { tasks }) => write("reopen", json!({ "tasks": tasks }), j),
+        Command::Skip(SkipArgs { tasks }) => write("skip", json!({ "tasks": tasks }), j),
+        Command::Mkdir(MkdirArgs { path }) => write("mkdir", json!({ "path": path }), j),
+        Command::Rename(RenameArgs { target, name, attachment: true }) => write("rename", json!({ "attachment": target, "name": name }), j),
+        Command::Rename(RenameArgs { target, name, attachment: false }) => write("rename", json!({ "folder": target, "name": name }), j),
+        Command::Attach(AttachArgs { task, files, name }) => attach(&task, &files, name, j),
+        Command::Detach(DetachArgs { attachments }) => write("detach", json!({ "attachments": attachments }), j),
+        Command::Download(DownloadArgs { id, output }) => download(&id, output, j.json),
+        Command::Export(ExportArgs { file }) => export(file, j.json),
+        Command::Import(ImportArgs { file }) => import(&file, j),
+        Command::Mv(MvArgs { items: mut list }) => {
             let to = list.pop().expect("at least two arguments");
             let (tasks, folders) = items(&list);
             write("move", json!({ "tasks": tasks, "folders": folders, "to": to }), j)
         }
-        Command::Style { folder, color, no_color, icon, no_icon } => {
+        Command::Style(StyleArgs { folder, color, no_color, icon, no_icon }) => {
             let mut args = json!({ "folder": folder });
             for (key, value, clear) in [("color", color, no_color), ("icon", icon, no_icon)] {
                 if clear {
@@ -370,17 +370,17 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             write("style", args, j)
         }
-        Command::Cp { folder, to, name } => write("copy", json!({ "folder": folder, "to": to, "name": name }), j),
-        Command::Rm { items: list } => {
+        Command::Cp(CpArgs { folder, to, name }) => write("copy", json!({ "folder": folder, "to": to, "name": name }), j),
+        Command::Rm(RmArgs { items: list }) => {
             let (tasks, folders) = items(&list);
             write("delete", json!({ "tasks": tasks, "folders": folders }), j)
         }
         Command::Dep { command: Dep::Add { before, after } } => write("dep_add", json!({ "before": before, "after": after }), j),
         Command::Dep { command: Dep::Rm { before, after } } => write("dep_remove", json!({ "before": before, "after": after }), j),
-        Command::Apply { file, dry_run } => write("apply", json!({ "plan": plan(&file)?, "dry_run": dry_run }), j),
-        Command::Share { folder, users, view } => write("share", json!({ "folder": folder, "users": users, "view": view }), j),
-        Command::Unshare { folder, users } => write("unshare", json!({ "folder": folder, "users": users }), j),
-        Command::Undo { batch } => write("undo", json!({ "batch": batch }), j),
+        Command::Apply(ApplyArgs { file, dry_run }) => write("apply", json!({ "plan": plan(&file)?, "dry_run": dry_run }), j),
+        Command::Share(ShareArgs { folder, users, view }) => write("share", json!({ "folder": folder, "users": users, "view": view }), j),
+        Command::Unshare(UnshareArgs { folder, users }) => write("unshare", json!({ "folder": folder, "users": users }), j),
+        Command::Undo(UndoArgs { batch }) => write("undo", json!({ "batch": batch }), j),
         Command::Mcp => mcp(),
         Command::Skill { command: Skill::Install { dir } } => install_skill(dir),
     }
