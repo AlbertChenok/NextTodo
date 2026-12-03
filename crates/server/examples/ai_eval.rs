@@ -762,8 +762,9 @@ fn copied(prose: &str, text: &str, run: usize) -> f64 {
     covered.iter().filter(|&&c| c).count() as f64 / p.len().max(1) as f64
 }
 
-/// The data a tidying case shows: its folder and subfolders, their tasks in the order listed, done
-/// ones done in it, and the job. A path `@alice/装修` is a folder Alice shares with the user.
+/// The data a tidying case shows: its folder and subfolders, their tasks in the order listed, in the
+/// folder or, in `subfolder_tasks`, the one their `folder` says, done ones latest first, and the job. A path `@alice/装修` is
+/// a folder Alice shares with the user.
 fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
     let id = |n: usize| format!("00000000-0000-7000-8000-{n:012}");
     let mut folders = Vec::new();
@@ -793,8 +794,9 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
         parent
     };
     let folder = folder_of(input["folder"].as_str().expect("a folder"), &mut folders, &mut shares);
-    for p in list("subfolders") {
-        folder_of(p.as_str().expect("folder paths"), &mut folders, &mut shares);
+    let tasks_in = list("subfolder_tasks").into_iter().chain(list("done_tasks")).filter_map(|t| t["folder"].as_str().map(str::to_owned));
+    for p in list("subfolders").iter().map(|p| p.as_str().expect("folder paths").to_owned()).chain(tasks_in) {
+        folder_of(&p, &mut folders, &mut shares);
     }
     let people: Vec<Value> =
         shares.iter().map(|s| json!({ "id": s["owner"], "username": s["owner"], "display_name": s["owner"] })).collect();
@@ -807,10 +809,11 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
     let task_id = |n: i64| id(n as usize);
     let mut tasks = Vec::new();
     let mut dependencies = Vec::new();
-    let open = list("open_tasks");
+    let open: Vec<Value> = list("open_tasks").into_iter().chain(list("subfolder_tasks")).collect();
     let done = list("done_tasks");
     for (i, t) in open.iter().chain(&done).enumerate() {
         let n = t["number"].as_i64().expect("tasks have numbers");
+        let task_folder = t["folder"].as_str().map_or_else(|| folder.clone(), |path| Some(paths[path].clone()));
         // As the server writes them: minutes before the due, `start 30` before the start, `2026-12-15 10:00`.
         let (mut by_due, mut by_start, mut at) = (Vec::new(), Vec::new(), Vec::new());
         let items = match &t["remind"] {
@@ -860,7 +863,7 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
             })
         });
         tasks.push(json!({
-            "id": task_id(n), "number": n, "folder_id": folder, "title": t["title"], "description": t["description"].as_str().unwrap_or_default(),
+            "id": task_id(n), "number": n, "folder_id": task_folder, "title": t["title"], "description": t["description"].as_str().unwrap_or_default(),
             // Listed latest first.
             "done_at": (i >= open.len()).then(|| 10_000 - i), "due": due, "due_after": due_after, "sort_key": format!("a{i:02}1"),
             "start": start.map(|s| s.0), "start_time": start.and_then(|s| s.1), "start_reminders": by_start, "remind_at": at,
@@ -1010,7 +1013,7 @@ fn check_tidy(e: &TidyExpect, snap: &Snapshot, input: &Value, s: &[Suggestion]) 
                     None => {}
                 }
                 if let Some(f) = t.folder {
-                    moved.push((n, b.path(Some(f))));
+                    moved.push((n, b.path(f)));
                 }
                 edges.extend(t.after.iter().map(|a| (*a, t.task)));
                 for u in &t.unlink {
@@ -1041,7 +1044,8 @@ fn check_tidy(e: &TidyExpect, snap: &Snapshot, input: &Value, s: &[Suggestion]) 
                 kinds.insert("order");
                 order = o.order.iter().filter_map(number).collect();
                 // Those that change places among themselves.
-                let listed: Vec<i64> = b.tasks_in(snap.tasks[0].folder_id).iter().map(|t| t.number).filter(|n| order.contains(n)).collect();
+                let tidied = b.find_folder(input["folder"].as_str().expect("a folder")).expect("the folder tidied");
+                let listed: Vec<i64> = b.tasks_in(tidied).iter().map(|t| t.number).filter(|n| order.contains(n)).collect();
                 touched.extend(order.iter().zip(&listed).filter(|(a, b)| a != b).map(|(a, _)| *a));
             }
             Suggestion::Style(r) => {

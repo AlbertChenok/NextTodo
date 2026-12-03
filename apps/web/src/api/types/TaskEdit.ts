@@ -32,9 +32,9 @@ due?: Due | null,
  */
 start_reminders?: Array<Remind>, remind_at?: Array<RemindAt>, done?: CompletionMark, 
 /**
- * A folder inside the one tidied, to move it into.
+ * The folder tidied or one inside it, to move it into; `null` the root.
  */
-folder?: FolderId, 
+folder?: FolderId | null, 
 /**
  * Tasks to put before it.
  */

@@ -22,7 +22,8 @@ use crate::ai::settings::Synced;
 /// 13: a tidying may be applied as it comes, and its suggestions may set a task's start; the accent
 /// may be gray, tasks' marks may go without their folder's colour, the AI settings synced say which API
 /// they take, and the account keeps quick instructions for tidying.
-pub(crate) const FORMAT: i64 = 13;
+/// 14: a tidying sees the tasks in the folders inside, and may move one back up, into the root too.
+pub(crate) const FORMAT: i64 = 14;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {

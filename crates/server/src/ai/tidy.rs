@@ -1,6 +1,7 @@
 //! Tidying a folder: what a job asks the model, and reading back what it suggests doing there, which
 //! the user then takes or leaves part by part. See docs/ai.md#整理文件夹.
 
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
 use nexttodo_core::board::{Board, Now, Snapshot};
@@ -24,8 +25,9 @@ use crate::tools::args::{
 };
 use crate::tools::{Edit, RepeatGiven, edit_fields, new_due, others, text, when};
 
-/// How many of the folder's open tasks the model is shown, and of its done ones, the latest.
-const SHOWN: usize = 50;
+/// How many of the open tasks in the folder and the folders inside it the model is shown, and of the
+/// done ones, the latest.
+const SHOWN: usize = 200;
 const DONE_SHOWN: usize = 20;
 /// How many of the folders inside it, to move tasks into.
 const FOLDERS_SHOWN: usize = 200;
@@ -40,7 +42,8 @@ pub const SYSTEM: &str = r#"你负责按用户的要求整理一个文件夹里�
 - subfolders：这个文件夹下的子文件夹，可以把事项移进去；
 - looks：能改颜色和图标的文件夹，即这个文件夹和子文件夹，根目录和别人共享给我的文件夹本身除外；color、icon 是现在的，没写的是默认的；
 - open_tasks：文件夹里未完成的事项，按现在的顺序。number 是编号；requires 是它已有的前置事项的编号，那些事项要先做完才能做它；start 是开始时间；due 是截止时间，due_after 是前置都完成后几天内截止（如 "30d"、"3d 18:00"，从前置都完成那天算），前置都完成以后才有 due，remind 是提醒（数字是提前多少分钟，"09:00" 是截止那天的几点，"1d 20:00" 是提前 1 天的 20:00；start 开头的按开始时间算，如 "start 30" 是开始前 30 分钟；"2026-12-15 10:00" 是在那个时刻提醒一次；几个时是列表），repeat 是重复，写成间隔数加单位 d（天）、w（周）、m（月）或 y（年，就是 12 个月），如 1d 每天、2w 每两周、1m 每月、3m 每三个月、1y 每年；workdays 是每个工作日（周一到周五，跳过放假、算上补班的周末）；按周重复在某几天的，冒号后写周几（1 是周一，7 是周日），如 1w:1,2,3,4,5 每周一到周五（放假也照常）、1w:1,3,5 每周一三五、2w:2,4 每两周的周二和周四；按月重复在某几号的，冒号后写几号（1–31，没有这天的月份取最后一天），如 1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天；按农历的在单位前加 l，冒号后是农历的几号（1–30，初一到三十），如 1lm:1,15 农历每月初一和十五、12lm:15 每年农历的十五（在截止日期的那个农历月），设置时不写几号的 1ly 是每年农历的这一天（截止日期的农历月和日）；repeat_from 为 done 表示下一次从完成那天算；repeat_until 是重复到哪天（含这天），做完这天以前的最后一次，事项就完成了；description_omitted 为 true 的事项描述太长，没有发来；
-- done_tasks：最近完成的事项，只有编号和标题。
+- subfolder_tasks：子文件夹里未完成的事项，写法同 open_tasks，另有 folder，是它所在文件夹的完整路径；子文件夹里没有时不发；
+- done_tasks：最近完成的事项，只有编号和标题，子文件夹里的另有 folder。
 
 只输出一个 json 对象，不要有任何别的文字，格式如下：
 {"suggestions": [
@@ -52,7 +55,7 @@ pub const SYSTEM: &str = r#"你负责按用户的要求整理一个文件夹里�
 ]}
 
 每条建议是下面五种之一，都要写 reason，用一句话说明做什么、为什么。requires、required_by、drop_requires、clear、order 都是列表，只有一项也写成列表，如 [3]：
-1. 修改已有的事项：写 number，再只写要改的字段，不改的省略，不要写空字符串或 null。同一个事项的几处修改写在同一条里，每个事项最多出现一次：
+1. 修改已有的事项（open_tasks、subfolder_tasks 里的都可以）：写 number，再只写要改的字段，不改的省略，不要写空字符串或 null。同一个事项的几处修改写在同一条里，每个事项最多出现一次：
    - title：新标题，一行，简短（最好不超过 30 个字），以动作开头；原标题没说是什么动作的，不要为了以动作开头而猜一个动作或删词。
    - description：新描述，是改好后的完整内容，不是修改说明；Markdown，步骤可以写成清单“- [ ] ”。
    - start：开始时间，没到这时事项不出现在“接下来”里，写法同 due；只在 request 要求设或改开始时间时写，不能晚于截止时间。“截止前 3 天开始”按事项的截止日期算出那天，每个事项各算各的；没说几点的不加几点。
@@ -61,21 +64,21 @@ pub const SYSTEM: &str = r#"你负责按用户的要求整理一个文件夹里�
    - repeat、repeat_from、repeat_until：重复，只在 request 要求设或改重复时写，写法同输入；要有截止时间，事项原来没有截止时间的，同时写 due（第一次）。按天数说的照天数写（每 90 天是 90d，不是 3m）；在一周里某几天的写周几，“每个工作日”是 workdays（周一到周五，跳过放假、算上补班的周末），说了“周一到周五”、放假也照常的才是 1w:1,2,3,4,5，都不是 1d（1d 周末也会出现）。request 说了重复到哪天为止的写 repeat_until，截止时间不能晚于它。这三项也只写要改的，不写的照旧，如只改间隔时不写 repeat_from 和 repeat_until；新设的重复不写 repeat_from 就是从截止日期算，不写 repeat_until 就是一直重复。
    - clear：要清除的设置，是一个列表，可以包含 "start"、"due"、"remind"、"repeat"、"repeat_until"（不再重复到哪天，一直重复下去），如 "clear": ["due"]；清除截止时间时，提醒和重复一起清除。去掉前置用 drop_requires，不用 clear。
    - done：true 标为完成（重复的事项会顺延到下一次，做的是 repeat_until 以前的最后一次的直接完成；request 说这件事整个做完了、不再重复的，如书读完了，同时在 clear 里写 "repeat"），false 重新打开 done_tasks 里的事项。request 明确说哪天做完（如“组会昨天就开完了”），不要写 true 或 due：按 local_time 换成公历日期，只写 "YYYY-MM-DD"，即使说了几点也不要带时间；不能晚于当地今天。也可这样改 done_tasks 里的完成日期；要改其他字段，先重新打开。
-   - folder：移进 subfolders 里的哪个文件夹，写它的完整路径。subfolders 里没有的文件夹移不进去，这样的移动不要提。
+   - folder：移进 subfolders 里的哪个文件夹，写它的完整路径；subfolder_tasks 里的事项也可以移回这个文件夹，写输入里 folder 的路径。别的文件夹移不进去，这样的移动不要提。
    - requires：这一项要新加的前置，也就是要先做完、才能做这一项的事项：事项的编号，或新建事项的 ref；已有的不用写。
    - drop_requires：要去掉的这一项已有的前置，写编号。
 2. 删除已有的事项：写 number 和 "delete": true。
 3. 新建事项，放进这个文件夹：写 ref，依次是 "a"、"b"、"c"……，和 title；选填 description、start、due、remind、repeat、repeat_from、repeat_until、done，以及 requires（要先做完、才能做它的事项）和 required_by（要等它做完才能做的事项），写事项的编号或新建事项的 ref：新建的事项还没有编号，只能用 ref 指它。新建已经做完的事项必须在同一条建议里写 done（不能用 due 或只写在 reason 里）。例如 local_time 是 2026-11-12 10:00，request 是“补记昨天换好了滤芯”，就写 {"ref": "a", "title": "更换滤芯", "done": "2026-11-11", "reason": "补记已完成的更换"}。request 明确说新建的事项不用提醒的，写 "remind": []；没说提醒的不写 remind，会按用户自己设的默认提醒加上。
-4. 调整顺序：order 是 open_tasks 里事项的编号，按新的顺序排；只写要调整的那些，它们在原来占着的位置之间重新排列。order 只改列表里的位置，前置总排在后续前面。request 要的顺序和已有的先后冲突时（如要把“上线”排到最前，而它要等“测试”），保留先后，只排没有冲突的那些；除非 request 明说要改先后，不要为了排序去掉或反转前置。
+4. 调整顺序：order 是 open_tasks 里事项的编号，按新的顺序排，subfolder_tasks 里的不能排；只写要调整的那些，它们在原来占着的位置之间重新排列。order 只改列表里的位置，前置总排在后续前面。request 要的顺序和已有的先后冲突时（如要把“上线”排到最前，而它要等“测试”），保留先后，只排没有冲突的那些；除非 request 明说要改先后，不要为了排序去掉或反转前置。
 5. 改文件夹的颜色和图标：写 folder，照抄 looks 里的一个路径，不在 looks 里的文件夹不能改；再只写要改的 color、icon，每个文件夹最多出现一次。color 是 red、orange、amber、yellow、lime、green、teal、cyan、blue、indigo、purple、pink、brown、gray 之一，或 # 加六位十六进制数，如 #3478f6；icon 是 briefcase、graduation-cap、book、pen、file、laptop、code、flask、calculator、lightbulb、target、house、cart、utensils、coffee、shirt、baby、paw、heart、gift、dumbbell、bike、heart-pulse、pill、wallet、piggy-bank、plane、car、map-pin、music、camera、palette、gamepad、star、flag、rocket、trophy、wrench、leaf、users 之一，只能用这些名字，没有贴切的就选意思最接近的。改回默认的写 clear: ["color"] 或 clear: ["icon"]。
 
 整理时：
 1. 只做 request 说了的事，没说的一律不做。例如 request 是“把交报告推迟到周五”，就只改“交报告”的 due：别的事项不列出，也不要顺手改标题，或给“写报告”这类相关的事项补先后。request 要求把标题改清楚、描述改成书面语、补上先后时，才做这些整理；这时标题或描述里写明了要在什么时候之前完成、事项又还没有截止时间的，加上 due；只是提到某个时间（如“周四下午有空”）不算截止时间，也不要自己编出原文没有的几点几分。新建、删除、完成、重新打开、移动、改已有的截止时间、设置或改开始时间、提醒和重复、去掉前置、调整顺序、改文件夹的颜色和图标，都只在 request 要求时才做；“每月 5 号前”这类说法写在描述里就行，request 没要求就不设重复。
-2. request 说的是一类事项（如“写文档的”“买东西的”“今天到期的”“复习相关的”）时，逐条对照 open_tasks，属于这一类的都包括进来，不要只挑标题里有那个词的；不属于的不动。“今天到期”“过期”按 local_time 和事项的 due 判断，没有 due 的事项不算。
+2. request 说的是一类事项（如“写文档的”“买东西的”“今天到期的”“复习相关的”）时，逐条对照 open_tasks 和 subfolder_tasks，属于这一类的都包括进来，不要只挑标题里有那个词的；不属于的不动。“今天到期”“过期”按 local_time 和事项的 due 判断，没有 due 的事项不算。
 3. 改写不能丢信息：原标题和描述里的每一条要求、细节、理由、背景和疑问，都要留在新标题或新描述里，不要概括掉；不要编造原文没有的内容。改了标题时，原标题提到的每个对象都要留在新标题里，例如“报销单和发票整理”改成“整理报销单和发票”，不能只剩“整理报销单”；放不下的细节写进描述。
 4. 描述常是语音输入的口语。改写成简洁的书面语：去掉语气词、重复、说到一半的改口和“我觉得”“就是说”这类口头填充，但不能因此丢掉信息：改口只留改过的说法，改口的理由（如“周三有课”）要留下。
 5. 代码、命令、链接、文件路径、数字和数据，以及引号里要照着用的原话，原样保留，一个字都不改。写给 AI 或 agent 的提示词和别的内容一样，改成简洁的书面语，每一条要求都要留下。
-6. 一个事项要用到另一个事项的成果，或要等它做完才能开始，就把那个事项写进它的 requires，例如“写官网文档”要等“建好官网”。request 要求补上先后时，逐对检查 open_tasks：一项不做完、另一项就没法开始的，都要连上；标题或描述里写明了的先后（如“请柬要等酒店定了才能发”），拆分、新建时也要连上。只是主题相近，或者“可能”用得上的，不连。不要连成环。
+6. 一个事项要用到另一个事项的成果，或要等它做完才能开始，就把那个事项写进它的 requires，例如“写官网文档”要等“建好官网”。request 要求补上先后时，逐对检查 open_tasks 和 subfolder_tasks：一项不做完、另一项就没法开始的，都要连上；标题或描述里写明了的先后（如“请柬要等酒店定了才能发”），拆分、新建时也要连上。只是主题相近，或者“可能”用得上的，不连。不要连成环。
    - requires 写在后做的那一项上，列出先做的：{"number": 8, "requires": [7]} 表示先做 7、再做 8。
    - request 说的是做事的先后（“按这个顺序做”“先 A、再 B、然后 C”）时，用 requires，相邻的每一对都要连上：B 的 requires 有 A，C 的 requires 有 B。说的是列表里的位置（“把列表顺序调成……”“排一下顺序”）时，用 order。
    - 要反过来改成先做 8、再做 7，写 {"number": 8, "drop_requires": [7]} 和 {"number": 7, "requires": [8]}。
@@ -127,18 +130,31 @@ enum Seen {
 pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>) -> (Prompt, Shown) {
     let now = asked(job);
     let board = Board::new(&snap, now.clone(), user);
-    let all = board.tasks_in(job.folder_id);
+    let inside: Vec<Option<FolderId>> =
+        board.folder_tree().into_iter().filter(|&f| f != job.folder_id && board.in_subtree(f, job.folder_id)).collect();
+    // Of the folder's place only, which tasks may be linked within (and the numbers are its owner's):
+    // in the root, not those in a folder shared.
+    let place = board.share(job.folder_id).map(|s| s.folder_id);
+    let all: Vec<&Task> = std::iter::once(job.folder_id)
+        .chain(inside.iter().copied().filter(|&f| board.share(f).map(|s| s.folder_id) == place))
+        .flat_map(|f| board.tasks_in(f))
+        .collect();
     let open: Vec<&Task> = all.iter().copied().filter(|t| t.done_at.is_none()).take(SHOWN).collect();
+    let mut done: Vec<&Task> = all.iter().copied().filter(|t| t.done_at.is_some()).collect();
     // Listed most recently done first.
-    let done: Vec<&Task> = all.iter().copied().filter(|t| t.done_at.is_some()).take(DONE_SHOWN).collect();
+    done.sort_by_key(|t| (Reverse(t.done_at), t.id));
+    done.truncate(DONE_SHOWN);
     let numbers: HashSet<i64> = open.iter().map(|t| t.number).collect();
     let mut budget = DESCRIBED;
     let mut referring = false;
     let mut tasks = HashMap::new();
-    let open_tasks: Vec<Value> = open
+    let (open_tasks, subfolder_tasks): (Vec<Value>, Vec<Value>) = open
         .iter()
         .map(|t| {
             let mut v = json!({ "number": t.number, "title": t.title.as_str() });
+            if t.folder_id != job.folder_id {
+                v["folder"] = board.path(t.folder_id).into();
+            }
             let text = t.description.as_str();
             let described = text.chars().count() <= budget;
             if !described {
@@ -185,21 +201,24 @@ pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>) -> (Pr
             tasks.insert(t.number, Seen::Open { described });
             v
         })
-        .collect();
+        .partition(|v| v.get("folder").is_none());
     let done_tasks: Vec<Value> = done
         .iter()
         .map(|t| {
             tasks.insert(t.number, Seen::Done);
-            json!({ "number": t.number, "title": t.title.as_str() })
+            let mut v = json!({ "number": t.number, "title": t.title.as_str() });
+            if t.folder_id != job.folder_id {
+                v["folder"] = board.path(t.folder_id).into();
+            }
+            v
         })
         .collect();
-    let inside: Vec<Option<FolderId>> =
-        board.folder_tree().into_iter().filter(|&f| f != job.folder_id && board.in_subtree(f, job.folder_id)).take(FOLDERS_SHOWN).collect();
+    let inside = &inside[..inside.len().min(FOLDERS_SHOWN)];
     let subfolders: Vec<String> = inside.iter().map(|&f| board.path(f)).collect();
     // Those it may restyle, by the paths it is to write. Told in words which it may not, models
     // restyled those anyway, and made up paths.
     let looks: Vec<Value> = std::iter::once(job.folder_id)
-        .chain(inside)
+        .chain(inside.iter().copied())
         .filter_map(|f| {
             let folder = board.folder(f?)?;
             if !stylable(&board, job.folder_id, folder) {
@@ -223,6 +242,9 @@ pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>) -> (Pr
         "open_tasks": open_tasks,
         "done_tasks": done_tasks,
     });
+    if !subfolder_tasks.is_empty() {
+        input["subfolder_tasks"] = subfolder_tasks.into();
+    }
     if !looks.is_empty() {
         input["looks"] = looks.into();
     }
@@ -662,6 +684,7 @@ impl Reading<'_> {
             due_after: t.due_after.clone(),
             start_reminders: t.start_reminders.clone(),
             remind_at: t.remind_at.clone(),
+            folder_id: t.folder_id,
         };
         if s.delete {
             return Ok(Suggestion::Delete(TaskDeletion { delete: t.id, reason: s.reason, was }));
@@ -756,8 +779,8 @@ impl Reading<'_> {
         let folder = match s.folder.as_deref().map(|p| (p, self.board.find_folder(p))) {
             None => None,
             Some((_, Some(f))) if f == t.folder_id => None,
-            Some((_, Some(Some(f)))) if self.board.in_subtree(Some(f), self.shown.folder) => Some(f),
-            Some((p, _)) => return Err(format!("建议把 #{n} 移到 {p}，但它不是这个文件夹下的子文件夹")),
+            Some((_, Some(f))) if self.board.in_subtree(f, self.shown.folder) => Some(f),
+            Some((p, _)) => return Err(format!("建议把 #{n} 移到 {p}，但它不是这个文件夹，也不在这个文件夹里")),
         };
         let after: Vec<TaskId> =
             distinct(s.after.iter().map(|r| self.resolve(r)))?.into_iter().filter(|&b| !self.edges.contains(&(b, t.id))).collect();
@@ -835,6 +858,9 @@ impl Reading<'_> {
             let (t, state) = self.task(n)?;
             if state == Seen::Done {
                 return Err(format!("调整顺序只能排未完成的事项，#{n} 已完成"));
+            }
+            if t.folder_id != self.shown.folder {
+                return Err(format!("调整顺序只能排这个文件夹自己的事项，#{n} 在 {}", self.board.path(t.folder_id)));
             }
             if ids.contains(&t.id) {
                 return Err(format!("调整顺序里事项 #{n} 出现了不止一次"));
@@ -1003,6 +1029,7 @@ mod tests {
         assert_eq!(input["open_tasks"].as_array().unwrap().len(), 4);
         assert!(shown.tasks[&3] == Seen::Open { described: true } && shown.tasks[&4] == Seen::Open { described: false });
         assert!(input.get("notes").is_none() && prompt.system == SYSTEM, "no notes, no word of them");
+        assert!(input.get("subfolder_tasks").is_none(), "none in its folders");
     }
 
     #[test]
@@ -1045,7 +1072,7 @@ mod tests {
         // Moved on, the reminder stays; an existing link is not added again, nor a missing one removed.
         let due = b.due.clone().flatten().unwrap();
         assert_eq!((due.date.as_str(), due.at.unwrap().remind_before), ("2026-11-21", vec![30]));
-        assert_eq!(b.folder, Some(FolderId(id(101).parse().unwrap())));
+        assert_eq!(b.folder, Some(Some(FolderId(id(101).parse().unwrap()))));
         assert!(b.after.is_empty() && b.unlink.is_empty());
         // Not having seen the description, no new title.
         assert!(c.title.is_none() && c.done == Some(CompletionMark::State(true)));
@@ -1188,7 +1215,10 @@ mod tests {
             .len(),
             2
         );
-        assert_eq!(err(r#"{"number": 1, "folder": "/别处", "reason": ""}"#), "建议把 #1 移到 /别处，但它不是这个文件夹下的子文件夹");
+        assert_eq!(
+            err(r#"{"number": 1, "folder": "/别处", "reason": ""}"#),
+            "建议把 #1 移到 /别处，但它不是这个文件夹，也不在这个文件夹里"
+        );
         assert_eq!(err(r#"{"number": 5, "due": "2026-11-20", "reason": ""}"#), "事项 #5 已完成，要先重新打开才能修改");
         // A task deleted takes its dependencies with it: none are suggested for it.
         let deleting = parse(
@@ -1282,6 +1312,74 @@ mod tests {
         s.shares[0] = Share { folder_id: s.folders[0].id, owner: "me".into(), members: vec!["alice".into()], viewers: vec![] };
         let (_, shown) = prompt(&job(), s, "me", vec![]);
         assert_eq!(parse(r#"{"suggestions": [{"folder": "/官网", "icon": "book", "reason": ""}]}"#, &shown).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn shows_the_tasks_in_its_folders_of_its_place_only() {
+        let mut s = snap();
+        s.tasks.push(task(7, "写安装说明", json!({ "folder_id": id(101), "due": { "date": "2026-11-05" } })));
+        s.tasks.push(task(8, "列提纲", json!({ "folder_id": id(101), "done_at": 2 })));
+        // Alice's numbers are hers: her #1 is not the user's.
+        s.folders.push(
+            serde_json::from_value(
+                json!({ "id": id(103), "parent_id": null, "name": "装修", "sort_key": "a0", "created_at": 0, "updated_at": 0 }),
+            )
+            .unwrap(),
+        );
+        s.tasks.push(task(1, "买瓷砖", json!({ "id": id(201), "folder_id": id(103) })));
+        // Nor in a folder of the user's own they share, whose tasks can't be linked with the rest.
+        s.folders.push(
+            serde_json::from_value(
+                json!({ "id": id(104), "parent_id": null, "name": "家务", "sort_key": "a0", "created_at": 0, "updated_at": 0 }),
+            )
+            .unwrap(),
+        );
+        s.tasks.push(task(9, "交物业费", json!({ "folder_id": id(104) })));
+        s.shares = vec![
+            Share { folder_id: s.folders[3].id, owner: "alice".into(), members: vec!["me".into()], viewers: vec![] },
+            Share { folder_id: s.folders[4].id, owner: "me".into(), members: vec!["alice".into()], viewers: vec![] },
+        ];
+        s.people = vec![Person { id: "alice".into(), username: "alice".into(), display_name: "Alice".into() }];
+        let root = AiJob { folder_id: None, ..job() };
+        let (chat, shown) = prompt(&root, s.clone(), "me", vec![]);
+        let input: Value = serde_json::from_str(&chat.user).unwrap();
+        let listed = |key: &str| -> Vec<(i64, String)> {
+            let folder = |t: &Value| t["folder"].as_str().unwrap_or_default().to_owned();
+            input[key].as_array().unwrap().iter().map(|t| (t["number"].as_i64().unwrap(), folder(t))).collect()
+        };
+        assert_eq!(listed("open_tasks"), [(6, String::new())]);
+        let inside = ["/官网", "/官网", "/官网", "/官网", "/官网/文档"].map(str::to_owned);
+        assert_eq!(listed("subfolder_tasks"), [1, 2, 3, 4, 7].into_iter().zip(inside).collect::<Vec<_>>());
+        assert_eq!(
+            input["done_tasks"],
+            json!([{ "number": 8, "title": "列提纲", "folder": "/官网/文档" }, { "number": 5, "title": "订机票", "folder": "/官网" }])
+        );
+
+        // However many folders come before theirs.
+        let mut many = s.clone();
+        many.folders.extend((0..FOLDERS_SHOWN as i64).map(|n| {
+            serde_json::from_value::<Folder>(
+                json!({ "id": id(1000 + n), "parent_id": null, "name": format!("空{n}"), "sort_key": "Zz", "created_at": 0, "updated_at": 0 }),
+            )
+            .unwrap()
+        }));
+        let (chat, _) = prompt(&root, many, "me", vec![]);
+        let input: Value = serde_json::from_str(&chat.user).unwrap();
+        assert_eq!(input["subfolder_tasks"].as_array().unwrap().len(), 5);
+
+        // Out of a folder into the root, the folder tidied; ordered only among the root's own.
+        let got = parse(r#"{"suggestions": [{"number": 7, "folder": "/", "due": "2026-11-07", "reason": ""}]}"#, &shown).unwrap();
+        let [Suggestion::Edit(e)] = got.as_slice() else { panic!("{got:?}") };
+        assert_eq!((e.folder, e.was.folder_id), (Some(None), Some(FolderId(id(101).parse().unwrap()))));
+        assert_eq!(
+            parse(r#"{"suggestions": [{"order": [7, 6], "reason": ""}]}"#, &shown).unwrap_err(),
+            "调整顺序只能排这个文件夹自己的事项，#7 在 /官网/文档"
+        );
+        // Tidying a folder, up out of one inside it.
+        let (_, shown) = prompt(&job(), s, "me", vec![]);
+        let got = parse(r#"{"suggestions": [{"number": 7, "folder": "/官网", "reason": ""}]}"#, &shown).unwrap();
+        let [Suggestion::Edit(e)] = got.as_slice() else { panic!("{got:?}") };
+        assert_eq!(e.folder, Some(Some(FolderId(id(100).parse().unwrap()))));
     }
 
     #[test]

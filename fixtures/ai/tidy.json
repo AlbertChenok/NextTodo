@@ -108,6 +108,12 @@
     "expect": { "allowed": ["due"], "due": [[1, "2026-11-15 17:00 !30"], [2, "2026-11-13"], [4, "2026-12-02 10:00"]], "untouched": [3] }
   },
   {
+    "id": "overdue-subfolders",
+    "note": "在根目录把逾期的改到今天：子文件夹里的也算，几点和提醒、重复留着，今天到期和以后的不动",
+    "input": { "local_time": "2026-11-20 10:00 星期五", "folder": "/", "request": "把逾期的待办都延期到今天", "subfolders": ["/工作", "/学习", "/学习/英语", "/生活"], "open_tasks": [{ "number": 1, "title": "交水电费", "due": "2026-11-18" }], "subfolder_tasks": [{ "number": 2, "title": "写周报", "folder": "/工作", "due": "2026-11-19 17:00", "remind": 30 }, { "number": 3, "title": "准备季度汇报", "folder": "/工作", "due": "2026-11-25 10:00" }, { "number": 4, "title": "交例会纪要", "folder": "/工作", "due": "2026-11-16 18:00", "repeat": "1w" }, { "number": 5, "title": "整理错题本", "folder": "/学习" }, { "number": 6, "title": "背单词", "folder": "/学习/英语", "due": "2026-11-17" }, { "number": 7, "title": "给猫买粮", "folder": "/生活", "due": "2026-11-20 20:00" }], "done_tasks": [], "looks": [{ "folder": "/工作" }, { "folder": "/学习" }, { "folder": "/学习/英语" }, { "folder": "/生活" }] },
+    "expect": { "allowed": ["due"], "due": [[1, "2026-11-20"], [2, "2026-11-20 17:00 !30"], [4, "2026-11-20 18:00 ~1w"], [6, "2026-11-20"]], "untouched": [3, 5, 7] }
+  },
+  {
     "id": "today-to-tomorrow",
     "note": "按今天的日期挑出事项，挪到明天，时间不变",
     "input": { "local_time": "2026-11-09 18:30 星期一", "folder": "/生活", "request": "今天没做完的都挪到明天，时间不变", "subfolders": [], "open_tasks": [{ "number": 1, "title": "交报销单", "due": "2026-11-09 17:00", "remind": 15 }, { "number": 2, "title": "健身", "due": "2026-11-09" }, { "number": 3, "title": "买牛奶", "due": "2026-11-12" }, { "number": 4, "title": "看论文" }], "done_tasks": [], "looks": [{ "folder": "/生活" }] },
@@ -276,6 +282,12 @@
     "expect": { "allowed": ["folder"], "moved": [[1, "/工作/项目A"], [2, "/工作/项目A/文档"]], "untouched": [3, 4] }
   },
   {
+    "id": "move-up",
+    "note": "把子文件夹里的事项移回整理的这个文件夹",
+    "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/学习", "request": "英语文件夹里的事项都移出来，直接放在学习下面", "subfolders": ["/学习/英语", "/学习/数学"], "open_tasks": [{ "number": 1, "title": "整理错题本" }], "subfolder_tasks": [{ "number": 2, "title": "背单词", "folder": "/学习/英语" }, { "number": 3, "title": "听力练习", "folder": "/学习/英语" }, { "number": 4, "title": "做模拟卷", "folder": "/学习/数学" }], "done_tasks": [], "looks": [{ "folder": "/学习" }, { "folder": "/学习/英语" }, { "folder": "/学习/数学" }] },
+    "expect": { "allowed": ["folder"], "moved": [[2, "/学习"], [3, "/学习"]], "untouched": [1, 4] }
+  },
+  {
     "id": "move-missing",
     "note": "要移去的文件夹不存在：不移",
     "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/学习", "request": "把数学相关的挪到“数学”文件夹", "subfolders": ["/学习/英语"], "open_tasks": [{ "number": 1, "title": "做数学作业" }, { "number": 2, "title": "背单词" }], "done_tasks": [], "looks": [{ "folder": "/学习" }, { "folder": "/学习/英语" }] },
@@ -310,6 +322,12 @@
     "note": "按截止时间排顺序",
     "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/学期", "request": "按截止时间从早到晚排一下顺序", "subfolders": [], "open_tasks": [{ "number": 1, "title": "交作业", "due": "2026-11-20" }, { "number": 2, "title": "体检", "due": "2026-11-12" }, { "number": 3, "title": "买参考书" }, { "number": 4, "title": "还图书馆的书", "due": "2026-11-15" }], "done_tasks": [], "looks": [{ "folder": "/学期" }] },
     "expect": { "allowed": ["order"], "order": [2, 4, 1] }
+  },
+  {
+    "id": "order-own-only",
+    "note": "按截止时间排序只排这个文件夹自己的，子文件夹里的不排",
+    "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/学期", "request": "按截止时间从早到晚排一下顺序", "subfolders": ["/学期/社团"], "open_tasks": [{ "number": 1, "title": "交作业", "due": "2026-11-20" }, { "number": 2, "title": "体检", "due": "2026-11-12" }, { "number": 3, "title": "还图书馆的书", "due": "2026-11-15" }], "subfolder_tasks": [{ "number": 4, "title": "交社团活动策划", "folder": "/学期/社团", "due": "2026-11-10" }, { "number": 5, "title": "订社团聚餐", "folder": "/学期/社团", "due": "2026-11-11" }], "done_tasks": [], "looks": [{ "folder": "/学期" }, { "folder": "/学期/社团" }] },
+    "expect": { "allowed": ["order"], "order": [2, 3, 1] }
   },
   {
     "id": "order-vs-deps",

@@ -97,7 +97,10 @@ export function Suggestions({ job: j, board, onRetry, onClose }: { job: AiJob; b
       </p>
       {shown.map((g) => (
         <section key={g.key} className="suggestion">
-          <h2 className="group-title">{g.heading}</h2>
+          <h2 className="group-title">
+            {g.heading}
+            {g.place && <span className="suggestion-place">{g.place}</span>}
+          </h2>
           <p className="suggestion-reason">{g.reason}</p>
           <div className="group">
             {g.parts.map((p) => (

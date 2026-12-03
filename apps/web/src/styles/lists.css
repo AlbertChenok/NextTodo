@@ -273,6 +273,7 @@ label.row { cursor: pointer; }
 .job.running .job-ic svg { animation: spin 1s linear infinite; }
 .job.failed .job-ic, .job.failed .job-status { color: var(--error); }
 .job.ready .job-status { color: var(--primary); }
+.suggestion-place { flex-shrink: 0; max-width: 45%; margin-left: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; }
 .suggestion-reason { margin: -2px 32px 8px; font-size: 13px; line-height: 1.5; color: var(--on-surface-variant); }
 .suggestion-part .row-inner { align-items: flex-start; cursor: pointer; }
 .suggestion-part .box { margin-top: 2px; }

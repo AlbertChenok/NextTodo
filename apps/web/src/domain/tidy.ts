@@ -36,8 +36,9 @@ export type LookChange = { field: "color" | "icon"; was: string | null; to: stri
  * since the model saw it, `now` says so, and `current` holds what is there now. */
 export type Part = { key: string; label: string; text: string | LookChange; now?: string; current?: string; act: Act };
 
-/** What is suggested for a task, a new task, the order, or a folder's look. */
-export type Group = { key: string; heading: string; reason: string; parts: Part[] };
+/** What is suggested for a task, a new task, the order, or a folder's look; `place`, the folder a task
+ * was in, when one inside the folder tidied. */
+export type Group = { key: string; heading: string; place?: string; reason: string; parts: Part[] };
 
 const sameDue = (a: Due | null, b: Due | null) =>
   a?.date === b?.date &&
@@ -133,6 +134,10 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
   const id = "task" in s ? s.task : s.delete;
   const t = board.task(id);
   const heading = t && `#${t.number} ${t.title}`;
+  const was = s.was.folder_id ?? j.folder_id;
+  // Not told where a folder deleted since was.
+  const wasIn = t && s.was.folder_id && s.was.folder_id !== j.folder_id && board.folder(s.was.folder_id);
+  const place = wasIn ? board.place(wasIn.id) : undefined;
   if ("delete" in s) {
     if (!t) return null;
     const changed =
@@ -145,7 +150,7 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
       !sameList(t.remind_at, s.was.remind_at);
     const current = JSON.stringify([t.title, t.description, t.start, t.start_time, t.due, t.due_after, t.start_reminders, t.remind_at]);
     const part: Part = { key: "delete", label: "删除", text: "删除这个事项", act: { remove: id }, ...(changed && { now: "整理后改过这个事项", current }) };
-    return { key: id, heading: heading!, reason: s.reason, parts: [part] };
+    return { key: id, heading: heading!, place, reason: s.reason, parts: [part] };
   }
   if (!t) return null;
   const date = typeof s.done === "string" && (s.was.done_at === undefined) === (t.done_at === null) ? s.done : undefined;
@@ -234,8 +239,8 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
     const fields = { done, done_at, today: date, occurrence: date ? s.was.occurrence : undefined };
     parts.push({ key: "done", label: "状态", text, act: { update: id, fields }, ...current });
   }
-  if (s.folder !== undefined && board.folder(s.folder) && t.folder_id !== s.folder) {
-    const moved = t.folder_id !== j.folder_id && { now: `整理后已移到“${board.place(t.folder_id)}”`, current: t.folder_id ?? "" };
+  if (s.folder !== undefined && (s.folder === null || board.folder(s.folder)) && t.folder_id !== s.folder) {
+    const moved = t.folder_id !== was && { now: `整理后已移到“${board.place(t.folder_id)}”`, current: t.folder_id ?? "" };
     parts.push({ key: "folder", label: "移动", text: `移到“${board.place(s.folder)}”`, act: { update: id, fields: { folder_id: s.folder } }, ...moved });
   }
   const before = board.before(t);
@@ -247,7 +252,7 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
     if (!before.some((x) => x.id === b)) continue;
     parts.push({ key: `unlink ${b}`, label: "去掉前置", text: name(b), act: { unlink: [b, id] } });
   }
-  return parts.length ? { key: id, heading: heading!, reason: s.reason, parts } : null;
+  return parts.length ? { key: id, heading: heading!, place, reason: s.reason, parts } : null;
 }
 
 /** The operations taking `parts` makes, the job's deletion last. */

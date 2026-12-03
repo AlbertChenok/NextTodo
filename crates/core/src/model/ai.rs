@@ -94,10 +94,10 @@ pub struct TaskEdit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub done: Option<CompletionMark>,
-    /// A folder inside the one tidied, to move it into.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The folder tidied or one inside it, to move it into; `null` the root.
+    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
-    pub folder: Option<FolderId>,
+    pub folder: Option<Option<FolderId>>,
     /// Tasks to put before it.
     pub after: Vec<TaskId>,
     /// Tasks before it now, to be so no more; none in suggestions made before there were these.
@@ -211,6 +211,11 @@ pub struct Was {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<RemindAt>>", optional)]
     pub remind_at: Vec<RemindAt>,
+    /// Absent, the folder tidied: the root, or in suggestions made before the tasks in its folders were
+    /// shown, where every task was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub folder_id: Option<FolderId>,
 }
 
 /// Text submitted for AI to organize into tasks in a folder, which goes once done, as the tasks come;

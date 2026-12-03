@@ -383,3 +383,50 @@ test("taking both a new deadline and a completion date still finishes the same o
   expect(after.completions(id(1))).toEqual([{ task_id: id(1), due: "2026-11-09", done: "2026-11-08", again: 0 }]);
   expect(after.task(id(1))?.due?.date).toBe("2026-11-10");
 });
+
+const folder = (n: number, name: string, parent: number | null = null): Folder => ({
+  id: id(n),
+  parent_id: parent === null ? null : id(parent),
+  name,
+  sort_key: "a0",
+  created_at: 0,
+  updated_at: 0,
+  color: null,
+  icon: null,
+});
+
+test("a task inside a folder of the one tidied is told where it was, moved since too, and can go up to the root", () => {
+  const { shown, after } = tidy(
+    [task(1, "写周报", { folder_id: id(60) }), task(2, "交房租"), task(3, "背单词", { folder_id: id(61) })],
+    [],
+    [
+      { task: id(1), folder: null, after: [], reason: "", was: { ...was("写周报"), folder_id: id(60) } },
+      // Moved from 英语 up into 学习 on another device since.
+      { task: id(3), folder: null, after: [], reason: "", was: { ...was("背单词"), folder_id: id(62) } },
+      { task: id(2), title: "交十二月房租", after: [], reason: "", was: was("交房租") },
+    ],
+    () => true,
+    [folder(60, "工作"), folder(61, "学习"), folder(62, "英语", 61)],
+  );
+  expect(shown.map((g) => [g.heading, g.place])).toEqual([
+    ["#1 写周报", "工作"],
+    ["#3 背单词", "学习 / 英语"],
+    ["#2 交房租", undefined],
+  ]);
+  expect(shown.map((g) => g.parts[0].now)).toEqual([undefined, "整理后已移到“学习”", undefined]);
+  expect([1, 3].map((n) => after.task(id(n))!.folder_id)).toEqual([null, null]);
+});
+
+test("a folder deleted since takes its tasks' suggestions; one moved out first is not told where it was", () => {
+  const { shown } = tidy(
+    [task(1, "写周报", { folder_id: id(61) })],
+    [],
+    [
+      { task: id(1), title: "写本周周报", after: [], reason: "", was: { ...was("写周报"), folder_id: id(60) } },
+      { task: id(2), title: "交十二月房租", after: [], reason: "", was: { ...was("交房租"), folder_id: id(60) } },
+    ],
+    () => true,
+    [folder(61, "学习")],
+  );
+  expect(shown.map((g) => [g.heading, g.place, g.parts[0].now])).toEqual([["#1 写周报", undefined, undefined]]);
+});
