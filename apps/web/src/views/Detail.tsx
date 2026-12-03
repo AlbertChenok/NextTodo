@@ -1,7 +1,7 @@
 // A task's details: title, folder, who is to do it, due date, description, attachments, what it
 // waits for and what waits for it.
 
-import { ArrowUpRight, Bell, Calendar, CalendarCheck, CalendarClock, Folder as FolderIcon, KeyRound, type LucideIcon, Plus, Repeat, User, Users, X } from "lucide-react";
+import { ArrowUpRight, Bell, Calendar, CalendarCheck, CalendarClock, Folder as FolderIcon, KeyRound, type LucideIcon, Plus, Repeat, Timer, User, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
@@ -12,7 +12,7 @@ import type { TaskId } from "../api/types/TaskId";
 import type { TaskFields } from "../domain/apply";
 import type { Board } from "../domain/board";
 import { completionDateOps, completionTimeOps, lateness } from "../domain/calendar";
-import { day, dueAfterLabel, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, remindersLabel, startBeforeLabel, startLabel } from "../domain/dates";
+import { day, dueAfterLabel, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, remindersLabel, startBeforeLabel, startLabel, took } from "../domain/dates";
 import { reminderLabels } from "../domain/reminders";
 import { daysBefore, doneToday, repeatText, skippable } from "../domain/repeat";
 import { draggingFiles, filesIn, reference } from "../attach";
@@ -91,6 +91,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   const countdown = t.due && t.done_at === null ? dueIn(t.due, now) : null;
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止).
   const by = board.dueBy().get(t.id);
+  const spent = took(t);
   const found = t.completions && store.completedAt(t.id, t.completions.count);
   // While it repeats, or done for good by that last time itself; not once the repeat ended otherwise,
   // it was given up, or it was reopened and done again, which taking back an earlier time would undo
@@ -229,6 +230,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
         {t.done_at !== null && (
           <Prop icon={CalendarClock} label={t.dropped ? "放弃于" : "完成于"} value={endedMoment(t.done_at, now)} onClick={viewing ? undefined : () => setPanel("doneAt")} />
         )}
+        {spent && <Prop icon={Timer} label="用时" value={spent} />}
       </div>
 
       {viewing ? (

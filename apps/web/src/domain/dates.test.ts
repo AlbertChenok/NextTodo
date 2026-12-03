@@ -1,6 +1,8 @@
 import { expect, onTestFinished, test, vi } from "vitest";
 import type { Remind } from "../api/types/Remind";
-import { deadline, dueIn, dueKind, formatDue, inOrder, nextFive, parseTime, remindAt, remindAtLabel, remindLabel, remindersLabel, timesInOrder, weeksOf } from "./dates";
+import type { Task } from "../api/types/Task";
+import durations from "../../../../fixtures/duration.json";
+import { deadline, dueIn, duration, dueKind, formatDue, inOrder, nextFive, parseTime, remindAt, remindAtLabel, remindLabel, remindersLabel, timesInOrder, took, weeksOf } from "./dates";
 
 // Monday 2 November 2026, 10:30
 const now = new Date(2026, 10, 2, 10, 30);
@@ -89,4 +91,23 @@ test("a month's calendar has as many weeks as its days reach into", () => {
   expect([weeksOf(2027, 1), weeksOf(2026, 11), weeksOf(2026, 10), weeksOf(2027, 7)]).toEqual([4, 5, 6, 6]);
   // March 2027 starts on a Monday, with 31 days.
   expect(weeksOf(2027, 2)).toBe(5);
+});
+
+test("durations read in their two largest units, none under a minute, as fixtures/duration.json has them", () => {
+  for (const { ms, text } of durations) expect(duration(ms), String(ms)).toBe(text);
+});
+
+test("a task done says how long it took from being created, unless given up or repeated", () => {
+  const me = "019a4b2c-0000-7000-8000-0000000000ee";
+  const done = (ms: number, extra: Partial<Task> = {}): Task => ({
+    id: "019a4b2c-0000-7000-8000-000000000001", number: 1, folder_id: null, title: "写周报", description: "", start: null, due: null, sort_key: "a",
+    created_at: now.getTime(), done_at: now.getTime() + ms, dropped: false, updated_at: 0, assignees: [],
+    created_by: me, updated_by: me, created_via: null, updated_via: null,
+    ...extra,
+  });
+  const hour = 3_600_000;
+  expect(took(done(2 * 24 * hour + 4 * hour))).toBe("2 天 4 小时");
+  expect(took(done(hour, { dropped: true }))).toBeNull();
+  expect(took(done(hour, { completions: { count: 3, last: "2026-11-02" } }))).toBeNull();
+  expect(took(done(hour, { done_at: null }))).toBeNull();
 });

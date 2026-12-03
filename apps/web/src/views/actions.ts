@@ -7,7 +7,7 @@ import type { TaskId } from "../api/types/TaskId";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
 import { lastKey } from "../domain/apply";
-import { formatDue, isoDate } from "../domain/dates";
+import { formatDue, isoDate, took } from "../domain/dates";
 import { occurrence, shifted, skipTo } from "../domain/repeat";
 import { useCommit, useSession, useUndo } from "../session";
 import { useFeedback } from "../ui/feedback";
@@ -98,7 +98,11 @@ export function useTaskActions(): RowActions & {
       by,
     );
     const unlocks = unlocking(unlocked);
-    const text = last ? (unlocks ? `已完成最后一次，${unlocks}` : `“${t.title}”已完成最后一次`) : unlocks || `已完成“${t.title}”`;
+    const duration = took(board().task(t.id)!);
+    const spent = duration && `用时 ${duration}`;
+    const text = last
+      ? (unlocks ? `已完成最后一次，${unlocks}` : `“${t.title}”已完成最后一次`)
+      : (unlocks ? [spent, unlocks] : [`已完成“${t.title}”`, spent]).filter(Boolean).join("\n");
     snack({ text, action: "撤销", onAction: () => undo(r.id) });
   };
 

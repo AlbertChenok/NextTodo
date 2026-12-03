@@ -347,7 +347,8 @@ pub fn show(c: &Connection, cx: &Cx, a: ShowArgs) -> Result<Output, ApiError> {
         lines.push(format!("提醒：{}", reminders.join("、")));
     }
     if let Some(done_at) = t.done_at {
-        lines.push(format!("{}：{}", if t.dropped { "放弃" } else { "完成" }, ago(cx.now, done_at)));
+        let took = text::took(t).map(|s| format!("，用时 {s}")).unwrap_or_default();
+        lines.push(format!("{}：{}{took}", if t.dropped { "放弃" } else { "完成" }, ago(cx.now, done_at)));
     }
     if let Some(c) = &t.completions {
         lines.push(format!("完成次数：{}，最近 {}", c.count, c.last.as_str()));

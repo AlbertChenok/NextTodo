@@ -5,6 +5,7 @@ import type { DueAfter } from "../api/types/DueAfter";
 import type { Remind } from "../api/types/Remind";
 import type { RemindAt } from "../api/types/RemindAt";
 import type { RemindOn } from "../api/types/RemindOn";
+import type { Task } from "../api/types/Task";
 
 const WEEK = "日一二三四五六";
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -150,6 +151,22 @@ export function ago(ms: number, now: Date): string {
   if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
   if (s < 86_400) return `${Math.floor(s / 3600)} 小时前`;
   return `${Math.floor(s / 86_400)} 天前`;
+}
+
+/** How long `t` took from being created to being done (docs/design.md#完成时间); none for one given up
+ * or repeated. */
+export function took(t: Task): string | null {
+  return t.done_at === null || t.dropped || t.completions ? null : duration(t.done_at - t.created_at);
+}
+
+/** `45 分钟`, `3 小时 20 分钟`, `2 天 4 小时`, as `fixtures/duration.json` has them; none under a minute. */
+export function duration(ms: number): string | null {
+  const m = Math.floor(ms / 60_000);
+  const and = (n: number, unit: string) => (n ? ` ${n} ${unit}` : "");
+  if (m < 1) return null;
+  if (m < 60) return `${m} 分钟`;
+  if (m < 1440) return `${Math.floor(m / 60)} 小时${and(m % 60, "分钟")}`;
+  return `${Math.floor(m / 1440)} 天${and(Math.floor(m / 60) % 24, "小时")}`;
 }
 
 /** The reminders offered for a task due at a time, in minutes before it. */

@@ -347,3 +347,25 @@ async fn a_task_due_some_days_after_its_prerequisites_reads_so_until_they_are_do
     assert_eq!((by("报销").get("due").cloned(), by("报销")["due_after"]["days"].clone()), (None, json!(30)), "{copy}");
     assert_eq!(by("归档")["due"]["date"], "2026-12-02", "{copy}");
 }
+
+#[tokio::test]
+async fn a_task_done_says_how_long_it_took_from_being_added_unless_given_up_repeated_or_at_once() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "写周报" })).await;
+    t.ok(&s, "add", json!({ "title": "顺手记下" })).await;
+    t.ok(&s, "add", json!({ "title": "不做了" })).await;
+    t.ok(&s, "add", json!({ "title": "打卡", "due": "2025-11-03", "repeat": "1d", "repeat_until": "2025-11-03" })).await;
+    t.ok(&s, "done", json!({ "tasks": [2] })).await;
+    t.advance((2 * 24 + 4) * 3_600_000 + 59 * 60_000);
+    t.ok(&s, "done", json!({ "tasks": [1, 4], "today": "2025-11-03" })).await;
+    t.ok(&s, "drop", json!({ "tasks": [3] })).await;
+    let mut shown = Vec::new();
+    for n in 1..=4 {
+        shown.push(text(&t.ok(&s, "show", json!({ "task": n })).await).to_owned());
+    }
+    assert!(shown[0].contains("完成：刚刚，用时 2 天 4 小时"), "{}", shown[0]);
+    assert!(shown[1].contains("完成：2 天前") && !shown[1].contains("用时"), "{}", shown[1]);
+    assert!(shown[2].contains("放弃：刚刚") && !shown[2].contains("用时"), "{}", shown[2]);
+    assert!(shown[3].contains("完成：刚刚") && !shown[3].contains("用时"), "{}", shown[3]);
+}
