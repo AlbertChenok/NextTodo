@@ -165,6 +165,8 @@ docker compose logs nexttodo | grep "setup code"
 
 用浏览器打开 NextTodo 的地址，登录页会变成“创建管理员”：填设置码、用户名（字母、数字和下划线）、显示名和密码，点“创建并登录”。在 App 里也行：点“连接服务器”，填好服务器地址、用户名和密码点“登录”，就会换成这一页，再填上设置码和显示名。管理员建好后设置码作废。
 
+<img src="../../../docs/images/guide-setup.webp" width="270" alt="登录页写着“服务器还没有账号，先创建管理员。”，下面依次是服务器地址、设置码、用户名、显示名和密码，最后是“创建并登录”">
+
 也可以在服务器上用命令行创建，下面的 `admin` 是用户名，然后按提示输入两次密码：
 
 ```sh
@@ -188,6 +190,8 @@ docker exec -it nexttodo-nexttodo-1 /nexttodo-server create-admin admin
 ## 5. 管理账号 {#accounts}
 
 管理员在“设置 → 服务器”的“用户”一组里能看到所有账号。点别人那一行右边的“…”：
+
+<img src="../../../docs/images/guide-accounts.webp" width="270" alt="设置 → 服务器，“用户”一组列着 demo（我）和 Alice，点 Alice 右边的“…”弹出“重设密码”和“删除账号”">
 
 - **重设密码**：有人忘了密码时，给对方设一个新密码，再告诉对方。对方已登录的设备都要用新密码重新登录。
 - **删除账号**：这个账号的事项、文件夹、附件，连同共享给别人的文件夹都会删除，不能撤销。在别人共享的文件夹里添加的事项会留下。
@@ -232,6 +236,26 @@ docker compose exec nexttodo /nexttodo-server delete-user bob
 打开以后，这台服务器上的每个用户都能让它访问内网里的地址，只在信任所有用户时打开。
 
 NextTodo 在容器里，`127.0.0.1` 指的是容器自己。同一台机器上的 Ollama，接口地址要填这台机器的局域网 IP，比如 `http://192.168.1.10:11434/v1`，还要让 Ollama 监听这个地址（设环境变量 `OLLAMA_HOST=192.168.1.10`）。Ollama 没有密码，不要让它监听公网地址或所有地址（`0.0.0.0`），否则别人也能用它。
+
+## 7. 发邮件提醒 {#mail}
+
+配好发信邮箱，大家就能在“设置 → 提醒”里打开[邮件提醒](./basics#email)：提醒到点时同时发一封邮件，给只用网页版或收不到通知的人用。不配就没有这一项。
+
+发信邮箱可以用 QQ 邮箱、163 邮箱这类：在网页邮箱的设置里开启 SMTP 服务，记下给的授权码。
+
+1. 在 `nexttodo` 目录的 `.env` 文件（没有就新建）里另起几行写上，换成自己的邮箱和授权码：
+
+   ```sh
+   NEXTTODO_SMTP_HOST=smtp.qq.com
+   NEXTTODO_SMTP_USERNAME=12345678@qq.com
+   NEXTTODO_SMTP_PASSWORD=授权码
+   ```
+
+   163 邮箱的发信服务器是 `smtp.163.com`。端口默认是 465，要用 587 的再写一行 `NEXTTODO_SMTP_PORT=587`；发件地址和登录的账号不同时，再写一行 `NEXTTODO_MAIL_FROM=发件地址`。
+2. 打开 `compose.yaml` 看看，`environment` 一段里没有 `NEXTTODO_SMTP_HOST` 的，是加入邮件提醒以前下载的：按[第 1 步](#start)里 `curl -fsSLO` 那一行重新下载一次，覆盖旧的；自己改过它的，照新版补上 `NEXTTODO_SMTP_` 开头的几行和 `NEXTTODO_MAIL_FROM`。
+3. 运行 `docker compose up -d`。
+
+写得不对（比如端口不是数字）时 NextTodo 启动不了，`docker compose logs nexttodo` 里写着是哪一项。地址、授权码填错，或者连不上发信服务器的，要到发验证码、发提醒时才失败：用户会看到验证码发不出去，原因写在日志里。配好后自己先在“设置 → 提醒”里验证一次邮箱试试。
 
 ## 升级
 
