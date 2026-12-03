@@ -13,6 +13,11 @@ rust() {
   cargo fmt --check
   # With the server's features too, which only the desktop app turns on.
   cargo clippy --locked --all-features --all-targets -- -D warnings
+  # And each crate that ships as it is built on its own (deploy/build.sh, apps/desktop/cli.sh, the
+  # phones' builds), where code that only a feature uses is left out with it.
+  for crate in server cli android ios; do
+    cargo clippy --locked -p nexttodo-$crate -- -D warnings
+  done
   # The types go to a directory of their own, to be compared with the repository's: stale ones and
   # ones left behind by a type removed both show.
   TS_RS_EXPORT_DIR=$tmp/types cargo test --locked --all-features

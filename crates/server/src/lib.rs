@@ -265,6 +265,7 @@ pub(crate) struct WebFile {
 
 impl WebFile {
     /// The file's path, the request being for `path`.
+    #[cfg(feature = "lan")]
     pub fn path<'a>(&self, path: &'a str) -> &'a str {
         if self.page { INDEX } else { path }
     }
