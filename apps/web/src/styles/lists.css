@@ -306,8 +306,6 @@ label.row { cursor: pointer; }
 .graph-bottom > * { pointer-events: auto; }
 .graph-bottom .fab { position: static; margin-right: 4px; }
 .graph-bottom .quick-add { position: relative; inset: auto; align-self: stretch; }
-/* And the snackbar over both, where it isn't over the button: but for Chromium 99, which lacks `:has()`. */
-.app:has(.graph-bottom .quick-add:not([hidden])) .snackbar { bottom: calc(var(--tabbar-h) + 140px); }
 
 /* graph */
 .graph-area { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }

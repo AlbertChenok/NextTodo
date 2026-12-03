@@ -210,8 +210,10 @@ a.text-btn { display: inline-flex; align-items: center; }
 .copy-value:active { background: var(--press); }
 .text-btn:active { background: var(--press); }
 
-/* Above a panel too, which leaves nothing else to take a click. */
-.snackbar { pointer-events: auto; position: absolute; z-index: 50; left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + 72px); min-height: 48px; padding: 6px 8px 6px 16px; border-radius: 12px;
+/* Above a panel too, which leaves nothing else to take a click. On a phone, 12px over what floats
+   10px over the tab bar (`useFloor`), however tall it grows; at least as high as over a quick add
+   bar not in use. */
+.snackbar { pointer-events: auto; position: absolute; z-index: 50; left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + max(72px, var(--floor, 0px) + 22px)); min-height: 48px; padding: 6px 8px 6px 16px; border-radius: 12px;
   display: flex; align-items: center; gap: 8px; background: var(--inverse-surface); color: var(--inverse-on-surface); font-size: 14px; box-shadow: var(--shadow-3);
   touch-action: pan-y; transition: transform .2s var(--ease), opacity .2s var(--ease); }
 .snackbar.swiping { transition: none; }

@@ -166,6 +166,24 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
   );
 }
 
+/** On a phone, keeps the snackbar over `ref`, what floats over the bottom of the page, however tall it
+ * grows: the quick add bar, or the graph's 连线 and the bar under it. */
+export function useFloor(ref: RefObject<HTMLElement | null>, on: boolean) {
+  useLayoutEffect(() => {
+    if (!on) return;
+    const el = ref.current!;
+    const root = document.documentElement.style;
+    const measure = () => root.setProperty("--floor", `${el.offsetHeight}px`);
+    measure();
+    const resized = new ResizeObserver(measure);
+    resized.observe(el);
+    return () => {
+      resized.disconnect();
+      root.removeProperty("--floor");
+    };
+  }, [ref, on]);
+}
+
 /** A new one comes in over the one it replaces as that fades. It closes after `ms`, or before with
  * the ×, or swiped away sideways, as a notification is. */
 function Snackbar({ text, action, ms, onAction, onClose }: { text: string; action?: string; ms: number; onAction(): void; onClose(): void }) {

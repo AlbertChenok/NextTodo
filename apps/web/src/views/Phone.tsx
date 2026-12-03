@@ -156,7 +156,7 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
   const connection = useConnection();
   const [, navigate] = useLocation();
   return (
-    <Screen title="接下来" anim={anim} after={<QuickAdd />}>
+    <Screen title="接下来" anim={anim} after={<QuickAdd floats />}>
       <div className="hero">
         <h1 className="large-title">接下来</h1>
         <span className="hero-actions">
@@ -184,7 +184,7 @@ function CalendarScreen({ anim, now }: { anim: string; now: Date }) {
   const [titled] = useMonthTitles();
   const pick = useCalendarPick(now, view);
   return (
-    <Screen title="日历" anim={anim} pinned={view === "time" || (view === "month" && titled)} after={<QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} />}>
+    <Screen title="日历" anim={anim} pinned={view === "time" || (view === "month" && titled)} after={<QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} floats />}>
       <CalendarBody now={now} view={view} onView={setView} pick={pick} hero />
     </Screen>
   );
@@ -248,7 +248,7 @@ function FolderScreen({ folder, anim, now }: { folder: FolderId | null; anim: st
   const viewing = !board.editable(folder);
   const by = f && (sharer(board, f.id) ?? (viewing ? board.ownerOf(f.id) : null));
   return (
-    <Screen title={title} nav={nav} anim={anim} fill={graph} choosing={batch.on} after={!graph && !batch.on && !viewing && <QuickAdd folder={folder} />}>
+    <Screen title={title} nav={nav} anim={anim} fill={graph} choosing={batch.on} after={!graph && !batch.on && !viewing && <QuickAdd folder={folder} floats />}>
       {by && (
         <p className="over-title">
           {board.name(by)} 共享{viewing && " · 只能看"}

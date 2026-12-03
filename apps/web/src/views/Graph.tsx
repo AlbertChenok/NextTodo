@@ -28,7 +28,7 @@ import { dueAfterLabel, formatDue, startLabel } from "../domain/dates";
 import { type Edge, lineage, scene } from "../domain/graph";
 import { useView } from "../session";
 import { useBack } from "../ui/back";
-import { useFeedback } from "../ui/feedback";
+import { useFeedback, useFloor } from "../ui/feedback";
 import { Icon, Inbound } from "../ui/icons";
 import { blockTint } from "../ui/tint";
 import { useTaskActions } from "./actions";
@@ -127,6 +127,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
   const added = useRef<TaskId | null>(null);
   const show = showing?.id;
   const bottom = useRef<HTMLDivElement>(null);
+  useFloor(bottom, !across && !viewing);
   useEffect(() => {
     /** Whether `id` is done with: shown, or gone. */
     const bring = (id: TaskId) => {

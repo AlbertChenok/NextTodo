@@ -24,7 +24,7 @@ import { addOps, draggingFiles, filesIn, isPicture, plan, seesAny, unseen } from
 import { type Staged, draft, keepDraft, keepStaged, onDrafts, stagedFiles } from "../sync/drafts";
 import { dropFiles } from "../sync/files";
 import { useBack } from "../ui/back";
-import { RootContext, Tip, useFeedback } from "../ui/feedback";
+import { RootContext, Tip, useFeedback, useFloor } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { composing, isSendKey, useEnterSends } from "../ui/keys";
 import { useLeave } from "../ui/leave";
@@ -97,12 +97,15 @@ export function QuickAdd({
   writing = 0,
   hide = false,
   filtered = false,
+  floats = false,
   onSent,
 }: {
   folder?: FolderId | null;
   on?: string;
   /** Shown under 接下来's folder filter, as the panel's agenda is: adds where 接下来 would. */
   filtered?: boolean;
+  /** On a phone's page, over its bottom: the snackbar keeps above it. */
+  floats?: boolean;
   at?: string | null;
   writing?: number;
   hide?: boolean;
@@ -193,9 +196,10 @@ export function QuickAdd({
     wrote.current = writing;
     area.current?.focus();
   }, [writing]);
+  const form = useRef<HTMLFormElement>(null);
+  useFloor(form, floats);
   // Narrower than this, the buttons beside the field would leave it a few characters: they go below
   // it, and only while it is in use.
-  const form = useRef<HTMLFormElement>(null);
   const [narrow, setNarrow] = useState(false);
   useLayoutEffect(() => {
     const el = form.current!;
