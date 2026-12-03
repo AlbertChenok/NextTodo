@@ -33,6 +33,11 @@ lunar?: boolean,
  */
 task_colors?: boolean, 
 /**
+ * Whether task rows write how many days are left till they are due, rather than the date
+ * (docs/ui.md#事项行); off by default.
+ */
+countdown?: boolean, 
+/**
  * How many of a folder's most recently completed tasks stay in its list.
  */
 keep_done?: KeepDone, 

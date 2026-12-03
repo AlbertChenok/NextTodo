@@ -16,8 +16,9 @@ data class Due(val date: LocalDate, val time: LocalTime?) {
 
     fun today(now: LocalDateTime) = date == now.toLocalDate()
 
-    /** `今天 18:00`, `明天`, `周五`, `11月20日 18:00`, `2027年3月15日`. */
-    fun label(now: LocalDateTime): String {
+    /** `今天 18:00`, `明天`, `周五`, `11月20日 18:00`, `2027年3月15日`; with `countdown` (“倒数日”,
+     * docs/ui.md#事项行), past tomorrow and before yesterday `还有 20 天`, `逾期 3 天`, as `dueLabel` in the web app. */
+    fun label(now: LocalDateTime, countdown: Boolean = false): String {
         val at = time?.let { " %02d:%02d".format(it.hour, it.minute) } ?: ""
         val today = now.toLocalDate()
         val days = ChronoUnit.DAYS.between(today, date)
@@ -26,6 +27,7 @@ data class Due(val date: LocalDate, val time: LocalTime?) {
             days == 0L -> "今天$at"
             days == -1L -> "昨天$at"
             days == 1L -> "明天$at"
+            countdown -> if (days > 0) "还有 $days 天" else "逾期 ${-days} 天"
             days in 2 until leftThisWeek -> "周${WEEK[date.dayOfWeek]}$at"
             date.year == today.year -> "${date.monthValue}月${date.dayOfMonth}日$at"
             else -> "${date.year}年${date.monthValue}月${date.dayOfMonth}日$at"

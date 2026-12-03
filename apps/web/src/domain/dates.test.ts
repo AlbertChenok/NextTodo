@@ -2,7 +2,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import type { Remind } from "../api/types/Remind";
 import type { Task } from "../api/types/Task";
 import durations from "../../../../fixtures/duration.json";
-import { deadline, dueIn, duration, dueKind, formatDue, inOrder, nextFive, parseTime, remindAt, remindAtLabel, remindLabel, remindersLabel, timesInOrder, took, weeksOf, monthGrid } from "./dates";
+import { deadline, dueIn, duration, dueKind, dueLabel, formatDue, inOrder, nextFive, parseTime, remindAt, remindAtLabel, remindLabel, remindersLabel, timesInOrder, took, weeksOf, monthGrid } from "./dates";
 
 // Monday 2 November 2026, 10:30
 const now = new Date(2026, 10, 2, 10, 30);
@@ -14,6 +14,14 @@ test("due dates read relative to today", () => {
   expect(formatDue({ date: "2026-11-06" }, now)).toBe("周五");
   expect(formatDue({ date: "2026-11-09", time: "09:00" }, now)).toBe("11月9日 09:00");
   expect(formatDue({ date: "2027-03-15" }, now)).toBe("2027年3月15日");
+});
+
+test("with 倒数日 on, due dates past tomorrow or before yesterday read as the days left", () => {
+  expect(dueLabel({ date: "2026-11-02", time: "18:00" }, now, true)).toBe("今天 18:00");
+  expect(dueLabel({ date: "2026-11-01" }, now, true)).toBe("昨天");
+  expect(dueLabel({ date: "2026-11-22", time: "09:00" }, now, true)).toBe("还有 20 天");
+  expect(dueLabel({ date: "2026-10-30" }, now, true)).toBe("逾期 3 天");
+  expect(dueLabel({ date: "2026-11-22" }, now, false)).toBe("11月22日");
 });
 
 test("a date alone is due at the end of that day", () => {

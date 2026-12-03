@@ -452,6 +452,8 @@ pub struct SetPrefsArgs {
     pub lunar: Option<bool>,
     #[schemars(description = "事项的勾选圆圈和日历里的事项块用不用所在文件夹的颜色，默认 true")]
     pub task_colors: Option<bool>,
+    #[schemars(description = "倒数日：事项行的截止写成还有几天（“还有 20 天”“逾期 3 天”），不写日期，默认 false")]
+    pub countdown: Option<bool>,
     #[schemars(with = "Option<u8>", description = "文件夹里最近完成的几项划掉后留在原处，0–20，默认 0")]
     pub keep_done: Option<KeepDone>,
     #[serde(default, deserialize_with = "nullable")]

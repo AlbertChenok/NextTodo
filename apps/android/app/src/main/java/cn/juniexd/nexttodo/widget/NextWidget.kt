@@ -151,7 +151,7 @@ private fun Content(context: Context, shown: Shown) {
             else -> Box(GlanceModifier.defaultWeight().fillMaxWidth()) {
                 Box(GlanceModifier.fillMaxSize().clickable(open(context, "nexttodo://home"))) {}
                 LazyColumn(GlanceModifier.fillMaxWidth()) {
-                    itemsIndexed(shown.items) { i, item -> TaskItem(context, item, i == 0, (item.id to item.occurrence) in shown.ticked, now, compact, narrow, tiny, look.scale) }
+                    itemsIndexed(shown.items) { i, item -> TaskItem(context, item, i == 0, (item.id to item.occurrence) in shown.ticked, now, shown.countdown, compact, narrow, tiny, look.scale) }
                     if (shown.more > 0) item { More(context, shown.more, shown.items.isEmpty(), if (tiny) 0.dp else CIRCLE, look.scale) }
                 }
             }
@@ -173,7 +173,7 @@ internal fun Divider(indent: Dp = CIRCLE) {
  * tap on a clickable with another inside as a tap on the inner one, and a tap on none as a tap on
  * the first in the item. Too narrow to tell which task it is, `tiny`, it has no circle. */
 @Composable
-private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boolean, now: LocalDateTime, compact: Boolean, narrow: Boolean, tiny: Boolean, scale: Float) {
+private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boolean, now: LocalDateTime, countdown: Boolean, compact: Boolean, narrow: Boolean, tiny: Boolean, scale: Float) {
     val colors = LocalColors.current
     val indent = if (tiny) 0.dp else CIRCLE
     Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
@@ -188,7 +188,7 @@ private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boole
             val doneToday = "今天已完成".takeIf { item.lastDone == now.toLocalDate() && item.due?.date?.isAfter(now.toLocalDate()) == true }
             // In a line, the folder gives way to the title.
             // Its own deadline, or else that of a task after it it is to make (docs/design/dates.md#后续的截止).
-            val due = item.due?.label(now) ?: item.dueBy?.let { "后续 ${it.label(now)}" }
+            val due = item.due?.label(now, countdown) ?: item.dueBy?.let { "后续 ${it.label(now, countdown)}" }
             val meta = listOfNotNull(item.folder.takeIf { it != "/" && !compact }?.let(::folderName), doneToday, due).joinToString(" · ")
             val color = when {
                 (item.due ?: item.dueBy)?.overdue(now) == true -> colors.overdue

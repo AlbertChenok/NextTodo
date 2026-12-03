@@ -115,9 +115,9 @@ private fun WeekContent(context: Context, week: Week, picked: LocalDate?) {
             Box(GlanceModifier.fillMaxSize().clickable(calendar)) {}
             LazyColumn(GlanceModifier.fillMaxWidth()) {
                 if (late.isNotEmpty()) item { DayTitle(context, null, today, look.scale) }
-                itemsIndexed(late) { i, entry -> WeekEntry(context, entry, i == 0, week.ticked.any(entry::same), day, now, compact, look.scale) }
+                itemsIndexed(late) { i, entry -> WeekEntry(context, entry, i == 0, week.ticked.any(entry::same), day, now, week.countdown, compact, look.scale) }
                 if (due.isNotEmpty()) item { DayTitle(context, day, today, look.scale) }
-                itemsIndexed(due) { i, entry -> WeekEntry(context, entry, i == 0, week.ticked.any(entry::same), day, now, compact, look.scale) }
+                itemsIndexed(due) { i, entry -> WeekEntry(context, entry, i == 0, week.ticked.any(entry::same), day, now, week.countdown, compact, look.scale) }
                 if (entries.size > Agenda.MOST) item { AgendaMore(context, entries.size - Agenda.MOST, look.scale) }
             }
         }
@@ -206,7 +206,7 @@ internal fun HolidayMark(holiday: String, picked: Boolean, faint: Boolean, scale
  * widget, `ticked` showing it done meanwhile, unless only to view; one waiting, or a later time, can't be,
  * and is open to see why, as the app's are. The rest of it, the line above it too, opens the task. */
 @Composable
-private fun WeekEntry(context: Context, entry: Entry, first: Boolean, ticked: Boolean, day: LocalDate, now: LocalDateTime, compact: Boolean, scale: Float) {
+private fun WeekEntry(context: Context, entry: Entry, first: Boolean, ticked: Boolean, day: LocalDate, now: LocalDateTime, countdown: Boolean, compact: Boolean, scale: Float) {
     val colors = LocalColors.current.let { if (entry.mine) it else it.theirs }
     Box(GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(open(context, "nexttodo://task/${entry.id}"))) {
@@ -218,7 +218,7 @@ private fun WeekEntry(context: Context, entry: Entry, first: Boolean, ticked: Bo
             )
             val faint = TextStyle(color = colors.secondary, fontSize = 12.sp * scale)
             // Overdue from a day before the one it is listed on, it says which; a later time is on its day.
-            val time = if (!entry.later && entry.due.date.isBefore(day)) entry.due.label(now) else entry.due.time?.let { "%02d:%02d".format(it.hour, it.minute) }
+            val time = if (!entry.later && entry.due.date.isBefore(day)) entry.due.label(now, countdown) else entry.due.time?.let { "%02d:%02d".format(it.hour, it.minute) }
             // A later time is due when the one now is done: it is late only by that one, which is not its own.
             val timeStyle = TextStyle(color = if (!entry.later && entry.due.overdue(now)) colors.overdue else colors.secondary, fontSize = 12.sp * scale)
             val space = (if (compact) 6.dp else 8.dp) * scale

@@ -39,6 +39,11 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub task_colors: Option<bool>,
+    /// Whether task rows write how many days are left till they are due, rather than the date
+    /// (docs/ui.md#事项行); off by default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub countdown: Option<bool>,
     /// How many of a folder's most recently completed tasks stay in its list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]

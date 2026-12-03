@@ -50,6 +50,7 @@ export function Appearance() {
   const weekStart = useWeekStart();
   const prefs = usePrefs();
   const taskColors = prefs.task_colors !== false;
+  const countdown = prefs.countdown === true;
   const lunar = prefs.lunar !== false;
   const setPrefs = useSetPrefs();
   const setAccent = (accent: string) => {
@@ -101,8 +102,10 @@ export function Appearance() {
           {hue !== null && hue >= 10 && hue <= 100 && <p className="group-note">与逾期的红色、今天到期的琥珀色相近，可能难以区分</p>}
         </div>
       )}
+      <h2 className="group-title">事项</h2>
       <div className="group settings">
         <Switch label="事项用文件夹的颜色" sub="勾选圆圈和日历中的事项用所在文件夹的颜色" on={taskColors} onChange={(on) => setPrefs({ task_colors: on })} />
+        <Switch label="倒数日" sub="截止写成还有几天，如“还有 20 天”" on={countdown} onChange={(on) => setPrefs({ countdown: on })} />
       </div>
       {phoneApp && <AppIcons />}
       {app === "desktop" && <Zooms />}

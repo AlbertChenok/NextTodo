@@ -62,7 +62,7 @@ data class Item(val id: String, val title: String, val folder: String, val due: 
  * should it repeat, and how many `more` there are past it; or that the app is signed out. With the `look` the user chose. As of `now`, to the minute,
  * which what it says of the time goes by: a part of it, so that the widget is drawn again as the time
  * alone moves on. */
-data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val now: LocalDateTime)
+data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Boolean, val now: LocalDateTime)
 
 /** How the widgets show the folder at `path`: `/学习/毕业论文` reads `学习 / 毕业论文`; the root, nothing. */
 internal fun folderName(path: String) = path.removePrefix("/").replace("/", " / ")
@@ -99,6 +99,9 @@ object Widget {
     /** The palettes the app last handed over, as JSON. */
     private const val PALETTES = "palettes"
 
+    /** Whether due dates are written as the days left, as the app last said. */
+    private const val COUNTDOWN = "countdown"
+
     /** When what the widget says of the time, drawn with `items` at `now`, comes to be otherwise: at the
      * next midnight, for dates read as from today, or as a task falls due; never, when it says nothing
      * of the time. Worked out again later, it gives the same only while that still holds, also should
@@ -126,6 +129,13 @@ object Widget {
         Palettes.from(JSONObject(palettes))
         restyle(context) { prefs -> (prefs.getString(PALETTES, null) != palettes).also { if (it) prefs.edit().putString(PALETTES, palettes).apply() } }
     }
+
+    /** Whether the widgets write due dates as the days left: the app's “倒数日” (docs/ui.md#事项行). */
+    fun countdown(context: Context) = prefs(context).getBoolean(COUNTDOWN, false)
+
+    /** Keeps `on` as `countdown`, and draws the widgets again should it have changed. */
+    suspend fun setCountdown(context: Context, on: Boolean) =
+        restyle(context) { prefs -> (prefs.getBoolean(COUNTDOWN, false) != on).also { if (it) prefs.edit().putBoolean(COUNTDOWN, on).apply() } }
 
     /** Runs `change` on the preferences in turn, and should it say so draws all the widgets again, and
      * their previews. */
@@ -252,7 +262,7 @@ object Widget {
         val token = Server.token(context)
         val ticked = ticked.value.filterValues { it.token == token }
         val (items, more) = listed(prefs(context), ticked.values.mapNotNull { it.row })
-        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES))
+        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES))
     }
 
     /** Hides a task done in session `token` from the list, as `Done.hide` says, unless signed in again

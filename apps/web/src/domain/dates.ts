@@ -98,6 +98,14 @@ export function formatDue(due: Due, now: Date): string {
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日${time}`;
 }
 
+/** `还有 20 天`, `逾期 3 天`: a due date as lists write it with “倒数日” on (docs/ui.md#事项行), for a task
+ * not ended; as `formatDue` writes it otherwise, and for yesterday, today and tomorrow. */
+export function dueLabel(due: Due, now: Date, countdown: boolean): string {
+  const days = daysFrom(now, due.date);
+  if (!countdown || Math.abs(days) <= 1) return formatDue(due, now);
+  return days > 0 ? `还有 ${days} 天` : `逾期 ${-days} 天`;
+}
+
 /** `20:00 开始`, `明天开始`, `周五 09:30 开始`, `11月14日开始`: when a task starts, written as due dates
  * are; today's has a time, or it would have started. */
 export function startLabel(date: string, time: string | undefined, now: Date): string {

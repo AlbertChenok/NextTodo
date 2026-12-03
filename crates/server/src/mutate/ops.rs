@@ -493,6 +493,7 @@ impl Cx<'_> {
                 holidays,
                 lunar,
                 task_colors,
+                countdown,
                 keep_done,
                 add_to,
                 calendar_only_mine,
@@ -509,6 +510,7 @@ impl Cx<'_> {
                 set(&mut p.holidays, holidays, *if_unset);
                 set(&mut p.lunar, lunar, *if_unset);
                 set(&mut p.task_colors, task_colors, *if_unset);
+                set(&mut p.countdown, countdown, *if_unset);
                 set(&mut p.keep_done, keep_done, *if_unset);
                 set(&mut p.add_to, add_to, *if_unset);
                 set(&mut p.calendar_only_mine, calendar_only_mine, *if_unset);

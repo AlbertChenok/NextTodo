@@ -8,12 +8,12 @@ import type { Folder } from "../api/types/Folder";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board, Dated } from "../domain/board";
-import { dueAfterLabel, dueKind, formatDue, isoDate, startLabel } from "../domain/dates";
+import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel } from "../domain/dates";
 import { plainRail, railLayout } from "../domain/rail";
 import { doneToday, skippable } from "../domain/repeat";
 import { moves } from "../domain/reorder";
 import { inPanel } from "../desktop";
-import { useCommit, useView } from "../session";
+import { useCommit, useCountdown, useView } from "../session";
 import { Tip, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Box, Check } from "../ui/controls";
@@ -96,6 +96,7 @@ export function TaskRow({
 }) {
   const marks = useMarks();
   const status = board.status(t);
+  const countdown = useCountdown() && status !== "done" && status !== "dropped";
   const unlocks = status === "ready" ? board.unlocks(t).length : 0;
   const meta: ReactNode[] = [];
   if (status === "dropped") meta.push(<span key="dropped">已放弃</span>);
@@ -112,7 +113,7 @@ export function TaskRow({
     meta.push(
       <span key="due" className={dueClass(t, now)}>
         <Icon of={t.due.repeat ? Repeat : Clock} size={14} />
-        {formatDue(t.due, now)}
+        {dueLabel(t.due, now, countdown)}
       </span>,
     );
     if (dueBy)
@@ -125,7 +126,7 @@ export function TaskRow({
     meta.push(
       <span key="due" className={dueClass(dueBy, now)}>
         <Icon of={Clock} size={14} />
-        后续 {formatDue(dueBy.due, now)}
+        后续 {dueLabel(dueBy.due, now, countdown)}
       </span>,
     );
   } else if (!dueTimeOnly && t.due_after) {

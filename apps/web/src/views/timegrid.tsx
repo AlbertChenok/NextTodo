@@ -208,7 +208,7 @@ export function TimeGrid({
               ) : b.record ? (
                 <Occurrence key={keyOf(b)} done task={b.task} meta={`${b.time} · 完成一次 · ${lateness(b.record)}`} onOpen={() => fromPanel.open(b.task)} />
               ) : (
-                <TaskRow key={keyOf(b)} task={b.task} board={board} now={now} path theirs={b.theirs} selected={selected === b.task.id} actions={fromPanel} />
+                <TaskRow key={keyOf(b)} task={b.task} board={board} now={now} path theirs={b.theirs} dueTimeOnly selected={selected === b.task.id} actions={fromPanel} />
               ),
             )}
           </div>

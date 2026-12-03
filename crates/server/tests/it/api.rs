@@ -792,15 +792,15 @@ async fn settings_go_with_the_account_and_only_to_it() {
     let since = t.snapshot(&bob).await["seq"].as_i64().unwrap();
     let set = |ops: Value| t.mutate(&admin, json!([ops]));
 
-    let r = set(json!({ "op": "prefs.set", "accent": "blue", "week_start": "sunday", "time_grid": false, "lunar": false, "keep_done": 5, "add_to": { "folder": null }, "tidy_prompts": [] }))
+    let r = set(json!({ "op": "prefs.set", "accent": "blue", "week_start": "sunday", "time_grid": false, "lunar": false, "countdown": true, "keep_done": 5, "add_to": { "folder": null }, "tidy_prompts": [] }))
         .await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.body);
     assert_eq!(
         t.snapshot(&admin).await["prefs"],
-        json!({ "accent": "blue", "week_start": "sunday", "time_grid": false, "lunar": false, "keep_done": 5, "add_to": { "folder": null }, "tidy_prompts": [] })
+        json!({ "accent": "blue", "week_start": "sunday", "time_grid": false, "lunar": false, "countdown": true, "keep_done": 5, "add_to": { "folder": null }, "tidy_prompts": [] })
     );
     // Null takes a setting back to the default; what is left out stays.
-    set(json!({ "op": "prefs.set", "accent": "#336699", "week_start": null, "lunar": null, "keep_done": null, "tidy_prompts": null }))
+    set(json!({ "op": "prefs.set", "accent": "#336699", "week_start": null, "lunar": null, "countdown": null, "keep_done": null, "tidy_prompts": null }))
         .await;
     assert_eq!(t.snapshot(&admin).await["prefs"], json!({ "accent": "#336699", "time_grid": false, "add_to": { "folder": null } }));
 

@@ -279,6 +279,16 @@ class NextTodoPlugin : Plugin() {
         }
     }
 
+    /** Whether the widgets write due dates as the days left: `on`, the app's “倒数日”. */
+    @PluginMethod
+    fun updateCountdown(call: PluginCall) {
+        val on = call.getBoolean("on")!!
+        work(call, "更新小组件的倒数日") {
+            Widget.setCountdown(context, on)
+            JSObject()
+        }
+    }
+
     @PluginMethod
     fun setWidgetLook(call: PluginCall) = work(call, "设置小组件的外观") {
         Widget.setLook(context, Look.from(call.data))

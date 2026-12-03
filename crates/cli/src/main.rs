@@ -208,6 +208,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             holidays,
             lunar,
             task_colors,
+            countdown,
             keep_done,
             add_to,
             no_add_to,
@@ -239,6 +240,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 ("holidays", holidays.map(Value::from)),
                 ("lunar", lunar.map(Value::from)),
                 ("task_colors", task_colors.map(Value::from)),
+                ("countdown", countdown.map(Value::from)),
                 ("keep_done", keep_done.map(Value::from)),
             ];
             for (key, value, clear) in cleared.into_iter().chain(set.into_iter().map(|(k, v)| (k, v, false))) {

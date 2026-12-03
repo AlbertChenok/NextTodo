@@ -24,9 +24,9 @@ import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useStat
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
-import { dueAfterLabel, formatDue, startLabel } from "../domain/dates";
+import { dueAfterLabel, dueLabel, startLabel } from "../domain/dates";
 import { type Edge, lineage, scene } from "../domain/graph";
-import { useView } from "../session";
+import { useCountdown, useView } from "../session";
 import { useBack } from "../ui/back";
 import { useFeedback, useFloor } from "../ui/feedback";
 import { Icon, Inbound } from "../ui/icons";
@@ -67,6 +67,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
   const batch = useBatch();
   const actions = useTaskActions();
   const color = useTaskColor();
+  const countdown = useCountdown();
   const { selected } = useSelection();
   const { confirm } = useFeedback();
   const flow = useReactFlow();
@@ -206,7 +207,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
       meta = (
         <span className={`n-meta ${dueClass(t, now)}`}>
           <Icon of={Clock} size={12} />
-          {formatDue(t.due, now)}
+          {dueLabel(t.due, now, countdown && status !== "done" && status !== "dropped")}
         </span>
       );
     } else if (!outside && t.due_after) {

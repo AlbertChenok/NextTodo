@@ -216,6 +216,8 @@ pub struct PrefsArgs {
     pub lunar: Option<bool>,
     #[arg(long, value_name = "true|false", help = "事项的勾选圆圈和日历里的事项块用不用所在文件夹的颜色")]
     pub task_colors: Option<bool>,
+    #[arg(long, value_name = "true|false", help = "倒数日：事项行的截止写成还有几天")]
+    pub countdown: Option<bool>,
     #[arg(long, value_name = "0–20", help = "文件夹里最近完成的几项留在原处")]
     pub keep_done: Option<u8>,
     #[arg(long, value_name = "路径", conflicts_with = "no_add_to", help = "快速添加固定放进的文件夹，/ 是根目录")]

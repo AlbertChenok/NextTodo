@@ -8,12 +8,12 @@ import { useContext, useEffect, useState } from "react";
 import { app } from "../api/http";
 import { desktopWidget, widgetPageKey } from "../desktop";
 import { type Hex, parseHex, roles } from "../domain/color";
-import { dueKind, formatDue } from "../domain/dates";
+import { dueKind, dueLabel } from "../domain/dates";
 import { type WidgetLook, type WidgetTextSize, type WidgetWeek, nativePalettes, widgetColors } from "../domain/widget-look";
 import { NextTodo } from "../mobile";
 import { nextFolders, readyIn } from "../next-folders";
 import { useKept } from "../kept";
-import { useView, useWeekStart } from "../session";
+import { useCountdown, useView, useWeekStart } from "../session";
 import { useAccent, useDark } from "../theme";
 import { ColorPicker } from "../ui/color-picker";
 import { Seg, Switch } from "../ui/controls";
@@ -274,6 +274,7 @@ function Preview({
   const tasks = readyIn(board, nextFolders(board)).slice(0, 3);
   const c = widgetColors(look, dark, nativePalettes(useAccent()));
   const taskColor = useTaskColor();
+  const countdown = useCountdown();
   const now = new Date();
   const headed = head.title || head.refresh || head.add;
   return (
@@ -313,7 +314,7 @@ function Preview({
                   {due && (
                     <span className="widget-meta" style={{ color: kind === "overdue" ? c.overdue : kind === "today" ? c.today : c.secondary }}>
                       {t.due ? "" : "后续 "}
-                      {formatDue(due, now)}
+                      {dueLabel(due, now, countdown)}
                     </span>
                   )}
                   {t.due && by && (

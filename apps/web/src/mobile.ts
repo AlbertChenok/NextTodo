@@ -98,6 +98,8 @@ interface NextTodoPlugin {
   updateDays(o: { days: string }): Promise<void>;
   /** Hands the widgets and the reminder card their colours (`nativeColors`), as JSON. */
   updateColors(o: { colors: string }): Promise<void>;
+  /** Has the widgets write due dates as the days left, or not: “倒数日” (docs/ui.md#事项行). */
+  updateCountdown(o: { on: boolean }): Promise<void>;
   /** How the widgets look, which they keep. */
   widgetLook(): Promise<WidgetLook>;
   setWidgetLook(look: WidgetLook): Promise<void>;
@@ -311,8 +313,6 @@ const LABELLED = 400;
 /** The first day of the widgets' data, from which they are given what is written with the days. */
 const labelledFrom = (today: string, start: WeekStart) => agendaSpan(today, start).from;
 
-/** What the widgets write with each day (docs/design/repeat.md#节日和放假), `from` on: its festival, solar term
- * or lunar day, and with `marks`, whether it is a day off or a made-up working day. */
 /** The colours the widgets and the reminder card take (docs/android/widgets.md): the accent's, light and
  * dark; and unless tasks are to be in the theme's, by its path each folder's whose tasks have a colour, for
  * their circles and dots (`roles`) and their blocks in the calendar. */
@@ -329,6 +329,8 @@ function nativeColors(board: Board) {
  * the day their weeks start on. */
 type Calendars = { marks: boolean; lunar: boolean; week_start: WeekStart };
 
+/** What the widgets write with each day (docs/design/repeat.md#节日和放假), `from` on: its festival, solar term
+ * or lunar day, and with `marks`, whether it is a day off or a made-up working day. */
 function widgetDays(from: string, { marks, lunar, week_start }: Calendars) {
   const start = parseDay(from);
   const days = Array.from({ length: LABELLED }, (_, i) => {
@@ -418,6 +420,8 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
   let labelled: string | undefined;
   // And the colours they were last given, as JSON.
   let painted: string | undefined;
+  // And whether they were last told to write due dates as the days left.
+  let counted: boolean | undefined;
   const update = async () => {
     // With the change the copy is as of, read together before any wait: the widgets keep lists they
     // fetched since, should the copy be behind the server.
@@ -444,6 +448,11 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
       if (!inCard && colors !== painted) {
         await NextTodo.updateColors({ colors });
         painted = colors;
+      }
+      const countdown = prefs.countdown === true;
+      if (!inCard && countdown !== counted) {
+        await NextTodo.updateCountdown({ on: countdown });
+        counted = countdown;
       }
     }
     const says = telling(false);

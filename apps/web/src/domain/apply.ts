@@ -542,6 +542,7 @@ class Applier {
           holidays: to(was.holidays, op.holidays),
           lunar: to(was.lunar, op.lunar),
           task_colors: to(was.task_colors, op.task_colors),
+          countdown: to(was.countdown, op.countdown),
           keep_done: to(was.keep_done, op.keep_done),
           add_to: to(was.add_to, op.add_to),
           calendar_only_mine: to(was.calendar_only_mine, op.calendar_only_mine),

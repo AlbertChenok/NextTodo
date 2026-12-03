@@ -79,7 +79,7 @@ private fun AgendaContent(context: Context, shown: Agendas) {
                 LazyColumn(GlanceModifier.fillMaxWidth()) {
                     for (day in shown.days) {
                         item { DayTitle(context, day.date, now.toLocalDate(), look.scale) }
-                        itemsIndexed(day.entries) { i, entry -> EntryItem(context, entry, i == 0, day.date == null, now, compact, narrow, look.scale) }
+                        itemsIndexed(day.entries) { i, entry -> EntryItem(context, entry, i == 0, day.date == null, now, shown.countdown, compact, narrow, look.scale) }
                     }
                     if (shown.more > 0) item { AgendaMore(context, shown.more, look.scale) }
                 }
@@ -110,7 +110,7 @@ internal fun DayTitle(context: Context, date: LocalDate?, today: LocalDate, scal
 /** A task due on its day, and when; an `overdue` one says which day. It opens the task, the line above
  * it too. */
 @Composable
-private fun EntryItem(context: Context, entry: Entry, first: Boolean, overdue: Boolean, now: LocalDateTime, compact: Boolean, narrow: Boolean, scale: Float) {
+private fun EntryItem(context: Context, entry: Entry, first: Boolean, overdue: Boolean, now: LocalDateTime, countdown: Boolean, compact: Boolean, narrow: Boolean, scale: Float) {
     val colors = LocalColors.current
     Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(open(context, "nexttodo://task/${entry.id}"))) {
         if (!first) Spacer(GlanceModifier.fillMaxWidth().height(1.dp).background(colors.divider))
@@ -118,7 +118,7 @@ private fun EntryItem(context: Context, entry: Entry, first: Boolean, overdue: B
         val title = TextStyle(color = ink.text, fontSize = 15.sp * scale)
         val faint = TextStyle(color = ink.secondary, fontSize = 12.sp * scale)
         // A later time is due when the one now is done: it is late only by that one, which is not its own.
-        val time = if (overdue) entry.due.label(now) else entry.due.time?.let { "%02d:%02d".format(it.hour, it.minute) }
+        val time = if (overdue) entry.due.label(now, countdown) else entry.due.time?.let { "%02d:%02d".format(it.hour, it.minute) }
         val timeStyle = TextStyle(color = if (!entry.later && entry.due.overdue(now)) ink.overdue else ink.secondary, fontSize = 12.sp * scale)
         Column(GlanceModifier.fillMaxWidth().padding(top = (if (compact) 6.dp else 8.dp) * scale, bottom = (if (compact) 6.dp else 8.dp) * scale)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

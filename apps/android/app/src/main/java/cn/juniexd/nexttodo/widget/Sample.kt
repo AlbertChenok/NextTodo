@@ -28,12 +28,12 @@ object Sample {
     fun shown(context: Context): Shown {
         val now = now()
         val items = entries(now.toLocalDate()).map { Item(it.id, it.title, it.folder, it.due, null, null, null, null) }
-        return Shown(true, items, 0, emptySet(), Widget.look(context), Widget.palettes(context), now)
+        return Shown(true, items, 0, emptySet(), Widget.look(context), Widget.palettes(context), Widget.countdown(context), now)
     }
 
     fun agendas(context: Context): Agendas {
         val now = now()
-        return Agendas(true, entries(now.toLocalDate()).groupBy { it.due.date }.map { (date, entries) -> Day(date, entries) }, 0, Widget.look(context), Widget.palettes(context), now)
+        return Agendas(true, entries(now.toLocalDate()).groupBy { it.due.date }.map { (date, entries) -> Day(date, entries) }, 0, Widget.look(context), Widget.palettes(context), Widget.countdown(context), now)
     }
 
     /** The week as the user's look has it, with what is written with its days. */
