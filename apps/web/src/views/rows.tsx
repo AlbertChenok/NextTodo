@@ -1,6 +1,6 @@
 // Rows in lists: tasks, folders, and the folder view's tasks with the dependency rail on the left.
 
-import { ArrowUpRight, Ban, CalendarClock, CheckCheck, ChevronDown, ChevronRight, Clock, FolderInput, Check as CheckIcon, PanelRightOpen, Paperclip, Repeat, RotateCcw, SkipForward, Trash2 } from "lucide-react";
+import { ArrowUpRight, Ban, CalendarClock, CheckCheck, ChevronDown, ChevronRight, Clock, Copy, FolderInput, Check as CheckIcon, PanelRightOpen, Paperclip, Repeat, RotateCcw, SkipForward, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FolderId } from "../api/types/FolderId";
 import type { Op } from "../api/types/Op";
@@ -42,6 +42,8 @@ export interface RowActions {
   /** Gives it up (docs/design.md#放弃). */
   drop(t: Task): void;
   move(t: Task, folder: FolderId | null): void;
+  /** Copies it right after it, open again (docs/design.md#事项). */
+  copy(t: Task): void;
   remove(t: Task): void;
 }
 
@@ -302,6 +304,7 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
     ...(t.due?.repeat ? [{ icon: CheckCheck, label: "结束重复并完成", onSelect: () => actions.endRepeat(t) }] : []),
     ...(t.done_at === null ? [{ icon: Ban, label: "放弃", onSelect: () => actions.drop(t) }] : []),
     { icon: FolderInput, label: "移动到…", onSelect: () => setMoving(true) },
+    { icon: Copy, label: "复制一份", onSelect: () => actions.copy(t) },
     { icon: Trash2, label: "删除", danger: true, onSelect: () => actions.remove(t) },
   ];
   const picker = moving && <FolderPicker mode="move" current={t.folder_id} onPick={(f: FolderId | null) => actions.move(t, f)} onClose={() => setMoving(false)} />;

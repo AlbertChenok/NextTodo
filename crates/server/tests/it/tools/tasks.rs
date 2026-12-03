@@ -369,3 +369,38 @@ async fn a_task_done_says_how_long_it_took_from_being_added_unless_given_up_repe
     assert!(shown[2].contains("放弃：刚刚") && !shown[2].contains("用时"), "{}", shown[2]);
     assert!(shown[3].contains("完成：刚刚") && !shown[3].contains("用时"), "{}", shown[3]);
 }
+
+#[tokio::test]
+async fn a_task_copies_open_again_with_its_attachments_and_no_dependencies() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "开发票", "folder": "/报销" })).await;
+    t.ok(&s, "add", json!({ "title": "报销", "folder": "/报销", "due": "2026-11-20", "repeat": "1m", "after": [1] })).await;
+    t.ok(&s, "attach", json!({ "task": 2, "name": "发票.txt", "data": "5oql5Lu3" })).await;
+    let old = t.ok(&s, "show", json!({ "task": 2 })).await["data"]["attachments"][0]["id"].as_str().unwrap().to_owned();
+    t.ok(&s, "edit", json!({ "task": 2, "description": format!("见[发票](attachment:{old})") })).await;
+    t.ok(&s, "done", json!({ "tasks": [1, 2], "today": "2026-11-20" })).await;
+
+    let copied = t.ok(&s, "copy", json!({ "task": 2 })).await;
+    let list = t.ok(&s, "list", json!({ "folder": "/报销" })).await["data"]["tasks"].clone();
+    let copy = list.as_array().unwrap().iter().find(|x| x["number"] != 2).unwrap_or_else(|| panic!("{list}"));
+    let shown = t.ok(&s, "show", json!({ "task": copy["number"] })).await;
+    assert!(!text(&shown).contains("前置：") && !text(&shown).contains("后续："), "{}", text(&shown));
+    let copy = shown["data"].clone();
+    assert_eq!((copy["title"].as_str(), copy["status"].as_str()), (Some("报销"), Some("ready")), "{copy}");
+    assert_eq!(copy["due"]["date"], "2026-12-20", "the date it is due now");
+    assert_eq!(copy["completions"], Value::Null, "counted from nothing again");
+    let new = copy["attachments"][0]["id"].as_str().unwrap();
+    assert_ne!(new, old);
+    assert_eq!(copy["description"], format!("见[发票](attachment:{new})"));
+    assert_eq!(t.download(&s, new).await.2, "报价".as_bytes());
+    t.ok(&s, "undo", json!({ "batch": copied["data"]["batch"] })).await;
+    assert_eq!(numbers(&t.ok(&s, "list", json!({ "folder": "/报销" })).await["data"]["tasks"]), [2]);
+
+    t.ok(&s, "copy", json!({ "task": 2, "to": "/" })).await;
+    let root = t.ok(&s, "list", json!({})).await["data"]["tasks"].clone();
+    assert_eq!(root.as_array().unwrap().iter().map(|x| x["title"].as_str().unwrap()).collect::<Vec<_>>(), ["报销"], "{root}");
+    for args in [json!({ "task": 2, "name": "报销二" }), json!({ "task": 2, "folder": "/报销" }), json!({})] {
+        assert_eq!(t.tool(&s, "copy", args.clone()).await.status, StatusCode::BAD_REQUEST, "{args}");
+    }
+}

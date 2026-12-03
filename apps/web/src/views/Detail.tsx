@@ -272,6 +272,9 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
       </p>
       {!viewing && (
         <div className="group detail-actions">
+          <button className="row end-repeat" onClick={() => actions.copy(t)}>
+            <div className="row-inner">复制一份</div>
+          </button>
           {lastDone && (
             <button className="row end-repeat" onClick={() => undoLastDone(lastDone)}>
               <div className="row-inner">撤销上一次完成</div>

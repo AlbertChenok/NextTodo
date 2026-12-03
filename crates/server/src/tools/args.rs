@@ -479,11 +479,15 @@ pub struct TidyPromptInput {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CopyArgs {
-    #[schemars(description = "要复制的文件夹路径")]
-    pub folder: String,
-    #[schemars(description = "副本放进哪个已有的文件夹，/ 是根目录；不给就在原文件夹的同一层（他人共享给我的文件夹在根目录）")]
+    #[schemars(description = "要复制的事项编号；和 folder 给且只给一个")]
+    pub task: Option<TaskRef>,
+    #[schemars(description = "要复制的文件夹路径；和 task 给且只给一个")]
+    pub folder: Option<String>,
+    #[schemars(
+        description = "副本放进哪个已有的文件夹（放在最后），/ 是根目录；不给时事项在原来的文件夹，文件夹在原文件夹的同一层（他人共享给我的文件夹在根目录）"
+    )]
     pub to: Option<String>,
-    #[schemars(description = "副本的名字；不给时用原名，那里已有同名的就叫“原名 副本”“原名 副本 2”……")]
+    #[schemars(description = "文件夹副本的名字，只用于文件夹；不给时用原名，那里已有同名的就叫“原名 副本”“原名 副本 2”……")]
     pub name: Option<String>,
 }
 

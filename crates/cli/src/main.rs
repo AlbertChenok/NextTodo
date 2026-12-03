@@ -374,7 +374,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             write("style", args, j)
         }
-        Command::Cp(CpArgs { folder, to, name }) => write("copy", json!({ "folder": folder, "to": to, "name": name }), j),
+        Command::Cp(CpArgs { item, to, name }) => {
+            let key = if is_task(&item) { "task" } else { "folder" };
+            let mut args = json!({ "to": to, "name": name });
+            args[key] = item.into();
+            write("copy", args, j)
+        }
         Command::Rm(RmArgs { items: list }) => {
             let (tasks, folders) = items(&list);
             write("delete", json!({ "tasks": tasks, "folders": folders }), j)

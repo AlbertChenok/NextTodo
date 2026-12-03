@@ -1,15 +1,19 @@
-// What can be done to tasks from anywhere: complete or reopen, move, delete, open or close, link.
+// What can be done to tasks from anywhere: complete or reopen, move, copy, delete, open or close, link.
 
 import type { Due } from "../api/types/Due";
 import type { FolderId } from "../api/types/FolderId";
+import type { Op } from "../api/types/Op";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
+import { inPanel } from "../desktop";
 import { lastKey } from "../domain/apply";
+import { copyTask } from "../domain/copy";
 import { formatDue, isoDate, took } from "../domain/dates";
+import { rekey } from "../domain/reorder";
 import { occurrence, shifted, skipTo } from "../domain/repeat";
-import { useCommit, useSession, useUndo } from "../session";
+import { useCommit, useCommitCopy, useSession, useUndo } from "../session";
 import { useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { useMarking } from "./marks";
@@ -27,6 +31,7 @@ export function useTaskActions(): RowActions & {
 } {
   const { store } = useSession();
   const commit = useCommit();
+  const commitCopy = useCommitCopy();
   const undo = useUndo();
   const { snack, confirm, choose } = useFeedback();
   const marking = useMarking();
@@ -185,6 +190,22 @@ export function useTaskActions(): RowActions & {
       );
       const r = commit([{ op: "task.update", id: t.id, folder_id: folder, sort_key }]);
       if (r) snack({ text: `已移至“${board().folderName(folder)}”${lost(r.effects)}`, action: "撤销", onAction: () => undo(r.id) });
+    },
+
+    /** Copies `t` right after it in manual order, open again, and opens the copy (docs/design.md#事项):
+     * not from the panel, which would open it in the main window, yet to have it, and the snack there. */
+    async copy(t) {
+      const b = board();
+      const id = uuidv7();
+      const wanted: { id: string; sort_key: string }[] = b.sort([...b.contents(t.folder_id)]);
+      wanted.splice(wanted.findIndex((x) => x.id === t.id) + 1, 0, { id, sort_key: "" });
+      const keys = rekey(wanted, id);
+      const copied = copyTask(b, t, id, keys.find((k) => k.id === id)!.sort_key);
+      const ops: Op[] = [...keys.filter((k) => k.id !== id).map((k): Op => ({ op: "task.update", ...k })), ...copied.ops];
+      const r = await commitCopy(ops, copied.files, "复制事项");
+      if (!r) return;
+      if (!inPanel) select(id);
+      snack({ text: `已复制“${t.title}”`, action: "撤销", onAction: () => undo(r.id) });
     },
 
     remove(t) {

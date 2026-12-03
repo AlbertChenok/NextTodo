@@ -9,7 +9,6 @@ import { useLocation } from "wouter";
 import type { AiJob } from "../api/types/AiJob";
 import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
-import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
 import { aiReady } from "../ai";
 import { MAX_OPS, lastKey } from "../domain/apply";
@@ -18,9 +17,8 @@ import { useKept } from "../kept";
 import { localTime } from "../domain/dates";
 import { rekey } from "../domain/reorder";
 import { checkFolderName, checkJobText } from "../domain/text";
-import { useCommit, useSession, useUndo, useView } from "../session";
-import { dropFiles } from "../sync/files";
-import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
+import { useCommit, useCommitCopy, useSession, useUndo, useView } from "../session";
+import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { jobReminders } from "../remind-settings";
 import { isSendKey, useEnterSends } from "../ui/keys";
@@ -49,9 +47,9 @@ export function useNewFolder() {
 /** Asks for a name and copies `f` with all in it, beside it (docs/design.md#文件夹). */
 function useCopyFolder() {
   const { prompt, snack } = useFeedback();
-  const commit = useCommit();
+  const commitCopy = useCommitCopy();
   const undo = useUndo();
-  const { user, store, files } = useSession();
+  const { store } = useSession();
   return async (f: Folder) => {
     const parent = copyPlace(store.getView().board, f.id);
     const taken = (n: string) => store.getView().board.subfolders(parent).some((s) => s.name === n);
@@ -76,16 +74,8 @@ function useCopyFolder() {
     const copied = copyFolder(board, f.id, place, { id, name, sort_key: keys.find((k) => k.id === id)!.sort_key });
     const ops: Op[] = [...keys.filter((k) => k.id !== id).map((k): Op => ({ op: "folder.update", ...k })), ...copied.ops];
     if (ops.length > MAX_OPS) return snack(`文件夹内容过多，一次最多复制 ${MAX_OPS} 项（文件夹、事项、依赖和附件合计）`);
-    const copies = copied.files.map(([copy, a]): [string, string, MutationId | undefined] => [copy, a.id, store.madeBy(a.id)]);
-    try {
-      // Noted first: the change waits for them as soon as it is made.
-      await files.keepCopies(copies);
-    } catch (e) {
-      return snack(forUser("复制文件夹", e));
-    }
-    const r = commit(ops);
-    if (!r) return void dropFiles(user.id, copies.map(([copy]) => copy));
-    snack({ text: `已复制为“${name}”`, action: "撤销", onAction: () => undo(r.id) });
+    const r = await commitCopy(ops, copied.files, "复制文件夹");
+    if (r) snack({ text: `已复制为“${name}”`, action: "撤销", onAction: () => undo(r.id) });
   };
 }
 

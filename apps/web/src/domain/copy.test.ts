@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { type Data, apply, fromSnapshot, toSnapshot } from "./apply";
 import { Board } from "./board";
-import { copyFolder, copyName } from "./copy";
+import { copyFolder, copyName, copyTask } from "./copy";
 import { checkFolderName } from "./text";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -78,4 +78,40 @@ test("tasks keep who they are assigned to only in the shared folder they were in
   // Within the shared folder, it stays theirs to do.
   apply(d, copyFolder(b, id(2), id(2), { id: id(11), name: "采购 副本", sort_key: "a1" }).ops, cx);
   expect(board(d).contents(id(11)).map((t) => t.assignees)).toEqual([[BOB]]);
+});
+
+test("a task copies right where it is, open again, with no dependencies and its attachments anew", () => {
+  const BOB = "019a4b2c-0000-7000-8000-0000000000bb";
+  const d = fromSnapshot({
+    folders: [{ id: id(1), parent_id: null, name: "报销", sort_key: "a0", color: null, icon: null, created_at: 0, updated_at: 0 }],
+    tasks: [],
+    dependencies: [],
+    completions: [],
+    attachments: [],
+    ai_jobs: [],
+    shares: [{ folder_id: id(1), owner: ME, members: [BOB], viewers: [] }],
+    people: [{ id: BOB, username: "bob", display_name: "Bob" }],
+    prefs: {},
+  });
+  apply(
+    d,
+    [
+      { op: "task.create", id: id(2), title: "开发票", folder_id: id(1) },
+      { op: "task.create", id: id(3), title: "报销", folder_id: id(1), description: `见[发票](attachment:${id(4)})`, due_after: { days: 30 }, assignees: [BOB] },
+      { op: "dep.add", before: id(2), after: id(3) },
+      { op: "attachment.add", id: id(4), name: "发票.pdf", type: "application/pdf", size: 5, task_id: id(3) },
+      { op: "task.update", id: id(2), done: true },
+    ],
+    cx,
+  );
+  const { ops, files } = copyTask(board(d), board(d).task(id(3))!, id(10), "a5");
+  apply(d, ops, cx);
+  const b = board(d);
+  const copy = b.task(id(10))!;
+  expect([copy.title, copy.folder_id, copy.done_at, copy.assignees, b.before(copy), b.after(copy)]).toEqual(["报销", id(1), null, [BOB], [], []]);
+  // Its due date counts from the day it was copied, as it has no prerequisites.
+  expect(copy.due?.date).toBe("2026-12-20");
+  const [attachment] = b.attachments(copy.id);
+  expect(files).toEqual([[attachment.id, b.attachments(id(3))[0]]]);
+  expect(copy.description).toBe(`见[发票](attachment:${attachment.id})`);
 });

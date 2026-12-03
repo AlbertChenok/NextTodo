@@ -68,7 +68,7 @@ pub enum Command {
     Mv(MvArgs),
     #[command(about = "设文件夹的颜色和图标")]
     Style(StyleArgs),
-    #[command(about = "复制文件夹，连同里面的事项、附件和依赖，事项都变回待办")]
+    #[command(about = "复制一个事项（编号，带着附件，不连依赖），或者文件夹（路径，连同里面的事项、附件和依赖），事项都是待办")]
     Cp(CpArgs),
     #[command(about = "删除事项（编号）或文件夹（路径，连同里面的一切）")]
     Rm(RmArgs),
@@ -430,10 +430,11 @@ pub struct StyleArgs {
 
 #[derive(Args)]
 pub struct CpArgs {
-    pub folder: String,
-    #[arg(value_name = "目标文件夹", help = "副本放进的文件夹，默认是原文件夹的同一层")]
+    #[arg(value_name = "事项或文件夹")]
+    pub item: String,
+    #[arg(value_name = "目标文件夹", help = "副本放进的文件夹，放在最后；默认事项在原来的文件夹，文件夹在原文件夹的同一层")]
     pub to: Option<String>,
-    #[arg(long, help = "副本的名字，默认用原名，同一层已有时叫“原名 副本”")]
+    #[arg(long, help = "文件夹副本的名字，默认用原名，同一层已有时叫“原名 副本”")]
     pub name: Option<String>,
 }
 
@@ -549,7 +550,12 @@ fn task(s: &str) -> Result<String, String> {
     }
 }
 
+/// Whether an argument is a task rather than a folder path.
+pub fn is_task(item: &str) -> bool {
+    task(item).is_ok()
+}
+
 /// Splits arguments into tasks and folder paths.
 pub fn items(items: &[String]) -> (Vec<&str>, Vec<&str>) {
-    items.iter().map(String::as_str).partition(|item| task(item).is_ok())
+    items.iter().map(String::as_str).partition(|item| is_task(item))
 }

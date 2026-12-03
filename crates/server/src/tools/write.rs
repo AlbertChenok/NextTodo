@@ -12,6 +12,7 @@ use nexttodo_core::model::{
     MAX_NAME, MediaType, Misfit, MutationId, Name, Remind, RemindAt, Role, Task, TaskId, Time, Title, Updated,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
+use nexttodo_core::sort_key::SortKey;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::json;
 use uuid::Uuid;
@@ -961,19 +962,45 @@ pub(crate) fn copy_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
         .expect("endless")
 }
 
-/// Copies a folder with all in it: subfolders, tasks open again, the dependencies between them, and
-/// their attachments, whose files it copies (docs/design.md#文件夹).
+/// Copies a task, or a folder with all in it (docs/design.md#事项, docs/design.md#文件夹).
 pub fn copy(w: &WriteCx, a: CopyArgs) -> Result<Write, ApiError> {
+    match (a.task, a.folder) {
+        (Some(_), None) if a.name.is_some() => Err(ApiError::invalid("name 只用于复制文件夹，副本的标题用 edit 改", Some("name".into()))),
+        (Some(task), None) => copy_task(w, &task, a.to.as_deref()),
+        (None, Some(folder)) => copy_folder(w, &folder, a.to.as_deref(), a.name),
+        _ => Err(ApiError::invalid("task 和 folder 给且只给一个", None)),
+    }
+}
+
+/// Copies a task, open again, with its attachments, whose files it copies, and no dependencies: last in
+/// `to`, or in its own folder.
+fn copy_task(w: &WriteCx, task: &TaskRef, to: Option<&str>) -> Result<Write, ApiError> {
     let b = w.board;
-    let from = folder_id(b, &a.folder, "复制")?;
+    let t = find_task(b, task)?;
+    let to = match to {
+        Some(path) => find_folder(b, path)?,
+        None => t.folder_id,
+    };
+    let id = TaskId(Uuid::now_v7());
+    let attachments = attachment_copies(b, [(t, id)]);
+    let same_place = b.share(t.folder_id).map(|s| s.folder_id) == b.share(to).map(|s| s.folder_id);
+    let ops = vec![task_copy(t, id, to, None, &attachments, same_place)];
+    add_attachment_copies(w, ops, attachments)
+}
+
+/// Copies a folder with all in it: subfolders, tasks open again, the dependencies between them, and
+/// their attachments, whose files it copies.
+fn copy_folder(w: &WriteCx, folder: &str, to: Option<&str>, name: Option<String>) -> Result<Write, ApiError> {
+    let b = w.board;
+    let from = folder_id(b, folder, "复制")?;
     let source = b.folder(from).expect("found by path");
-    let to = match &a.to {
+    let to = match to {
         Some(path) => find_folder(b, path)?,
         // Beside it, or, shared with the user, at their root.
         None if b.shared_with_me().iter().any(|f| f.id == from) => None,
         None => source.parent_id,
     };
-    let name = match a.name {
+    let name = match name {
         Some(name) => name,
         None => copy_name(source.name.as_str(), |n| b.subfolders(to).iter().any(|f| f.name.as_str() == n)),
     };
@@ -1001,32 +1028,12 @@ pub fn copy(w: &WriteCx, a: CopyArgs) -> Result<Write, ApiError> {
         }
     }
     let copied: HashMap<TaskId, TaskId> = tasks.iter().map(|(t, new, _)| (t.id, *new)).collect();
-    let attachments: Vec<(&Attachment, AttachmentId, TaskId)> =
-        tasks.iter().flat_map(|(t, new, _)| b.attachments(t).iter().map(|a| (*a, AttachmentId(Uuid::now_v7()), *new))).collect();
+    let attachments = attachment_copies(b, tasks.iter().map(|(t, new, _)| (*t, *new)));
     let mut deps = Vec::new();
     for (t, new, folder) in &tasks {
-        let mut description = t.description.as_str().to_owned();
-        for (a, id, _) in attachments.iter().filter(|(_, _, holder)| holder == new) {
-            description = description.replace(&format!("attachment:{}", a.id), &format!("attachment:{id}"));
-        }
-        ops.push(Op::TaskCreate {
-            id: *new,
-            title: t.title.clone(),
-            folder_id: Some(*folder),
-            description: Description::try_from(description).expect("ids as long as before"),
-            start: t.start.clone(),
-            start_time: t.start_time.clone(),
-            start_reminders: t.start_reminders.clone(),
-            remind_at: t.remind_at.clone(),
-            // One due after its prerequisites counts anew (docs/design/dates.md#前置完成后的截止).
-            due: t.due.clone().filter(|_| t.due_after.is_none()),
-            due_after: t.due_after.clone(),
-            sort_key: Some(t.sort_key.clone()),
-            done: false,
-            done_at: None,
-            // Still in the shared folder it was in, a task keeps who it is assigned to.
-            assignees: if shared_root(t.folder_id) == shared_root(to) { t.assignees.clone() } else { Vec::new() },
-        });
+        // Still in the shared folder it was in, a task keeps who it is assigned to.
+        let same_place = shared_root(t.folder_id) == shared_root(to);
+        ops.push(task_copy(t, *new, Some(*folder), Some(t.sort_key.clone()), &attachments, same_place));
         deps.extend(b.after(t).iter().filter_map(|after| Some(Op::DepAdd { before: *new, after: *copied.get(&after.id)? })));
     }
     ops.extend(deps);
@@ -1034,7 +1041,53 @@ pub fn copy(w: &WriteCx, a: CopyArgs) -> Result<Write, ApiError> {
     if ops.len() + attachments.len() > MAX_OPS {
         return Err(ApiError::invalid(format!("文件夹内容过多，一次最多复制 {MAX_OPS} 项（文件夹、事项、依赖和附件合计）"), None));
     }
-    for (a, id, task) in attachments {
+    add_attachment_copies(w, ops, attachments)
+}
+
+/// The attachments of each task with the ids of their copies and of the task's copy.
+fn attachment_copies<'a>(
+    b: &Board<'a>,
+    tasks: impl IntoIterator<Item = (&'a Task, TaskId)>,
+) -> Vec<(&'a Attachment, AttachmentId, TaskId)> {
+    tasks.into_iter().flat_map(|(t, new)| b.attachments(t).iter().map(move |a| (*a, AttachmentId(Uuid::now_v7()), new))).collect()
+}
+
+/// Task `t` made again, open, as `id` in `folder`, its description referring to the copies of its
+/// attachments among `attachments`; `assignees` keeps who it is assigned to.
+fn task_copy(
+    t: &Task,
+    id: TaskId,
+    folder: Option<FolderId>,
+    sort_key: Option<SortKey>,
+    attachments: &[(&Attachment, AttachmentId, TaskId)],
+    assignees: bool,
+) -> Op {
+    let mut description = t.description.as_str().to_owned();
+    for (a, copy, _) in attachments.iter().filter(|(_, _, holder)| *holder == id) {
+        description = description.replace(&format!("attachment:{}", a.id), &format!("attachment:{copy}"));
+    }
+    Op::TaskCreate {
+        id,
+        title: t.title.clone(),
+        folder_id: folder,
+        description: Description::try_from(description).expect("ids as long as before"),
+        start: t.start.clone(),
+        start_time: t.start_time.clone(),
+        start_reminders: t.start_reminders.clone(),
+        remind_at: t.remind_at.clone(),
+        // One due after its prerequisites counts anew (docs/design/dates.md#前置完成后的截止).
+        due: t.due.clone().filter(|_| t.due_after.is_none()),
+        due_after: t.due_after.clone(),
+        sort_key,
+        done: false,
+        done_at: None,
+        assignees: if assignees { t.assignees.clone() } else { Vec::new() },
+    }
+}
+
+/// `ops` and then the attachments `copies`, their files copied first.
+fn add_attachment_copies(w: &WriteCx, mut ops: Vec<Op>, copies: Vec<(&Attachment, AttachmentId, TaskId)>) -> Result<Write, ApiError> {
+    for (a, id, task) in copies {
         // As `attach` does: rolled back with the rest when syncing through a drive, and left for the
         // daily sweep when the change fails after this.
         store::insert_file(

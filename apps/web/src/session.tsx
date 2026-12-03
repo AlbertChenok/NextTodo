@@ -5,6 +5,7 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { ApiError, api, app, connectedLocally, dropSession, native, phoneApp, syncToken, syncUrl } from "./api/http";
+import type { Attachment } from "./api/types/Attachment";
 import type { Effect } from "./api/types/Effect";
 import type { ErrorBody } from "./api/types/ErrorBody";
 import type { LogEntry } from "./api/types/LogEntry";
@@ -17,7 +18,7 @@ import { Rejected } from "./domain/apply";
 import { prefsOf, weekStartOf } from "./prefs";
 import * as mobile from "./mobile";
 import * as desktop from "./desktop";
-import { type FileMessage, Files } from "./sync/files";
+import { type FileMessage, Files, dropFiles } from "./sync/files";
 import { exclusive } from "./sync/locks";
 import { type Saver, forget, forgetCopy, forgetOthers, load, outbox, saver } from "./sync/persist";
 import { type Connection, Socket } from "./sync/socket";
@@ -465,6 +466,27 @@ export function useCommit() {
       snack(e.message);
       return null;
     }
+  };
+}
+
+/** Commits `ops`, which add attachments whose files are copies, as `copies` has each with the one it
+ * copies; `what` is what the copy is called if it can't be made. */
+export function useCommitCopy() {
+  const commit = useCommit();
+  const { user, store, files } = useSession();
+  const { snack } = useFeedback();
+  return async (ops: Op[], copies: [string, Attachment][], what: string) => {
+    const noted = copies.map(([copy, a]): [string, string, MutationId | undefined] => [copy, a.id, store.madeBy(a.id)]);
+    try {
+      // Noted first: the change waits for them as soon as it is made.
+      await files.keepCopies(noted);
+    } catch (e) {
+      snack(forUser(what, e));
+      return null;
+    }
+    const r = commit(ops);
+    if (!r) void dropFiles(user.id, noted.map(([copy]) => copy));
+    return r;
   };
 }
 
