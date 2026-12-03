@@ -1,11 +1,12 @@
-// In the desktop app: starting at login, in the menu bar or tray only, and the panel's shortcut.
+// In the desktop app: starting at login, in the menu bar or tray only, what a click on its icon opens, and
+// the panel's shortcut.
 
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { X } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { desktopOs } from "../api/http";
-import { type Shortcut, shortcut } from "../desktop";
-import { Switch } from "../ui/controls";
+import { type Shortcut, shortcut, trayClick } from "../desktop";
+import { Select, Switch } from "../ui/controls";
 import { Tip, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 
@@ -15,6 +16,7 @@ export function DesktopSystem() {
   return (
     <div className="group settings">
       <StartAtLogin />
+      <TrayClick />
       <PanelShortcut />
     </div>
   );
@@ -36,6 +38,33 @@ function StartAtLogin() {
     }
   };
   return <Switch label="登录时启动" sub={`登录电脑后自动启动，只显示在${windows ? "系统托盘" : "菜单栏"}`} on={on} onChange={toggle} />;
+}
+
+/** What a click on the menu bar or tray icon opens (docs/desktop.md#点击图标). */
+function TrayClick() {
+  const { snack } = useFeedback();
+  const [main, setMain] = useState<boolean | null>(null);
+  useEffect(() => {
+    trayClick.get().then(setMain, (e) => (setMain(false), snack(forUser("读取点击图标的设置", e))));
+  }, [snack]);
+  if (main === null) return null;
+  const pick = (to: "panel" | "main") =>
+    trayClick.set(to === "main").then(
+      () => setMain(to === "main"),
+      (e) => snack(forUser("保存点击图标的设置", e)),
+    );
+  return (
+    <Select
+      look="row"
+      label={windows ? "点击托盘图标" : "点击菜单栏图标"}
+      items={[
+        ["panel", "弹出小窗"],
+        ["main", "打开主窗口"],
+      ]}
+      value={main ? "main" : "panel"}
+      onChange={pick}
+    />
+  );
 }
 
 /** The modifier keys, as the app's shortcuts name them, in the order the system writes them. */

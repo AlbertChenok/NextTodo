@@ -165,3 +165,10 @@ export const shortcut = {
   set: (keys: string | null) => invoke<void>("set_shortcut", { keys }),
   pause: (paused: boolean) => invoke<void>("pause_shortcut", { paused }),
 };
+
+/** Whether a click on the menu bar or tray icon opens the main window instead of the panel
+ * (`apps/desktop/src-tauri/src/tray_click.rs`). */
+export const trayClick = {
+  get: () => invoke<boolean>("tray_opens_main"),
+  set: (main: boolean) => invoke<void>("set_tray_opens_main", { main }),
+};

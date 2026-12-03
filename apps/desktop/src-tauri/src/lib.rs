@@ -10,6 +10,7 @@ mod local;
 mod panel;
 mod reminders;
 mod shortcut;
+mod tray_click;
 mod updates;
 mod widget;
 
@@ -112,7 +113,8 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                panel::clicked(tray.app_handle());
+                let app = tray.app_handle();
+                if tray_click::opens_main(app) { show(app) } else { panel::clicked(app) }
             }
         })
         .build(app)?;
@@ -179,6 +181,8 @@ pub fn run() {
             shortcut::shortcut,
             shortcut::set_shortcut,
             shortcut::pause_shortcut,
+            tray_click::tray_opens_main,
+            tray_click::set_tray_opens_main,
             widget::widgets,
             widget::add_widget,
             widget::remove_widget,
