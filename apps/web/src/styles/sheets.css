@@ -14,7 +14,7 @@
 .sheet.dragging { transition: none; }
 .sheet-grab { flex: none; height: 26px; display: grid; place-items: center; touch-action: none; cursor: grab; }
 .handle { width: 36px; height: 5px; border-radius: 3px; background: var(--outline-variant); }
-.sheet-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(24px + var(--safe-bottom)); }
+.sheet-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(24px + var(--safe-bottom)); scroll-padding-bottom: calc(24px + var(--safe-bottom) + 45px); }
 /* in the half state the lower part of the sheet is off screen; pad so the content can still scroll fully into view */
 .sheet.half .sheet-scroll { padding-bottom: calc(40 * var(--dvh) - var(--safe-top) + 14px + var(--safe-bottom)); }
 
@@ -67,9 +67,13 @@
 .md code { font: 13px ui-monospace, Menlo, monospace; background: var(--surface-container); padding: 1px 5px; border-radius: 5px; }
 .md-edit { display: block; width: 100%; min-height: 104px; border: 0; outline: none; resize: none; padding: 14px 16px; background: var(--group-bg); color: var(--on-surface); font: 15px/1.65 var(--font); }
 /* The list buttons below a description being written, in sight at the bottom when the box runs past it,
-   as above the keyboard. Its group clips without scrolling, which would keep them inside it. */
+   as above the keyboard; not while it is not, when they would cover the box's top lines at the bottom.
+   They stick above the padding of what the details scroll in, which keeps the caret above them as it is
+   typed: its scroll-padding at the bottom is that padding and their 45 (.sheet-scroll, .pane-inner).
+   Their group clips without scrolling, which would keep them inside it. */
 .group.writing { overflow: clip; }
-.md-tools { position: sticky; bottom: 0; display: flex; padding: 0 6px; border-top: .5px solid var(--outline-variant); background: var(--group-bg); }
+.group.writing:focus-within .md-tools { position: sticky; bottom: 0; }
+.md-tools { display: flex; padding: 0 6px; border-top: .5px solid var(--outline-variant); background: var(--group-bg); }
 .md-tools .icon-btn { width: 44px; height: 44px; border-radius: 10px; }
 .md-tools > :last-child { margin-left: auto; }
 .md-tools .icon-btn:disabled { opacity: .38; }

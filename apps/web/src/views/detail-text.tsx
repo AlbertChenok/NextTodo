@@ -1,6 +1,6 @@
 // A task's title and description edited in its detail, and what to keep when changed elsewhere meanwhile.
 
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Attachment } from "../api/types/Attachment";
 import type { MutationId } from "../api/types/MutationId";
 import type { Task } from "../api/types/Task";
@@ -15,6 +15,7 @@ import { composing } from "../ui/keys";
 import { Description } from "../ui/lazy-markdown";
 import { caretAt, sourceAt } from "../ui/md-caret";
 import { ListButtons } from "../ui/md-lists";
+import { OpenFully } from "../ui/Sheet";
 import type { Adding } from "./attachments";
 
 /** Who made a change: the user's own token, or someone else, by name or by their token, `Bob 的
@@ -210,6 +211,7 @@ export function DescriptionSection({
     box.setSelectionRange(caret.current, caret.current);
     caret.current = null;
   });
+  const openFully = useContext(OpenFully);
   const { snack } = useFeedback();
   const keep = useKeepEdit("description", "描述");
   const pending = useRef({ draft, task, onSave });
@@ -353,6 +355,7 @@ export function DescriptionSection({
             value={draft.text}
             placeholder="支持 Markdown，以 - [ ] 开头为清单项"
             onChange={(e) => setDraft({ ...draft, text: e.target.value })}
+            onFocus={openFully}
             onBlur={() => void blur()}
             onPaste={(e) => {
               const files = filesIn(e.clipboardData);

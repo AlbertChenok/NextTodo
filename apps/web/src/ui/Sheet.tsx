@@ -2,9 +2,13 @@
 // anywhere. In the content a drag starts once the content is scrolled to the top, or upward from
 // half open; a quick flick down goes from full to half, and from half to closed.
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, createContext, useCallback, useEffect, useRef, useState } from "react";
 import { useBack } from "./back";
 import { useLeave } from "./leave";
+
+/** Opens the panel fully, where there is one: half open, its lower part is off screen, and what is
+ * written there would go out of sight. */
+export const OpenFully = createContext(() => {});
 
 export function Sheet({ label, onClose, children }: { label: string; onClose(): void; children: ReactNode }) {
   const [full, setFull] = useState(false);
@@ -46,9 +50,11 @@ export function Sheet({ label, onClose, children }: { label: string; onClose(): 
       // Closed, it goes on down from where it was let go.
       if (v > 0.6 ? !full : v >= -0.6 && top > innerHeight * 0.72) return onClose();
       el.style.transform = "";
-      if (v > 0.6) setFull(false);
-      else if (v < -0.6) setFull(true);
-      else setFull(top < innerHeight * 0.3);
+      const toFull = v < -0.6 || (v <= 0.6 && top < innerHeight * 0.3);
+      // Half open, what is written would go out of sight: writing stops, and opens it fully again.
+      const focused = document.activeElement;
+      if (!toFull && focused instanceof HTMLElement && el.contains(focused)) focused.blur();
+      setFull(toFull);
     };
 
     const onPointerDown = (e: PointerEvent) => {
@@ -100,6 +106,7 @@ export function Sheet({ label, onClose, children }: { label: string; onClose(): 
   }, []);
 
   const mode = full ? "full" : "half";
+  const openFully = useCallback(() => setFull(true), []);
   return (
     <>
       <div ref={scrim} className={`scrim ${mode} enter`} onClick={onClose} />
@@ -108,7 +115,7 @@ export function Sheet({ label, onClose, children }: { label: string; onClose(): 
           <span className="handle" />
         </div>
         <div ref={scroller} className="sheet-scroll">
-          {children}
+          <OpenFully value={openFully}>{children}</OpenFully>
         </div>
       </div>
     </>
