@@ -8,7 +8,7 @@ import { useSession } from "../session";
 import { ago } from "../domain/dates";
 import { useCopy } from "../ui/clipboard";
 import { Tip, forUser, useFeedback } from "../ui/feedback";
-import { Help, QQ_GROUP, REPOSITORY } from "../ui/help";
+import { Help, QQ_GROUP, REPOSITORY, SPONSOR } from "../ui/help";
 import { Icon } from "../ui/icons";
 import { appVersion, check, failureText, install, newer, restart, useChecked, useChecking, usePending } from "../updates";
 import { Changelog } from "./Changelog";
@@ -122,6 +122,17 @@ export function About() {
               <span className="folder-sub">开源项目，欢迎 Star 支持</span>
             </span>
             <a className="text-btn" href={REPOSITORY} target="_blank" rel="noreferrer">
+              打开
+            </a>
+          </div>
+        </div>
+        <div className="row">
+          <div className="row-inner">
+            <span className="folder-main">
+              <span>赞助</span>
+              <span className="folder-sub">请作者喝杯奶茶</span>
+            </span>
+            <a className="text-btn" href={SPONSOR} target="_blank" rel="noreferrer">
               打开
             </a>
           </div>

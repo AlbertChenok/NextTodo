@@ -143,6 +143,10 @@ QQ 群 1135479637，[点击加入](https://qm.qq.com/q/yz6W1Q9NFS)或用 QQ 扫�
 
 <img src="docs/images/qq-group.png" width="200" alt="QQ 群二维码">
 
+## 赞助
+
+NextTodo 会一直免费、开源。如果它帮到了你，可以到官网的[赞助](https://juniexd.github.io/NextTodo/sponsor)页请作者喝杯奶茶，那里也有感谢名单。
+
 ## 许可证
 
 [MIT](LICENSE)

@@ -18,6 +18,7 @@ export default defineConfig({
       { text: "常见问题", link: "/guide/faq" },
       { text: "下载", link: releases },
       { text: "QQ 群", link: "https://qm.qq.com/q/yz6W1Q9NFS" },
+      { text: "赞助", link: "/sponsor" },
     ],
     sidebar: [
       {

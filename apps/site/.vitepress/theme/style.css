@@ -43,3 +43,49 @@ html.dark .light-only {
 .vp-doc td:first-child {
   white-space: nowrap;
 }
+
+/* The sponsor page (sponsor.md): the words, and beside them on a wide screen the code to pay with, on
+   white whatever the theme, which scanners read best. */
+.sponsor-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 40px;
+  align-items: center;
+}
+.sponsor-qr {
+  margin: 16px 0;
+  padding: 14px 14px 10px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 16px;
+  background: #fff;
+  text-align: center;
+}
+.sponsor-qr img {
+  display: block;
+  width: 220px;
+  height: 220px;
+}
+.sponsor-qr figcaption {
+  max-width: 220px;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 20px;
+  color: #3c3c43;
+}
+.sponsor-qr .on-phone {
+  display: none;
+}
+@media (max-width: 640px) {
+  .sponsor-top {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+}
+@media (pointer: coarse) {
+  .sponsor-qr .on-desktop {
+    display: none;
+  }
+  .sponsor-qr .on-phone {
+    display: inline;
+  }
+}
