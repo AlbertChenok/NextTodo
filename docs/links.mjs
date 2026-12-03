@@ -1,5 +1,5 @@
 // Finds broken links into the docs, as this repository writes them: paths from the repository root
-// (`docs/ui.md#颜色`, in comments, README and GitHub URLs) anywhere, and inline links `[text](path#anchor)`
+// (`docs/ui.md#颜色`, in comments, README and this repository's GitHub URLs, not other sites') anywhere, and inline links `[text](path#anchor)`
 // in the Markdown outside the site (whose build checks its pages, not their anchors). Sections are ATX
 // headings, named as GitHub names them; code in ``` fences is not looked at. Reference links, <…>
 // destinations, setext headings and HTML anchors aren't used here, and aren't understood.
@@ -65,6 +65,8 @@ const decode = (s) => {
 const ANCHOR = String.raw`[^\s)\]\x60"'<>|*，。、；：（）,]+`;
 const FROM_ROOT = new RegExp(String.raw`(?<![\w-])(docs/(?:[\w.-]+/)*[\w.-]+\.md)(?!\w)(?:#(${ANCHOR}))?`, "gu");
 const MARKDOWN = /\]\(([^)\s]+)\)/g;
+const URL = /https?:\/\/[^\s)\]>"'\x60]+/g;
+const OURS = /^https?:\/\/github\.com\/JunieXD\/NextTodo\//i;
 const broken = [];
 for (const file of files) {
   const bytes = readFileSync(file);
@@ -83,8 +85,10 @@ for (const file of files) {
         relatives.push([m.index, m.index + m[0].length]);
       }
     }
+    const foreign = [...line.matchAll(URL)].filter((u) => !OURS.test(u[0])).map((u) => [u.index, u.index + u[0].length]);
     for (const m of line.matchAll(FROM_ROOT)) {
-      if (!relatives.some(([start, end]) => start < m.index && m.index < end)) links.push([m[0], m[1], m[2]?.replace(/[.:]+$/, "")]);
+      if ([...relatives, ...foreign].some(([start, end]) => start < m.index && m.index < end)) continue;
+      links.push([m[0], m[1], m[2]?.replace(/[.:]+$/, "")]);
     }
     for (const [written, path, raw] of links) {
       if (KEPT.has(`${file} ${written}`)) continue;
