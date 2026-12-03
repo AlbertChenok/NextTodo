@@ -204,6 +204,28 @@ impl Due {
         Ok(Due { date, at, remind_on, repeat })
     }
 
+    /// The day this time is in its repeat: the one it was moved from this time only, else its own.
+    pub fn usual(&self) -> &Date {
+        self.repeat.as_ref().and_then(|r| r.moved_from.as_ref()).unwrap_or(&self.date)
+    }
+
+    /// Where `start`, at `start_time`, goes as this is due `next` time: kept as far before it as before
+    /// the day this time is in its repeat, or, when after that time once this time was moved, as far
+    /// before its due date, which it is not after.
+    pub fn next_start(&self, start: &Date, start_time: Option<&Time>, next: &Date) -> Date {
+        let usual = self.usual();
+        let by_usual = start < usual || start == usual && start_time.zip(self.at.as_ref()).is_none_or(|(s, at)| *s <= at.time);
+        start.shifted(if by_usual { usual } else { &self.date }, next)
+    }
+
+    /// Due `next` time, no longer moved.
+    pub fn moved_on(&mut self, next: Date) {
+        self.date = next;
+        if let Some(r) = &mut self.repeat {
+            r.moved_from = None;
+        }
+    }
+
     /// The reminders, the first to come first.
     pub fn reminders(&self) -> Vec<Remind> {
         in_order(self.at.as_ref(), &self.remind_on)

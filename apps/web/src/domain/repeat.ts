@@ -33,11 +33,12 @@ export const WORKDAYS = [1, 2, 3, 4, 5];
 /** The due date after `due`, the task done `today` (both `YYYY-MM-DD`): a step on from the start,
  * or as many as it takes to reach today, so that the times missed are made up for at once and today's
  * is still to do. On some days of the week or month, a step is to the next
- * of them: later that week or month, or in the first one `every` on. Null when that was the last
+ * of them: later that week or month, or in the first one `every` on. Moved this time only, it steps
+ * on from the day it was moved from, past `due`. Null when that was the last
  * time: the next is after `until`, past the year 9999, which dates don't go beyond, or past the lunar
- * calendar's table for a repeat by it. */
+ * calendar's table for a repeat by it. As `Repeat::next` in Rust. */
 export function nextDue(r: Repeat, due: string, today: string): string | null {
-  const [y, m, d] = (r.from === "due" ? due : today).split("-").map(Number);
+  const [y, m, d] = (r.from === "due" ? (r.moved_from ?? due) : today).split("-").map(Number);
   // The day `day` of the month `k` months on, or its last day if it has none.
   const inMonth = (k: number, day: number) => {
     const months = y * 12 + m - 1 + k;
@@ -49,8 +50,7 @@ export function nextDue(r: Repeat, due: string, today: string): string | null {
       ? // The end of a month stays the end of the month, the 28th or the 31st.
         inMonth(k * r.every, d === daysIn(y, m) ? 31 : d)
       : utc(y, m, d + k * r.every * (r.unit === "week" ? 7 : 1));
-  const [ty, tm, td] = today.split("-").map(Number);
-  const todayTime = utc(ty, tm, td).getTime();
+  const todayTime = r.from === "due" ? Math.max(utcDay(today), utcDay(due) + DAY) : utcDay(today);
   const startTime = utc(y, m, d).getTime();
   // After the start, and today or later.
   const counts = (day: Date) => day.getTime() > startTime && day.getTime() >= todayTime;
@@ -103,6 +103,24 @@ export function nextDue(r: Repeat, due: string, today: string): string | null {
   if (!next) return null;
   const date = iso(next);
   return next.getUTCFullYear() > 9999 || (r.until && date > r.until) ? null : date;
+}
+
+/** The day the time due `due` is in its repeat: the one it was moved from this time only, else its
+ * own. As `Due::usual` in Rust. */
+export const usual = (due: Due) => due.repeat?.moved_from ?? due.date;
+
+/** Where `start`, at `startTime`, goes as `due` is due `next` time. As `Due::next_start` in Rust. */
+export function nextStart(due: Due, start: string, startTime: string | undefined, next: string): string {
+  const from = usual(due);
+  const byUsual = start < from || (start === from && (!startTime || !due.time || startTime <= due.time));
+  return shifted(start, byUsual ? from : due.date, next);
+}
+
+/** `due` the `next` time, no longer moved. As `Due::moved_on` in Rust. */
+export function movedOn(due: Due, next: string): Due {
+  if (!due.repeat?.moved_from) return { ...due, date: next };
+  const { moved_from: _, ...repeat } = due.repeat;
+  return { ...due, date: next, repeat };
 }
 
 /** Whether a repeating task was done `today` and is next due after it: catching up on a time missed

@@ -3,8 +3,8 @@
 use std::collections::{BTreeSet, HashSet};
 
 use nexttodo_core::model::{
-    AiJob, Attachment, AttachmentId, Change, Completions, Due, Effect, Folder, FolderId, Holder, JobState, Link, MutationId, Role, Share,
-    Task, TaskId,
+    AiJob, Attachment, AttachmentId, Change, Completions, Due, Effect, Folder, FolderId, Holder, JobState, Link, MutationId, Repeat, Role,
+    Share, Task, TaskId,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -14,21 +14,28 @@ use crate::store;
 use super::Cx;
 
 /// `cur`'s due date with what changed from `b` to `a` set back to `b`, part by part: the date, the
-/// time with the reminders, and the repeat. Undoing moving a repeating task on so keeps reminders or
-/// a repeat changed since, or cleared since with the due date; without a date to go on, the other
-/// parts have nothing to come back to.
+/// time with the reminders, and the repeat, the day this time was moved from going with the date
+/// under the same repeat. Undoing moving a repeating task on so keeps reminders or a repeat changed
+/// since, or cleared since with the due date; without a date to go on, the other parts have nothing
+/// to come back to.
 fn restore_due(cur: &Option<Due>, b: &Option<Due>, a: &Option<Due>) -> Option<Due> {
     let (Some(b), Some(a)) = (b, a) else { return if b != a { b.clone() } else { cur.clone() } };
     let cur = cur.as_ref();
     let date = if b.date != a.date { Some(&b.date) } else { cur.map(|c| &c.date) };
     let timed = |d: &Due| (d.at.clone(), d.remind_on.clone());
     let (at, remind_on) = if timed(b) != timed(a) { timed(b) } else { cur.map(timed).unwrap_or_default() };
-    Some(Due {
-        date: date?.clone(),
-        at,
-        remind_on,
-        repeat: if b.repeat != a.repeat { b.repeat.clone() } else { cur.and_then(|c| c.repeat.clone()) },
-    })
+    let rule = |d: &Due| d.repeat.clone().map(|r| Repeat { moved_from: None, ..r });
+    let moved = |d: &Due| (d.date.clone(), d.repeat.as_ref().and_then(|r| r.moved_from.clone()));
+    // The day it was moved from comes back with its date, or alone unless changed since.
+    let back = b.date != a.date || moved(b) != moved(a) && cur.map(moved) == Some(moved(a));
+    let repeat = if rule(b) != rule(a) || back && cur.map(rule) == Some(rule(b)) {
+        b.repeat.clone()
+    } else if b.date != a.date {
+        cur.and_then(rule)
+    } else {
+        cur.and_then(|c| c.repeat.clone())
+    };
+    Some(Due { date: date?.clone(), at, remind_on, repeat })
 }
 
 /// `cur` with the people added between `b` and `a` taken off again and those taken off put back,
@@ -458,5 +465,20 @@ mod tests {
         for c in cases {
             assert_eq!(super::still_last(&c.done.0, &c.done.1, c.later), c.last, "{}", c.name);
         }
+    }
+
+    #[test]
+    fn undoing_a_time_moved_only_this_time_and_done_keeps_a_repeat_changed_since() {
+        let due = |v: serde_json::Value| Some(serde_json::from_value::<super::Due>(v).unwrap());
+        let moved = due(
+            serde_json::json!({ "date": "2026-12-18", "repeat": { "every": 1, "unit": "month", "from": "due", "moved_from": "2026-12-15" } }),
+        );
+        let done = due(serde_json::json!({ "date": "2027-01-15", "repeat": { "every": 1, "unit": "month", "from": "due" } }));
+        assert_eq!(super::restore_due(&done, &moved, &done), moved);
+        let weekly = due(serde_json::json!({ "date": "2027-01-15", "repeat": { "every": 1, "unit": "week", "from": "due" } }));
+        let undone = due(serde_json::json!({ "date": "2026-12-18", "repeat": { "every": 1, "unit": "week", "from": "due" } }));
+        assert_eq!(super::restore_due(&weekly, &moved, &done), undone);
+        let unmoved = due(serde_json::json!({ "date": "2026-12-18", "repeat": { "every": 1, "unit": "month", "from": "due" } }));
+        assert_eq!(super::restore_due(&unmoved, &moved, &unmoved), moved);
     }
 }

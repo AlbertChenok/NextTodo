@@ -9,7 +9,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Now, Status};
 use nexttodo_core::model::{
     AddTo, Attachment, AttachmentId, Change, Date, DefaultReminders, Description, Due, DueAfter, Effect, FileName, FileSize, FolderId,
-    MAX_NAME, MediaType, Misfit, MutationId, Name, Remind, RemindAt, Role, Task, TaskId, Time, Title, Updated,
+    MAX_NAME, MediaType, Misfit, MutationId, Name, Remind, RemindAt, Repeat, RepeatFrom, Role, Task, TaskId, Time, Title, Updated,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
 use nexttodo_core::sort_key::SortKey;
@@ -485,6 +485,10 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs) -> Result<Edit, ApiE
     };
     let monthly = days.map(|days| Monthly { days, start: starts });
     let due_at = a.due.map(|d| d.map(|d| when(d, b.now(), monthly, "due")).transpose()).transpose()?;
+    let by_due = current.and_then(|c| c.repeat.as_ref()).is_some_and(|r| r.from == RepeatFrom::Due);
+    if a.this_time && !(matches!(due_at, Some(Some(_))) && by_due && !changes_repeat) {
+        return Err(ApiError::invalid("this_time 只用于给按截止日期算的重复事项改截止日期，不能同时改重复", Some("this_time".into())));
+    }
     let current_reminders = t.reminders();
     // `Some(empty)` clears them, all three kinds; of the due date's, the next lines.
     let given = a.remind.map(Option::unwrap_or_default);
@@ -506,6 +510,9 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs) -> Result<Edit, ApiE
     } else {
         None
     };
+    // The repeat as it is, given again, is no change: this time stays where it was moved to.
+    let rule = current.and_then(|c| c.repeat.clone()).map(|r| Repeat { moved_from: None, ..r });
+    let new_repeat = new_repeat.filter(|r| *r != rule);
     // Some days after the prerequisites, as given, or as it is with other reminders.
     let after = match (a.due_after, &t.due_after) {
         (Some(_), _) if due_at.is_some() => return Err(mutate::both_due()),
@@ -560,7 +567,17 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs) -> Result<Edit, ApiE
             // repeat.
             let timed = time.is_some();
             let remind = remind.unwrap_or_else(|| current_reminders.into_iter().filter(|r| timed || matches!(r, Remind::On(_))).collect());
-            Some(due(Some((date, time)), remind, new_repeat.unwrap_or(current.and_then(|c| c.repeat.clone())))?)
+            // Moved this time only, it keeps the day it was due before; to another day for good, it
+            // repeats from that (docs/design/repeat.md#重复).
+            let repeat = new_repeat.unwrap_or_else(|| {
+                let c = current?;
+                let mut r = c.repeat.clone()?;
+                if date != c.date {
+                    r.moved_from = Some(c.usual().clone()).filter(|usual| a.this_time && *usual != date);
+                }
+                Some(r)
+            });
+            Some(due(Some((date, time)), remind, repeat)?)
         }
         (None, remind) => match current {
             Some(c) => {
@@ -737,11 +754,15 @@ pub fn skip(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
             folder_id: None,
             title: None,
             description: None,
-            start: t.start.as_ref().map(|s| Some(s.shifted(&due.date, &next))),
+            start: t.start.as_ref().map(|s| Some(due.next_start(s, t.start_time.as_ref(), &next))),
             start_time: None,
             start_reminders: None,
             remind_at: None,
-            due: Some(Some(Due { date: next, ..due.clone() })),
+            due: Some(Some({
+                let mut due = due.clone();
+                due.moved_on(next);
+                due
+            })),
             due_after: None,
             sort_key: None,
             done: None,

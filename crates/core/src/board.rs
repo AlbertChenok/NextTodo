@@ -322,10 +322,10 @@ impl<'a> Board<'a> {
     /// Whether a repeating task done now would still hold up the tasks after it: its next time has
     /// begun by now too, as one caught up on is due today again.
     fn held_again(&self, t: &Task) -> bool {
-        let Some(Due { date, repeat: Some(r), .. }) = &t.due else { return false };
+        let Some(due @ Due { date, repeat: Some(r), .. }) = &t.due else { return false };
         let Some(next) = r.next(date, &self.now.today) else { return false };
         match &t.start {
-            Some(start) => !self.now.before(&start.shifted(date, &next), t.start_time.as_ref()),
+            Some(start) => !self.now.before(&due.next_start(start, t.start_time.as_ref(), &next), t.start_time.as_ref()),
             None => !self.now.before(&next, None),
         }
     }

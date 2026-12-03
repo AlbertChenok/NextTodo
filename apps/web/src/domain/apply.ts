@@ -21,6 +21,7 @@ import type { Op } from "../api/types/Op";
 import type { Person } from "../api/types/Person";
 import type { Prefs } from "../api/types/Prefs";
 import type { Remind } from "../api/types/Remind";
+import type { Repeat } from "../api/types/Repeat";
 import type { Role } from "../api/types/Role";
 import type { Share } from "../api/types/Share";
 import type { Snapshot } from "../api/types/Snapshot";
@@ -29,7 +30,7 @@ import type { TaskId } from "../api/types/TaskId";
 import { type Now, cmp, compareCompletion, comesRound, holdsUp } from "./board";
 import { MAX_REMINDERS, startInOrder, timesInOrder } from "./dates";
 import { lunarDate } from "./lunar";
-import { nextDue, occurrence, plus, shifted } from "./repeat";
+import { movedOn, nextDue, nextStart, occurrence, plus, shifted } from "./repeat";
 
 /** What a `task.update` changes. */
 export type TaskFields = Omit<Extract<Op, { op: "task.update" }>, "op" | "id">;
@@ -381,8 +382,8 @@ class Applier {
             const date = nextDue(repeat, t.due.date, op.today);
             if (date) {
               // The start date keeps as far before it, at the same time (docs/design/dates.md#开始时间).
-              if (t.start) t.start = shifted(t.start, t.due.date, date);
-              t.due = { ...t.due, date };
+              if (t.start) t.start = nextStart(t.due, t.start, t.start_time, date);
+              t.due = movedOn(t.due, date);
             } else {
               const { repeat: ended, ...rest } = t.due;
               t.due = rest;
@@ -1157,7 +1158,8 @@ function restore<T extends object>(cur: T, before: T, after: T, fields: readonly
 }
 
 /** `cur`'s due date with what changed from `before` to `after` set back, part by part: the date, the
- * time with the reminders, and the repeat. Undoing moving a repeating task on so keeps reminders or a
+ * time with the reminders, and the repeat, the day this time was moved from going with the date under
+ * the same repeat. Undoing moving a repeating task on so keeps reminders or a
  * repeat changed since, or cleared since with the due date; without a date to go on, the other parts
  * have nothing to come back to. */
 function restoreDue(cur: Due | null, before: Due | null, after: Due | null): Due | null {
@@ -1165,7 +1167,17 @@ function restoreDue(cur: Due | null, before: Due | null, after: Due | null): Due
   const date = before.date !== after.date ? before.date : cur?.date;
   if (!date) return null;
   const at = before.time !== after.time || !same(before.reminders, after.reminders) ? before : cur;
-  const repeat = same(before.repeat, after.repeat) ? cur?.repeat : before.repeat;
+  const rule = (d: Due | null): Repeat | undefined => {
+    if (!d?.repeat) return undefined;
+    const { moved_from: _, ...r } = d.repeat;
+    return r;
+  };
+  const moved = (d: Due | null) => [d?.date, d?.repeat?.moved_from];
+  const dated = before.date !== after.date;
+  // The day it was moved from comes back with its date, or alone unless changed since.
+  const back = dated || (!same(moved(before), moved(after)) && same(moved(cur), moved(after)));
+  const repeat =
+    !same(rule(before), rule(after)) || (back && same(rule(cur), rule(before))) ? before.repeat : dated ? rule(cur) : cur?.repeat;
   return {
     date,
     ...(at?.time && { time: at.time }),

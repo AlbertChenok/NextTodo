@@ -304,6 +304,27 @@ test("a repeating task moves on rather than being done, and is never done while 
   expect(() => apply(d, [doneRepeating], cx)).toThrow("“交房租”已完成，不能设置重复，请先重新打开");
 });
 
+test("undoing a time moved only this time and done brings back the day it was moved from, but not over a repeat changed since", () => {
+  const d = empty();
+  const monthly = { every: 1, unit: "month", from: "due" } as const;
+  const moved = { date: "2026-12-18", repeat: { ...monthly, moved_from: "2026-12-15" } };
+  run(d, 130, [{ op: "task.create", id: id(1), title: "交房租", due: moved }]);
+  run(d, 131, [{ op: "task.update", id: id(1), done: true, today: "2026-12-18" }]);
+  expect(d.tasks.get(id(1))!.due).toEqual({ date: "2027-01-15", repeat: monthly });
+  run(d, 132, [{ op: "undo", mutation: id(131) }]);
+  expect(d.tasks.get(id(1))!.due).toEqual(moved);
+  const weekly = { every: 1, unit: "week", from: "due" } as const;
+  run(d, 133, [{ op: "task.update", id: id(1), done: true, today: "2026-12-18" }]);
+  run(d, 134, [{ op: "task.update", id: id(1), due: { date: "2027-01-15", repeat: weekly } }]);
+  run(d, 135, [{ op: "undo", mutation: id(133) }]);
+  expect(d.tasks.get(id(1))!.due).toEqual({ date: "2026-12-18", repeat: weekly });
+  // Only the day it was moved from taken away, undoing brings it back.
+  run(d, 136, [{ op: "task.update", id: id(1), due: moved }]);
+  run(d, 137, [{ op: "task.update", id: id(1), due: { date: "2026-12-18", repeat: monthly } }]);
+  run(d, 138, [{ op: "undo", mutation: id(137) }]);
+  expect(d.tasks.get(id(1))!.due).toEqual(moved);
+});
+
 test("done from a list behind, a repeating task's time done already is not done again", () => {
   const d = empty();
   run(d, 130, [{ op: "task.create", id: id(1), title: "浇花", due: { date: "2026-11-20", repeat: { every: 1, unit: "day", from: "due" } } }]);

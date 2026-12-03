@@ -17,7 +17,7 @@ import { dueAfter, type TaskFields } from "./apply";
 import { Board } from "./board";
 import { dueAfterLabel, formatDue, formatMoment, isoDate, remindAtLabel, remindLabel, startRemindLabel } from "./dates";
 import { arrange } from "./reorder";
-import { daysBefore, lastTime, repeatText } from "./repeat";
+import { daysBefore, lastTime, repeatText, usual } from "./repeat";
 
 /** What taking a part does. */
 type Act =
@@ -74,7 +74,7 @@ function timingText({ starting, due, due_after: after, start_reminders, remind_a
   const dates = starting
     ? [`开始 ${starting.date ? formatDue({ date: starting.date, time: starting.time ?? undefined }, now) : "无"}`, when && `截止 ${when}`]
     : [when];
-  return [...dates, reminders.join("、"), due?.repeat && repeatText(due.repeat, due.date, now)].filter(Boolean).join(" · ") || "无";
+  return [...dates, reminders.join("、"), due?.repeat && repeatText(due.repeat, usual(due), now)].filter(Boolean).join(" · ") || "无";
 }
 
 /** Lists the same, none being as many as empty. */

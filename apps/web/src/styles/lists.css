@@ -146,6 +146,8 @@
 .main-title .title-ic { vertical-align: calc(.36em - 12px); }
 .m-folder { min-width: 0; flex-shrink: 1; overflow: hidden; }
 .prop .row-value .folder-glyph { margin-right: 4px; vertical-align: -2px; }
+/* A value with a line under it, both to the right as other values are. */
+.prop .row-value.long:has(.prop-note) { text-align: right; }
 .prop .prop-note { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--on-surface-variant); }
 .prop .folder-glyph svg { color: inherit; }
 .look-preview { display: flex; align-items: center; gap: 12px; margin: 4px 16px 0; font-size: 16px; font-weight: 500; min-width: 0; }

@@ -10,16 +10,20 @@ impl Repeat {
     /// The due date after `due`, the task done `today`: a step on from the start, or as many as it
     /// takes to reach today, so that the times missed are made up for at once and today's is still to
     /// do. On some days of the week or month, a step is to the next of them: later
-    /// that week or month, or in the first one `every` on. None when that was the last time: the next
+    /// that week or month, or in the first one `every` on. Moved this time only, it steps on from the
+    /// day it was moved from, past `due`. None when that was the last time: the next
     /// is after `until`, past the year 9999, which dates don't go beyond, or past the lunar calendar's
     /// table for a repeat by it.
     pub fn next(&self, due: &Date, today: &Date) -> Option<Date> {
         let (y, m, d) = parts(match self.from {
-            RepeatFrom::Due => due,
+            RepeatFrom::Due => self.moved_from.as_ref().unwrap_or(due),
             RepeatFrom::Done => today,
         });
         let start = day_number((y, m, d));
-        let today = day_number(parts(today));
+        let today = match self.from {
+            RepeatFrom::Due => day_number(parts(today)).max(day_number(parts(due)) + 1),
+            RepeatFrom::Done => day_number(parts(today)),
+        };
         let every = self.every.get();
         // The day `d` of the month `k` months on, or its last day if it has none.
         let in_month = |k: u32, d: u32| {

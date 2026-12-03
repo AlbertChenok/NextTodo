@@ -756,6 +756,7 @@ impl Reading<'_> {
                 repeat: if clear(Setting::Repeat) { Some(None) } else { repeat.map(Some) },
                 repeat_from,
                 repeat_until,
+                this_time: false,
                 assign: Vec::new(),
                 unassign: Vec::new(),
                 done_at: None,

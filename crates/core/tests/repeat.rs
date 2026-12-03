@@ -1,7 +1,7 @@
 //! The due dates repeating tasks move on to, as `fixtures/repeat.json` has them; the web app checks
 //! the same cases.
 
-use nexttodo_core::model::{Date, Repeat};
+use nexttodo_core::model::{Date, Due, DueAt, Repeat, Time};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -17,6 +17,11 @@ struct Case {
     start: Option<Date>,
     #[serde(default)]
     next_start: Option<Date>,
+    /// The times of the due date and the start, should they have one.
+    #[serde(default)]
+    time: Option<Time>,
+    #[serde(default)]
+    start_time: Option<Time>,
 }
 
 #[test]
@@ -25,7 +30,9 @@ fn repeats_as_the_fixtures_say() {
     for c in cases {
         assert_eq!(c.repeat.next(&c.due, &c.today), c.next, "{}", c.name);
         if let (Some(start), Some(next)) = (&c.start, &c.next) {
-            assert_eq!(Some(start.shifted(&c.due, next)), c.next_start, "{}", c.name);
+            let at = c.time.clone().map(|time| DueAt { time, remind_before: vec![] });
+            let due = Due { date: c.due.clone(), at, remind_on: vec![], repeat: Some(c.repeat.clone()) };
+            assert_eq!(Some(due.next_start(start, c.start_time.as_ref(), next)), c.next_start, "{}", c.name);
         }
     }
 }

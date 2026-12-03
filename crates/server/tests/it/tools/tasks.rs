@@ -404,3 +404,47 @@ async fn a_task_copies_open_again_with_its_attachments_and_no_dependencies() {
         assert_eq!(t.tool(&s, "copy", args.clone()).await.status, StatusCode::BAD_REQUEST, "{args}");
     }
 }
+
+#[tokio::test]
+async fn a_repeating_task_moved_this_time_only_goes_on_from_the_day_it_was_due() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "例会", "due": "2026-12-14 09:30", "repeat": "1w", "start": "2026-12-13" })).await;
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-16 09:30", "this_time": true })).await;
+    let shown = t.ok(&s, "show", json!({ "task": 1 })).await;
+    assert!(text(&shown).contains("2026-12-16 09:30，每周（只改这一次，原为 2026-12-14）"), "{}", text(&shown));
+    // Moved again, it keeps the day it was first due; its time only, or its repeat given as it is, it
+    // stays moved.
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-17 09:30", "this_time": true })).await;
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-17 10:00" })).await;
+    t.ok(&s, "edit", json!({ "task": 1, "repeat": "1w" })).await;
+    let due = t.ok(&s, "show", json!({ "task": 1 })).await["data"]["due"].clone();
+    assert_eq!((due["date"].as_str(), due["repeat"]["moved_from"].as_str()), (Some("2026-12-17"), Some("2026-12-14")), "{due}");
+    let agenda = t.ok(&s, "agenda", json!({ "today": "2026-12-14", "days": 15 })).await;
+    let dates: Vec<&str> = agenda["data"]["days"].as_array().unwrap().iter().map(|d| d["date"].as_str().unwrap()).collect();
+    assert_eq!(dates, ["2026-12-17", "2026-12-21", "2026-12-28"]);
+
+    t.ok(&s, "done", json!({ "tasks": [1], "today": "2026-12-17" })).await;
+    let shown = t.ok(&s, "show", json!({ "task": 1 })).await["data"].clone();
+    assert_eq!((shown["due"]["date"].as_str(), shown["start"].as_str()), (Some("2026-12-21"), Some("2026-12-20")), "{shown}");
+    assert_eq!(shown["due"]["repeat"].get("moved_from"), None, "{shown}");
+
+    // Moved for good, it goes on from the new day; skipped, one moved this time only goes on as done.
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2026-12-23 10:00" })).await;
+    t.ok(&s, "done", json!({ "tasks": [1], "today": "2026-12-23" })).await;
+    t.ok(&s, "edit", json!({ "task": 1, "due": "2027-01-01 10:00", "this_time": true })).await;
+    t.ok(&s, "skip", json!({ "tasks": [1], "today": "2027-01-01" })).await;
+    assert_eq!(t.ok(&s, "show", json!({ "task": 1 })).await["data"]["due"]["date"], "2027-01-06");
+
+    t.ok(&s, "add", json!({ "title": "换滤芯", "due": "2026-12-14", "repeat": "30d", "repeat_from": "done" })).await;
+    t.ok(&s, "add", json!({ "title": "交房租", "due": "2026-12-14" })).await;
+    for args in [
+        json!({ "task": 1, "title": "周会", "this_time": true }),
+        json!({ "task": 1, "due": "2027-01-08", "repeat": "2w", "this_time": true }),
+        json!({ "task": 2, "due": "2026-12-16", "this_time": true }),
+        json!({ "task": 3, "due": "2026-12-16", "this_time": true }),
+    ] {
+        let r = t.tool(&s, "edit", args.clone()).await;
+        assert_eq!((r.status, r.body["details"]["field"].as_str()), (StatusCode::BAD_REQUEST, Some("this_time")), "{args}");
+    }
+}

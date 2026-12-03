@@ -12,7 +12,7 @@ import type { Share } from "../api/types/Share";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { isoDate, isoTime } from "./dates";
-import { nextDue, shifted } from "./repeat";
+import { nextDue, nextStart } from "./repeat";
 
 export type Status = "ready" | "waiting" | "done" | "dropped";
 
@@ -306,7 +306,7 @@ export class Board {
   private heldAgain(t: Task): boolean {
     const next = t.due?.repeat && nextDue(t.due.repeat, t.due.date, this.now.today);
     if (!t.due || !next) return false;
-    return t.start !== null ? !before(this.now, shifted(t.start, t.due.date, next), t.start_time) : !before(this.now, next);
+    return t.start !== null ? !before(this.now, nextStart(t.due, t.start, t.start_time, next), t.start_time) : !before(this.now, next);
   }
 
   /** Tasks that become ready once this one is done. */

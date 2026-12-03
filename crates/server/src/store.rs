@@ -19,7 +19,7 @@ const ATTACHMENTS: &str =
     "SELECT a.id, a.task_id, a.job_id, a.name, f.type, f.size, a.created_at FROM attachments a JOIN files f ON f.id = a.id";
 macro_rules! task_columns {
     () => {
-        "id, number, folder_id, title, description, done_at, due_date, due_time, reminders, sort_key, created_at, updated_at, created_via, updated_via, repeat_every, repeat_unit, repeat_from, repeat_days, completion_count, last_completed, repeat_monthdays, start_date, created_by, updated_by, start_time, repeat_until, repeat_lunar, due_after, unlocked_on, dropped, repeat_legal, start_reminders, remind_at"
+        "id, number, folder_id, title, description, done_at, due_date, due_time, reminders, sort_key, created_at, updated_at, created_via, updated_via, repeat_every, repeat_unit, repeat_from, repeat_days, completion_count, last_completed, repeat_monthdays, start_date, created_by, updated_by, start_time, repeat_until, repeat_lunar, due_after, unlocked_on, dropped, repeat_legal, start_reminders, remind_at, repeat_moved_from"
     };
 }
 const TASK_COLUMNS: &str = task_columns!();
@@ -69,7 +69,7 @@ fn task_row(r: &Row) -> rusqlite::Result<Task> {
                 RepeatUnit::Month if r.get(26)? => Period::LunarMonth(r.get(20)?),
                 RepeatUnit::Month => Period::Month(r.get(20)?),
             };
-            Some(Repeat { every, period, from, until: r.get(25)? })
+            Some(Repeat { every, period, from, until: r.get(25)?, moved_from: r.get(33)? })
         }
         _ => None,
     };
@@ -204,10 +204,11 @@ type DueColumns<'a> = (
     Option<&'a Date>,
     bool,
     bool,
+    Option<&'a Date>,
 );
 
 fn due_columns(due: &Option<Due>) -> DueColumns<'_> {
-    let Some(d) = due else { return (None, None, None, None, None, None, None, None, None, false, false) };
+    let Some(d) = due else { return (None, None, None, None, None, None, None, None, None, false, false, None) };
     let at = d.at.as_ref();
     let r = d.repeat.as_ref();
     let (days, monthdays) = match r.map(|r| r.period) {
@@ -223,7 +224,8 @@ fn due_columns(due: &Option<Due>) -> DueColumns<'_> {
     let legal = r.is_some_and(|r| r.period == Period::LegalWorkdays);
     let reminders = d.reminders();
     let reminders = (!reminders.is_empty()).then(|| serde_json::to_string(&reminders).expect("reminders are JSON"));
-    (Some(&d.date), at.map(|at| &at.time), reminders, every, unit, from, days, monthdays, until, lunar, legal)
+    let moved_from = r.and_then(|r| r.moved_from.as_ref());
+    (Some(&d.date), at.map(|at| &at.time), reminders, every, unit, from, days, monthdays, until, lunar, legal, moved_from)
 }
 
 /// A folder and its owner.
@@ -346,10 +348,10 @@ pub fn task_id_taken(c: &Connection, id: TaskId) -> rusqlite::Result<bool> {
 }
 
 pub fn insert_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()> {
-    let (date, time, remind, every, unit, from, days, monthdays, until, lunar, legal) = due_columns(&t.due);
+    let (date, time, remind, every, unit, from, days, monthdays, until, lunar, legal, moved_from) = due_columns(&t.due);
     c.execute(
         &format!(
-            "INSERT INTO tasks (owner_id, {TASK_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34)"
+            "INSERT INTO tasks (owner_id, {TASK_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35)"
         ),
         params![
             owner,
@@ -385,20 +387,22 @@ pub fn insert_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()
             t.dropped,
             legal,
             json_column(&t.start_reminders),
-            json_column(&t.remind_at)
+            json_column(&t.remind_at),
+            moved_from
         ],
     )?;
     set_assignees(c, t)
 }
 
 pub fn update_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()> {
-    let (date, time, remind, every, unit, from, days, monthdays, until, lunar, legal) = due_columns(&t.due);
+    let (date, time, remind, every, unit, from, days, monthdays, until, lunar, legal, moved_from) = due_columns(&t.due);
     c.execute(
         "UPDATE tasks SET folder_id = ?2, title = ?3, description = ?4, done_at = ?5, due_date = ?6, due_time = ?7,
          reminders = ?8, sort_key = ?9, updated_at = ?10, updated_via = ?11, repeat_every = ?12, repeat_unit = ?13,
          repeat_from = ?14, repeat_days = ?15, completion_count = ?16, last_completed = ?17, repeat_monthdays = ?18,
          start_date = ?19, updated_by = ?20, owner_id = ?21, number = ?22, start_time = ?23, repeat_until = ?24, repeat_lunar = ?25,
-         due_after = ?26, unlocked_on = ?27, dropped = ?28, repeat_legal = ?29, start_reminders = ?30, remind_at = ?31 WHERE id = ?1",
+         due_after = ?26, unlocked_on = ?27, dropped = ?28, repeat_legal = ?29, start_reminders = ?30, remind_at = ?31,
+         repeat_moved_from = ?32 WHERE id = ?1",
         params![
             t.id,
             t.folder_id,
@@ -430,7 +434,8 @@ pub fn update_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()
             t.dropped,
             legal,
             json_column(&t.start_reminders),
-            json_column(&t.remind_at)
+            json_column(&t.remind_at),
+            moved_from
         ],
     )?;
     set_assignees(c, t)

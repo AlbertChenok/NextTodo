@@ -249,8 +249,8 @@ impl Cx<'_> {
                             match r.next(&d.date, today) {
                                 Some(next) => {
                                     // The start date keeps as far before it, at the same time (docs/design/dates.md#开始时间).
-                                    t.start = t.start.as_ref().map(|s| s.shifted(&d.date, &next));
-                                    d.date = next;
+                                    t.start = t.start.as_ref().map(|s| d.next_start(s, t.start_time.as_ref(), &next));
+                                    d.moved_on(next);
                                 }
                                 None => {
                                     d.repeat = None;

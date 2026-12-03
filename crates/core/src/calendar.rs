@@ -25,12 +25,13 @@ pub fn due_between<'a>(b: &Board<'a>, from: &Date, to: &Date) -> BTreeMap<Date, 
         if (from..=to).contains(&&due.date) {
             days.entry(due.date.clone()).or_default().push(DueOn { task, later: false });
         }
-        let mut at = due.date.clone();
-        while let Some(next) = due.repeat.as_ref().and_then(|r| r.next(&at, &at)).filter(|next| next <= to) {
+        // As it goes on when done each time.
+        let mut at = due.clone();
+        while let Some(next) = at.repeat.as_ref().and_then(|r| r.next(&at.date, &at.date)).filter(|next| next <= to) {
             if next >= *from {
                 days.entry(next.clone()).or_default().push(DueOn { task, later: true });
             }
-            at = next;
+            at.moved_on(next);
         }
     }
     for list in days.values_mut() {

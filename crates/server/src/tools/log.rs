@@ -333,7 +333,9 @@ fn moved_on<'a>(before: &Task, after: &'a Task) -> Option<&'a Date> {
 }
 
 fn only_date(before: &Due, after: &Due) -> bool {
-    *after == Due { date: after.date.clone(), ..before.clone() }
+    let mut moved = before.clone();
+    moved.moved_on(after.date.clone());
+    *after == moved
 }
 
 /// Whether a repeating task was done or given up for good, the repeat ending with it: the last time,
@@ -352,7 +354,7 @@ fn edited(before: &Task, after: &Task) -> Vec<&'static str> {
     let moved = moved_on(before, after);
     let ended = ended(before, after);
     let start = match (moved, &before.due, &before.start, &after.start) {
-        (Some(to), Some(from), Some(b), Some(a)) => a.days_after(b) != to.days_after(&from.date),
+        (Some(to), Some(from), Some(b), Some(a)) => *a != from.next_start(b, before.start_time.as_ref(), to),
         _ => before.start != after.start,
     };
     let due = match (moved, &before.due, &after.due) {
@@ -849,7 +851,7 @@ fn task_values(t: &Task, n: &Names) -> Vec<(ChangedField, Option<String>)> {
             },
         ),
         (ChangedField::Reminders, (!reminders.is_empty()).then(|| reminders.join("、"))),
-        (ChangedField::Repeat, due.and_then(|d| d.repeat.as_ref().map(|r| repeat(r, &d.date)))),
+        (ChangedField::Repeat, due.and_then(|d| d.repeat.as_ref().map(|r| repeat(r, d.usual())))),
         (ChangedField::Assignees, (!people.is_empty()).then(|| people.join("、"))),
         (ChangedField::Completions, t.completions.as_ref().map(|c| format!("{} 次", c.count))),
     ]

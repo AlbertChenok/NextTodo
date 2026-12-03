@@ -14,7 +14,7 @@ import type { Board } from "../domain/board";
 import { completionDateOps, completionTimeOps, lateness } from "../domain/calendar";
 import { day, dueAfterLabel, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, remindersLabel, startBeforeLabel, startLabel, took } from "../domain/dates";
 import { reminderLabels } from "../domain/reminders";
-import { daysBefore, doneToday, repeatText, skippable } from "../domain/repeat";
+import { daysBefore, doneToday, repeatText, skippable, usual } from "../domain/repeat";
 import { draggingFiles, filesIn, reference } from "../attach";
 import { checkDescription } from "../domain/text";
 import { useCommit, useSession, useUndo, useView } from "../session";
@@ -217,7 +217,15 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           ) : (
             <ReminderRow task={t} now={now} update={update} />
           ))}
-        {t.due?.repeat && <Prop icon={Repeat} label="重复" value={repeatText(t.due.repeat, t.due.date, now)} onClick={viewing ? undefined : () => setPanel("due")} />}
+        {t.due?.repeat && (
+          <Prop
+            icon={Repeat}
+            label="重复"
+            value={repeatText(t.due.repeat, usual(t.due), now)}
+            note={t.due.repeat.moved_from && `只改这一次，原为${formatDue({ date: t.due.repeat.moved_from }, now)}`}
+            onClick={viewing ? undefined : () => setPanel("due")}
+          />
+        )}
         {(t.due?.repeat || t.completions) && (
           <Prop
             icon={CalendarCheck}

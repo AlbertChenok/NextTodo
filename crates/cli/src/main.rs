@@ -290,6 +290,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             repeat_from,
             repeat_until,
             no_repeat,
+            this_time,
             assign,
             unassign,
             done_at,
@@ -328,6 +329,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             if let Some(until) = repeat_until {
                 args.insert("repeat_until".into(), until.into());
+            }
+            if this_time {
+                args.insert("this_time".into(), true.into());
             }
             if !assign.is_empty() {
                 args.insert("assign".into(), assign.into());

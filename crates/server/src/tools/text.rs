@@ -121,8 +121,9 @@ pub fn reminders(t: &Task) -> Vec<String> {
     t.reminders().iter().map(remind).chain(t.start_reminders.iter().map(start_remind)).chain(at).collect()
 }
 
-/// `2026-11-20 18:00`, with how it repeats: `2026-11-20，每周`, `2026-11-20，每天，到 2026-12-19`; by
-/// the lunar calendar with the lunar date too, `2027-09-15（农历八月十五），每年农历八月十五`.
+/// `2026-11-20 18:00`, with how it repeats: `2026-11-20，每周`, `2026-11-20，每天，到 2026-12-19`,
+/// `2026-12-18，每月（只改这一次，原为 2026-12-15）`; by the lunar calendar with the lunar date too,
+/// `2027-09-15（农历八月十五），每年农历八月十五`.
 pub fn due(d: &Due) -> String {
     let mut s = d.date.as_str().to_owned();
     if let Some(at) = &d.at {
@@ -132,7 +133,10 @@ pub fn due(d: &Due) -> String {
         if matches!(r.period, Period::LunarMonth(_)) {
             s += &format!("（农历{}）", d.date.lunar().expect("a lunar repeat's due date is in the table"));
         }
-        s += &format!("，{}", repeat(r, &d.date));
+        s += &format!("，{}", repeat(r, d.usual()));
+        if let Some(from) = &r.moved_from {
+            s += &format!("（只改这一次，原为 {}）", from.as_str());
+        }
     }
     s
 }

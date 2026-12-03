@@ -21,4 +21,4 @@ lunar?: boolean,
  * Whether one every week, Monday to Friday, goes by the days off and worked the State Council
  * sets: 每个法定工作日.
  */
-legal?: boolean, until?: Date, };
+legal?: boolean, until?: Date, moved_from?: Date, };

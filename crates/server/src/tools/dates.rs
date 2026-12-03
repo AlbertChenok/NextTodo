@@ -142,5 +142,5 @@ pub(super) fn repeat(given: RepeatGiven, due: Option<(&Date, Option<u32>)>) -> R
             Period::LunarMonth(Monthdays::lunar(vec![u8::try_from(day).expect("1–30")]).expect("a day of a lunar month"))
         }
     };
-    Ok(Some(Repeat { every: r.every, period, from: from.unwrap_or(RepeatFrom::Due), until }))
+    Ok(Some(Repeat { every: r.every, period, from: from.unwrap_or(RepeatFrom::Due), until, moved_from: None }))
 }

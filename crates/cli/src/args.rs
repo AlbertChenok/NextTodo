@@ -353,6 +353,8 @@ pub struct EditArgs {
     pub repeat_until: Option<String>,
     #[arg(long, help = "不再重复")]
     pub no_repeat: bool,
+    #[arg(long, requires = "due", help = "重复的事项改截止日期时只改这一次，下一次仍按原来的日子算")]
+    pub this_time: bool,
     #[arg(long, num_args = 1.., value_name = "用户名", help = "加上负责人")]
     pub assign: Vec<String>,
     #[arg(long, num_args = 1.., value_name = "用户名", help = "去掉负责人")]

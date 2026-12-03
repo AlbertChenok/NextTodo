@@ -9,7 +9,7 @@ import type { Completion } from "../api/types/Completion";
 import type { Task } from "../api/types/Task";
 import { type Board, cmp } from "./board";
 import { day, isoDate } from "./dates";
-import { daysBefore, nextDue } from "./repeat";
+import { daysBefore, movedOn, nextDue } from "./repeat";
 
 /** A task due on a day: when it is due now, or, `later`, a time a repeating one will be due after that. */
 export interface DueOn {
@@ -36,13 +36,14 @@ export function dueBetween(board: Board, from: string, to: string): Map<string, 
   const days = new Map<string, DueOn[]>();
   for (const task of board.sort(board.snapshot.tasks.filter((t) => t.done_at === null && board.onCalendar(t)))) {
     if (!task.due) continue;
-    const { date, repeat } = task.due;
+    const { date } = task.due;
     if (date >= from && date <= to) add(days, date, { task, later: false });
-    for (let at = date; repeat; ) {
-      const next = nextDue(repeat, at, at);
+    // As it goes on when done each time.
+    for (let at = task.due; at.repeat; ) {
+      const next = nextDue(at.repeat, at.date, at.date);
       if (!next || next > to) break;
       if (next >= from) add(days, next, { task, later: true });
-      at = next;
+      at = movedOn(at, next);
     }
   }
   // Stable: in folder order and manual order at the same time.

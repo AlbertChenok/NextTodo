@@ -12,7 +12,7 @@ import { lastKey } from "../domain/apply";
 import { copyTask } from "../domain/copy";
 import { formatDue, isoDate, took } from "../domain/dates";
 import { rekey } from "../domain/reorder";
-import { occurrence, shifted, skipTo } from "../domain/repeat";
+import { movedOn, nextStart, occurrence, skipTo } from "../domain/repeat";
 import { useCommit, useCommitCopy, useSession, useUndo } from "../session";
 import { useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
@@ -168,9 +168,9 @@ export function useTaskActions(): RowActions & {
       const due = t?.due;
       const next = due && skipTo(due, isoDate(new Date()));
       if (!t || !due || !next) return;
-      const moved = { ...due, date: next };
+      const moved = movedOn(due, next);
       const readyBefore = new Set(board().next().map((x) => x.id));
-      const r = commit([{ op: "task.update", id: t.id, due: moved, ...(t.start && { start: shifted(t.start, due.date, next) }) }]);
+      const r = commit([{ op: "task.update", id: t.id, due: moved, ...(t.start && { start: nextStart(due, t.start, t.start_time, next) }) }]);
       if (!r) return;
       // Skipped while its time had begun, the tasks after it can start, as when it is done.
       const unlocked = board()

@@ -11,12 +11,12 @@ import type { RepeatFrom } from "../api/types/RepeatFrom";
 import type { RepeatUnit } from "../api/types/RepeatUnit";
 import { MAX_REMINDERS, day, formatDue, inOrder, isoDate, monthGrid, nextFive, parseTime, startLabel, weekdays } from "../domain/dates";
 import { dayName, lunarDate, lunarText } from "../domain/lunar";
-import { WORKDAYS, daysBefore, plus, repeatLabel } from "../domain/repeat";
+import { WORKDAYS, daysBefore, nextDue, plus, repeatLabel, usual } from "../domain/repeat";
 import { defaultReminders } from "../remind-settings";
 import { useView, useWeekStart } from "../session";
 import { useBack } from "../ui/back";
 import { Seg, Select, Stepper, Switch } from "../ui/controls";
-import { Modal, RootContext, Tip } from "../ui/feedback";
+import { Modal, RootContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { composing } from "../ui/keys";
@@ -35,6 +35,16 @@ const UNITS: [RepeatUnit, string][] = [
  * (docs/design/dates.md#前置完成后的截止). Its reminders by the due date keep, those so long before going with
  * the time; a task given one now gets this device's defaults, unless with the `others` it has, by the
  * start and at times of their own, that would be too many (docs/design/dates.md#提醒). */
+/** Whether two repeats go by the same rule, wherever this time was moved. */
+const sameRule = (a: Repeat, b: Repeat) =>
+  a.every === b.every &&
+  a.unit === b.unit &&
+  a.from === b.from &&
+  a.days?.join() === b.days?.join() &&
+  !a.lunar === !b.lunar &&
+  !a.legal === !b.legal &&
+  a.until === b.until;
+
 export function DueEditor({
   due,
   dueAfter,
@@ -55,6 +65,7 @@ export function DueEditor({
   onClose(): void;
 }) {
   const now = useNow();
+  const { choose } = useFeedback();
   const [date, setDate] = useState(() => {
     const today = isoDate(new Date());
     return due?.date ?? (start && start > today ? start : today);
@@ -84,8 +95,8 @@ export function DueEditor({
   const on = kind === "custom" ? unit : kind;
   const monthly = on === "month" || on === "year";
   const lunarDay = lunarDate(date);
-  const shownDays = days ?? [lunar ? (lunarDay?.day ?? 1) : on === "week" ? ((day(date).getDay() + 6) % 7) + 1 : day(date).getDate()];
-  const picked = lunar ? shownDays : (on === "week" || on === "month") && days ? days : undefined;
+  const dayOf = (d: string) => (lunar ? (lunarDate(d)?.day ?? 1) : on === "week" ? ((day(d).getDay() + 6) % 7) + 1 : day(d).getDate());
+  const picked = lunar ? (days ?? [dayOf(date)]) : (on === "week" || on === "month") && days ? days : undefined;
   const repeat: Repeat | null =
     kind === "off"
       ? null
@@ -97,10 +108,13 @@ export function DueEditor({
           ...(legal && { legal }),
           ...(until && { until }),
         };
+  // The day the repeat goes by: the one this time was moved from, while the date and the rule are as they were.
+  const ruled = due && was && repeat && date === due.date && sameRule(repeat, was) ? usual(due) : date;
+  const shownDays = days ?? [dayOf(ruled)];
   // Days picked are a menu item of their own, named by them as 每个工作日 is: picking any other item is
   // then a change, all the menu reports, and starts over without them.
   const workdays = repeat?.every === 1 && repeat.unit === "week" && repeat.days?.join() === WORKDAYS.join();
-  const named = repeat?.days && !workdays ? repeatLabel(repeat, date) : null;
+  const named = repeat?.days && !workdays ? repeatLabel(repeat, ruled) : null;
   const menu = legal ? "legal" : workdays ? "workdays" : named ? "days" : kind;
   // Offered where the days off are marked, or kept as the task has it (docs/design/repeat.md#节日和放假).
   const marks = useHolidayMarks();
@@ -111,12 +125,35 @@ export function DueEditor({
   const ended = Boolean(repeat?.until && repeat.until < date);
   // By the lunar calendar, outside its table.
   const unlisted = lunar && !lunarDay;
-  const save = () => {
+  // The repeat as it is to be saved: the same as before, moved to another day this time only, should
+  // that be asked for (docs/design/repeat.md#重复); null when not answered.
+  const moving = async (r: Repeat): Promise<Repeat | null> => {
+    if (!due || !was || r.from !== "due" || !sameRule(r, was)) return r;
+    if (date === due.date) return was.moved_from ? { ...r, moved_from: was.moved_from } : r;
+    const from = usual(due);
+    const once = from === date ? r : { ...r, moved_from: from };
+    const today = isoDate(new Date());
+    const [onceNext, allNext] = [nextDue(once, date, today), nextDue(r, date, today)];
+    if (onceNext === allNext) return r;
+    const then = (next: string | null) => (next ? `下一次在${formatDue({ date: next }, now)}` : "这是最后一次");
+    const chosen = await choose({
+      title: "只改这一次吗？",
+      body: `只改这一次，${then(onceNext)}；以后都改，${then(allNext)}。`,
+      options: ["只改这一次", "以后都改"],
+    });
+    return chosen === null ? null : chosen === 0 ? once : r;
+  };
+  const save = async () => {
     if (early || ended || unlisted) return setTried(true);
     const given = time ? defaults.timed : defaults.dated;
     const reminders = inOrder(timing ? (timing.reminders ?? []) : given.length + others > MAX_REMINDERS ? [] : given, time || undefined);
     const timed = { ...(time && { time }), ...(reminders.length && { reminders }) };
-    onSave(after ? { due_after: { days: afterDays, ...timed } } : { due: { date, ...timed, ...(repeat && { repeat }) } });
+    if (after) onSave({ due_after: { days: afterDays, ...timed } });
+    else {
+      const saved = repeat ? await moving(repeat) : undefined;
+      if (saved === null) return;
+      onSave({ due: { date, ...timed, ...(saved && { repeat: saved }) } });
+    }
     onClose();
   };
   return (

@@ -15,6 +15,9 @@ pub struct Repeat {
     pub from: RepeatFrom,
     /// The last day it may fall on, if it ends; not before the due date.
     pub until: Option<Date>,
+    /// The day this time was due before it was moved, this time only: the next comes on from it
+    /// (docs/design/repeat.md#重复). Counted from the due date only.
+    pub moved_from: Option<Date>,
 }
 
 impl Repeat {
@@ -94,18 +97,24 @@ pub struct RepeatFields {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     until: Option<Date>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    moved_from: Option<Date>,
 }
 
 impl TryFrom<RepeatFields> for Repeat {
     type Error = &'static str;
 
     fn try_from(f: RepeatFields) -> Result<Self, Self::Error> {
+        if f.moved_from.is_some() && f.from == RepeatFrom::Done {
+            return Err("从完成那天算的重复不用只改这一次");
+        }
         if f.legal {
             let workdays = f.days.map(Weekdays::try_from).transpose()? == Some(Weekdays::WORKDAYS);
             if f.unit != RepeatUnit::Week || f.every.get() != 1 || f.lunar || !workdays {
                 return Err("每个法定工作日只能整组用，不能自选周几、每隔几周或按农历");
             }
-            return Ok(Repeat { every: f.every, period: Period::LegalWorkdays, from: f.from, until: f.until });
+            return Ok(Repeat { every: f.every, period: Period::LegalWorkdays, from: f.from, until: f.until, moved_from: f.moved_from });
         }
         let period = match (f.unit, f.days, f.lunar) {
             (RepeatUnit::Day, Some(_), _) => return Err("按天重复不能选周几或几号"),
@@ -116,7 +125,7 @@ impl TryFrom<RepeatFields> for Repeat {
             (RepeatUnit::Month, Some(days), true) => Period::LunarMonth(Monthdays::lunar(days)?),
             (RepeatUnit::Month, None, true) => return Err("按农历重复要选几号（初一到三十）"),
         };
-        Ok(Repeat { every: f.every, period, from: f.from, until: f.until })
+        Ok(Repeat { every: f.every, period, from: f.from, until: f.until, moved_from: f.moved_from })
     }
 }
 
@@ -131,7 +140,7 @@ impl From<Repeat> for RepeatFields {
         };
         let lunar = matches!(r.period, Period::LunarMonth(_));
         let legal = r.period == Period::LegalWorkdays;
-        RepeatFields { every: r.every, unit: r.period.unit(), from: r.from, days, lunar, legal, until: r.until }
+        RepeatFields { every: r.every, unit: r.period.unit(), from: r.from, days, lunar, legal, until: r.until, moved_from: r.moved_from }
     }
 }
 

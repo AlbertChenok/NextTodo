@@ -241,6 +241,11 @@ pub struct EditArgs {
     #[schemars(with = "Option<String>", description = about::REPEAT_UNTIL)]
     pub repeat_until: Option<Date>,
     #[serde(default)]
+    #[schemars(
+        description = "true：按截止日期算的重复事项改 due 的日期时只改这一次，下一次仍按原来的日子往后推（这周的例会挪到周三，下周照旧周一）；不给是以后都改，从新的日子算"
+    )]
+    pub this_time: bool,
+    #[serde(default)]
     #[schemars(description = "加为负责人的用户名，在服务端当时的负责人上加；须是共享人或可编辑的成员")]
     pub assign: Vec<String>,
     #[serde(default)]
