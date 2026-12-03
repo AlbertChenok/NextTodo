@@ -12,12 +12,15 @@ import { Icon } from "../ui/icons";
 
 const windows = desktopOs === "Windows";
 
+/** Linux tells the app of no click on its tray icon, nor lets it take a key everywhere under Wayland
+ * (docs/desktop.md#linux). */
 export function DesktopSystem() {
+  const linux = desktopOs === "Linux";
   return (
     <div className="group settings">
       <StartAtLogin />
-      <TrayClick />
-      <PanelShortcut />
+      {!linux && <TrayClick />}
+      {!linux && <PanelShortcut />}
     </div>
   );
 }
@@ -37,7 +40,7 @@ function StartAtLogin() {
       snack(forUser(`${to ? "开启" : "关闭"}开机自启`, e));
     }
   };
-  return <Switch label="登录时启动" sub={`登录电脑后自动启动，只显示在${windows ? "系统托盘" : "菜单栏"}`} on={on} onChange={toggle} />;
+  return <Switch label="登录时启动" sub={`登录电脑后自动启动，只显示在${desktopOs === "macOS" ? "菜单栏" : "系统托盘"}`} on={on} onChange={toggle} />;
 }
 
 /** What a click on the menu bar or tray icon opens (docs/desktop.md#点击图标). */

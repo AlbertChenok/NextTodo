@@ -4,7 +4,7 @@
 
 ## 定位
 
-待办应用，核心是事项之间的先后关系：事项和依赖组成一张有向无环图，首页随时列出“现在能做的事”。文件夹可以无限嵌套，用来分开不同的项目。手机优先，网页、Android、iOS、macOS、Windows 实时同步，离线也能用。agent 通过 API、命令行和 MCP 管理整个待办。支持多个账号，朋友凭邀请码注册；文件夹可以共享给同一台服务器上的其他人，几个人分工做一个项目，见[共享](design/sharing.md)。不想部署服务器的，App 可以只在本机使用，见[本机模式](local.md)。
+待办应用，核心是事项之间的先后关系：事项和依赖组成一张有向无环图，首页随时列出“现在能做的事”。文件夹可以无限嵌套，用来分开不同的项目。手机优先，网页、Android、iOS、macOS、Windows、Linux 实时同步，离线也能用。agent 通过 API、命令行和 MCP 管理整个待办。支持多个账号，朋友凭邀请码注册；文件夹可以共享给同一台服务器上的其他人，几个人分工做一个项目，见[共享](design/sharing.md)。不想部署服务器的，App 可以只在本机使用，见[本机模式](local.md)。
 
 ## 概念和规则
 
@@ -305,10 +305,10 @@ React 单页应用，可以安装成 PWA。第一版网页不做提醒。
 - 没有小组件、弹窗提醒和写进系统日历。
 - 不上架 App Store：发布不签名的 IPA，用户用 SideStore 和自己的 Apple ID 安装、更新。
 
-### 桌面（macOS 和 Windows）
+### 桌面（macOS、Windows 和 Linux）
 
-- Tauri 2 外壳加载打包在安装包里的前端，macOS 版和 Windows 版是同一套代码。
-- 菜单栏（macOS）或系统托盘（Windows）图标：点开是一个小窗，不用打开主窗口就能看“接下来”、切换文件夹、勾选完成和快速添加，也可以自己设一个全局快捷键呼出，见[桌面 App](desktop.md#菜单栏小窗)。
+- Tauri 2 外壳加载打包在安装包里的前端，macOS、Windows 和 Linux 版是同一套代码。Linux 版只发 x86_64 的 AppImage 和 deb。
+- 菜单栏（macOS）或系统托盘（Windows、Linux）图标：点开是一个小窗，不用打开主窗口就能看“接下来”、切换文件夹、勾选完成和快速添加，也可以自己设一个全局快捷键呼出，见[桌面 App](desktop.md#菜单栏小窗)。Linux 上点图标只弹出菜单，小窗从菜单打开，没有全局快捷键和桌面小组件，见[桌面 App](desktop.md#linux)。
 - App 运行时弹出提醒通知；可以设置开机自启。
 - 不做苹果签名和 Windows 代码签名，首次打开时按系统提示放行。细节见[桌面 App](desktop.md)。
 
@@ -324,7 +324,7 @@ React 单页应用，可以安装成 PWA。第一版网页不做提醒。
 | 前端 `apps/web` | React、Vite、TypeScript、Tailwind CSS、Radix、React Flow + elkjs、react-markdown + remark-gfm、vite-plugin-pwa、Lucide（图标）；动效用 CSS 动画 |
 | Android `apps/android` | Capacitor，小组件用 Kotlin + Jetpack Glance |
 | iOS `apps/ios` | Capacitor，原生部分用 Swift |
-| 桌面 `apps/desktop` | Tauri 2（macOS、Windows） |
+| 桌面 `apps/desktop` | Tauri 2（macOS、Windows、Linux） |
 | 官网 `apps/site` | VitePress，发布到 GitHub Pages，见[官网](deploy.md#官网) |
 | 类型共享 | ts-rs 从 Rust 类型生成 TypeScript 类型 |
 
@@ -394,4 +394,4 @@ React 单页应用，可以安装成 PWA。第一版网页不做提醒。
 
 ## 不做
 
-标签、优先级、看板、甘特图、按小时排的日程、评论、子任务（用依赖和描述里的清单代替）。附件不做视频播放、断点续传、在线编辑和每个用户的空间上限。共享只到文件夹为止：成员只分可编辑和只能看，不做 @提醒、按子文件夹或事项分别设权限、跨服务器共享和公开链接。第一版不做网页提醒和 Linux 桌面 App（Linux 上用网页端）；iOS 和鸿蒙版见 README 的[未来计划](../README.md#未来计划)。
+标签、优先级、看板、甘特图、按小时排的日程、评论、子任务（用依赖和描述里的清单代替）。附件不做视频播放、断点续传、在线编辑和每个用户的空间上限。共享只到文件夹为止：成员只分可编辑和只能看，不做 @提醒、按子文件夹或事项分别设权限、跨服务器共享和公开链接。第一版不做网页提醒；iOS 和鸿蒙版见 README 的[未来计划](../README.md#未来计划)。

@@ -3,7 +3,7 @@
 import { Bell, ChevronRight, HardDrive, History, Info, KeyRound, LayoutGrid, ListChecks, Lock, type LucideIcon, MonitorSmartphone, Palette, Paperclip, Server, Sparkles } from "lucide-react";
 import { type ReactNode } from "react";
 import { useLocation } from "wouter";
-import { app, phoneApp } from "../api/http";
+import { app, desktopOs, phoneApp } from "../api/http";
 import * as local from "../local";
 import { useServerVersions } from "../server-update";
 import { useSession } from "../session";
@@ -70,12 +70,14 @@ function useSections(): SettingsSection[][] {
   const { user } = useSession();
   const inLocal = local.inLocalMode();
   const apps = app === "android" || app === "desktop";
+  // Under Wayland, Linux lets a window neither place itself nor stay on top (docs/desktop.md#linux).
+  const widgets = app === "android" || (app === "desktop" && desktopOs !== "Linux");
   // Phones have a lock screen of their own (docs/design.md#隐私锁).
   const groups: SettingsSection[][] = [
     [inLocal ? "local" : "account", "log", ...(phoneApp ? [] : (["lock"] as const))],
     // Widgets and the system's settings only in the apps, the web has the browser's; with a server, the
     // calendar to subscribe to everywhere (docs/design/ical.md).
-    ["appearance", "lists", "reminders", ...(apps ? (["widget"] as const) : []), ...(apps || !inLocal ? (["system"] as const) : [])],
+    ["appearance", "lists", "reminders", ...(widgets ? (["widget"] as const) : []), ...(apps || !inLocal ? (["system"] as const) : [])],
   ];
   groups.push(!inLocal || app === "desktop" ? ["ai", "agent"] : ["ai"]);
   // The server's own: its admin's, or in local mode the user's, who has it alone.

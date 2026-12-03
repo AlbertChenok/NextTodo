@@ -1,0 +1,7 @@
+{
+  "bundle": {
+    "shortDescription": "以先后关系为核心的待办应用",
+    "longDescription": "理清先后，专注当下：事项之间可以设置先后，NextTodo 随时列出现在能做的事。可在本机使用，也可自行部署、多端同步。",
+    "externalBin": ["binaries/nexttodo"]
+  }
+}

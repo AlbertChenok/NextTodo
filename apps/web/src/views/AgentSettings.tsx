@@ -53,10 +53,10 @@ function CommandLine() {
   }, [snack]);
   const install = async () => {
     const replace = status?.state === "taken";
-    const body = `/usr/local/bin/nexttodo 现在${status?.state === "taken" ? status.by : ""}，将换成 NextTodo 带的命令行。`;
+    const body = `${desktopOs === "Linux" ? "~/.local/bin" : "/usr/local/bin"}/nexttodo 现在${status?.state === "taken" ? status.by : ""}，将换成 NextTodo 带的命令行。`;
     if (replace && !(await confirm({ title: "替换已有的 nexttodo？", body, ok: "替换", danger: true }))) return;
     await cli.install(replace).then(
-      () => (setStatus({ state: "installed" }), snack(desktopOs === "Windows" ? "已安装命令行，新打开的终端可以使用" : "已安装命令行")),
+      () => (setStatus({ state: "installed" }), snack({ Windows: "已安装命令行，新打开的终端可以使用", Linux: "已安装命令行，终端里找不到时重新登录一次", macOS: "已安装命令行" }[desktopOs])),
       (e) => snack(forUser("安装命令行", e)),
     );
   };

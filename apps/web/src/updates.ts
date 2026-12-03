@@ -6,7 +6,7 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
-import { app, phoneApp, serverUrl } from "./api/http";
+import { app, desktopOs, phoneApp, serverUrl } from "./api/http";
 import { NextTodo } from "./mobile";
 
 /** What waits for the user: an APK to install, a version downloaded that a restart runs, or one to
@@ -47,8 +47,8 @@ const GITHUB = "https://github.com/JunieXD/NextTodo/releases/latest/download";
 let local = false;
 
 /** Where updates come from: the server signed in to, or GitHub. A server has no iOS app, and SideStore
- * knows one source only. */
-const source = () => (local || app === "ios" ? GITHUB : serverUrl());
+ * knows one source only; nor a Linux one, too big for its image (docs/design/updates.md). */
+const source = () => (local || app === "ios" || (app === "desktop" && desktopOs === "Linux") ? GITHUB : serverUrl());
 
 /** The manifest `name` of `from`: the server has them under `/app/`. */
 const manifest = (from: string, name: string) => (from === GITHUB ? `${GITHUB}/${name}` : `${from}/app/${name}`);

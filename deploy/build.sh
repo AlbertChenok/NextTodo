@@ -4,9 +4,9 @@
 #   target/deploy           what the server image holds: static Linux server binaries for amd64 and
 #                           arm64, the web app, and under its `/app/` the apps' updates
 #   target/release-assets   what is downloaded: the Android APK, the iOS IPA and SideStore's source for
-#                           it, the macOS dmgs for Apple silicon and Intel, the Windows setup, the
-#                           command line for macOS, Linux and Windows, and the apps' updates for local
-#                           mode
+#                           it, the macOS dmgs for Apple silicon and Intel, the Windows setup, the Linux
+#                           AppImage and deb, the command line for macOS, Linux and Windows, and the
+#                           apps' updates for local mode
 #
 # The apps are signed with keys given in the environment, never in the repository:
 # NEXTTODO_KEYSTORE and NEXTTODO_KEYSTORE_PASSWORD (docs/android.md#构建和签名),
@@ -25,6 +25,10 @@ for key in NEXTTODO_KEYSTORE NEXTTODO_KEYSTORE_PASSWORD TAURI_SIGNING_PRIVATE_KE
     exit 1
   fi
 done
+if ! docker info > /dev/null 2>&1; then
+  echo "Docker 没有运行：Linux 版要在 Docker 里编译（docs/desktop.md#构建）" >&2
+  exit 1
+fi
 pnpm install --frozen-lockfile
 # Before the flags below, which would have the checks build everything again.
 ./check.sh
@@ -32,7 +36,8 @@ version=0.1.$(git rev-list --count HEAD)
 # cargo-xwin builds the Windows app with clang-cl and llvm-rc, which Homebrew's llvm has but does not
 # put on the PATH.
 PATH="$(brew --prefix llvm)/bin:$PATH"
-# The web app is built once, below, for all; the command line the desktop app carries, for each.
+# The web app is built below for all (linux.sh builds it again, the same); the command line the
+# desktop app carries, for each.
 tauri="{\"version\":\"$version\",\"build\":{\"beforeBuildCommand\":\"./cli.sh\"}}"
 # Panic messages carry the paths of the sources: the ones on the build machine, which name its user
 # and disks, become neutral ones. cargo-xwin and cargo-zigbuild add their own flags to these.
@@ -59,6 +64,7 @@ apps/ios/build.sh
 (cd apps/desktop && CI=true pnpm tauri build --bundles app,dmg --config "$tauri")
 (cd apps/desktop && CI=true pnpm tauri build --target x86_64-apple-darwin --bundles app,dmg --config "$tauri")
 (cd apps/desktop && pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis --config "$tauri")
+apps/desktop/linux.sh --config "$tauri"
 (cd apps/web && node scripts/compress.js)
 for arch in x86_64 aarch64; do
   cargo zigbuild --release --locked -p nexttodo-server --target "$arch-unknown-linux-musl"
@@ -86,6 +92,7 @@ jq -n --argjson native "$(jq .native apps/web/dist/app/web.json)" --arg version 
 bundle=apps/desktop/src-tauri/target/release/bundle
 intel=apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle
 windows=apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/NextTodo_${version}_x64-setup.exe
+linux=apps/desktop/src-tauri/target/linux-amd64/NextTodo_${version}_amd64
 cp "$bundle/macos/NextTodo.app.tar.gz" "$app/"
 cp "$intel/macos/NextTodo.app.tar.gz" "$app/NextTodo-x64.app.tar.gz"
 cp "$windows" "$app/NextTodo-setup.exe"
@@ -107,6 +114,8 @@ cp apps/ios/build/NextTodo.ipa "$assets/NextTodo-ios.ipa"
 cp "$bundle/dmg/NextTodo_${version}_aarch64.dmg" "$assets/NextTodo-macos-arm64.dmg"
 cp "$intel/dmg/NextTodo_${version}_x64.dmg" "$assets/NextTodo-macos-x64.dmg"
 cp "$windows" "$assets/NextTodo-windows-x64-setup.exe"
+cp "$linux.AppImage" "$assets/NextTodo-linux-x64.AppImage"
+cp "$linux.deb" "$assets/NextTodo-linux-x64.deb"
 cp target/aarch64-apple-darwin/release/nexttodo "$assets/nexttodo-macos-arm64"
 cp target/x86_64-apple-darwin/release/nexttodo "$assets/nexttodo-macos-x64"
 cp target/x86_64-unknown-linux-musl/release/nexttodo "$assets/nexttodo-linux-x64"
@@ -119,8 +128,15 @@ release=https://github.com/JunieXD/NextTodo/releases/download/v$version
 cp "$bundle/macos/NextTodo.app.tar.gz" "$assets/"
 cp "$intel/macos/NextTodo.app.tar.gz" "$assets/NextTodo-x64.app.tar.gz"
 jq --arg url "$release/NextTodo-android.apk" '.url = $url' "$app/android.json" > "$assets/android.json"
+# Linux only here: the server's image leaves its bundles out, 113 MB together (docs/design/updates.md).
+appimage_signature=$(cat "$linux.AppImage.sig")
+deb_signature=$(cat "$linux.deb.sig")
 jq --arg mac "$release/NextTodo.app.tar.gz" --arg intel "$release/NextTodo-x64.app.tar.gz" --arg windows "$release/NextTodo-windows-x64-setup.exe" \
-  '.platforms["darwin-aarch64"].url = $mac | .platforms["darwin-x86_64"].url = $intel | .platforms["windows-x86_64"].url = $windows' "$app/desktop.json" > "$assets/desktop.json"
+  --arg appimage "$release/NextTodo-linux-x64.AppImage" --arg appimage_signature "$appimage_signature" \
+  --arg deb "$release/NextTodo-linux-x64.deb" --arg deb_signature "$deb_signature" \
+  '.platforms["darwin-aarch64"].url = $mac | .platforms["darwin-x86_64"].url = $intel | .platforms["windows-x86_64"].url = $windows
+   | .platforms["linux-x86_64-appimage"] = {signature: $appimage_signature, url: $appimage}
+   | .platforms["linux-x86_64-deb"] = {signature: $deb_signature, url: $deb}' "$app/desktop.json" > "$assets/desktop.json"
 # SideStore's source for the iOS app, which it also checks for updates (docs/ios.md#更新): this version
 # alone, its download named in full. The permissions are read from the app, as SideStore refuses one
 # whose permissions differ from its source's.

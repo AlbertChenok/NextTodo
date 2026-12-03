@@ -1,6 +1,6 @@
 # 部署
 
-NextTodo 的服务端和网页端在同一个 Docker 镜像里，部署一次，网页、Android、iOS、macOS 和 Windows 就都能连上。决策见[总体设计](design.md#部署)。
+NextTodo 的服务端和网页端在同一个 Docker 镜像里，部署一次，网页、Android、iOS、macOS、Windows 和 Linux 就都能连上。决策见[总体设计](design.md#部署)。
 
 ## 用 Docker 部署
 
@@ -168,7 +168,7 @@ NEXTTODO_HOST=myserver NEXTTODO_DIR=/srv/nexttodo NEXTTODO_PORT=8080 deploy/depl
 | 网页端 | Node.js 和 pnpm |
 | Android | JDK 21、Android SDK 和 NDK，`rustup target add aarch64-linux-android`，`cargo-ndk`，见 [Android](android.md#构建和签名) |
 | iOS | Xcode，`rustup target add aarch64-apple-ios`，见 [iOS](ios.md#构建和发布)；不签名，不要密钥 |
-| macOS 和 Windows | 见[桌面 App](desktop.md#构建) |
+| macOS、Windows 和 Linux | 见[桌面 App](desktop.md#构建)；Linux 版在 Docker 里编译，`deploy/build.sh` 要先开着 Docker Desktop |
 | 镜像 | Docker（推多架构镜像要 buildx），`jq` |
 
 **签名密钥**：从环境变量读取，不进仓库。
@@ -189,7 +189,7 @@ NEXTTODO_HOST=myserver NEXTTODO_DIR=/srv/nexttodo NEXTTODO_PORT=8080 deploy/depl
 | `deploy/deploy.sh` | 见[用部署脚本](#用部署脚本) |
 
 - 三个脚本都要求工作区干净。
-- 安装包和命令行的文件名不带版本号（`NextTodo-android.apk`、`NextTodo-ios.ipa`、`NextTodo-macos-arm64.dmg`、`NextTodo-macos-x64.dmg`、`NextTodo-windows-x64-setup.exe`、`nexttodo-<平台>`），`https://github.com/JunieXD/NextTodo/releases/latest/download/<文件名>` 总是下载最新版，官网、README 和 App 都用这个地址。
+- 安装包和命令行的文件名不带版本号（`NextTodo-android.apk`、`NextTodo-ios.ipa`、`NextTodo-macos-arm64.dmg`、`NextTodo-macos-x64.dmg`、`NextTodo-windows-x64-setup.exe`、`NextTodo-linux-x64.AppImage`、`NextTodo-linux-x64.deb`、`nexttodo-<平台>`），`https://github.com/JunieXD/NextTodo/releases/latest/download/<文件名>` 总是下载最新版，官网、README 和 App 都用这个地址。
 
 ## 官网
 

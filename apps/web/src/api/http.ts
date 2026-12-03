@@ -18,7 +18,7 @@ export const phoneApp = app === "android" || app === "ios";
 export const native = app !== null;
 
 /** The system the desktop app runs on. */
-export const desktopOs = /Windows/.test(navigator.userAgent) ? "Windows" : "macOS";
+export const desktopOs = /Windows/.test(navigator.userAgent) ? "Windows" : /Linux/.test(navigator.userAgent) ? "Linux" : "macOS";
 
 /** In the app, where the server is and the session's token; empty in the browser. `local`: the
  * app's own server on this device (docs/local.md), which nothing about is kept. */

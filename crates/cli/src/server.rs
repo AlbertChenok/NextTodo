@@ -86,7 +86,12 @@ fn local_dir() -> anyhow::Result<PathBuf> {
     } else if cfg!(windows) {
         Ok(PathBuf::from(std::env::var_os("APPDATA").context("没有 APPDATA 环境变量")?).join(APP).join("local"))
     } else {
-        bail!("本机模式只有 macOS 和 Windows 的 App 有")
+        // Where Tauri puts the app's data on Linux: $XDG_DATA_HOME when absolute, else ~/.local/share.
+        let data = match std::env::var_os("XDG_DATA_HOME").map(PathBuf::from) {
+            Some(dir) if dir.is_absolute() => dir,
+            _ => std::env::home_dir().context("无法找到用户主目录")?.join(".local/share"),
+        };
+        Ok(data.join(APP).join("local"))
     }
 }
 

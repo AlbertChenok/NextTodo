@@ -1,6 +1,6 @@
 # 本机模式
 
-不部署服务器也能用：macOS、Windows、Android 和 iOS App 可以选“在本机使用”，服务端随 App 运行在这台设备上，不用注册登录，数据存在本机；可以[借网盘同步](local/drive.md)，不开就不和其他设备同步。网页端（浏览器）没有本机模式。总体设计见[总体设计](design.md)，各 App 自己的部分见 [Android](android.md)、[iOS](ios.md#本机模式) 和[桌面 App](desktop.md)。
+不部署服务器也能用：macOS、Windows、Linux、Android 和 iOS App 可以选“在本机使用”，服务端随 App 运行在这台设备上，不用注册登录，数据存在本机；可以[借网盘同步](local/drive.md)，不开就不和其他设备同步。网页端（浏览器）没有本机模式。总体设计见[总体设计](design.md)，各 App 自己的部分见 [Android](android.md)、[iOS](ios.md#本机模式) 和[桌面 App](desktop.md)。
 
 下面这些另有单独的一篇：[备份和搬迁](local/backup.md)、[借网盘同步](local/drive.md)、[让其他设备连接](local/lan.md)。
 
@@ -81,6 +81,7 @@ local/
 |---|---|
 | macOS | `~/Library/Application Support/cn.juniexd.nexttodo/local` |
 | Windows | `%APPDATA%\cn.juniexd.nexttodo\local` |
+| Linux | `~/.local/share/cn.juniexd.nexttodo/local`（设了 `XDG_DATA_HOME` 的在它下面） |
 | Android | App 内部存储的 `files/local` |
 | iOS | App 沙盒里的 `Library/Application Support/local` |
 

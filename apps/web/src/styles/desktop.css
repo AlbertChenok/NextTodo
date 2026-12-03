@@ -95,10 +95,12 @@
 .macos .phone .nav, .macos .viewer-bar { padding-left: calc(84px / var(--zoom)); }
 
 /* ---------- the desktop app's menu bar or tray panel ---------- */
-/* On macOS the window is clear outside the panel's rounded corners (src-tauri/src/panel.rs). */
-.macos.in-panel, .macos.in-panel body { background: transparent; }
+/* On macOS and Linux the window is clear outside the panel's rounded corners (src-tauri/src/panel.rs). */
+:is(.macos, .linux).in-panel, :is(.macos, .linux).in-panel body { background: transparent; }
 .panel { display: flex; flex-direction: column; background: var(--surface); }
 .macos .panel { border-radius: 12px; border: .5px solid var(--outline-variant); }
+/* Linux draws no shadow around it: a border a whole pixel wide marks its edge. */
+.linux .panel { border-radius: 12px; border: 1px solid var(--outline-variant); }
 /* The desktop widget (docs/desktop.md#桌面小组件): a card in the colour and opacity chosen (widget.ts),
    its lists and fields clear on it, in its text colour. Menus and dialogs keep the theme's. */
 .in-widget, .in-widget body { background: transparent; }

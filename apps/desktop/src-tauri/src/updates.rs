@@ -5,14 +5,19 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 
-use tauri::{AppHandle, State, Url};
+use tauri::{AppHandle, Manager, State, Url};
 use tauri_plugin_http::reqwest;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-/// A version downloaded on Windows, installed when the app restarts: installing it there quits the
-/// app at once. macOS installs it in place right away, to run from the next start.
+/// A version downloaded on Windows or as a deb, installed when the app restarts: Windows's installer
+/// quits the app at once, and a deb's asks for the password (`pkexec`). macOS and an AppImage install
+/// it in place right away, to run from the next start.
 #[derive(Default)]
 pub struct Downloaded(Mutex<Option<(Update, Vec<u8>)>>);
+
+fn installs_on_restart() -> bool {
+    cfg!(windows) || tauri::utils::platform::bundle_type() == Some(tauri::utils::config::BundleType::Deb)
+}
 
 /// Why looking for or getting a version failed, which the page tells the user in its words
 /// (apps/web/src/updates.ts): the place updates come from out of reach, nothing usable there, or a
@@ -82,7 +87,7 @@ pub async fn update(app: AppHandle, downloaded: State<'_, Downloaded>, manifest:
         e => Failure::Install.logged("下载更新", e),
     })?;
     let version = update.version.clone();
-    if cfg!(windows) {
+    if installs_on_restart() {
         *downloaded.0.lock().expect("never poisoned") = Some((update, bytes));
     } else {
         update.install(bytes).map_err(|e| Failure::Install.logged("安装更新", e))?;
@@ -91,14 +96,25 @@ pub async fn update(app: AppHandle, downloaded: State<'_, Downloaded>, manifest:
 }
 
 /// Starts the app again, running the version downloaded if there is one: on Windows its installer
-/// does, once it has installed it. The app exits first as when quit, letting go of what it holds,
-/// such as the single instance's socket and local mode's data directory.
+/// does, once it has installed it; a deb is installed first, off the thread that runs the app, which
+/// would stop answering while the system asks for the password. The app exits first as when quit,
+/// letting go of what it holds, such as the single instance's socket and local mode's data directory.
 #[tauri::command]
-pub fn restart(app: AppHandle, downloaded: State<'_, Downloaded>) -> Result<(), Failure> {
-    // Kept should installing fail, for another try.
-    if let Some((update, bytes)) = downloaded.0.lock().expect("never poisoned").as_ref() {
-        update.install(bytes).map_err(|e| Failure::Install.logged("安装更新", e))?;
-    }
+pub async fn restart(app: AppHandle) -> Result<(), Failure> {
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        // Held while installing, so that a second click waits for the first; kept should it fail,
+        // for another try.
+        let state = handle.state::<Downloaded>();
+        let mut downloaded = state.0.lock().expect("never poisoned");
+        if let Some((update, bytes)) = downloaded.as_ref() {
+            update.install(bytes).map_err(|e| Failure::Install.logged("安装更新", e))?;
+            *downloaded = None;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| Failure::Install.logged("安装更新", e))??;
     app.request_restart();
     Ok(())
 }

@@ -1,6 +1,6 @@
 # 桌面 App
 
-桌面 App 有 macOS 版和 Windows 版：Tauri 2 外壳加载打包在安装包里的网页端，加上菜单栏小窗、桌面小组件、全局快捷键、提醒和开机自启。总体要求见[总体设计](design.md#桌面macos-和-windows)，网页端见[网页端](web.md)，和 [Android](android.md) 共用“App 模式”的连接方式。
+桌面 App 有 macOS、Windows 和 Linux 版：Tauri 2 外壳加载打包在安装包里的网页端，加上菜单栏小窗、桌面小组件、全局快捷键、提醒和开机自启。总体要求见[总体设计](design.md#桌面macoswindows-和-linux)，网页端见[网页端](web.md)，和 [Android](android.md) 共用“App 模式”的连接方式。
 
 ## 结构
 
@@ -9,13 +9,13 @@
 | `apps/desktop` | Tauri 命令行（`pnpm tauri …`） |
 | `apps/desktop/src-tauri` | Rust 外壳：窗口、菜单栏或托盘图标、全局快捷键、提醒、更新。单独的 Cargo 工作区，不进根目录的工作区，免得 `cargo test` 每次都编译 Tauri |
 
-网页端用 `window.__TAURI_INTERNALS__` 判断自己在桌面 App 里，用 User-Agent 区分 macOS 和 Windows。界面和网页一样，只有下面几处不同。
+网页端用 `window.__TAURI_INTERNALS__` 判断自己在桌面 App 里，用 User-Agent 区分 macOS、Windows 和 Linux。界面和网页一样，只有下面几处不同。
 
 ## 连接服务器
 
 也可以不连服务器，在本机使用，见[本机模式](local.md)。
 
-和 Android 相同：登录页多“服务器地址”栏，HTTP 加 `Authorization: Bearer <令牌>`，WebSocket 在 `hello` 里带令牌，设备名是“NextTodo App · macOS”或“NextTodo App · Windows”。
+和 Android 相同：登录页多“服务器地址”栏，HTTP 加 `Authorization: Bearer <令牌>`，WebSocket 在 `hello` 里带令牌，设备名是“NextTodo App · macOS”“NextTodo App · Windows”或“NextTodo App · Linux”。
 
 - 页面来自 Tauri 的本地地址，和服务器不同源。HTTP 经 `@tauri-apps/plugin-http` 由 Rust 发出，不受跨域限制，服务端不需要 CORS。
 - 令牌和服务器地址用 Capacitor Preferences 存（不在 Capacitor 里时它就是 `localStorage`），和 Android 共用一套代码；桌面没有小组件要读它。
@@ -24,13 +24,13 @@
 
 ## 窗口和图标
 
-- 一个主窗口，就是完整的网页端。关窗口只是隐藏，App 留在菜单栏（macOS）或系统托盘（Windows）里继续同步和提醒；菜单里的“退出”才退出，macOS 上 ⌘Q 也可以。
-- macOS 的标题栏透明，网页一直画到窗口顶端（`titleBarStyle: "Overlay"`，不显示标题），窗口的三个按钮浮在左栏顶部，和中栏工具条、手机布局顶部栏的按钮在同一条中线上（距窗口顶端 28）；左栏收起时，中栏顶部的按钮让到右边。左栏顶部、中栏的工具条和标题、手机布局的顶部栏可以拖动窗口，双击缩放（`data-tauri-drag-region`）。Windows 用系统标题栏。
+- 一个主窗口，就是完整的网页端。关窗口只是隐藏，App 留在菜单栏（macOS）或系统托盘（Windows、Linux）里继续同步和提醒；菜单里的“退出”才退出，macOS 上 ⌘Q 也可以。
+- macOS 的标题栏透明，网页一直画到窗口顶端（`titleBarStyle: "Overlay"`，不显示标题），窗口的三个按钮浮在左栏顶部，和中栏工具条、手机布局顶部栏的按钮在同一条中线上（距窗口顶端 28）；左栏收起时，中栏顶部的按钮让到右边。左栏顶部、中栏的工具条和标题、手机布局的顶部栏可以拖动窗口，双击缩放（`data-tauri-drag-region`）。Windows 和 Linux 用系统标题栏。
 - 窗口隐藏后网页照常运行（`backgroundThrottling: "disabled"`）。macOS 的 WebKit 默认在页面隐藏几分钟后挂起它，同步和提醒的交接就停了；这个设置要 macOS 14，所以最低支持 macOS 14。
-- 菜单栏或托盘图标：左键点一下弹出[菜单栏小窗](#菜单栏小窗)，再点一下收起，设置里可以改成打开主窗口（[点击图标](#点击图标)）；右键菜单有“快速添加”（弹出小窗，输入框获得焦点）、“打开 NextTodo”“锁定”“退出”。“锁定”立即打开[隐私锁](design.md#隐私锁)，没开隐私锁时打开主窗口的隐私锁设置。macOS 用单色模板图，随菜单栏深浅变化；Windows 用 App 图标。
+- 菜单栏或托盘图标：左键点一下弹出[菜单栏小窗](#菜单栏小窗)，再点一下收起，设置里可以改成打开主窗口（[点击图标](#点击图标)）；右键菜单有“快速添加”（弹出小窗，输入框获得焦点）、“打开 NextTodo”“锁定”“退出”。“锁定”立即打开[隐私锁](design.md#隐私锁)，没开隐私锁时打开主窗口的隐私锁设置。macOS 用单色模板图，随菜单栏深浅变化；Windows 和 Linux 用 App 图标。Linux 上点图标只弹出菜单，见 [Linux](#linux)。
 - 全局快捷键：默认不设，用户在设置里自己选一个，见[小窗快捷键](#小窗快捷键)。设了以后在任何应用里按下都能弹出菜单栏小窗，输入框获得焦点；小窗开着时再按收起。
 - 要开新窗口的链接（描述里的链接都是）交给系统默认的浏览器或邮件 App，只放行 `http`、`https`、`mailto`。为了接住这类请求，主窗口在 `tauri.conf.json` 里设为 `create: false`，由 Rust 按这份配置创建；小窗也由 Rust 创建。
-- 只运行一个实例：Windows 上再次打开 App 时，显示已在运行的那个的窗口（`tauri-plugin-single-instance`），带着提醒的链接时打开这个事项（见[提醒](#提醒)）；macOS 本来就这样。
+- 只运行一个实例：Windows 和 Linux 上再次打开 App 时，显示已在运行的那个的窗口（`tauri-plugin-single-instance`），Windows 上带着提醒的链接时打开这个事项（见[提醒](#提醒)）；macOS 本来就这样。
 
 ## 菜单栏小窗
 
@@ -112,6 +112,7 @@
 - 退出登录时清空提醒（`clear_reminders`），已经到点、还没弹出的也清掉。
 - 点提醒或提醒上的“打开”按钮，打开主窗口和这个事项，和 Android 一样（在设置页的先回到“接下来”）。
   - macOS：通知只有带按钮时才会等用户点击并报告，所以提醒都带这个按钮；通知插件为此每条通知开一个线程，等到用户处理它，提醒一天没几条，可以接受。
+  - Linux：同一个通知插件经 D-Bus 发出，带同样的按钮；点通知本身或“打开”，通知服务器都报告给 App。
   - Windows：通知插件只在通知还显示在屏幕上时收得到点击，收进通知中心以后点了没反应（Windows 10 几秒就收进去）。所以提醒由外壳自己弹出，点它或“打开”打开链接 `nexttodo://task/<id>`（每日汇总是 `nexttodo://home`），同 Android；安装时登记这个链接（`tauri-plugin-deep-link`，配置在 `tauri.windows.conf.json`），并在开始菜单的快捷方式上写一个 COM 类 ID（`windows/hooks.nsh`）：Windows 10 要有它才把通知留在操作中心，类本身不用实现；升级安装不重建快捷方式，所以每次安装都补写。App 在运行时，系统再启动的那个把链接交给它（单实例插件的 `deep-link` 特性）；已经退出的，启动后主窗口直接打开这一页。链接里只认事项 ID，别的链接打开“接下来”。
 
 ## 附件
@@ -124,9 +125,9 @@
 
 总体见[总体设计](design/updates.md)。用 `tauri-plugin-updater`：
 
-- 版本 `0.1.<提交数>`，由 `deploy/build.sh` 打包时写入。`tauri build` 同时生成更新包和它的签名（`createUpdaterArtifacts`）：macOS 是 `NextTodo.app.tar.gz`（Intel 版的改名为 `NextTodo-x64.app.tar.gz`），Windows 直接用安装程序。构建脚本据此写出 `/app/desktop.json`，其中的下载地址是相对这个文件的路径，所以同一个镜像部署在哪个域名下都能用。
-- 启动时和之后每 6 小时，Rust 取 `<登录的服务器>/app/desktop.json`，把下载地址换成完整地址，交给更新插件判断版本、下载并校验签名。签名里记着版本号，必须和文件里写的一致。
-- 下载好以后，macOS 当场替换 App，下次启动生效；Windows 的安装程序一运行就会关掉 App，所以先留在内存里，等点了“重启”再安装（被动模式，只显示进度条），装完自动打开。提示条显示“新版本已准备好，重启后生效”，附“重启”；macOS 不点的话，下次退出再打开时生效，Windows 不点的话，退出后这次的下载作废，下次启动重新检查。
+- 版本 `0.1.<提交数>`，由 `deploy/build.sh` 打包时写入。`tauri build` 同时生成更新包和它的签名（`createUpdaterArtifacts`）：macOS 是 `NextTodo.app.tar.gz`（Intel 版的改名为 `NextTodo-x64.app.tar.gz`），Windows 直接用安装程序，Linux 直接用 AppImage 和 deb（`linux-x86_64-appimage`、`linux-x86_64-deb`，更新插件按 App 自己是哪种包取对应的一项）。构建脚本据此写出 `/app/desktop.json`（不含 Linux：它的两个包只在 GitHub Release 上，见[总体设计](design/updates.md)），其中的下载地址是相对这个文件的路径，所以同一个镜像部署在哪个域名下都能用。
+- 启动时和之后每 6 小时，Rust 取 `<登录的服务器>/app/desktop.json`（Linux 和[本机模式](local.md#更新)取 GitHub 最新 Release 的 `desktop.json`），把下载地址换成完整地址，交给更新插件判断版本、下载并校验签名。签名里记着版本号，必须和文件里写的一致。
+- 下载好以后，macOS 和 Linux 的 AppImage 当场替换 App，下次启动生效；Windows 的安装程序一运行就会关掉 App，Linux 的 deb 要用 `pkexec dpkg -i` 安装、由系统弹窗要管理员密码，所以都先留在内存里，等点了“重启”再安装（Windows 是被动模式，只显示进度条），装完自动打开。提示条显示“新版本已准备好，重启后生效”，附“重启”；macOS 和 AppImage 不点的话，下次退出再打开时生效，Windows 和 deb 不点的话，退出后这次的下载作废，下次启动重新检查。
 - 更新密钥：私钥文件路径和密码从环境变量 `TAURI_SIGNING_PRIVATE_KEY`、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` 读取，不进仓库；公钥写在 `tauri.conf.json`。私钥丢了，已装的 App 就收不到更新，只能手动装一次换了公钥的新版本。
 - App 装在哪就在哪替换。
 - 开发版（`tauri dev`）不检查更新：它直接从构建目录运行，不在 `.app` 里，装更新会把正式版装到构建目录上。
@@ -137,12 +138,12 @@
 
 安装包里带着同一版本的命令行 `nexttodo`（用法见 [agent 接入](agent.md#命令行)）。设置里令牌下面有“命令行”一组：没装时点“安装”，装好后显示“已安装”，在终端里直接运行 `nexttodo`。App 更新后命令行也随之更新。
 
-| | macOS | Windows |
-|---|---|---|
-| 在安装包里 | `NextTodo.app/Contents/MacOS/nexttodo`（Tauri 的 `externalBin`） | 安装目录下的 `bin\nexttodo.exe`（`resources`）。单独一个目录，加进 PATH 的只有它 |
-| 安装 | 在 `/usr/local/bin` 建指向它的符号链接；没有写权限时，由系统弹窗要管理员密码 | 把 `bin` 目录加到当前用户的 PATH 最前面 |
-| 已安装 | 链接存在，并指向这个 App 里的命令行 | 当前用户的 PATH 里有这个目录 |
-| App 更新后 | 链接指向的文件随 App 一起换成新版本 | 安装程序先把旧文件改名，再写入新文件 |
+| | macOS | Windows | Linux |
+|---|---|---|---|
+| 在安装包里 | `NextTodo.app/Contents/MacOS/nexttodo`（Tauri 的 `externalBin`） | 安装目录下的 `bin\nexttodo.exe`（`resources`）。单独一个目录，加进 PATH 的只有它 | deb：`/usr/bin/nexttodo`（`externalBin`）。AppImage：包里的 `usr/bin/nexttodo`，每次启动时复制到数据目录的 `bin/nexttodo`（内容变了才写），因为 AppImage 运行时挂载在临时目录 |
+| 安装 | 在 `/usr/local/bin` 建指向它的符号链接；没有写权限时，由系统弹窗要管理员密码 | 把 `bin` 目录加到当前用户的 PATH 最前面 | deb 不用装，已在 PATH 里。AppImage 在 `~/.local/bin` 建指向那份副本的符号链接 |
+| 已安装 | 链接存在，并指向这个 App 里的命令行 | 当前用户的 PATH 里有这个目录 | deb 总是。AppImage：链接存在，并指向那份副本 |
+| App 更新后 | 链接指向的文件随 App 一起换成新版本 | 安装程序先把旧文件改名，再写入新文件 | deb 随包更新。AppImage 下次启动时副本换成新版本 |
 
 - macOS：
   - 从浏览器下载的 App 带隔离属性，安装时不去掉它。打开过的 App 受系统的“App 管理”保护，只有用户在“隐私与安全性 → App 管理”里允许过的程序才能修改；App 自己不在其中，用管理员身份运行也不行（macOS 27 上实测，`xattr` 被内核拒绝）。
@@ -155,14 +156,17 @@
   - 运行中的 `nexttodo mcp` 会占住命令行文件，安装程序不能覆盖它，但可以改名。安装程序的钩子（`src-tauri/windows/hooks.nsh`）在写入前先删旧文件，删不掉（正被占用）就改成临时文件名，并删掉以前留下的、已经没有程序占用的旧文件。
   - 系统的 PATH 排在用户的前面，那里有别的 `nexttodo` 时仍会先用它。往系统 PATH 里放命令行要管理员手动操作，很少见，App 不去解析完整的 PATH，[教程](https://juniexd.github.io/NextTodo/guide/agent#cli)里教用户用 `where.exe nexttodo` 检查。
   - 卸载 App 时不改 PATH，留下的目录已不存在，不影响使用。
+- Linux（AppImage）：
+  - Ubuntu、Debian 的 `~/.profile` 只在登录时、`~/.local/bin` 已经存在时把它加进 PATH。这个目录是 App 新建的，要重新登录一次才能在终端里直接运行，提示条会说。
+  - `~/.local/bin/nexttodo` 已经是别的文件或指向别处的链接时，同 macOS，显示“已有另一个 nexttodo”，确认后才替换。
 
 ## 开机自启
 
-设置“系统”里的“登录时启动”开关，用 `tauri-plugin-autostart`（macOS 写 LaunchAgent，Windows 写注册表的启动项），读写失败时提示。开机启动时带 `--hidden`，只出现在菜单栏或托盘，不弹窗口；macOS 上也不占 Dock，打开窗口以后才出现在 Dock 里。
+设置“系统”里的“登录时启动”开关，用 `tauri-plugin-autostart`（macOS 写 LaunchAgent，Windows 写注册表的启动项，Linux 写 `~/.config/autostart` 下的 `.desktop` 文件，AppImage 记的是 AppImage 文件的路径：移动以后要从新位置打开，把开关关掉再打开；插件写路径时不加引号，路径里有空格时自启不了），读写失败时提示。开机启动时带 `--hidden`，只出现在菜单栏或托盘，不弹窗口；macOS 上也不占 Dock，打开窗口以后才出现在 Dock 里。
 
 ## 构建
 
-都在 Mac 上构建，在 `apps/desktop` 下运行。更新包要用更新密钥签名，打包前设好[更新](#更新)里的两个环境变量，没有它们打包会失败。
+都在 Mac 上构建，在 `apps/desktop` 下运行；Linux 版在 Mac 的 Docker 里编译。更新包要用更新密钥签名，打包前设好[更新](#更新)里的两个环境变量，没有它们打包会失败。
 
 Tauri 构建前先运行 `apps/desktop/cli.sh`（`beforeBuildCommand`、`beforeDevCommand`），编译目标平台的[命令行](#命令行)，放进 `src-tauri/binaries/`。直接用 `cargo` 编译或检查外壳前，先运行一次 `./cli.sh`。
 
@@ -171,9 +175,11 @@ Tauri 构建前先运行 `apps/desktop/cli.sh`（`beforeBuildCommand`、`beforeD
 | macOS（Apple 芯片） | `pnpm tauri build --bundles app,dmg` | `.app`、`.dmg` 和更新包 |
 | macOS（Intel） | `pnpm tauri build --target x86_64-apple-darwin --bundles app,dmg` | `.app`、`.dmg` 和更新包 |
 | Windows（x64） | `pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis` | NSIS 安装程序和它的签名 |
+| Linux（x86_64） | `./linux.sh` | AppImage、deb 和它们的签名 |
 
 - Intel 版在 Apple 芯片的 Mac 上交叉编译，要 `rustup target add x86_64-apple-darwin`；可以在同一台 Mac 上用 Rosetta 运行它来检查。
 - Windows 版用 `cargo-xwin` 交叉编译，要 `rustup target add x86_64-pc-windows-msvc`、`cargo install cargo-xwin`、Homebrew 的 `nsis` 和 `llvm`（`llvm` 的 `bin` 要在 `PATH` 里，里面有 `clang-cl` 和 `llvm-rc`）。第一次构建会下载 Windows SDK，可以用 `XWIN_CACHE_DIR` 指定放在哪里。
+- Linux 版由 `linux.sh` 在 Docker 里编译：Tauri 只能在 Linux 上编 Linux 版。镜像 `linux/Dockerfile` 基于 Ubuntu 22.04（编出的程序要 glibc 2.35 以上），装 Tauri 要的开发库、和 Mac 上同一版本的 Rust 和 Tauri CLI；在 Apple 芯片的 Mac 上模拟 x86_64 运行。仓库挂进容器，下载的 crate 和编译产物放在 Docker 卷里，不碰 Mac 上的 `target`；AppImage、deb 和签名复制到 `src-tauri/target/linux-amd64/`。要先开着 Docker Desktop。`ARCH=arm64 ./linux.sh` 编 ARM 版，只用来在 ARM 虚拟机里试，不发布。
 - 不做苹果签名和公证，用 ad-hoc 签名（`signingIdentity: "-"`）。本机构建的不带隔离属性，直接能打开；从网上下载的第一次打开会被拦下，要到“系统设置 → 隐私与安全性”里点“仍要打开”。
 - Windows 安装程序没有代码签名，第一次运行时 SmartScreen 会提示，点“更多信息 → 仍要运行”。装到哪里见 [Windows 上的安装](#windows-上的安装)；系统缺 WebView2 时安装程序会下载。
 - 版本号：`deploy/build.sh` 打包时是 `0.1.<提交数>`（见[更新](#更新)）；直接用上面的命令打出的是网页端 `package.json` 的版本（0.1.0），装上后会被服务器上的版本更新掉。
@@ -192,6 +198,20 @@ Tauri 构建前先运行 `apps/desktop/cli.sh`（`beforeBuildCommand`、`beforeD
 - 不用 Tauri 的 `both` 模式：它要求最高权限，管理员用户每次安装和更新都弹 UAC，还多一页选装给谁。
 - 模板开头记着取自哪个版本的 Tauri CLI，`check.sh` 核对它和 `apps/desktop/package.json` 里的 `@tauri-apps/cli` 一致。升级 CLI 时从 tauri 仓库对应版本的 `crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi` 重新取一份，再按 `NextTodo:` 标记改回来。
 
+## Linux
+
+只发 x86_64 的 AppImage 和 deb，要 glibc 2.35 以上（Ubuntu 22.04、Debian 12、Fedora 36 及更新的版本）。AppImage 自带 WebKitGTK；deb 用系统的，由 apt 按依赖装上。和 macOS、Windows 不同的地方：
+
+| | Linux |
+|---|---|
+| 托盘图标 | 用 AppIndicator，左右键点图标都弹出菜单：Linux 上 Tauri 收不到图标的点击。小窗从菜单的“快速添加”打开，设置里也就没有[点击图标](#点击图标)那一行。GNOME 要有 AppIndicator 扩展才显示图标，Ubuntu 自带 |
+| 小窗 | 拿不到图标的位置，没法按[摆放](#菜单栏小窗)的规则放，由窗口管理器摆放 |
+| 小窗快捷键、桌面小组件 | 没有，设置里不显示：Ubuntu、Fedora 等默认的 Wayland 下，程序不能注册全局快捷键，也不能自己摆放窗口和置顶 |
+| [命令行](#命令行) | deb 装在 `/usr/bin`；AppImage 在设置里安装到 `~/.local/bin` |
+| [更新](#更新) | AppImage 当场替换文件，它所在的目录要可写；deb 点了“重启”才用 `pkexec` 安装 |
+| AppImage 的标题栏 | linuxdeploy 的 GTK 钩子把 GTK 主题固定为 Adwaita，系统主题名里带 dark 时用深色：标题栏只有关闭按钮，只开了 GNOME 的深色模式时标题栏仍是浅色，页面照样跟着变深 |
+| 换用安装包 | AppImage 自带 Ubuntu 22.04 的 WebKitGTK，常比系统的旧，打不开新版写下的页面数据（IndexedDB）：用过 deb 再换 AppImage，页面会停在“打开本机数据失败”。退出后删掉数据目录（`~/.local/share/cn.juniexd.nexttodo`）下的 `databases/` 再打开就好，连服务器时没同步上去的改动随之丢失。反过来换没有问题 |
+
 ## 测试
 
 提醒时间的计算和 Android 共用，已有 Vitest；交接时保留哪些提醒有 Rust 单元测试，由根目录的 `check.sh` 运行。外壳在本机实际操作验证：登录、同步、关窗口后继续同步、提醒到点弹出、开机自启开关、退出登录后提醒清空、更新。
@@ -202,3 +222,9 @@ Windows 版在 Windows 11 虚拟机（ARM 版，x64 模拟运行）里验证过�
 - 查看日志和 panic：正式版没有控制台窗口，从命令行启动 `nexttodo-desktop.exe`，把标准错误重定向到文件。
 - 测试提醒：要用安装包。弹出提醒和点开链接都靠安装时建的快捷方式和登记的链接，直接运行构建目录里的 `.exe` 不弹提醒。测试包打包时换一个 identifier（`--config '{"identifier":"cn.juniexd.nexttodo.wintest"}'`），提醒和正式版的分开；链接 `nexttodo://` 只有一个，装了测试包就归测试包，卸载时删掉，同一台电脑上还要用正式版的提醒就重装正式版。
 - 测试更新：用本机的 `http` 服务器就行，更新插件允许 `http` 的更新地址，见[直接用 HTTP](design.md#直接用-http)。
+
+Linux 版在 Ubuntu 26.04 虚拟机（ARM 版，Wayland，用 `ARCH=arm64 ./linux.sh` 编的测试包）里验证过：deb 和 AppImage 的安装和启动、托盘菜单和小窗、本机模式、命令行（deb 自带；AppImage 在设置里安装，启动时随版本更新；本机模式下 agent 经命令行连上）、提醒弹出、登录时启动写下的条目、只运行一个实例、更新（deb 点“重启”经 `pkexec` 安装后重启，AppImage 当场替换、点“重启”后换成新版）。x86_64 版只在 Ubuntu 24.04 的容器里装过、启动过。调试时：
+
+- 操作界面：Wayland 下模拟不了点击，用 AT-SPI（Python 的 `gi.repository.Atspi`）按名字找到按钮执行它的动作；输入框先 `grab_focus` 再用 `prlctl send-key-event` 打字。托盘菜单的项经 D-Bus 的 `com.canonical.dbusmenu.Event` 触发。
+- 以用户身份在桌面会话里启动 App：`systemd-run --user -p KillMode=process …`。不加 `KillMode=process`，“重启”拉起的新进程会随旧进程一起被杀掉。
+- 测试 deb 的更新：系统的授权框截不到图，按键也送不进去；临时加一条允许 `org.freedesktop.policykit.exec` 的 polkit 规则（文件要 644，加完 `systemctl restart polkit`），测完删掉。

@@ -90,7 +90,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
     let lock = MenuItem::with_id(app, "lock", "锁定", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&add, &open, &lock, &PredefinedMenuItem::separator(app)?, &quit])?;
-    // macOS tints a one-colour image to suit the menu bar; the Windows tray shows the app icon.
+    // macOS tints a one-colour image to suit the menu bar; the Windows and Linux trays show the app icon.
     #[cfg(target_os = "macos")]
     let icon = tauri::include_image!("icons/tray.png");
     #[cfg(not(target_os = "macos"))]
@@ -191,6 +191,12 @@ pub fn run() {
         ])
         .setup(|app| {
             attachments::clear();
+            // An AppImage brings a new command line with an update: the copy installed follows.
+            #[cfg(target_os = "linux")]
+            if app.env().appimage.is_some() {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn_blocking(move || cli::refresh(&handle));
+            }
             // On Windows the page of the link the app is started with.
             #[cfg(windows)]
             let start = app.deep_link().get_current()?.as_deref().and_then(linked);

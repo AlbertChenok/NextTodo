@@ -27,6 +27,7 @@ limitBrowserMenu();
 refuseStrayDrops();
 // The macOS app draws under the title bar, around the window's buttons.
 if (app === "desktop" && desktopOs === "macOS") document.documentElement.classList.add("macos");
+if (app === "desktop" && desktopOs === "Linux") document.documentElement.classList.add("linux");
 if (app === "desktop") void applyZoom();
 if (desktop.inPanel) {
   document.documentElement.classList.add("in-panel");
