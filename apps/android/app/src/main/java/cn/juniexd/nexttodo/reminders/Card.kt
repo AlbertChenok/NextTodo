@@ -11,6 +11,14 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
@@ -35,6 +43,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -118,7 +127,7 @@ object Card {
         view.setContent {
             NextTodoTheme {
                 val first = queue.firstOrNull() ?: return@NextTodoTheme
-                AnimatedContent(first, contentKey = { it.task }, label = "reminder") { r ->
+                AnimatedContent(first, contentKey = { it.task }, transitionSpec = { swap() }, label = "reminder") { r ->
                     ReminderCard(
                         r,
                         now,
@@ -135,6 +144,10 @@ object Card {
                         },
                         snooze = {
                             Reminders.snooze(context, r, it)
+                            next(r.task)
+                        },
+                        dismiss = {
+                            Reminders.dismiss(context, r)
                             next(r.task)
                         },
                         next = { next(r.task) },
@@ -257,6 +270,10 @@ class SnoozeActivity : ComponentActivity() {
                         Reminders.snooze(this, r, it)
                         finish()
                     },
+                    dismiss = {
+                        Reminders.dismiss(this, r)
+                        finish()
+                    },
                     next = ::finish,
                 )
             }
@@ -282,8 +299,14 @@ class SnoozeActivity : ComponentActivity() {
 /** How long a task done stays on the card, as in the app (`apps/web/src/views/marks.tsx`). */
 private const val LINGER_MS = 900L
 
+/** Swaps what the card shows, its size changed at once: the card's window is as big as the card, and
+ * resized a frame at a time it jumped up and down on HyperOS (reported 2026-12-03). */
+private fun <S> AnimatedContentTransitionScope<S>.swap(): ContentTransform =
+    fadeIn(tween(220, delayMillis = 90)) togetherWith fadeOut(tween(90)) using SizeTransform { _, _ -> snap() }
+
 /** The card for `r` as of `now`, `more` behind it: “完成” or, for one that waits, “打开”, and “稍后提醒”,
- * whose options it can open at (`snoozeFirst`). `close` takes the card away, `next` goes on to the next. */
+ * whose options it can open at (`snoozeFirst`). `close` takes the card away, `dismiss` the reminder and
+ * its notification, `next` goes on to the next. */
 @Composable
 private fun ReminderCard(
     r: Reminder,
@@ -294,6 +317,7 @@ private fun ReminderCard(
     open: () -> Unit,
     complete: () -> Unit,
     snooze: (minutes: Int) -> Unit,
+    dismiss: () -> Unit,
     next: () -> Unit,
 ) {
     var snoozing by remember { mutableStateOf(snoozeFirst) }
@@ -338,12 +362,14 @@ private fun ReminderCard(
             }
             Spacer(Modifier.height(12.dp))
             // The card grows or shrinks to what takes the place of what was there.
-            AnimatedContent(snoozing, Modifier.fillMaxWidth(), label = "actions") { s ->
+            AnimatedContent(snoozing, Modifier.fillMaxWidth(), transitionSpec = { swap() }, label = "actions") { s ->
                 if (s) {
                     SnoozeOptions(snooze)
                     return@AnimatedContent
                 }
-                Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.spacedBy(8.dp, Alignment.End)) {
+                Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.spacedBy(8.dp)) {
+                    TextButton(dismiss, enabled = !done) { Text("知道了") }
+                    Spacer(Modifier.weight(1f))
                     FilledTonalButton({ snoozing = true }, enabled = !done) { Text("稍后提醒") }
                     if (ready) {
                         Button(
@@ -384,7 +410,7 @@ private fun SnoozeOptions(snooze: (minutes: Int) -> Unit) {
     var hours by remember { mutableStateOf(false) }
     var minutes by remember { mutableIntStateOf(10) }
     var hourCount by remember { mutableIntStateOf(2) }
-    AnimatedContent(custom, Modifier.fillMaxWidth(), label = "snooze") { c ->
+    AnimatedContent(custom, Modifier.fillMaxWidth(), transitionSpec = { swap() }, label = "snooze") { c ->
         if (!c) {
             FlowRow(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
                 for ((minutes, label) in listOf(15 to "15 分钟", 30 to "30 分钟", 60 to "1 小时", 180 to "3 小时")) {

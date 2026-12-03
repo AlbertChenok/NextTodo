@@ -343,6 +343,14 @@ object Reminders {
         schedule(context)
     }
 
+    /** Reminder `r` seen and let go (“知道了”): it leaves the list, its notification with it, and so the
+     * cards showing it; the task and its other reminders stay. Handed over again, it is not shown again:
+     * its time has passed. */
+    @Synchronized
+    fun dismiss(context: Context, r: Reminder) {
+        keep(context, JSONArray(list(context).filter { it.task != r.task || it.at != r.at }.map(::json)).toString())
+    }
+
     /** `task` is done, its time `occurrence`, every time of it without one: those reminders go, shown or
      * not, put off or not, and the daily digests to come no longer list it. Those the app has handed
      * over since, of a repeating task's next time, stay. */
