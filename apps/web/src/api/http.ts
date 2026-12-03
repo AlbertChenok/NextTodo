@@ -5,6 +5,7 @@
 
 import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
+import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type { ErrorBody } from "./types/ErrorBody";
 
@@ -153,6 +154,17 @@ declare global {
  * names only. */
 const DIRECT = { proxy: { all: { url: "http://127.0.0.1:9", noProxy: "127.0.0.1" } }, maxRedirections: 0 };
 
+/** How the desktop app's requests go to the server: straight to its own; on Linux through the proxy in
+ * the desktop's settings, as the HTTP plugin reads only the environment's there (docs/desktop.md#linux).
+ * Looking it up can wait on a proxy script: `signal` aborting stops the wait. */
+async function route(signal?: AbortSignal | null) {
+  if (server.local) return DIRECT;
+  if (desktopOs !== "Linux") return {};
+  const lookup = invoke<string | null>("desktop_proxy", { url: server.url });
+  const proxy = await (signal ? Promise.race([lookup, aborted(signal)]) : lookup);
+  return proxy ? { proxy: { all: proxy } } : {};
+}
+
 /** How long a request may take, its answer included: some are made while the other tabs wait to
  * sign in or out. Those that wait for a model give their own. */
 const TIMEOUT_MS = 20_000;
@@ -163,8 +175,8 @@ const TIMEOUT_MS = 20_000;
  * proxy. */
 export async function fetchServer(path: string, init?: RequestInit): Promise<Response> {
   await reachable(init?.signal);
-  const send = app === "desktop" ? tauriFetch : server.local ? window.CapacitorWebFetch : fetch;
-  return send(`${server.url}${path}`, init);
+  if (app === "desktop") return tauriFetch(`${server.url}${path}`, { ...init, ...(await route(init?.signal)) });
+  return (server.local ? window.CapacitorWebFetch : fetch)(`${server.url}${path}`, init);
 }
 
 /** How long sending or fetching a file may take: 20 MB over a slow line. */
@@ -205,9 +217,8 @@ async function bulk(method: "GET" | "PUT", path: string, stop: AbortSignal, time
   let res: Response;
   let answer: Blob;
   try {
-    const init = { method, headers, body: body?.blob, signal: abort.signal, ...(app === "desktop" && server.local && DIRECT) };
     await reachable(abort.signal);
-    res = await send(`${server.url}${path}`, init);
+    res = await send(`${server.url}${path}`, { method, headers, body: body?.blob, signal: abort.signal, ...(app === "desktop" && (await route(abort.signal))) });
     answer = await res.blob();
   } catch {
     throw new ApiError(0, OFFLINE, server.local ? "无法连接 App 内置的服务端，请重试" : "无法连接服务器，请检查网络后重试");
@@ -230,7 +241,6 @@ export async function api<T>(method: string, path: string, body?: unknown, timeo
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: timeout.signal,
-    ...(app === "desktop" && server.local && DIRECT),
   };
   const timer = setTimeout(() => timeout.abort(), timeoutMs);
   let res: Response;

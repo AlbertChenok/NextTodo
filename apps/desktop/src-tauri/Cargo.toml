@@ -38,8 +38,8 @@ tauri-plugin-autostart = "2.7.0"
 # Where local mode's backups go and come from.
 tauri-plugin-dialog = "2.8.4"
 tauri-plugin-global-shortcut = "2.4.1"
-# Without the default cookie jar: the app signs in with its token only.
-tauri-plugin-http = { version = "2.8.3", default-features = false, features = ["rustls-tls", "http2", "charset", "system-proxy"] }
+# Without the default cookie jar: the app signs in with its token only. Its TLS roots by system, below.
+tauri-plugin-http = { version = "2.8.3", default-features = false, features = ["http2", "charset", "system-proxy"] }
 # Started again on Windows, the app shows the window of the one running, as macOS does by itself.
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-updater = "2.14.1"
@@ -56,6 +56,16 @@ objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std"
 # Reminders, where Windows has its own (src/reminders.rs).
 [target.'cfg(not(windows))'.dependencies]
 tauri-plugin-notification = "2.8.0"
+
+# The proxy in the desktop's settings, which requests made in Rust follow too (src/proxy.rs); GTK uses
+# it. And the HTTP plugin trusting the system's TLS roots, as the WebView does, a server's own CA
+# among them; elsewhere Mozilla's, as Windows fetches a root it trusts only when its own checks need it.
+[target.'cfg(target_os = "linux")'.dependencies]
+gio = "0.18.4"
+tauri-plugin-http = { version = "2.8.3", default-features = false, features = ["rustls-tls-native-roots"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+tauri-plugin-http = { version = "2.8.3", default-features = false, features = ["rustls-tls"] }
 
 # Putting the command line on the user's PATH, and seeing whether it is (src/cli.rs); the desktop's
 # window, which owns the desktop widget (src/widget.rs), the version Tauri takes its handle in; and

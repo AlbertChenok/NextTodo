@@ -2166,6 +2166,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "rustls",
+ "rustls-native-certs",
  "tokio",
  "tokio-rustls",
  "tower-service",
@@ -3017,6 +3018,7 @@ name = "nexttodo-desktop"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "gio",
  "netdev",
  "nexttodo-core",
  "nexttodo-server",
@@ -4117,6 +4119,7 @@ dependencies = [
  "pin-project-lite",
  "quinn",
  "rustls",
+ "rustls-native-certs",
  "rustls-pki-types",
  "serde",
  "serde_json",

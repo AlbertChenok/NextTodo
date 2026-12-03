@@ -8,6 +8,8 @@ mod cli;
 mod lan;
 mod local;
 mod panel;
+#[cfg(target_os = "linux")]
+mod proxy;
 mod reminders;
 mod shortcut;
 mod tray_click;
@@ -165,6 +167,8 @@ pub fn run() {
             reminders::clear_reminders,
             updates::update,
             updates::restart,
+            #[cfg(target_os = "linux")]
+            proxy::desktop_proxy,
             local::local_mode,
             local::set_local_mode,
             local::start_local,

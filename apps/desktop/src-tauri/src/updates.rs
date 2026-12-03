@@ -59,7 +59,14 @@ pub async fn update(app: AppHandle, downloaded: State<'_, Downloaded>, manifest:
         Failure::fetching("检查更新", e.is_connect() || e.is_timeout(), e)
     };
     let url = Url::parse(&manifest).map_err(|e| Failure::Unavailable.logged("更新地址无效", e))?;
-    let res = reqwest::get(url.clone()).await.and_then(|r| r.error_for_status()).map_err(fetched)?;
+    let (client, updater) = (reqwest::Client::builder(), app.updater_builder());
+    #[cfg(target_os = "linux")]
+    let (client, updater) = match crate::proxy::for_url(manifest).await.map_err(|e| Failure::Offline.logged("查找代理", e))? {
+        Some(proxy) => (client.proxy(reqwest::Proxy::all(proxy.clone()).expect("an http proxy")), updater.proxy(proxy)),
+        None => (client, updater),
+    };
+    let client = client.build().map_err(|e| Failure::Unavailable.logged("检查更新", e))?;
+    let res = client.get(url.clone()).send().await.and_then(|r| r.error_for_status()).map_err(fetched)?;
     let bytes = res.bytes().await.map_err(fetched)?;
     let mut manifest: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| Failure::Unavailable.logged("更新信息无效", e))?;
     if let Some(platforms) = manifest["platforms"].as_object_mut() {
@@ -71,8 +78,7 @@ pub async fn update(app: AppHandle, downloaded: State<'_, Downloaded>, manifest:
             platform["url"] = download.as_str().into();
         }
     }
-    let updater =
-        app.updater_builder().endpoints(vec![url]).and_then(|b| b.build()).map_err(|e| Failure::Unavailable.logged("检查更新", e))?;
+    let updater = updater.endpoints(vec![url]).and_then(|b| b.build()).map_err(|e| Failure::Unavailable.logged("检查更新", e))?;
     let Some(update) = updater.restore_update(manifest).map_err(|e| Failure::Unavailable.logged("更新信息无效", e))? else {
         return Ok(None);
     };
