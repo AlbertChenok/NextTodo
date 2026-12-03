@@ -179,7 +179,7 @@ Tauri 构建前先运行 `apps/desktop/cli.sh`（`beforeBuildCommand`、`beforeD
 
 - Intel 版在 Apple 芯片的 Mac 上交叉编译，要 `rustup target add x86_64-apple-darwin`；可以在同一台 Mac 上用 Rosetta 运行它来检查。
 - Windows 版用 `cargo-xwin` 交叉编译，要 `rustup target add x86_64-pc-windows-msvc`、`cargo install cargo-xwin`、Homebrew 的 `nsis` 和 `llvm`（`llvm` 的 `bin` 要在 `PATH` 里，里面有 `clang-cl` 和 `llvm-rc`）。第一次构建会下载 Windows SDK，可以用 `XWIN_CACHE_DIR` 指定放在哪里。
-- Linux 版由 `linux.sh` 在 Docker 里编译：Tauri 只能在 Linux 上编 Linux 版。镜像 `linux/Dockerfile` 基于 Ubuntu 22.04（编出的程序要 glibc 2.35 以上），装 Tauri 要的开发库、和 Mac 上同一版本的 Rust 和 Tauri CLI；在 Apple 芯片的 Mac 上模拟 x86_64 运行。仓库挂进容器，下载的 crate 和编译产物放在 Docker 卷里，不碰 Mac 上的 `target`；AppImage、deb 和签名复制到 `src-tauri/target/linux-amd64/`。要先开着 Docker Desktop。`ARCH=arm64 ./linux.sh` 编 ARM 版，只用来在 ARM 虚拟机里试，不发布。
+- Linux 版由 `linux.sh` 在 Docker 里编译：Tauri 只能在 Linux 上编 Linux 版。镜像 `linux/Dockerfile` 装 Tauri 要的开发库、和 Mac 上同一版本的 Rust 和 Tauri CLI；在 Apple 芯片的 Mac 上模拟 x86_64 运行。deb 在 Ubuntu 22.04 上编，要 glibc 2.35 以上；AppImage 在 24.04 上编，要 glibc 2.39 以上：它自带的 libsoup（WebKitGTK 的网络库）用 22.04 的 3.0 时，同步经 HTTP 代理连接会让 WebKit 的网络进程崩溃。仓库挂进容器，下载的 crate 和编译产物放在 Docker 卷里（编译产物两个系统各一个卷），不碰 Mac 上的 `target`；AppImage、deb 和签名复制到 `src-tauri/target/linux-amd64/`。要先开着 Docker Desktop。`ARCH=arm64 ./linux.sh` 编 ARM 版，只用来在 ARM 虚拟机里试，不发布。
 - 不做苹果签名和公证，用 ad-hoc 签名（`signingIdentity: "-"`）。本机构建的不带隔离属性，直接能打开；从网上下载的第一次打开会被拦下，要到“系统设置 → 隐私与安全性”里点“仍要打开”。
 - Windows 安装程序没有代码签名，第一次运行时 SmartScreen 会提示，点“更多信息 → 仍要运行”。装到哪里见 [Windows 上的安装](#windows-上的安装)；系统缺 WebView2 时安装程序会下载。
 - 版本号：`deploy/build.sh` 打包时是 `0.1.<提交数>`（见[更新](#更新)）；直接用上面的命令打出的是网页端 `package.json` 的版本（0.1.0），装上后会被服务器上的版本更新掉。
@@ -200,7 +200,7 @@ Tauri 构建前先运行 `apps/desktop/cli.sh`（`beforeBuildCommand`、`beforeD
 
 ## Linux
 
-只发 x86_64 的 AppImage 和 deb，要 glibc 2.35 以上（Ubuntu 22.04、Debian 12、Fedora 36 及更新的版本）。AppImage 自带 WebKitGTK；deb 用系统的，由 apt 按依赖装上。和 macOS、Windows 不同的地方：
+只发 x86_64 的 AppImage 和 deb。deb 用系统的 WebKitGTK，由 apt 按依赖装上，要 Ubuntu 22.04、Debian 12 及更新的版本；AppImage 自带 Ubuntu 24.04 的，要 glibc 2.39 以上（Ubuntu 24.04、Debian 13 及更新的版本）。和 macOS、Windows 不同的地方：
 
 | | Linux |
 |---|---|
@@ -212,7 +212,8 @@ Tauri 构建前先运行 `apps/desktop/cli.sh`（`beforeBuildCommand`、`beforeD
 | 根证书 | HTTP 插件认系统的根证书（`rustls-tls-native-roots`），和 WebView 一样，自己装进系统的 CA 也认；macOS、Windows 用内置的 Mozilla 根证书：Windows 的根证书要用到时才由系统下载，本机存着的不全 |
 | 代理 | reqwest 在 Linux 上只读代理环境变量，不读 GNOME、KDE 设置里的代理；WebView 的请求（同步的 WebSocket、图片）经 gio 按设置走。所以 HTTP 插件发给服务器的请求和检查、下载更新，都先经 gio 查一次设置里的代理（`src/proxy.rs`），是 HTTP 代理就带上，直连和 SOCKS 代理照旧交给环境变量。本机模式照旧[直连](local.md#页面直连) |
 | AppImage 的标题栏 | linuxdeploy 的 GTK 钩子把 GTK 主题固定为 Adwaita，系统主题名里带 dark 时用深色：标题栏只有关闭按钮，只开了 GNOME 的深色模式时标题栏仍是浅色，页面照样跟着变深 |
-| 换用安装包 | AppImage 自带 Ubuntu 22.04 的 WebKitGTK，常比系统的旧，打不开新版写下的页面数据（IndexedDB）：用过 deb 再换 AppImage，页面会停在“打开本机数据失败”。退出后删掉数据目录（`~/.local/share/cn.juniexd.nexttodo`）下的 `databases/` 再打开就好，连服务器时没同步上去的改动随之丢失。反过来换没有问题 |
+| AppImage 的根证书 | 包里的 GnuTLS 只认 Debian 系的根证书文件 `/etc/ssl/certs/ca-certificates.crt`，没有环境变量能改。Fedora、openSUSE 没有这个文件，WebView 验证不了任何证书，同步连不上 HTTPS 的服务器；HTTP 插件的请求不受影响，登录照常 |
+| 换用安装包 | AppImage 自带的 WebKitGTK 可能比系统的旧，打不开新版写下的页面数据（IndexedDB）：用过 deb 再换 AppImage，页面会停在“打开本机数据失败”。退出后删掉数据目录（`~/.local/share/cn.juniexd.nexttodo`）下的 `databases/` 再打开就好，连服务器时没同步上去的改动随之丢失。反过来换没有问题 |
 
 ## 测试
 
@@ -225,7 +226,7 @@ Windows 版在 Windows 11 虚拟机（ARM 版，x64 模拟运行）里验证过�
 - 测试提醒：要用安装包。弹出提醒和点开链接都靠安装时建的快捷方式和登记的链接，直接运行构建目录里的 `.exe` 不弹提醒。测试包打包时换一个 identifier（`--config '{"identifier":"cn.juniexd.nexttodo.wintest"}'`），提醒和正式版的分开；链接 `nexttodo://` 只有一个，装了测试包就归测试包，卸载时删掉，同一台电脑上还要用正式版的提醒就重装正式版。
 - 测试更新：用本机的 `http` 服务器就行，更新插件允许 `http` 的更新地址，见[直接用 HTTP](design.md#直接用-http)。
 
-Linux 版在 Ubuntu 26.04 虚拟机（ARM 版，Wayland，用 `ARCH=arm64 ./linux.sh` 编的测试包）里验证过：deb 和 AppImage 的安装和启动、托盘菜单和小窗、本机模式、命令行（deb 自带；AppImage 在设置里安装，启动时随版本更新；本机模式下 agent 经命令行连上）、提醒弹出、登录时启动写下的条目、只运行一个实例、更新（deb 点“重启”经 `pkexec` 安装后重启，AppImage 当场替换、点“重启”后换成新版）。x86_64 版只在 Ubuntu 24.04 的容器里装过、启动过。调试时：
+Linux 版在 Ubuntu 26.04 虚拟机（ARM 版，Wayland，用 `ARCH=arm64 ./linux.sh` 编的测试包）里验证过：deb 和 AppImage 的安装和启动、托盘菜单和小窗、本机模式、命令行（deb 自带；AppImage 在设置里安装，启动时随版本更新；本机模式下 agent 经命令行连上）、提醒弹出、登录时启动写下的条目、只运行一个实例、更新（deb 点“重启”经 `pkexec` 安装后重启，AppImage 当场替换、点“重启”后换成新版）。deb 还验证过：登录、请求和检查、下载更新经 GNOME 设置里的 HTTP 代理，改了设置下一个请求就按新的走；服务端用自己装进系统的 CA 签的证书时，登录和同步都正常。AppImage 在开着 HTTP 代理时同步正常（22.04 上编的会让网络进程崩溃）。x86_64 版只在 Ubuntu 24.04 的容器里装过、启动过。调试时：
 
 - 操作界面：Wayland 下模拟不了点击，用 AT-SPI（Python 的 `gi.repository.Atspi`）按名字找到按钮执行它的动作；输入框先 `grab_focus` 再用 `prlctl send-key-event` 打字。托盘菜单的项经 D-Bus 的 `com.canonical.dbusmenu.Event` 触发。
 - 以用户身份在桌面会话里启动 App：`systemd-run --user -p KillMode=process …`。不加 `KillMode=process`，“重启”拉起的新进程会随旧进程一起被杀掉。

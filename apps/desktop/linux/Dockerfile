@@ -1,6 +1,7 @@
-# Where linux.sh builds the Linux app (docs/desktop.md#构建). Ubuntu 22.04: an app built against its
-# glibc 2.35 runs on that and every newer distribution.
-FROM ubuntu:22.04
+# Where linux.sh builds the Linux app (docs/desktop.md#构建), on the Ubuntu it gives: what is built
+# needs that one's glibc or newer.
+ARG UBUNTU
+FROM ubuntu:$UBUNTU
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
       build-essential curl wget file ca-certificates pkg-config git xz-utils \

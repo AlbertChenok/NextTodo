@@ -94,7 +94,7 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
 
   装好后在应用列表里打开 NextTodo。卸载时运行 `sudo apt remove next-todo`。
 
-- **AppImage**：其他发行版，要求 glibc 2.35 及以上，2022 年以后发布的版本大多满足。下载 [NextTodo-linux-x64.AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage)，放到一个长期存放、路径里没有空格的目录（如 `~/Applications`），在那里打开终端，运行：
+- **AppImage**：其他发行版，要求 glibc 2.39 及以上，2024 年以后发布的版本大多满足。下载 [NextTodo-linux-x64.AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage)，放到一个长期存放、路径里没有空格的目录（如 `~/Applications`），在那里打开终端，运行：
 
   ```sh
   chmod +x NextTodo-linux-x64.AppImage
@@ -103,7 +103,7 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
 
   以后双击它就能打开。它不用安装，删掉这个文件就是卸载。
 
-两种安装包选一种用：AppImage 自带的网页组件通常比系统的旧，用过 deb 再换成 AppImage，会读不了 deb 版留下的数据。
+两种安装包选一种用：AppImage 自带的网页组件可能比系统的旧，用过 deb 再换成 AppImage，会读不了 deb 版留下的数据。
 
 然后[选择用法](./#modes)。
 
