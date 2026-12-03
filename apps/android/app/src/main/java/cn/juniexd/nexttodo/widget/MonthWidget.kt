@@ -210,8 +210,9 @@ private fun size(): DpSize {
     )
 }
 
-/** `‹ 11月 ›`, which turn through the months and open the calendar on it, red `逾期 3` when anything is,
- * which opens it on today, and the buttons; as `Header` is, edge to edge. */
+/** `‹ 11月 ›`, which turn through the months and open the calendar on it, `今天` back to this month
+ * from another, red `逾期 3` when anything is, which opens it on today, and the buttons; as `Header` is,
+ * edge to edge. */
 @Composable
 private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int, overdue: Int, today: LocalDate, calendar: Action, refresh: Action, add: Action) {
     val colors = LocalColors.current
@@ -235,6 +236,11 @@ private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int,
             Text("${first.monthValue}月", style = TextStyle(color = colors.text, fontSize = 17.sp * scale, fontWeight = FontWeight.Bold), maxLines = 1)
         }
         arrow("›", 1, false)
+        if (by != 0) {
+            Box(text.padding(start = 2.dp, end = 4.dp).clickable(actionRunCallback<ThisMonthAction>()), contentAlignment = Alignment.Center) {
+                Text("今天", style = TextStyle(color = colors.primary, fontSize = 13.sp * scale, fontWeight = FontWeight.Medium), maxLines = 1)
+            }
+        }
         // The rest of the row, the arrows and the buttons keeping their room: `逾期 3`, cut short should
         // there be too little, or nothing, which opens the calendar as the title does.
         val late = overdue > 0
@@ -259,18 +265,11 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
     val cell = modifier.fillMaxHeight().padding(start = DAY_MARGIN, end = DAY_MARGIN, top = CELL_TOP).clickable(open(context, "nexttodo://calendar/month/$day"))
     Column(if (today) cell.background(colors.todayColumn) else cell) {
         Row(GlanceModifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "${day.dayOfMonth}",
-                style = TextStyle(
-                    color = when {
-                        today -> colors.primary
-                        inMonth -> colors.text
-                        else -> colors.done
-                    },
-                    fontSize = 12.sp * scale,
-                    fontWeight = if (today) FontWeight.Bold else FontWeight.Medium,
-                ),
-            )
+            if (today) {
+                TodayMark(day.dayOfMonth, scale)
+            } else {
+                Text("${day.dayOfMonth}", style = TextStyle(color = if (inMonth) colors.text else colors.done, fontSize = 12.sp * scale, fontWeight = FontWeight.Medium))
+            }
             if (label != null) {
                 Text(
                     label.text,
@@ -296,6 +295,21 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
             }
         }
     }
+}
+
+/** Today's number in a disc of the primary colour, as the app's month: one view, as `HolidayMark` is,
+ * rounded from Android 12 on, and no higher than the other days' numbers. Two digits nearly fill one as
+ * wide: the narrowest widget has room for no more beside 休 or 班. */
+@Composable
+private fun TodayMark(number: Int, scale: Float) {
+    val metrics = LocalContext.current.resources.displayMetrics
+    val em = (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 12f * scale, metrics) / metrics.density).dp
+    val colors = LocalColors.current
+    Text(
+        "$number",
+        GlanceModifier.background(colors.primary).cornerRadius(em).padding(horizontal = if (number < 10) em * 3 / 8 else em / 8),
+        style = TextStyle(color = colors.onPrimary, fontSize = 12.sp * scale, fontWeight = FontWeight.Bold),
+    )
 }
 
 /** A title on a day, a line, on the ground of its `state` as the time grid's blocks, of a task in the
@@ -369,6 +383,17 @@ class TurnMonthAction : ActionCallback {
                 it[TURNED_ON] = today
                 it[TURNED_BY] = by
             }
+        }
+        MonthWidget().update(context, glanceId)
+    }
+}
+
+/** Back to this month from whichever the widget was turned to, whenever that was. */
+class ThisMonthAction : ActionCallback {
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
+        updateAppWidgetState(context, glanceId) {
+            it.remove(TURNED_ON)
+            it.remove(TURNED_BY)
         }
         MonthWidget().update(context, glanceId)
     }

@@ -178,7 +178,8 @@ export function CalendarBody({
   const done = view === "time" ? new Map<string, DoneOn[]>() : doneByDay(board);
   const dropped = view === "year" || view === "time" ? new Map<string, Task[]>() : droppedByDay(board);
   const turn = (by: number) => setPicked(turned(picked, view, by));
-  const current = view === "year" ? picked.slice(0, 4) === today.slice(0, 4) : view !== "month" ? isoDays.includes(today) : picked.slice(0, 7) === today.slice(0, 7);
+  // Where today is, and picked; the year shows no day picked.
+  const current = view === "year" ? picked.slice(0, 4) === today.slice(0, 4) : picked === today;
   // The arrow keys move the day picked, which takes the focus, to another month, week or year too.
   const { el: grid, step, handlers } = useSwipeTurn(turn);
   const focus = (date: string) => grid.current!.querySelector<HTMLElement>(`[data-date="${date}"]`)!.focus();
