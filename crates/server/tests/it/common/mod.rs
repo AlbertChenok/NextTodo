@@ -9,6 +9,8 @@ use axum::http::{HeaderMap, Request, StatusCode, header};
 use http_body_util::BodyExt;
 use nexttodo_server::ai::Ai;
 use nexttodo_server::files::Files;
+#[cfg(feature = "mail")]
+use nexttodo_server::mail::Mail;
 use nexttodo_server::upgrade::Upgrade;
 use nexttodo_server::{AppState, Clock, Db, app, auth};
 use serde_json::{Value, json};
@@ -46,27 +48,41 @@ impl TestApp {
 
     /// Over `db`, a file say.
     pub fn on(db: Db) -> Self {
-        Self::build(db, |s| s)
+        Self::build(db, |s, _| s)
     }
 
     pub fn with_ai(ai: Ai) -> Self {
-        Self::build(Db::open_in_memory().unwrap(), |s| s.with_ai(ai))
+        Self::build(Db::open_in_memory().unwrap(), |s, _| s.with_ai(ai))
     }
 
     /// A server that started with no account, as `serve` makes it.
     pub fn with_setup(code: &str) -> Self {
-        Self::build(Db::open_in_memory().unwrap(), |s| s.with_setup(code.into()))
+        Self::build(Db::open_in_memory().unwrap(), |s, _| s.with_setup(code.into()))
     }
 
     pub fn with_upgrade(upgrade: Arc<Upgrade>) -> Self {
-        Self::build(Db::open_in_memory().unwrap(), |s| s.with_upgrade(upgrade))
+        Self::build(Db::open_in_memory().unwrap(), |s, _| s.with_upgrade(upgrade))
     }
 
-    fn build(db: Db, f: impl FnOnce(AppState) -> AppState) -> Self {
+    /// A server that sends email, into files in `mail_dir()`.
+    #[cfg(feature = "mail")]
+    pub fn with_mail() -> Self {
+        Self::build(Db::open_in_memory().unwrap(), |s, files| {
+            let dir = files.join("mail").to_str().unwrap().to_owned();
+            s.with_mail(Mail::new(|name| (name == "NEXTTODO_MAIL_DIR").then(|| dir.clone())).unwrap().unwrap())
+        })
+    }
+
+    #[cfg(feature = "mail")]
+    pub fn mail_dir(&self) -> std::path::PathBuf {
+        self.files.join("mail")
+    }
+
+    fn build(db: Db, f: impl FnOnce(AppState, &std::path::Path) -> AppState) -> Self {
         let time = Arc::new(AtomicI64::new(1_762_000_000_000));
         let t = time.clone();
         let files = std::env::temp_dir().join(format!("nexttodo-files-{}", Uuid::now_v7()));
-        let state = f(AppState::new(db, Clock(Arc::new(move || t.load(Ordering::SeqCst))), Files::new(files.clone())));
+        let state = f(AppState::new(db, Clock(Arc::new(move || t.load(Ordering::SeqCst))), Files::new(files.clone())), &files);
         TestApp { app: app(state.clone()), state, time, files }
     }
 

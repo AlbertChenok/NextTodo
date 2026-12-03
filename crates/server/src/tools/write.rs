@@ -938,6 +938,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         add_to,
         calendar_only_mine,
         tidy_prompts: a.tidy_prompts,
+        time_zone: None,
         if_unset: false,
     }]
     .into())

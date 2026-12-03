@@ -7,4 +7,8 @@ export type ServerSettings = {
 /**
  * Whether photos are made smaller before they are uploaded (docs/design/attachments.md).
  */
-compress_images: boolean, };
+compress_images: boolean, 
+/**
+ * Whether the server can send email reminders, which its environment sets (docs/design/email.md).
+ */
+mail: boolean, };

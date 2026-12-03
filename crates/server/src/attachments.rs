@@ -202,14 +202,18 @@ pub(crate) fn encode(s: &str) -> String {
 pub struct ServerSettings {
     /// Whether photos are made smaller before they are uploaded (docs/design/attachments.md).
     pub compress_images: bool,
+    /// Whether the server can send email reminders, which its environment sets (docs/design/email.md).
+    #[serde(skip_deserializing)]
+    pub mail: bool,
 }
 
-fn settings(c: &Connection) -> rusqlite::Result<ServerSettings> {
-    c.query_row("SELECT compress_images FROM server_settings", [], |r| Ok(ServerSettings { compress_images: r.get(0)? }))
+fn settings(c: &Connection, mail: bool) -> rusqlite::Result<ServerSettings> {
+    c.query_row("SELECT compress_images FROM server_settings", [], |r| Ok(ServerSettings { compress_images: r.get(0)?, mail }))
 }
 
 pub async fn get_settings(State(st): State<AppState>, _: Auth) -> Result<Json<ServerSettings>, ApiError> {
-    st.db.call(|c| Ok(settings(c)?)).await.map(Json)
+    let mail = st.mails();
+    st.db.call(move |c| Ok(settings(c, mail)?)).await.map(Json)
 }
 
 /// The administrator's, or in local mode the one user's.
@@ -218,10 +222,11 @@ pub async fn put_settings(State(st): State<AppState>, auth: Auth, Json(s): Json<
     if !auth.is_admin && st.local.is_none() {
         return Err(ApiError::forbidden("仅管理员可以改服务器的设置"));
     }
+    let mail = st.mails();
     st.db
         .call(move |c| {
             c.execute("UPDATE server_settings SET compress_images = ?1", params![s.compress_images])?;
-            Ok(settings(c)?)
+            Ok(settings(c, mail)?)
         })
         .await
         .map(Json)

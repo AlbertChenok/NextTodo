@@ -19,7 +19,7 @@ export const MAX_FILE_SIZE = 20 * 1024 * 1024;
 const SETTINGS = "nexttodo.serverSettings";
 
 /** The server's settings as last fetched; photos are made smaller until they have been. */
-export const serverSettings = (): ServerSettings => JSON.parse(localStorage.getItem(SETTINGS) ?? '{"compress_images":true}');
+export const serverSettings = (): ServerSettings => JSON.parse(localStorage.getItem(SETTINGS) ?? '{"compress_images":true,"mail":false}');
 
 export const keepServerSettings = (s: ServerSettings) => localStorage.setItem(SETTINGS, JSON.stringify(s));
 

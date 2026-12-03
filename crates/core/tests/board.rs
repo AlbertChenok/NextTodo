@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use nexttodo_core::board::{Board, Now, Snapshot, Status};
 use nexttodo_core::calendar;
 use nexttodo_core::model::{Date, FolderId, Task, Time};
+use nexttodo_core::reminders::{self, Zone};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -56,6 +57,9 @@ struct Expect {
     /// `2026-11-12` or `2026-11-12 20:00`.
     next_start: Option<String>,
     agenda: Option<AgendaWant>,
+    /// Each reminder, `[task, "2026-11-12 20:00", body]`, by when it comes.
+    #[serde(default)]
+    reminders: Vec<(String, String, String)>,
 }
 
 #[derive(Deserialize)]
@@ -112,6 +116,8 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
                 "id": names.id(t["id"].as_str().unwrap()), "number": i + 1,
                 "folder_id": s(&t["folder"]).map(|f| names.id(&f)),
                 "title": t["id"], "description": "", "done_at": t["done_at"], "dropped": t["dropped"].as_bool().unwrap_or(false), "start": t["start"], "start_time": t["start_time"], "due": t["due"], "completions": t["completions"], "sort_key": t["key"],
+                "start_reminders": t.get("start_reminders").cloned().unwrap_or_else(|| json!([])),
+                "remind_at": t.get("remind_at").cloned().unwrap_or_else(|| json!([])),
                 "assignees": people(names, &t["assignees"]),
                 "created_at": 0, "updated_at": 0, "created_by": names.id("me"), "updated_by": names.id("me"), "created_via": null, "updated_via": null,
             })
@@ -225,12 +231,38 @@ fn board_matches_fixtures() {
                 .collect();
             assert_eq!(done, want.done, "{c}: done");
         }
+        let mut got: Vec<(String, String, String)> = reminders::reminders(&board, &Utc)
+            .into_iter()
+            .map(|r| {
+                let at = Now::utc(r.at);
+                (names.name(r.task), format!("{} {}", at.today.as_str(), at.time.unwrap().as_str()), r.body)
+            })
+            .collect();
+        got.sort_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
+        assert_eq!(got, case.expect.reminders, "{c}: reminders");
         for (f, want) in &case.expect.within {
             let f = folder(&mut names, f);
             let mut got = list(&names, board.within(f));
             got.sort();
             assert_eq!(&got, want, "{c}: within {f:?}");
         }
+    }
+}
+
+/// The user's local times as UTC's, which the web app's tests have for the local times wherever they run.
+struct Utc;
+
+impl Zone for Utc {
+    fn moment(&self, date: &Date, time: &Time) -> Option<i64> {
+        let (h, m) = time.as_str().split_once(':').unwrap();
+        let minutes = date.days_after(&Date::try_from("1970-01-01".to_owned()).unwrap()) * 1440
+            + h.parse::<i64>().unwrap() * 60
+            + m.parse::<i64>().unwrap();
+        Some(minutes * 60_000)
+    }
+
+    fn date(&self, ms: i64) -> Option<Date> {
+        Some(Date::utc(ms))
     }
 }
 

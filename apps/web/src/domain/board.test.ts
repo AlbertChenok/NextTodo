@@ -4,14 +4,15 @@ import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
 import { agenda, endedBetween } from "./calendar";
-import { day, isoDate } from "./dates";
+import { day, isoDate, isoTime } from "./dates";
+import { reminders } from "./reminders";
 
 interface Case {
   name: string;
   today?: string;
   time?: string;
   folders: { id: string; parent?: string; name: string; key: string }[];
-  tasks: { id: string; folder?: string; key: string; done_at?: number; dropped?: boolean; start?: string; start_time?: string; due?: Task["due"]; completions?: Task["completions"]; assignees?: string[] }[];
+  tasks: { id: string; folder?: string; key: string; done_at?: number; dropped?: boolean; start?: string; start_time?: string; due?: Task["due"]; completions?: Task["completions"]; assignees?: string[]; start_reminders?: Task["start_reminders"]; remind_at?: Task["remind_at"] }[];
   deps: [string, string][];
   /** People by username; the user is `me`. */
   shares?: { folder: string; owner: string; members: string[]; viewers?: string[] }[];
@@ -36,6 +37,8 @@ interface Case {
     /** From today unless `from` says; by day, a time a repeating task is due later marked `+`; what has
      * ended `done`, by the day it was due, a time a repeating task was done marked `✓`. */
     agenda?: { from?: string; days: number; overdue: string[]; due: Record<string, string[]>; done?: Record<string, string[]> };
+    /** Each reminder, `[task, "2026-11-12 20:00", body]`, by when it comes. */
+    reminders?: [string, string, string][];
   };
 }
 
@@ -74,6 +77,8 @@ function snapshot(c: Case, id: (name: string) => string): Snapshot {
     start_time: t.start_time,
     due: t.due ?? null,
     completions: t.completions,
+    start_reminders: t.start_reminders,
+    remind_at: t.remind_at,
     sort_key: t.key,
     assignees: people(t.assignees),
     created_at: 0,
@@ -131,6 +136,11 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
       expect(board.folderPath(folder(f))).toBe(want);
       expect(board.findFolder(want)).toBe(folder(f));
     }
+  });
+  test("reminders", () => {
+    const got = reminders(board, "brief").map((r) => [r.task.title, `${isoDate(r.at)} ${isoTime(r.at)}`, r.body]);
+    got.sort(([ta, a], [tb, b]) => (a === b ? (ta < tb ? -1 : 1) : a < b ? -1 : 1));
+    expect(got).toEqual(c.expect.reminders ?? []);
   });
   test("within", () => {
     for (const [f, want] of Object.entries(c.expect.within ?? {})) expect(titles(board.within(folder(f))).sort(), f).toEqual(want);

@@ -495,6 +495,7 @@ impl Cx<'_> {
                 add_to,
                 calendar_only_mine,
                 tidy_prompts,
+                time_zone,
                 if_unset,
             } => {
                 let before = store::prefs(self.c, self.user)?;
@@ -508,6 +509,7 @@ impl Cx<'_> {
                 set(&mut p.add_to, add_to, *if_unset);
                 set(&mut p.calendar_only_mine, calendar_only_mine, *if_unset);
                 set(&mut p.tidy_prompts, tidy_prompts, *if_unset);
+                set(&mut p.time_zone, time_zone, *if_unset);
                 if p == before {
                     return Ok(());
                 }

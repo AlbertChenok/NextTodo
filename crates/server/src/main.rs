@@ -8,6 +8,7 @@ use clap::{Parser, Subcommand};
 
 use nexttodo_server::ai::{Ai, llm::Http, secret::SecretKey};
 use nexttodo_server::files::{self, Files};
+use nexttodo_server::mail::{self, Mail};
 use nexttodo_server::upgrade::{self, Upgrade};
 use nexttodo_server::{AppState, Clock, Db, app, auth, db, start, with_web};
 use tracing_subscriber::EnvFilter;
@@ -88,6 +89,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Serve { listen, web, ai_private_network } => {
             let _lock = lock(&cli.data, false)?;
             let ai = Ai::new(secret, Arc::new(Http { public_only: !ai_private_network }));
+            let mail = Mail::new(|name| std::env::var(name).ok())?;
             let (started, ()) = start::start(&db, cli.data.join("snapshots"), listen, ai, None, |_| Ok(())).await?;
             let web = match (&installed, own) {
                 // Listening: the switch to it is done.
@@ -104,6 +106,10 @@ async fn main() -> anyhow::Result<()> {
                 Some(u) => started.state.clone().with_upgrade(u.clone()),
                 None => started.state.clone(),
             };
+            let state = match mail {
+                Some(mail) => state.with_mail(mail),
+                None => state,
+            };
             let state = if state.db.call(|c| Ok(auth::no_account(c)?)).await? {
                 let code = auth::setup_code();
                 tracing::info!("no account yet: create the administrator in the web app or the app with setup code {code}");
@@ -111,11 +117,15 @@ async fn main() -> anyhow::Result<()> {
             } else {
                 state
             };
+            let mails = state.mails();
+            if mails {
+                tokio::spawn(mail::run(state.clone()));
+            }
             let router = match &web {
                 Some(dir) => with_web(app(state), dir),
                 None => app(state),
             };
-            tracing::info!(%listen, version = VERSION, "listening");
+            tracing::info!(%listen, version = VERSION, mails, "listening");
             let stop = ready(upgrade.clone());
             let serving = started.serve(router).with_graceful_shutdown(async {
                 tokio::select! {

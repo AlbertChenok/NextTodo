@@ -73,6 +73,12 @@ impl Date {
         Date::try_from(format!("{y:04}-{m:02}-{d:02}")).expect("a date up to 9999-12-31")
     }
 
+    /// The date `days` days back, but no earlier than 0000-01-01.
+    pub fn minus(&self, days: u32) -> Date {
+        let (y, m, d) = civil((day_number(parts(self)) - i64::from(days)).max(day_number((0, 1, 1))));
+        Date::try_from(format!("{y:04}-{m:02}-{d:02}")).expect("a date from 0000-01-01")
+    }
+
     /// How many days this is after `other`; before it, less than 0.
     pub fn days_after(&self, other: &Date) -> i64 {
         day_number(parts(self)) - day_number(parts(other))

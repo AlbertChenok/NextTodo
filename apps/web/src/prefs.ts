@@ -44,6 +44,26 @@ export const prefsOf = (board: Board): Prefs => board.snapshot.prefs ?? devicePr
 
 type Following = Pick<Session, "store" | "user">;
 
+type Zoning = Pick<Session, "store" | "connection" | "watchConnection">;
+
+/** Once caught up with the server, has the account's time zone be this device's, for email reminders to
+ * come on time by its clock (docs/design/email.md#什么时候发): as the account has it then, not as the copy
+ * here does, which another device may have changed since. */
+export function zoneHere(session: Zoning) {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  // Whether it was caught up, and so it is.
+  const zoned = () => {
+    if (session.connection !== "online") return false;
+    const prefs = session.store.getView().board.snapshot.prefs;
+    if (prefs && prefs.time_zone !== zone) session.store.commit([{ op: "prefs.set", time_zone: zone }]);
+    return true;
+  };
+  if (zoned()) return;
+  const stop = session.watchConnection(() => {
+    if (zoned()) stop();
+  });
+}
+
 /** Once the account's settings are known, has this device's own go into it where it has none yet, and
  * the accent kept on this device follow the account's; returns how to stop. */
 export function followPrefs({ store, user }: Following): () => void {

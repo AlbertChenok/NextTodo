@@ -177,7 +177,7 @@ function AttachmentSettings() {
   }, []);
   const change = async (to: boolean) => {
     try {
-      const s = await api<ServerSettings>("PUT", "/settings", { compress_images: to } satisfies ServerSettings);
+      const s = await api<ServerSettings>("PUT", "/settings", { compress_images: to } satisfies Pick<ServerSettings, "compress_images">);
       keepServerSettings(s);
       setOn(s.compress_images);
     } catch (e) {

@@ -29,5 +29,5 @@ workspace = true
 
 [dev-dependencies]
 # The app's server in local mode, with its port for agents, for the command line to reach.
-nexttodo-server = { path = "../server", features = ["agent-port"] }
+nexttodo-server = { path = "../server", default-features = false, features = ["agent-port"] }
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }

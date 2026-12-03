@@ -24,7 +24,9 @@
 | POST | `/auth/pair` | 凭[配对码](local/lan.md#配对)登录：`{code, device}` → `{secret, user}`，同登录；只在本机模式下有。配对码不对、过期或用过时 400 `invalid`（`field` 是 `code`） |
 | POST | `/auth/logout` | 注销当前会话，清除 Cookie；API 令牌调用返回 403 |
 | GET | `/me` | 当前用户 |
-| PATCH | `/me` | 改显示名：`{display_name}` → 用户 |
+| PATCH | `/me` | 改显示名 `{display_name}`，或开关[邮件提醒](design/email.md#用户的设置) `{email_reminders}`（要先验证过邮箱，否则 400）→ 用户。用户带着 `email`（验证过的邮箱，没有是 `null`）和 `email_reminders` |
+| POST | `/me/email` | 往 `{address}` 发验证码 → 204；1 分钟内发过或 24 小时内发满 10 次时 429，发不出去时 502，服务器没配发信邮箱时 404。只能用会话 |
+| POST | `/me/email/verify` | `{code}`：验证码对了，邮箱换成发验证码的那个地址，打开邮件提醒 → 用户；不对、过期或输错 5 次时 400（`field` 是 `code`）。只能用会话 |
 | POST | `/auth/password` | 改密码：`{old_password, new_password}`；只能用会话，成功后注销这个用户的其他会话 |
 | POST | `/auth/verify` | 核对密码：`{password}`，对了返回 204，不对返回 400；只能用会话。[隐私锁](design.md#隐私锁)用账号密码解锁时用 |
 | GET | `/tokens` | 当前用户的会话、API 令牌和[日历订阅](design/ical.md)的链接（不含明文），`kind` 分别是 `session`、`api`、`calendar`。令牌、邀请码和升级只能用会话管理，API 令牌调用返回 403 |
@@ -43,7 +45,7 @@
 | GET | `/files/{id}` | 下载附件的文件 |
 | GET | `/export` | 这个用户自己的数据，打成[备份](local/backup.md#备份)的 tar，`?today=YYYY-MM-DD` 是文件名里的日期；见[导出](local/backup.md#导出)。本机模式没有 |
 | POST | `/import` | 把上传了的备份加进这个账号：`{id, database, files}` → `{tasks, folders, batch}`，加了几个事项、几个文件夹，和批次序号。`id` 是客户端生成的改动 ID，重发不会导入两次，撤销也用它。见[导入](local/backup.md#导入)；只读令牌返回 403，本机模式没有 |
-| GET | `/settings` | 服务器的设置：`{compress_images}`，是否在上传前[压缩图片](design/attachments.md) |
+| GET | `/settings` | 服务器的设置：`{compress_images, mail}`，是否在上传前[压缩图片](design/attachments.md)，能不能发[邮件提醒](design/email.md) |
 | PUT | `/settings` | 管理员改服务器的设置，本机模式下是本机用户：`{compress_images}` → 设置；只能用会话 |
 | GET | `/calendar/<secret>.ics` | 不用登录，凭路径里的密钥：[日历订阅](design/ical.md)的 iCalendar 文件；密钥不对或已停用时 401 |
 | GET | `/tools` | 工具列表，见 [agent 接入](agent.md#工具接口) |
@@ -71,6 +73,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `keep_done` | 0–20 | 0 |
 | `add_to` | `{folder}`：快速添加固定放进的文件夹，`folder` 为 `null` 是根目录 | 不固定，用上次选的 |
 | `calendar_only_mine` | 共享的文件夹的 ID：日历、日程等小组件和 `agenda` 里只列这些文件夹里我的事项，见[共享](design/sharing.md)；退出了或停止共享的留着也不碍事 | `[]`，都列出别人的事项 |
+| `time_zone` | 最后打开的设备的时区，IANA 名（如 `Asia/Shanghai`），用来按时发[邮件提醒](design/email.md#什么时候发)；设备打开时和这里不同就写 | 没有 |
 | `tidy_prompts` | “AI 整理事项”的[快捷指令](ai.md#整理文件夹) `[{name, text}]`，按显示的顺序，最多 50 条；`name` 不超过 20 字，`text` 不能为空；`[]` 是一条不留 | 自带的“整理标题和描述” |
 
 ## 共享
@@ -213,6 +216,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | 409 | `has_data` | 开启借网盘同步时，网盘的这个文件夹里已有数据 |
 | 409 | `files_not_here` | 停止借网盘同步时，在用的附件有文件还没能从网盘下载下来 |
 | 413 | `too_large` | 上传的文件超过 20 MB |
+| 429 | `too_many` | 发[邮件提醒](design/email.md#用户的设置)的验证码太频繁：1 分钟内发过，或 24 小时内发满 10 次 |
+| 502 | `upstream` | 外部的服务出错：取 AI 整理的模型列表时模型接口出错，发验证码时发信服务器出错 |
 | 410 | `resync` | `since` 早于保留期，或者服务端恢复过快照，需要重新下载 `/snapshot` |
 | 503 | `unavailable` | 本机模式借网盘同步时连不上网盘：改动还没发出，没有生效，见[排定先后](local/drive.md#排定先后)；开启时连不上网盘 |
 | 503 | `outcome_unknown` | 本机模式借网盘同步时，改动已经发出，网盘没有及时回应，可能已经生效；`details.mutation_id` 是改动 ID，用它原样重发不会重复生效，见[重试](agent.md#重试)；保存 AI 整理的说明没有改动 ID，再保存一次即可 |

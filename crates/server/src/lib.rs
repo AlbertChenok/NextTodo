@@ -14,6 +14,8 @@ pub mod ical;
 #[cfg(feature = "lan")]
 pub mod lan;
 pub mod local;
+#[cfg(feature = "mail")]
+pub mod mail;
 pub mod mcp;
 pub mod mutate;
 pub mod pairing;
@@ -84,6 +86,9 @@ pub struct AppState {
     pub setup: Option<Arc<str>>,
     /// In local mode, the code other devices sign in with (docs/local/lan.md#配对).
     pub pairing: Arc<pairing::Pairing>,
+    /// Where email reminders come from, should the server send them (docs/design/email.md).
+    #[cfg(feature = "mail")]
+    pub mail: Option<Arc<mail::Mail>>,
 }
 
 impl AppState {
@@ -100,6 +105,8 @@ impl AppState {
             drive: Arc::default(),
             setup: None,
             pairing: Arc::default(),
+            #[cfg(feature = "mail")]
+            mail: None,
         }
     }
 
@@ -113,6 +120,15 @@ impl AppState {
 
     pub fn with_upgrade(self, upgrade: Arc<upgrade::Upgrade>) -> Self {
         AppState { upgrade: Some(upgrade), ..self }
+    }
+
+    /// Whether the server sends email reminders.
+    pub fn mails(&self) -> bool {
+        #[cfg(feature = "mail")]
+        let mails = self.mail.is_some();
+        #[cfg(not(feature = "mail"))]
+        let mails = false;
+        mails
     }
 }
 
@@ -180,8 +196,10 @@ pub fn app(state: AppState) -> Router {
         .route("/ai/notes", get(ai::notes::get_notes).put(ai::notes::put_note))
         .route("/ai/usage", get(ai::usage::get_usage))
         .route("/local/sync", get(drive::setup::get).put(drive::setup::put).delete(drive::setup::delete))
-        .route("/local/sync/now", post(drive::setup::sync_now))
-        .fallback(|| async { ApiError::not_found("接口不存在") });
+        .route("/local/sync/now", post(drive::setup::sync_now));
+    #[cfg(feature = "mail")]
+    let api = api.route("/me/email", post(mail::send_code)).route("/me/email/verify", post(mail::verify));
+    let api = api.fallback(|| async { ApiError::not_found("接口不存在") });
     let mcp = Router::new()
         .route_service("/mcp", mcp::service(state.clone()))
         .route_layer(middleware::from_fn_with_state(state.clone(), mcp::authenticate));

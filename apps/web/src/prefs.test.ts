@@ -1,11 +1,12 @@
 import { beforeEach, expect, test } from "vitest";
 import type { Prefs } from "./api/types/Prefs";
 import type { User } from "./api/types/User";
-import { followPrefs, prefsOf } from "./prefs";
+import { followPrefs, prefsOf, zoneHere } from "./prefs";
+import type { Connection } from "./sync/socket";
 import { Store } from "./sync/store";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
-const user: User = { id: ME, username: "me", display_name: "我", is_admin: false, local: false };
+const user: User = { id: ME, username: "me", display_name: "我", is_admin: false, local: false, email: null, email_reminders: false };
 
 /** A window following the settings, its copy having the account's or, `undefined`, not knowing them. */
 function following(prefs: Prefs | undefined) {
@@ -61,4 +62,30 @@ test("the accent kept on this device follows the account's; a colour being dragg
   expect(localStorage.getItem("nexttodo.accent")).toBe("#123456");
   store.commit([{ op: "prefs.set", accent: null }]);
   expect(localStorage.getItem("nexttodo.accent")).toBeNull();
+});
+
+test("the account's time zone becomes this device's once caught up with the server, as the account has it then, once", () => {
+  localStorage.setItem("nexttodo.prefsMoved", "1");
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  // The copy here has this device's, but another device opened since.
+  const { store, made, known } = following({ time_zone: here });
+  const watchers = new Set<() => void>();
+  const session = { store, connection: "connecting" as Connection, watchConnection: (w: () => void) => (watchers.add(w), () => watchers.delete(w)) };
+  const connect = (c: Connection) => {
+    session.connection = c;
+    for (const w of watchers) w();
+  };
+  zoneHere(session);
+  known({ time_zone: "Test/Elsewhere" });
+  expect(made()).toEqual([]);
+  connect("online");
+  expect(made()).toEqual([{ op: "prefs.set", time_zone: here }]);
+  // Another device opened since has the last word, until this one opens again.
+  store.commit([{ op: "prefs.set", time_zone: "Test/Elsewhere" }]);
+  connect("offline");
+  connect("online");
+  expect(made()).toEqual([
+    { op: "prefs.set", time_zone: here },
+    { op: "prefs.set", time_zone: "Test/Elsewhere" },
+  ]);
 });

@@ -5,6 +5,7 @@ import type { DefaultReminders } from "./DefaultReminders";
 import type { FolderId } from "./FolderId";
 import type { KeepDone } from "./KeepDone";
 import type { TidyPrompts } from "./TidyPrompts";
+import type { TimeZone } from "./TimeZone";
 
 /**
  * What the user has set: anything not set is the app's default.
@@ -42,4 +43,8 @@ calendar_only_mine?: Array<FolderId>,
 /**
  * The requests a tidying can be started with, picked by name (docs/ai.md#整理文件夹).
  */
-tidy_prompts?: TidyPrompts, };
+tidy_prompts?: TidyPrompts, 
+/**
+ * Where the device last opened is, for email reminders to come on time (docs/design/email.md#什么时候发).
+ */
+time_zone?: TimeZone, };

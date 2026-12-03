@@ -1,15 +1,21 @@
 // The settings of reminders every device has (docs/ui/settings.md): the reminders a task gets as it is given
 // a due date, and in the apps, which remind, whether reminders hide what they are of, and the daily
-// digest.
+// digest; email reminders where the server sends them.
 
-import { useSetPrefs, useView } from "../session";
-import { type ReactNode, useState } from "react";
+import { useSession, useSetPrefs, useView } from "../session";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import type { EmailAddress } from "../api/types/EmailAddress";
+import type { EmailCode } from "../api/types/EmailCode";
+import type { Profile } from "../api/types/Profile";
 import type { Remind } from "../api/types/Remind";
-import { app } from "../api/http";
+import type { User } from "../api/types/User";
+import { ApiError, api, app } from "../api/http";
+import { fetchServerSettings, serverSettings } from "../attach";
 import { DAY_REMINDERS, MAX_REMINDERS, REMINDERS, inOrder, remindLabel, remindersLabel } from "../domain/dates";
+import { zoneHere } from "../prefs";
 import { setDailyDigest, setHideReminders, setRemindNotes, defaultReminders, useDailyDigest, useHideReminders, useRemindNotes } from "../remind-settings";
-import { MultiSelect, Switch } from "../ui/controls";
-import { Modal, useFeedback } from "../ui/feedback";
+import { Action, MultiSelect, Switch } from "../ui/controls";
+import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { TimeRow } from "./due";
 import { useRemindBefore, useRemindOn } from "./remind";
 
@@ -72,6 +78,11 @@ export function RemindSettings() {
   const hidden = useHideReminders();
   const notes = useRemindNotes();
   const digest = useDailyDigest();
+  // As last fetched, then as the server has it.
+  const [mails, setMails] = useState(() => serverSettings().mail);
+  useEffect(() => {
+    void fetchServerSettings().then(() => setMails(serverSettings().mail));
+  }, []);
   return (
     <>
       <div className="group settings">
@@ -111,6 +122,142 @@ export function RemindSettings() {
           </div>
         </>
       )}
+      {mails && <EmailReminders />}
     </>
+  );
+}
+
+/** Email reminders (docs/design/email.md#用户的设置): on only with an address verified, which is asked for
+ * first; the account's, as the server has it. */
+function EmailReminders() {
+  const session = useSession();
+  const [user, setUser] = useState(session.user);
+  const [verifying, setVerifying] = useState(false);
+  const { snack } = useFeedback();
+  useEffect(() => {
+    void session.check().then(() => setUser(session.user));
+  }, [session]);
+  const changed = (u: User) => {
+    session.setUser(u);
+    setUser(u);
+  };
+  const turn = async (on: boolean) => {
+    if (on && !user.email) return setVerifying(true);
+    try {
+      if (on) zoneHere(session);
+      changed(await api<User>("PATCH", "/me", { email_reminders: on } satisfies Profile));
+    } catch (e) {
+      snack(forUser(on ? "打开邮件提醒" : "关闭邮件提醒", e));
+    }
+  };
+  return (
+    <>
+      <div className="group settings">
+        <Switch label="邮件提醒" sub="到点时同时发送邮件，用于收不到通知的设备" on={user.email_reminders} onChange={(on) => void turn(on)} />
+        {user.email_reminders && <Action label="邮箱" value={user.email ?? ""} onClick={() => setVerifying(true)} />}
+      </div>
+      {verifying && (
+        <VerifyEmail
+          address={user.email ?? ""}
+          onClose={() => setVerifying(false)}
+          onVerified={(u) => {
+            zoneHere(session);
+            changed(u);
+            setVerifying(false);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+/** Takes an address for email reminders, once the code sent to it is entered; the one before stays until then. */
+function VerifyEmail({ address: before, onClose, onVerified }: { address: string; onClose(): void; onVerified(u: User): void }) {
+  const [address, setAddress] = useState(before);
+  const [code, setCode] = useState("");
+  // Where the code went.
+  const [sent, setSent] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ message: string; field?: string } | null>(null);
+  const send = async () => {
+    const to = address.trim();
+    if (!to) return setError({ message: "请填写邮箱", field: "address" });
+    setBusy(true);
+    try {
+      await api("POST", "/me/email", { address: to } satisfies EmailAddress);
+      setSent(to);
+      setError(null);
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      setError({ message: e.message, field: e.field ?? "address" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const verify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!code.trim()) return setError({ message: "请填写验证码", field: "code" });
+    setBusy(true);
+    try {
+      onVerified(await api<User>("POST", "/me/email/verify", { code: code.trim() } satisfies EmailCode));
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      setError({ message: e.message, field: e.field });
+      setBusy(false);
+    }
+  };
+  const wrong = (field: string) => error?.field === field;
+  const form = useId();
+  return (
+    <Modal
+      title="验证邮箱"
+      onClose={onClose}
+      footer={
+        <>
+          {error && (
+            <p className="form-error" role="alert">
+              {error.message}
+            </p>
+          )}
+          <button type="button" className="text-btn" onClick={onClose}>
+            取消
+          </button>
+          <button type="button" className="tonal-btn" onClick={() => void send()} disabled={busy}>
+            {sent ? "重新发送" : "发送验证码"}
+          </button>
+          <button className="filled-btn" form={form} disabled={busy || !sent}>
+            验证
+          </button>
+        </>
+      }
+    >
+      <form id={form} onSubmit={verify}>
+        <label className={`field${wrong("address") ? " error" : ""}`}>
+          邮箱
+          <input
+            type="email"
+            autoComplete="email"
+            autoFocus
+            value={address}
+            onChange={(e) => (setAddress(e.target.value), setError(null))}
+            aria-invalid={wrong("address")}
+          />
+        </label>
+        <label className={`field${wrong("code") ? " error" : ""}`}>
+          <span>
+            验证码 <span className="hint">{sent ? `已发送至 ${sent}，10 分钟内有效` : "6 位数字"}</span>
+          </span>
+          <input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={code}
+            onChange={(e) => (setCode(e.target.value), setError(null))}
+            aria-invalid={wrong("code")}
+          />
+        </label>
+      </form>
+      <p className="group-note">提醒邮件含事项的标题、时间和文件夹，会经过服务器的发信邮箱和所用邮箱的服务商。</p>
+    </Modal>
   );
 }

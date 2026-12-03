@@ -416,6 +416,25 @@ impl<'a> Board<'a> {
 
     /// `/` for the root, otherwise `/工作/网站改版`; `@alice/装修/水电` in a folder Alice shares.
     pub fn path(&self, f: Option<FolderId>) -> String {
+        let names = self.names(f);
+        match self.share(f).filter(|sh| sh.owner != self.me) {
+            Some(sh) => format!("@{}/{}", self.person(&sh.owner).map_or(sh.owner.as_str(), |p| p.username.as_str()), names.join("/")),
+            None => format!("/{}", names.join("/")),
+        }
+    }
+
+    /// Where a folder is, as people read it: `学习 / 毕业论文`, or `Alice 的装修 / 水电` in a folder Alice
+    /// shares, as the web app has it.
+    pub fn place(&self, f: FolderId) -> String {
+        let names = self.names(Some(f)).join(" / ");
+        match self.share(Some(f)).filter(|sh| sh.owner != self.me) {
+            Some(sh) => format!("{} 的{names}", self.person(&sh.owner).map_or(sh.owner.as_str(), |p| p.display_name.as_str())),
+            None => names,
+        }
+    }
+
+    /// The names of the folders down to `f`, from the top.
+    fn names(&self, f: Option<FolderId>) -> Vec<&'a str> {
         let mut names = Vec::new();
         let mut cur = f;
         while let Some(id) = cur {
@@ -424,10 +443,7 @@ impl<'a> Board<'a> {
             cur = folder.parent_id;
         }
         names.reverse();
-        match self.share(f).filter(|sh| sh.owner != self.me) {
-            Some(sh) => format!("@{}/{}", self.person(&sh.owner).map_or(sh.owner.as_str(), |p| p.username.as_str()), names.join("/")),
-            None => format!("/{}", names.join("/")),
-        }
+        names
     }
 
     /// The folder at a path such as `/工作/网站改版` (the leading `/` is optional) or `@alice/装修`.

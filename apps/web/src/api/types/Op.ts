@@ -28,6 +28,7 @@ import type { SortKey } from "./SortKey";
 import type { TaskId } from "./TaskId";
 import type { TidyPrompts } from "./TidyPrompts";
 import type { Time } from "./Time";
+import type { TimeZone } from "./TimeZone";
 import type { Title } from "./Title";
 
 export type Op = { "op": "folder.create", id: FolderId, name: Name, parent_id?: FolderId, sort_key?: SortKey, color?: FolderColor, icon?: FolderIcon, } | { "op": "folder.update", id: FolderId, name?: Name, 
@@ -128,7 +129,7 @@ if_updated_at?: number, } | { "op": "share.add", folder_id: FolderId, username: 
 /**
  * Edit when not given.
  */
-role?: Role, } | { "op": "share.remove", folder_id: FolderId, user_id: string, } | { "op": "share.role", folder_id: FolderId, user_id: string, role: Role, } | { "op": "prefs.set", reminders?: DefaultReminders | null, accent?: Accent | null, time_grid?: boolean | null, holidays?: boolean | null, task_colors?: boolean | null, keep_done?: KeepDone | null, add_to?: AddTo | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: TidyPrompts | null, 
+role?: Role, } | { "op": "share.remove", folder_id: FolderId, user_id: string, } | { "op": "share.role", folder_id: FolderId, user_id: string, role: Role, } | { "op": "prefs.set", reminders?: DefaultReminders | null, accent?: Accent | null, time_grid?: boolean | null, holidays?: boolean | null, task_colors?: boolean | null, keep_done?: KeepDone | null, add_to?: AddTo | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: TidyPrompts | null, time_zone?: TimeZone | null, 
 /**
  * Only those not set yet: a device's own settings going into the account
  * (docs/ui/settings.md#跟着账号的设置).

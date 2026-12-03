@@ -8,7 +8,15 @@ publish.workspace = true
 [lib]
 doctest = false
 
+[[bin]]
+name = "nexttodo-server"
+path = "src/main.rs"
+required-features = ["mail"]
+
 [features]
+default = ["mail"]
+# Email reminders (src/mail.rs), only on a server: the apps' own servers have none.
+mail = ["dep:jiff", "dep:lettre"]
 # Local mode's HTTPS port for agents, on the desktop (src/agent_port.rs).
 agent-port = ["dep:hyper-util", "dep:rcgen", "dep:tokio-rustls"]
 # Local mode's port for other devices, on the desktop (src/lan.rs).
@@ -28,6 +36,10 @@ hmac = "0.13.0"
 http-body-util = "0.1.5"
 mime_guess = "2.0.5"
 hyper-util = { version = "0.1.21", features = ["server-auto", "tokio", "service"], optional = true }
+# With its own time zone database: the image has none.
+jiff = { version = "1.1.0", default-features = false, features = ["std", "tzdb-bundle-always"], optional = true }
+# With ring, as tokio-rustls.
+lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "file-transport", "tokio1-rustls", "ring", "webpki-roots"], optional = true }
 nexttodo-core = { path = "../core", features = ["sql"] }
 # The listings WebDAV and S3 answer with.
 quick-xml = "0.42.0"

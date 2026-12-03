@@ -20,7 +20,7 @@ netdev = { version = "0.48.1", default-features = false, features = ["gateway"] 
 # Attachments' names as files (src/attachments.rs).
 nexttodo-core = { path = "../../../crates/core" }
 # Local mode: the server, inside the app (src/local.rs).
-nexttodo-server = { path = "../../../crates/server", features = ["agent-port", "lan"] }
+nexttodo-server = { path = "../../../crates/server", default-features = false, features = ["agent-port", "lan"] }
 # Links from the page, in the default browser or mail app.
 open = "5.4.5"
 # The attachment's name, URL-encoded in a header with its file (src/attachments.rs).

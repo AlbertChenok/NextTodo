@@ -604,5 +604,71 @@
         "done": { "2026-11-20": ["donebob*"] }
       }
     }
+  },
+  {
+    "name": "提醒：按截止、开始和指定时间算，同一时刻只算一次，说的是先列的那种；内容是到了什么时候（按提醒那天说）、文件夹和重复事项的完成次数；只提醒我的、没结束的事项",
+    "folders": [
+      { "id": "work", "name": "工作", "key": "a0" },
+      { "id": "weekly", "name": "周报", "parent": "work", "key": "a0" },
+      { "id": "reno", "name": "装修", "key": "a0" },
+      { "id": "plumb", "name": "水电", "parent": "reno", "key": "a0" },
+      { "id": "club", "name": "读书会", "key": "a1" }
+    ],
+    "tasks": [
+      {
+        "id": "report",
+        "folder": "weekly",
+        "key": "a0",
+        "start": "2026-11-14",
+        "start_time": "17:30",
+        "start_reminders": [{ "days": 1, "time": "09:00" }, { "before": 0 }],
+        "due": { "date": "2026-11-14", "time": "18:00", "reminders": [{ "days": 2, "time": "18:00" }, { "before": 1440 }, { "before": 30 }, { "before": 0 }] }
+      },
+      {
+        "id": "pay",
+        "key": "a0",
+        "due": { "date": "2026-11-16", "reminders": [{ "days": 4, "time": "20:00" }, { "days": 0, "time": "09:00" }] },
+        "remind_at": [{ "date": "2026-11-15", "time": "10:00" }, { "date": "2026-11-17", "time": "10:00" }]
+      },
+      { "id": "ping", "key": "a1", "remind_at": [{ "date": "2026-11-13", "time": "08:00" }] },
+      { "id": "call", "folder": "work", "key": "a0", "remind_at": [{ "date": "2026-11-20", "time": "15:00" }] },
+      {
+        "id": "run",
+        "key": "a2",
+        "due": { "date": "2026-11-19", "time": "07:00", "reminders": [{ "before": 10 }], "repeat": { "every": 1, "unit": "day", "from": "due" } },
+        "completions": { "count": 3, "last": "2026-11-18" }
+      },
+      { "id": "trip", "key": "a3", "start": "2026-11-21", "start_reminders": [{ "days": 1, "time": "20:00" }, { "days": 0, "time": "08:00" }] },
+      { "id": "fix", "folder": "plumb", "key": "a0", "due": { "date": "2027-01-05", "reminders": [{ "days": 7, "time": "09:00" }] } },
+      { "id": "forbob", "folder": "plumb", "key": "a1", "assignees": ["bob"], "due": { "date": "2026-11-13", "reminders": [{ "days": 0, "time": "09:00" }] } },
+      { "id": "read", "folder": "club", "key": "a0", "due": { "date": "2026-11-13", "reminders": [{ "days": 0, "time": "09:00" }] } },
+      { "id": "done", "key": "a4", "done_at": 1, "due": { "date": "2026-11-13", "reminders": [{ "days": 0, "time": "09:00" }] } }
+    ],
+    "deps": [],
+    "shares": [
+      { "folder": "reno", "owner": "alice", "members": ["me", "bob"] },
+      { "folder": "club", "owner": "alice", "members": ["me"], "viewers": ["me"] }
+    ],
+    "expect": {
+      "next": ["pay", "run", "fix", "ping", "call"],
+      "next_start": "2026-11-14 17:30",
+      "reminders": [
+        ["report", "2026-11-12 18:00", "周六 18:00 截止 · 工作 / 周报"],
+        ["pay", "2026-11-12 20:00", "11月16日截止"],
+        ["ping", "2026-11-13 08:00", ""],
+        ["report", "2026-11-13 09:00", "明天 17:30 开始 · 工作 / 周报"],
+        ["report", "2026-11-13 18:00", "明天 18:00 截止 · 工作 / 周报"],
+        ["report", "2026-11-14 17:30", "今天 18:00 截止 · 工作 / 周报"],
+        ["report", "2026-11-14 18:00", "今天 18:00 截止 · 工作 / 周报"],
+        ["pay", "2026-11-15 10:00", "明天截止"],
+        ["pay", "2026-11-16 09:00", "今天截止"],
+        ["pay", "2026-11-17 10:00", "昨天截止"],
+        ["run", "2026-11-19 06:50", "今天 07:00 截止 · 已完成 3 次"],
+        ["call", "2026-11-20 15:00", "工作"],
+        ["trip", "2026-11-20 20:00", "明天开始"],
+        ["trip", "2026-11-21 08:00", "今天开始"],
+        ["fix", "2026-12-29 09:00", "2027年1月5日截止 · alice 的装修 / 水电"]
+      ]
+    }
   }
 ]

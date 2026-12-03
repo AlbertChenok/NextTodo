@@ -5,4 +5,9 @@ export type User = { id: string, username: string, display_name: string, is_admi
  * The user of an app in local mode (docs/local.md#本机用户), also on the devices that connect
  * to it (docs/local/lan.md): no password, and the backups are the app's.
  */
-local: boolean, };
+local: boolean, 
+/**
+ * The address the user verified for email reminders, and whether they are on
+ * (docs/design/email.md#用户的设置).
+ */
+email: string | null, email_reminders: boolean, };

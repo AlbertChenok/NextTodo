@@ -543,6 +543,7 @@ class Applier {
           add_to: to(was.add_to, op.add_to),
           calendar_only_mine: to(was.calendar_only_mine, op.calendar_only_mine),
           tidy_prompts: to(was.tidy_prompts, op.tidy_prompts),
+          time_zone: to(was.time_zone, op.time_zone),
         };
         if (!same(was, prefs)) this.push({ kind: "prefs", before: was, after: prefs });
         return;

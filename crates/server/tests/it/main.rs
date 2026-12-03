@@ -9,6 +9,8 @@ mod apply;
 mod attachments;
 mod ical;
 mod local;
+#[cfg(feature = "mail")]
+mod mail;
 mod share;
 mod snapshot;
 mod sync;

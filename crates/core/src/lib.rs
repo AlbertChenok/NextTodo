@@ -9,5 +9,6 @@ pub mod holidays;
 pub mod lunar;
 pub mod model;
 pub mod ops;
+pub mod reminders;
 pub mod repeat;
 pub mod sort_key;

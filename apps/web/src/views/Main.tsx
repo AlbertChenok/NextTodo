@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { useLocalRunner } from "../ai";
 import { useLocation, useSearchParams } from "wouter";
 import { app } from "../api/http";
-import { fetchServerSettings } from "../attach";
+import { fetchServerSettings, serverSettings } from "../attach";
 import type { LogEntry } from "../api/types/LogEntry";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
@@ -17,7 +17,7 @@ import { type Session, SessionContext, useSession, useUndo } from "../session";
 import { forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Root } from "../ui/Root";
-import { followPrefs } from "../prefs";
+import { followPrefs, zoneHere } from "../prefs";
 import { SERVER_EVERY_MS, checkServer, useServerVersions } from "../server-update";
 import { EVERY_MS, check, install, newer, restart, usePending } from "../updates";
 import { BatchProvider } from "./batch";
@@ -112,7 +112,10 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   });
   useEffect(() => {
     void session.check();
-    void fetchServerSettings();
+    // As the app opens, where the server sends email reminders: as it says now, or offline, as it said last.
+    void fetchServerSettings().then(() => {
+      if (serverSettings().mail) zoneHere(session);
+    });
   }, [session]);
   return null;
 }

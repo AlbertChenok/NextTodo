@@ -49,6 +49,10 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub tidy_prompts: Option<TidyPrompts>,
+    /// Where the device last opened is, for email reminders to come on time (docs/design/email.md#什么时候发).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub time_zone: Option<TimeZone>,
 }
 
 impl Prefs {
@@ -127,6 +131,17 @@ pub struct AddTo {
     pub folder: Option<FolderId>,
 }
 
+text_type!(
+    /// A time zone's name in the IANA database, such as `Asia/Shanghai`, as devices give it.
+    TimeZone,
+    |s| {
+        if !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"/_+-".contains(&b)) {
+            Ok(s)
+        } else {
+            Err(format!("时区“{s}”不是 IANA 时区名"))
+        }
+    }
+);
 text_type!(
     /// A quick instruction's name, on its chip.
     PromptName,
