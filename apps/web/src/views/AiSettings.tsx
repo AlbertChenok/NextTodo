@@ -22,7 +22,7 @@ import { checkConfigName } from "../domain/text";
 import { inLocalMode } from "../local";
 import { useSession } from "../session";
 import { useBack } from "../ui/back";
-import { Seg, Select } from "../ui/controls";
+import { Password, Seg, Select } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
@@ -431,7 +431,7 @@ function ConfigEditor({
         <span>
           API 密钥 <span className="hint">{keyHint}</span>
         </span>
-        <input type="password" autoComplete="off" value={form.api_key} onChange={(e) => set({ api_key: e.target.value })} />
+        <Password autoComplete="off" value={form.api_key} onChange={(e) => set({ api_key: e.target.value })} />
       </label>
       <div className="field">
         <span>

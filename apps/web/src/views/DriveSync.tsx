@@ -9,7 +9,7 @@ import type { DriveSync } from "../api/types/DriveSync";
 import { ago } from "../domain/dates";
 import * as local from "../local";
 import { useSession } from "../session";
-import { Seg } from "../ui/controls";
+import { Password, Seg } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
@@ -108,15 +108,19 @@ export function syncLine(sync: DriveSync, now: Date): string {
   return `借网盘同步到 ${where(sync.drive)}，${synced_at === null ? "尚未同步" : `${ago(synced_at, now)}同步`}`;
 }
 
-/** Turning syncing on, or how it goes and stopping it while it is on. */
+/** Turning syncing on, or how it goes, changing how to reach the drive and stopping it while it is on. */
 export function DriveSyncDialog({ onClose }: { onClose(): void }) {
   const [sync, load] = useDriveSync(true);
+  const [editing, setEditing] = useState(false);
   if (!sync) return null;
+  const back = () => setEditing(false);
   // Each a panel of its own, its buttons in the footer.
-  return sync.drive ? <Syncing sync={sync} onStopped={() => void load()} onClose={onClose} /> : <TurnOn stopped={sync.stopped} onDone={onClose} />;
+  if (!sync.drive) return <DriveForm stopped={sync.stopped} onCancel={onClose} onDone={onClose} />;
+  if (editing) return <DriveForm shown={sync.drive} onCancel={back} onDone={() => (back(), void load())} />;
+  return <Syncing sync={sync} onEdit={() => setEditing(true)} onStopped={() => void load()} onClose={onClose} />;
 }
 
-function Syncing({ sync, onStopped, onClose }: { sync: DriveSync; onStopped(): void; onClose(): void }) {
+function Syncing({ sync, onEdit, onStopped, onClose }: { sync: DriveSync; onEdit(): void; onStopped(): void; onClose(): void }) {
   const { confirm, snack } = useFeedback();
   const [busy, setBusy] = useState(false);
   const stop = async () => {
@@ -137,9 +141,14 @@ function Syncing({ sync, onStopped, onClose }: { sync: DriveSync; onStopped(): v
       title="借网盘同步"
       onClose={onClose}
       footer={
-        <button className="text-btn danger-text" onClick={stop} disabled={busy}>
-          {busy ? "正在停止…" : "停止同步"}
-        </button>
+        <>
+          <button className="text-btn danger-text" onClick={stop} disabled={busy}>
+            {busy ? "正在停止…" : "停止同步"}
+          </button>
+          <button className="text-btn" onClick={onEdit} disabled={busy || sync.status?.enabling}>
+            修改
+          </button>
+        </>
       }
     >
       <p className={sync.status?.problem ? "form-error" : "empty"}>{syncLine(sync, new Date())}</p>
@@ -151,13 +160,19 @@ type Kind = DriveConfig["kind"];
 
 const JIANGUOYUN = "https://dav.jianguoyun.com/dav/";
 
-function TurnOn({ stopped, onDone }: { stopped: string | null; onDone(): void }) {
+/** The drive's settings: to turn syncing on with, or, `shown` those it has, to reach it with from now on,
+ * its password or key given again. */
+function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveConfigView; stopped?: string | null; onCancel(): void; onDone(): void }) {
   const session = useSession();
   const { confirm, snack } = useFeedback();
-  const [kind, setKind] = useState<Kind>("webdav");
-  const [dav, setDav] = useState({ url: JIANGUOYUN, user: "", password: "" });
-  const [s3, setS3] = useState({ endpoint: "", region: "", bucket: "", access_key: "", secret_key: "", path_style: false });
-  const [folder, setFolder] = useState("NextTodo");
+  const [kind, setKind] = useState<Kind>(shown?.kind ?? "webdav");
+  const [dav, setDav] = useState(shown?.kind === "webdav" ? { url: shown.url, user: shown.user, password: "" } : { url: JIANGUOYUN, user: "", password: "" });
+  const [s3, setS3] = useState(
+    shown?.kind === "s3"
+      ? { endpoint: shown.endpoint, region: shown.region, bucket: shown.bucket, access_key: shown.access_key, secret_key: "", path_style: shown.path_style }
+      : { endpoint: "", region: "", bucket: "", access_key: "", secret_key: "", path_style: false },
+  );
+  const [folder, setFolder] = useState(shown?.folder ?? "NextTodo");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; field?: string } | null>(stopped ? { message: `同步已停止：${stopped}` } : null);
   const submit = async (e: React.FormEvent) => {
@@ -166,6 +181,11 @@ function TurnOn({ stopped, onDone }: { stopped: string | null; onDone(): void })
     setBusy(true);
     setError(null);
     try {
+      if (shown) {
+        await local.changeDrive(config);
+        snack("已保存，照常同步");
+        return onDone();
+      }
       const replace = (body: string) => confirm({ title: "用网盘里的数据替换这台设备上的全部数据？", body, ok: "替换", danger: true });
       if (await local.syncThrough(config, replace, session)) {
         snack("已开启借网盘同步");
@@ -183,22 +203,25 @@ function TurnOn({ stopped, onDone }: { stopped: string | null; onDone(): void })
       <span>
         {label} {hint && <span className="hint">{hint}</span>}
       </span>
-      <input
-        type={secret ? "password" : "text"}
-        autoComplete="off"
-        autoCapitalize="off"
-        spellCheck={false}
-        value={value}
-        onChange={(e) => (set(e.target.value), setError(null))}
-        aria-invalid={error?.field === name}
-      />
+      {secret ? (
+        <Password autoComplete="off" value={value} onChange={(e) => (set(e.target.value), setError(null))} aria-invalid={error?.field === name} />
+      ) : (
+        <input
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          value={value}
+          onChange={(e) => (set(e.target.value), setError(null))}
+          aria-invalid={error?.field === name}
+        />
+      )}
     </label>
   );
   const form = useId();
   return (
     <Modal
       title="借网盘同步"
-      onClose={onDone}
+      onClose={onCancel}
       footer={
         <>
           {error && (
@@ -206,18 +229,25 @@ function TurnOn({ stopped, onDone }: { stopped: string | null; onDone(): void })
               {error.message}
             </p>
           )}
-          <button type="button" className="text-btn" onClick={onDone}>
+          <button type="button" className="text-btn" onClick={onCancel}>
             取消
           </button>
           <button className="filled-btn" form={form} disabled={busy}>
-            {busy ? "正在连接网盘…" : "开启"}
+            {busy ? "正在连接网盘…" : shown ? "保存" : "开启"}
           </button>
         </>
       }
     >
       <form id={form} onSubmit={submit}>
         <p className="empty">
-          几台设备的本机模式通过网盘同步，无需服务器，改动几十秒内同步到其他设备。<Help to="local#drive">如何设置</Help>
+          {shown ? (
+            "网盘的密码、密钥或地址换了时在这里改，同步照常进行。密码和 Secret Access Key 要重新填写。"
+          ) : (
+            <>
+              几台设备的本机模式通过网盘同步，无需服务器，改动几十秒内同步到其他设备。先在数据最全的设备上开启，其他设备开启时换成网盘里的数据。
+              <Help to="local#drive">如何设置</Help>
+            </>
+          )}
         </p>
         <div style={{ margin: "0 16px 14px" }}>
           <Seg<Kind>
@@ -259,7 +289,7 @@ function TurnOn({ stopped, onDone }: { stopped: string | null; onDone(): void })
             </div>
           </>
         )}
-        {field("folder", "文件夹", folder, setFolder, "不存在就新建")}
+        {field("folder", "文件夹", folder, setFolder, shown ? undefined : "不存在就新建")}
       </form>
     </Modal>
   );

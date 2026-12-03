@@ -1070,6 +1070,42 @@ async fn a_device_stops_syncing_before_it_writes_into_a_folder_made_anew() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_drive_reached_another_way_is_synced_through_only_as_the_same_folder() {
+    let (store, devices) = devices(1).await;
+    let a = &devices[0];
+    // Another folder is turned down, and nothing is written there.
+    let other = Arc::new(Store::default());
+    assert_eq!(setup::change(&a.st, &a.dir, config(), Arc::new(View::new(other.clone()))).await.unwrap_err().code(), "invalid");
+    assert!(other.paths().is_empty(), "{:?}", other.paths());
+    // What waits as the drive can't be reached the old way goes in the new way, through the same task.
+    a.view.set_offline(true);
+    let waiting = a.change(task("一"), None);
+    setup::change(&a.st, &a.dir, config(), Arc::new(View::new(store.clone()))).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), waiting).await.expect("in through the new way").unwrap();
+    a.made(task("二")).await.unwrap();
+    assert_eq!(log(&store), ["g/log/1.json", "g/log/2.json"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_old_way_answers_after_the_drive_is_reached_another_way_is_asked_again() {
+    let (old, devices) = devices(1).await;
+    let a = &devices[0];
+    // The same folder copied elsewhere, the old way still reaching the copy.
+    let new = Arc::new(Store::default());
+    let (from, to) = (View::new(old.clone()), View::new(new.clone()));
+    for path in old.paths() {
+        to.create(&path, &from.get(&path).unwrap().unwrap()).unwrap();
+    }
+    let gate = a.view.gate_next_write();
+    let waiting = a.change(task("一"), None);
+    arrived(gate.arrived).await;
+    setup::change(&a.st, &a.dir, config(), Arc::new(View::new(new.clone()))).await.unwrap();
+    gate.open.send(()).unwrap();
+    tokio::time::timeout(Duration::from_secs(5), waiting).await.expect("in through the new way").unwrap();
+    assert_eq!(log(&new), ["g/log/1.json"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn stopping_ends_the_sync_task_at_once_and_it_writes_nothing_here_after() {
     let (store, devices) = devices(1).await;
     let d = &devices[0];

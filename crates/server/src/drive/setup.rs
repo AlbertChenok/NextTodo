@@ -91,13 +91,13 @@ pub enum Config {
     },
 }
 
-/// The drive's settings as shown: without the password or key.
+/// The drive's settings as shown: without the password or the secret key.
 #[derive(Serialize, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 #[ts(export, rename = "DriveConfigView")]
 pub enum View {
     Webdav { url: String, user: String, folder: String },
-    S3 { endpoint: String, bucket: String, folder: String },
+    S3 { endpoint: String, region: String, bucket: String, access_key: String, path_style: bool, folder: String },
 }
 
 impl Config {
@@ -132,7 +132,9 @@ impl Config {
     fn view(&self) -> View {
         match self.clone() {
             Config::Webdav { url, user, folder, .. } => View::Webdav { url, user, folder },
-            Config::S3 { endpoint, bucket, folder, .. } => View::S3 { endpoint, bucket, folder },
+            Config::S3 { endpoint, region, bucket, access_key, path_style, folder, .. } => {
+                View::S3 { endpoint, region, bucket, access_key, path_style, folder }
+            }
         }
     }
 
@@ -236,6 +238,57 @@ pub(super) async fn turn_on(st: &AppState, dir: &Path, config: Config, remote: A
     }
 }
 
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export, rename = "DriveChange")]
+pub struct Change {
+    config: Config,
+}
+
+/// Syncs on through the same folder reached another way: with another password, key or address
+/// (docs/local/drive.md#修改账号).
+pub async fn patch(State(st): State<AppState>, auth: Auth, Json(Change { config }): Json<Change>) -> Result<StatusCode, ApiError> {
+    auth.require_device()?;
+    let dir = data_dir(&st)?;
+    let remote = config.remote()?;
+    change(&st, &dir, config, remote).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `patch`, with `remote` the drive `config` is.
+pub(super) async fn change(st: &AppState, dir: &Path, config: Config, remote: Arc<dyn Remote>) -> Result<(), ApiError> {
+    let _setting = st.drive.setting.lock().await;
+    let Some(drive) = st.drive.current().await else {
+        return Err(ApiError::conflict("借网盘同步没有开着"));
+    };
+    // Its generation is in `sync_state` once it is made.
+    if drive.status().enabling {
+        return Err(ApiError::conflict("正在开启同步，开启后再修改"));
+    }
+    let ours: String = st.db.call(|c| Ok(c.query_row("SELECT generation FROM sync_state", [], |r| r.get(0))?)).await?;
+    let probed = remote.clone();
+    // Read before the checks write anything: a folder mistyped is not made.
+    let same = tokio::task::spawn_blocking(move || -> Result<bool, ApiError> {
+        let Some(bytes) = probed.get(POINTER).map_err(failed)? else { return Ok(false) };
+        if Pointer::read(&bytes).map_err(|t| ApiError::invalid(t.message(), None))?.id != ours {
+            return Ok(false);
+        }
+        probe(probed.as_ref()).map(|_| true)
+    })
+    .await
+    .expect("probing panicked")?;
+    if !same {
+        return Err(ApiError::invalid("这个文件夹里不是正在同步的数据，请检查地址和文件夹", Some("folder".into())));
+    }
+    // Stopped by itself meanwhile, its folder taken by another device's data say.
+    if !st.drive.current().await.is_some_and(|d| Arc::ptr_eq(&d, &drive)) {
+        return Err(ApiError::conflict("借网盘同步已经停止"));
+    }
+    config.save(dir)?;
+    drive.reach(remote);
+    Ok(())
+}
+
 #[derive(Deserialize)]
 pub struct Stop {
     /// Stop even when files of attachments in use can't be downloaded now.
@@ -265,7 +318,7 @@ pub async fn delete(State(st): State<AppState>, auth: Auth, query: Result<Query<
             // rounds begun once it syncs again.
             let ended = crate::ai::own_rounds(&st).await?;
             // Syncs on as before, through the same drive.
-            Drive::start(&st, dir.clone(), drive.remote.clone()).await.map_err(internal)?;
+            Drive::start(&st, dir.clone(), drive.remote()).await.map_err(internal)?;
             if let Some(drive) = st.drive.current().await {
                 crate::ai::cut_rounds(&st, &drive, ended, crate::ai::STOPPED);
             }

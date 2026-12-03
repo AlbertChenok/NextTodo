@@ -25,7 +25,7 @@ import {
   usePrivacyLock,
   useWrongTries,
 } from "../lock";
-import { Copyable, Seg, Switch } from "../ui/controls";
+import { Copyable, Password, Seg, Switch } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 
@@ -138,14 +138,27 @@ function Recover({ lock, action, onBack, onRecovered }: { lock: PrivacyLock; act
       {!onBack && <p className="form-error">PIN 已连续错误 {MAX_TRIES} 次，请用恢复码{withPassword && "或账号密码"}{action}</p>}
       <label className={`field${error ? " error" : ""}`}>
         {what}
-        <input
-          key={by}
-          autoFocus
-          {...(by === "code" ? { autoComplete: "off", autoCapitalize: "characters", spellCheck: false } : { type: "password", autoComplete: "current-password" })}
-          value={typed}
-          aria-invalid={!!error}
-          onChange={(e) => (setTyped(e.target.value), setError(""))}
-        />
+        {by === "code" ? (
+          <input
+            key={by}
+            autoFocus
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            value={typed}
+            aria-invalid={!!error}
+            onChange={(e) => (setTyped(e.target.value), setError(""))}
+          />
+        ) : (
+          <Password
+            key={by}
+            autoFocus
+            autoComplete="current-password"
+            value={typed}
+            aria-invalid={!!error}
+            onChange={(e) => (setTyped(e.target.value), setError(""))}
+          />
+        )}
       </label>
       {error && (
         <p className="form-error" role="alert">

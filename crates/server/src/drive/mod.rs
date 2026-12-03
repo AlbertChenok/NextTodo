@@ -151,8 +151,8 @@ pub struct Drive {
     status: Arc<Mutex<Status>>,
     /// The local user.
     user: String,
-    /// To sync through again, should stopping not go through.
-    pub(crate) remote: Arc<dyn Remote>,
+    /// The drive as it is reached now: to sync through again, should stopping not go through.
+    remote: watch::Sender<Arc<dyn Remote>>,
 }
 
 /// How syncing goes, as the settings show it.
@@ -386,7 +386,8 @@ impl Drive {
         let (wake, (stop, stopping)) = (Arc::new(Notify::new()), watch::channel(false));
         let (asked, (told, looked)) = (Arc::new(AtomicU64::new(0)), watch::channel((0, None)));
         let status = Arc::new(Mutex::new(Status { enabling, ..Status::default() }));
-        st.files.set_origin(Some(Arc::new(InDrive { remote: remote.clone(), generation: generation.clone() })));
+        let (remote, reached) = watch::channel(remote);
+        st.files.set_origin(Some(Arc::new(InDrive { remote: remote.subscribe(), generation: generation.clone() })));
         let worker = Worker {
             db: st.db.clone(),
             hub: st.hub.clone(),
@@ -394,7 +395,7 @@ impl Drive {
             files: st.files.clone(),
             syncing: st.drive.clone(),
             dir,
-            remote: remote.clone(),
+            remote: reached,
             user: user.clone(),
             generation,
             applied,
@@ -422,6 +423,16 @@ impl Drive {
         self.stop.send_replace(true);
         // Closed as the task ends.
         self.requests.closed().await;
+    }
+
+    pub(crate) fn remote(&self) -> Arc<dyn Remote> {
+        self.remote.borrow().clone()
+    }
+
+    /// Syncs on through `remote`, the same folder reached another way (docs/local/drive.md#修改账号).
+    pub(crate) fn reach(&self, remote: Arc<dyn Remote>) {
+        self.remote.send_replace(remote);
+        self.wake.notify_one();
     }
 
     pub fn status(&self) -> Status {
@@ -561,12 +572,13 @@ impl From<ApiError> for Trouble {
 
 /// The files of attachments in the drive, for those not here yet.
 struct InDrive {
-    remote: Arc<dyn Remote>,
+    remote: watch::Receiver<Arc<dyn Remote>>,
     generation: String,
 }
 
 impl Origin for InDrive {
     fn fetch(&self, id: AttachmentId) -> io::Result<Option<Vec<u8>>> {
-        self.remote.get(&commit::file_path(&self.generation, id)).map_err(|f| io::Error::other(f.message().to_owned()))
+        let remote = self.remote.borrow().clone();
+        remote.get(&commit::file_path(&self.generation, id)).map_err(|f| io::Error::other(f.message().to_owned()))
     }
 }

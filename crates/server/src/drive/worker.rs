@@ -35,7 +35,7 @@ pub(super) struct Worker {
     pub(super) syncing: Arc<Syncing>,
     /// The data directory.
     pub(super) dir: PathBuf,
-    pub(super) remote: Arc<dyn Remote>,
+    pub(super) remote: watch::Receiver<Arc<dyn Remote>>,
     pub(super) user: String,
     pub(super) generation: String,
     /// The number of the last commit written here.
@@ -404,7 +404,7 @@ impl Worker {
                 return;
             }
         };
-        let (remote, generation, number, now) = (self.remote.clone(), self.generation.clone(), self.applied, self.clock.now());
+        let (remote, generation, number, now) = (self.remote.borrow().clone(), self.generation.clone(), self.applied, self.clock.now());
         tokio::task::spawn_blocking(move || {
             let kept = remote
                 .create(&format!("{generation}/snapshots/{number}.db.gz"), &bytes)
@@ -629,10 +629,19 @@ impl Worker {
 
     /// Makes request `f` to the drive, unless the task is to stop first.
     async fn call<T: Send + 'static>(&self, f: impl FnOnce(&dyn Remote) -> Result<T, Failed> + Send + 'static) -> Result<T, Trouble> {
-        let remote = self.remote.clone();
-        let request = tokio::task::spawn_blocking(move || f(remote.as_ref()));
+        let remote = self.remote.borrow().clone();
+        let asked = remote.clone();
+        let request = tokio::task::spawn_blocking(move || f(asked.as_ref()));
         tokio::select! {
-            done = request => Ok(done.expect("drive request panicked")?),
+            done = request => {
+                let done = done.expect("drive request panicked");
+                // Reached another way meanwhile (docs/local/drive.md#修改账号): what the old way answered
+                // may be stale, a folder no longer there say, and is asked again.
+                if !Arc::ptr_eq(&remote, &self.remote.borrow()) {
+                    return Err(Failed::Unknown("网盘的设置刚改过".into()).into());
+                }
+                Ok(done?)
+            }
             // Not waited for: should it write a commit, the other devices read it in, and here the
             // page sends the change again.
             () = self.stopping() => Err(Trouble::Stopped),

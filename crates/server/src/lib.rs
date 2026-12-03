@@ -199,7 +199,7 @@ pub fn app(state: AppState) -> Router {
         .route("/ai/jobs/{id}/run", post(ai::run))
         .route("/ai/notes", get(ai::notes::get_notes).put(ai::notes::put_note))
         .route("/ai/usage", get(ai::usage::get_usage))
-        .route("/local/sync", get(drive::setup::get).put(drive::setup::put).delete(drive::setup::delete))
+        .route("/local/sync", get(drive::setup::get).put(drive::setup::put).patch(drive::setup::patch).delete(drive::setup::delete))
         .route("/local/sync/now", post(drive::setup::sync_now));
     #[cfg(feature = "mail")]
     let api = api.route("/me/email", post(mail::send_code)).route("/me/email/verify", post(mail::verify));

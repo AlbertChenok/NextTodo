@@ -7,6 +7,7 @@ import { Preferences } from "@capacitor/preferences";
 import { invoke } from "@tauri-apps/api/core";
 import { NextTodo } from "./mobile";
 import { ApiError, api, app, connectLocal, connectedLocally, dropSession, holdLocal, phoneApp, serverUrl, syncToken } from "./api/http";
+import type { DriveChange } from "./api/types/DriveChange";
 import type { DriveConfig } from "./api/types/DriveConfig";
 import type { DriveTurnOn } from "./api/types/DriveTurnOn";
 import type { User } from "./api/types/User";
@@ -200,6 +201,11 @@ export async function backup(store: Store): Promise<string | null> {
  * files of the attachments in use. */
 const SETTING_MS = 10 * 60_000;
 
+/** Syncs on through the same folder, reached with `config` from now on (docs/local/drive.md#修改账号). */
+export async function changeDrive(config: DriveConfig): Promise<void> {
+  await api<void>("PATCH", "/local/sync", { config } satisfies DriveChange, SETTING_MS);
+}
+
 /** Turns syncing through the drive `config` says on (docs/local/drive.md#开启). On a folder another device
  * syncs through, `confirm` is asked first; once it agreed, the data here is replaced with that, and
  * the app restarts. False when it declined. */
@@ -211,7 +217,7 @@ export async function syncThrough(config: DriveConfig, confirm: (body: string) =
     if (!(e instanceof ApiError && e.code === "has_data")) throw e;
   }
   const body = [
-    "网盘的这个文件夹里已有其他设备同步的数据，开启后这台设备上的数据全部换成它，不合并。",
+    "这个文件夹里已有先开启同步的设备传上去的数据，以它为准：开启后这台设备上的数据全部换成它，不合并。",
     "现在的数据会留在数据目录的旧数据文件夹里。",
     app === "desktop" ? "agent 用的令牌要重新生成。" : "",
     "NextTodo 会重新启动。",

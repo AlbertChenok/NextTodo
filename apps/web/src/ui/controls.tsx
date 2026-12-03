@@ -1,6 +1,6 @@
-import { Check as CheckIcon, ChevronDown, ChevronRight, ChevronsUpDown, Copy, type LucideIcon, Minus, Plus, X } from "lucide-react";
+import { Check as CheckIcon, ChevronDown, ChevronRight, ChevronsUpDown, Copy, Eye, EyeOff, type LucideIcon, Minus, Plus, X } from "lucide-react";
 import { Select as Choice, DropdownMenu, RadioGroup, Switch as Toggle } from "radix-ui";
-import { type ReactNode, useContext, useState } from "react";
+import { type InputHTMLAttributes, type ReactNode, useContext, useState } from "react";
 import type { Status } from "../domain/board";
 import type { Hex } from "../domain/color";
 import { useBack } from "./back";
@@ -344,6 +344,21 @@ export function Copyable({ label, hint, text, children }: { label: string; hint?
         </Tip>
       </div>
     </div>
+  );
+}
+
+/** A password's text box, with an eye at its end that shows what is typed, and hides it again. */
+export function Password(props: Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+  const [shown, setShown] = useState(false);
+  return (
+    <span className="password">
+      <input {...props} type={shown ? "text" : "password"} autoCapitalize="off" spellCheck={false} />
+      <Tip label={shown ? "隐藏密码" : "显示密码"}>
+        <button type="button" className="icon-btn sm" onClick={() => setShown(!shown)}>
+          <Icon of={shown ? EyeOff : Eye} size={18} />
+        </button>
+      </Tip>
+    </span>
   );
 }
 

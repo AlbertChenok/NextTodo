@@ -14,7 +14,7 @@ import { inLocalMode } from "../local";
 import { type ServerVersions, checkServer, followUpgrade, upgrade, useServerVersions, useUpgrading } from "../server-update";
 import { useSession } from "../session";
 import { copyText, useCopy } from "../ui/clipboard";
-import { Switch } from "../ui/controls";
+import { Password, Switch } from "../ui/controls";
 import { Modal, Tip, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
@@ -210,8 +210,7 @@ function ResetPassword({ account, onClose }: { account: Account; onClose(): void
           <span>
             新密码 <span className="hint">至少 8 位</span>
           </span>
-          <input
-            type="password"
+          <Password
             autoComplete="new-password"
             value={password}
             onChange={(e) => (setPassword(e.target.value), setError(""))}

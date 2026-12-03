@@ -15,7 +15,7 @@ import { Icon } from "../ui/icons";
 import { readBackup, sendImport, uploadBackup } from "../transfer";
 import { saveFile } from "./attachments";
 import { TokenRow, useTokens, used } from "./tokens";
-import { Action } from "../ui/controls";
+import { Action, Password } from "../ui/controls";
 
 export function Account({ onSignOut }: { onSignOut(): void }) {
   const session = useSession();
@@ -209,8 +209,7 @@ function PasswordDialog({ onClose }: { onClose(): void }) {
       <form id={form} onSubmit={submit}>
         <label className={`field${wrong("old_password") ? " error" : ""}`}>
           当前密码
-          <input
-            type="password"
+          <Password
             autoComplete="current-password"
             value={old}
             onChange={(e) => (setOld(e.target.value), setError(null))}
@@ -221,8 +220,7 @@ function PasswordDialog({ onClose }: { onClose(): void }) {
           <span>
             新密码 <span className="hint">至少 8 位</span>
           </span>
-          <input
-            type="password"
+          <Password
             autoComplete="new-password"
             value={fresh}
             onChange={(e) => (setFresh(e.target.value), setError(null))}

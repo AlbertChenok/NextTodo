@@ -7,7 +7,7 @@ import type { SetupNeeded } from "../api/types/SetupNeeded";
 import type { User } from "../api/types/User";
 import * as local from "../local";
 import type { Session } from "../session";
-import { Seg } from "../ui/controls";
+import { Password, Seg } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
 import { Help, QQ_GROUP } from "../ui/help";
 import { Icon } from "../ui/icons";
@@ -138,14 +138,15 @@ export function Login({
     setBusy(false);
   };
 
-  const field = (key: keyof typeof form, label: string, props: React.InputHTMLAttributes<HTMLInputElement>, hint?: ReactNode) => {
+  const field = (key: keyof typeof form, label: string, { type, ...props }: React.InputHTMLAttributes<HTMLInputElement>, hint?: ReactNode) => {
     asked.push([key, label]);
+    const input = { value: form[key], onChange: set(key), "aria-invalid": error?.field === key, ...props };
     return (
       <label className={`field${error?.field === key ? " error" : ""}`}>
         <span>
           {label} {hint && <span className="hint">{hint}</span>}
         </span>
-        <input value={form[key]} onChange={set(key)} aria-invalid={error?.field === key} {...props} />
+        {type === "password" ? <Password {...input} /> : <input type={type} {...input} />}
       </label>
     );
   };
