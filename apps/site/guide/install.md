@@ -77,7 +77,7 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
 
 1. 下载 [NextTodo-windows-x64-setup.exe](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-setup.exe)，双击运行。
 2. 出现“Windows 已保护你的电脑”时，点击“更多信息”，再点击“仍要运行”。原因和 macOS 一样，安装程序没有付费签名。
-3. 按提示完成安装。安装程序只装给当前用户，不需要管理员权限；系统缺少 WebView2 时会自动下载。
+3. 按提示完成安装。双击运行只装给当前用户，不需要管理员权限；要装给这台电脑的所有用户，右键安装程序选“以管理员身份运行”，以后更新时会请求管理员权限。已经装过的仍按原来的方式更新，要换一种装法，先在 Windows 设置里卸载原来的。系统缺少 WebView2 时会自动下载。
 4. [选择用法](./#modes)。
 
 关掉窗口后，NextTodo 仍在任务栏右下角的托盘里，继续同步和提醒。点托盘图标弹出小窗，用法和 macOS 一样；右键托盘图标选“退出”才会退出。小窗快捷键同样在“设置 → 系统”里设。要开机时自动运行，在“设置 → 系统”里开启“登录时启动”。界面大小同样在“设置 → 外观”里调，桌面小组件同样在“设置 → 小组件”里添加。

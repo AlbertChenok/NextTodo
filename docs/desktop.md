@@ -168,8 +168,22 @@ Tauri 构建前先运行 `apps/desktop/cli.sh`（`beforeBuildCommand`、`beforeD
 - Intel 版在 Apple 芯片的 Mac 上交叉编译，要 `rustup target add x86_64-apple-darwin`；可以在同一台 Mac 上用 Rosetta 运行它来检查。
 - Windows 版用 `cargo-xwin` 交叉编译，要 `rustup target add x86_64-pc-windows-msvc`、`cargo install cargo-xwin`、Homebrew 的 `nsis` 和 `llvm`（`llvm` 的 `bin` 要在 `PATH` 里，里面有 `clang-cl` 和 `llvm-rc`）。第一次构建会下载 Windows SDK，可以用 `XWIN_CACHE_DIR` 指定放在哪里。
 - 不做苹果签名和公证，用 ad-hoc 签名（`signingIdentity: "-"`）。本机构建的不带隔离属性，直接能打开；从网上下载的第一次打开会被拦下，要到“系统设置 → 隐私与安全性”里点“仍要打开”。
-- Windows 安装程序没有代码签名，第一次运行时 SmartScreen 会提示，点“更多信息 → 仍要运行”。默认装到当前用户目录，不需要管理员权限；系统缺 WebView2 时安装程序会下载。
+- Windows 安装程序没有代码签名，第一次运行时 SmartScreen 会提示，点“更多信息 → 仍要运行”。装到哪里见 [Windows 上的安装](#windows-上的安装)；系统缺 WebView2 时安装程序会下载。
 - 版本号：`deploy/build.sh` 打包时是 `0.1.<提交数>`（见[更新](#更新)）；直接用上面的命令打出的是网页端 `package.json` 的版本（0.1.0），装上后会被服务器上的版本更新掉。
+
+## Windows 上的安装
+
+| 怎么运行安装程序 | 装给谁 | 装在哪里 |
+|---|---|---|
+| 双击 | 当前用户，不需要管理员权限 | `%LOCALAPPDATA%\NextTodo` |
+| 右键“以管理员身份运行” | 这台电脑的所有用户：开始菜单和桌面的快捷方式、`nexttodo://` 链接对所有用户都有 | `C:\Program Files\NextTodo` |
+
+- 已经装过的按原来的方式更新和重装：装给当前用户的，以管理员身份运行也还是更新它；装给所有用户的，双击或 App 自己更新时，安装程序请求管理员权限（UAC）。不给权限就不装，提示“已为所有用户安装 NextTodo，更新或卸载须管理员权限”（静默安装时不提示，退出码 740）。卸载装给所有用户的那份同样请求管理员权限。想换一种装法，先卸载原来的。
+- 装给所有用户时，数据、设置、[开机自启](#开机自启)和[命令行](#命令行)仍是每个用户各自的。装完打开 App（包括更新后自动打开）都以登录的用户身份运行，不以管理员身份。卸载这份时没有“删除应用数据”：输入的可能是另一个管理员账号，删到的会是那个账号的数据。
+- 装给所有用户时，WebView2 只认整台电脑的运行时，没有就装一份给整台电脑，不用某个用户自己装的。
+- 安装程序用自定义的 NSIS 模板 `src-tauri/windows/installer.nsi`：Tauri CLI 自带模板的副本，改的地方标着 `NextTodo:`。它仍按普通权限运行（Tauri 的 `currentUser` 模式），启动时选装法：已装给当前用户的装给当前用户；已装给所有用户的，或以管理员身份运行的（`UserInfo::GetAccountType` 是 `Admin`），装给所有用户，用 `SetShellVarContext all`，注册表写在 HKLM。要管理员权限而没有时，以 `runas` 带着原来的参数重新运行自己，再加上 `/ALLUSERS`（提升后可能是另一个账号，它自己装过的那份不算），和 NSIS 不放进参数里的 `/D=`（卸载程序是 `_?=`）。卸载程序按自己所在的目录是不是 HKLM 里记的安装位置来判断。
+- 不用 Tauri 的 `both` 模式：它要求最高权限，管理员用户每次安装和更新都弹 UAC，还多一页选装给谁。
+- 模板开头记着取自哪个版本的 Tauri CLI，`check.sh` 核对它和 `apps/desktop/package.json` 里的 `@tauri-apps/cli` 一致。升级 CLI 时从 tauri 仓库对应版本的 `crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi` 重新取一份，再按 `NextTodo:` 标记改回来。
 
 ## 测试
 

@@ -28,6 +28,13 @@ web() {
 }
 
 desktop() {
+  # The installer's template is Tauri CLI's own, changed (docs/desktop.md#windows-上的安装): taken anew with each CLI.
+  local cli
+  cli=$(sed -n 's/.*"@tauri-apps\/cli": "\(.*\)".*/\1/p' apps/desktop/package.json)
+  if ! grep -qF "the template of Tauri CLI $cli," apps/desktop/src-tauri/windows/installer.nsi; then
+    echo "apps/desktop/src-tauri/windows/installer.nsi 不是 Tauri CLI $cli 的模板，按 docs/desktop.md#windows-上的安装 重新取一份" >&2
+    return 1
+  fi
   # The shell builds only with the web app, built below, and the command line it carries in place.
   [[ -e apps/desktop/src-tauri/binaries/nexttodo-$(rustc --print host-tuple) ]] || apps/desktop/cli.sh
   cd apps/desktop/src-tauri
