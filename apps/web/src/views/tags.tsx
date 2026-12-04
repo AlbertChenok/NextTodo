@@ -2,20 +2,18 @@
 // which tags the user has.
 
 import { Plus, Search } from "lucide-react";
-import { Popover } from "radix-ui";
-import { Fragment, type ReactNode, type RefObject, useId, useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
 import { markedBetween } from "../domain/calendar";
 import type { Hex } from "../domain/color";
 import { hexOfColor } from "../domain/folder-color";
-import { type TagUse, tagAt, tagsOf } from "../domain/tags";
+import { type TagUse, tagsOf } from "../domain/tags";
 import { checkTag } from "../domain/text";
 import { useCalendarShows } from "../next-filter";
 import { usePrefs, useView } from "../session";
 import { Box } from "../ui/controls";
 import { Modal } from "../ui/feedback";
-import { composing } from "../ui/keys";
 import { Icon } from "../ui/icons";
 import { tint } from "../ui/tint";
 import { tr } from "../i18n";
@@ -151,99 +149,4 @@ export function TagPicker({ tasks, onTag, onClose }: { tasks: Task[]; onTag(name
       {!typed && !all.length && <p className="empty">{tr("还没有标签，在上方输入名字新建。")}</p>}
     </Modal>
   );
-}
-
-/** The most of the user's tags listed to complete one being written. */
-const COMPLETIONS = 6;
-
-/** Completing a tag written as `#早` in `field` (docs/design/tags.md#加标签): those it may be, over the
- * field, the most used first, to pick with a tap, or the arrow keys and Enter or Tab; picked, it is
- * written in full and a blank after it. `text` is the field's, `onText` writes it. */
-export function useTagCompletion(field: RefObject<HTMLTextAreaElement | null>, text: string, onText: (text: string) => void) {
-  const tags = useTags();
-  const color = useTagColor();
-  const id = useId();
-  // What is written where the caret is, as of the text it was in: Esc, or the text being changed
-  // otherwise, as by adding it, puts it away.
-  const [writing, setWriting] = useState<{ text: string; at: number; end: number; typed: string } | null>(null);
-  const [active, setActive] = useState(-1);
-  /** Looks again at what is written where the caret is: as it moves, and as the text changes, which
-   * inserting text, as input methods do, may not count as a move. */
-  const look = () => {
-    const el = field.current!;
-    const w = el.selectionStart === el.selectionEnd ? tagAt(el.value, el.selectionStart) : null;
-    setWriting(w && { text: el.value, ...w, end: el.selectionStart });
-    setActive(-1);
-  };
-  const typed = writing?.text === text ? writing.typed.toLowerCase() : null;
-  const found = typed === null ? [] : tags.filter((u) => u.name.toLowerCase().includes(typed)).slice(0, COMPLETIONS);
-  // Written in full already, it needs no help.
-  const options = found.length === 1 && found[0].name.toLowerCase() === typed ? [] : found;
-  const open = options.length > 0;
-  const pick = (name: string) => {
-    const { at, end } = writing!;
-    const rest = text.slice(end);
-    const put = `#${name}${/^\s/u.test(rest) ? "" : " "}`;
-    onText(text.slice(0, at) + put + rest);
-    setWriting(null);
-    const caret = at + put.length + (/^\s/u.test(rest) ? 1 : 0);
-    requestAnimationFrame(() => field.current?.setSelectionRange(caret, caret));
-  };
-  /** Whether key `e` went to the list. */
-  const key = (e: React.KeyboardEvent) => {
-    if (!open || composing(e)) return false;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      const n = options.length;
-      setActive(e.key === "ArrowDown" ? (active + 1) % n : active <= 0 ? n - 1 : active - 1);
-    } else if ((e.key === "Enter" && active >= 0) || e.key === "Tab") pick(options[Math.max(active, 0)].name);
-    else return false;
-    e.preventDefault();
-    return true;
-  };
-  const props = {
-    role: "combobox",
-    "aria-autocomplete": "list",
-    "aria-expanded": open,
-    "aria-controls": id,
-    "aria-activedescendant": open && active >= 0 ? `${id}-${active}` : undefined,
-    onSelect: look,
-    onBlur: () => setWriting(null),
-  } as const;
-  /** The list, over `anchor`, the field. In a portal: the bar it is in may clip it. */
-  const around = (anchor: ReactNode) => (
-    <Popover.Root open={open} onOpenChange={(o) => !o && setWriting(null)}>
-      <Popover.Anchor asChild>{anchor}</Popover.Anchor>
-      <Popover.Portal>
-        <Popover.Content
-          id={id}
-          role="listbox"
-          className="menu suggest tag-suggest"
-          side="top"
-          align="start"
-          sideOffset={8}
-          onOpenAutoFocus={(e) => e.preventDefault()}
-          onCloseAutoFocus={(e) => e.preventDefault()}
-          onInteractOutside={(e) => e.target === field.current && e.preventDefault()}
-        >
-          {options.map((u, i) => (
-            <div
-              key={u.name}
-              id={`${id}-${i}`}
-              role="option"
-              aria-selected={i === active}
-              className="menu-item"
-              data-highlighted={i === active ? "" : undefined}
-              onMouseMove={() => setActive(i)}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => pick(u.name)}
-            >
-              <TagDot hex={color(u.name)} />
-              <span>#{u.name}</span>
-            </div>
-          ))}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
-  );
-  return { props, look, key, around };
 }

@@ -16,6 +16,7 @@ import type { TaskId } from "../api/types/TaskId";
 import { lastKey } from "../domain/apply";
 import { aiReady, setAiMode, useAiMode, useAiVision } from "../ai";
 import { day, formatDay, localTime } from "../domain/dates";
+import { takeFolder } from "../domain/at-folder";
 import { takeTags } from "../domain/tags";
 import { blank, checkJobText, checkTitle } from "../domain/text";
 import { useCommit, useConnection, useSession, useView } from "../session";
@@ -33,7 +34,7 @@ import { addedTo, pickAddTo, useAddTo } from "./add-to";
 import { ChooseFiles, StagedFiles, useKeepFiles } from "./attachments";
 import { settingsUrl } from "./nav";
 import { FolderPicker } from "./pickers";
-import { useTagCompletion } from "./tags";
+import { useCompletion } from "./completion";
 import { tr } from "../i18n";
 
 /** What a quick add sent: its changes, and the task it added or the AI job it asked for. */
@@ -204,7 +205,7 @@ export function QuickAdd({
   }, [writing]);
   const form = useRef<HTMLFormElement>(null);
   useFloor(form, floats);
-  const completion = useTagCompletion(area, title, edit);
+  const completion = useCompletion(area, title, edit);
   // Narrower than this, the buttons beside the field would leave it a few characters: they go below
   // it, and only while it is in use.
   const [narrow, setNarrow] = useState(false);
@@ -308,7 +309,11 @@ export function QuickAdd({
   /** Hands the text to AI organizing, with the files staged, in one change: the job starts once they
    * are uploaded. Whether it went. */
   const organize = () => {
-    const c = checkJobText(title);
+    // To the folder written in it, unless that is all there is.
+    const [rest, named] = takeFolder(title, board);
+    const taken = rest !== "" && named !== undefined;
+    const to = taken ? named : into;
+    const c = checkJobText(taken ? rest : title);
     if (!c.ok) {
       snack(c.error);
       return false;
@@ -321,7 +326,7 @@ export function QuickAdd({
       id,
       text: c.value,
       local_time: localTime(new Date()),
-      ...(into && { folder_id: into }),
+      ...(to && { folder_id: to }),
       ...(reminders && { reminders }),
       ...(on && { day: on, ...(at && { time: at }) }),
     };
@@ -339,9 +344,13 @@ export function QuickAdd({
     e.preventDefault();
     if (empty) return;
     if (ai) return void organize();
-    // The tags written in it, unless it would be left without a title.
-    const [rest, tags] = takeTags(title);
-    const c = checkTitle(rest || title);
+    // The folder and the tags written in it, unless it would be left without a title.
+    const [rest, named] = takeFolder(title, board);
+    const taken = rest !== "" && named !== undefined;
+    const to = taken ? named : into;
+    const written = taken ? rest : title;
+    const [left, tags] = takeTags(written);
+    const c = checkTitle(left || written);
     if (!c.ok) return snack([...title.trim()].length > 200 && canOrganize ? tr("{{error}}；长段文字可点 ✦ 交给 AI 添加", { error: c.error }) : c.error);
     if (!canSend()) return;
     const id = uuidv7();
@@ -349,10 +358,10 @@ export function QuickAdd({
       op: "task.create",
       id,
       title: c.value,
-      sort_key: lastKey(board.contents(into).map((t) => t.sort_key)),
-      ...(into && { folder_id: into }),
+      sort_key: lastKey(board.contents(to).map((t) => t.sort_key)),
+      ...(to && { folder_id: to }),
       ...(on && { due: dueWithDefaults(board, on, at ?? undefined) }),
-      ...(rest && tags.length > 0 && { tags }),
+      ...(left && tags.length > 0 && { tags }),
     };
     const made = commit([op]);
     if (!made) return;
@@ -365,8 +374,8 @@ export function QuickAdd({
     edit(prefill);
     stage([]);
     if (folder === undefined) addedTo(board, into);
-    snack(tr("已添加“{{value}}”", { value: c.value }));
-    onSent?.({ changes, task: id, into });
+    snack(to === into ? tr("已添加“{{value}}”", { value: c.value }) : tr("已添加到“{{folder}}”", { folder: board.folderName(to) }));
+    onSent?.({ changes, task: id, into: to });
   };
 
   // A title is one line, so Enter adds it; AI organizing's text has many, sent by the keys set on the

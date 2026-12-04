@@ -774,6 +774,7 @@
   "已添加“{{title}}”": "Added “{{title}}”",
   "已添加“{{value}}”": "Added “{{value}}”",
   "已添加到 {{v1}}": "Added to {{v1}}",
+  "已添加到“{{folder}}”": "Added to “{{folder}}”",
   "已用本次修改覆盖{{what}}": "{{what}}: replaced with your edit",
   "已登录的设备": "Signed-in devices",
   "已离开的成员": "Former member",
