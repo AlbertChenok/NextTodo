@@ -33,14 +33,16 @@ async function json<T>(res: Promise<Response>): Promise<T> {
   return r.json();
 }
 
-/** The version the server runs, from the apps' updates it serves. Given up on after a while: a
- * server restarting can leave it unanswered. */
+/** How long the server's version is waited for: a server restarting can leave it unanswered. */
+const WAIT_MS = 20_000;
+
+/** The version the server runs, from the apps' updates it serves, given up on after `WAIT_MS`. */
 async function serverVersion(): Promise<string> {
   // Not `AbortSignal.timeout`, and cleared once answered, as `api` does.
   const timeout = new AbortController();
-  const timer = setTimeout(() => timeout.abort(), 20_000);
+  const timer = setTimeout(() => timeout.abort(), WAIT_MS);
   try {
-    return (await json<{ version: string }>(fetchServer("/app/desktop.json", { signal: timeout.signal }))).version;
+    return (await json<{ version: string }>(fetchServer("/app/desktop.json", { signal: timeout.signal }, WAIT_MS))).version;
   } finally {
     clearTimeout(timer);
   }

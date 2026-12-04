@@ -3,7 +3,7 @@
 // sign in with a token, both kept in Capacitor Preferences (`localStorage` outside Capacitor), where
 // the native side reads them too. See docs/android.md, docs/ios.md and docs/desktop.md.
 
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type { ErrorBody } from "./types/ErrorBody";
@@ -178,14 +178,32 @@ async function route(signal?: AbortSignal | null) {
  * sign in or out. Those that wait for a model give their own. */
 const TIMEOUT_MS = 20_000;
 
-/** Fetches `path` from the server. From another origin than the server's: the phone apps' fetch goes
- * through CapacitorHttp, the desktop app's through Tauri's HTTP plugin, so that the server needs no
- * CORS. To the phone apps' own server, the WebView's: CapacitorHttp would go through the system's
- * proxy. */
-export async function fetchServer(path: string, init?: RequestInit): Promise<Response> {
-  await reachable(init?.signal);
-  if (app === "desktop") return tauriFetch(`${server.url}${path}`, { ...init, ...(await route(init?.signal)) });
-  return (server.local ? (webLocal ? workerFetch : window.CapacitorWebFetch) : fetch)(`${server.url}${path}`, init);
+/** Fetches `path` from the server, within `timeoutMs`. From another origin than the server's: the phone
+ * apps' fetch goes through CapacitorHttp, the desktop app's through Tauri's HTTP plugin, so that the
+ * server needs no CORS. To the phone apps' own server, the WebView's: CapacitorHttp would go through the
+ * system's proxy. */
+export async function fetchServer(path: string, init: Sent, timeoutMs: number): Promise<Response> {
+  await reachable(init.signal);
+  const url = `${server.url}${path}`;
+  if (app === "desktop") return tauriFetch(url, { ...init, ...(await route(init.signal)) });
+  if (server.local) return (webLocal ? workerFetch : window.CapacitorWebFetch)(url, init);
+  const { method = "GET" } = init;
+  return phoneApp && method !== "GET" ? phoneSend(url, method, init, timeoutMs) : fetch(url, init);
+}
+
+/** A request to the server: JSON, if anything, is sent. */
+type Sent = { method?: string; headers?: Record<string, string>; body?: string; signal: AbortSignal };
+
+/** A request that sends something, from the phone apps: CapacitorHttp's fetch takes it to the native
+ * side without the abort signal and without a timeout, which on Android is none at all. The native
+ * request cannot be cancelled and its timeouts count each wait, not the whole: `signal` ends the wait
+ * here, and they end a request that is stuck. */
+async function phoneSend(url: string, method: string, { headers, body, signal }: Sent, timeoutMs: number): Promise<Response> {
+  const sent = CapacitorHttp.request({ url, method, headers, data: body, connectTimeout: timeoutMs, readTimeout: timeoutMs });
+  const r = await Promise.race([sent, aborted(signal)]);
+  // JSON comes parsed.
+  const answer = r.status === 204 ? null : typeof r.data === "string" ? r.data : JSON.stringify(r.data);
+  return new Response(answer, { status: r.status, headers: r.headers });
 }
 
 /** How long sending or fetching a file may take: 20 MB over a slow line. */
@@ -256,7 +274,7 @@ export async function api<T>(method: string, path: string, body?: unknown, timeo
   let text: string;
   // Only the request itself: a mistake in the code is not the network failing.
   try {
-    res = await fetchServer(`/api/v1${path}`, init);
+    res = await fetchServer(`/api/v1${path}`, init, timeoutMs);
     text = await res.text();
   } catch {
     throw unreachable();
