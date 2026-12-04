@@ -9,7 +9,8 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use nexttodo_core::model::{AiJob, AiJobId, AttachmentId, FileSize, JobState, Language};
+use nexttodo_core::i18n;
+use nexttodo_core::model::{AiJob, AiJobId, AttachmentId, FileSize, JobState, Language, Prefs};
 
 use nexttodo_core::model::MutationId;
 use nexttodo_core::ops::Mutation;
@@ -29,7 +30,7 @@ use crate::error::{ApiError, Json};
 use crate::files::Files;
 use crate::mutate::{self, Applied};
 use crate::tools::{self, Reply};
-use crate::{AppState, Clock, Db, backup};
+use crate::{AppState, Clock, Db, backup, store};
 
 pub(crate) fn id() -> String {
     Uuid::now_v7().to_string()
@@ -625,6 +626,20 @@ async fn a_tool_preview_changes_nothing_anywhere() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_tool_names_and_answers_in_its_requests_language() {
+    let (store, devices) = devices(2).await;
+    let (a, b) = (&devices[0], &devices[1]);
+    a.made(json!([{ "op": "folder.create", "id": id(), "name": "Examples" }])).await.unwrap();
+    caught_up(&store, &devices).await;
+    let copied = i18n::answering(Language::En, b.tool("copy", json!({ "folder": "/Examples" }), MutationId(Uuid::now_v7()))).await;
+    let copied = copied.unwrap();
+    caught_up(&store, &devices).await;
+    assert_eq!(a.count("SELECT count(*) FROM folders WHERE name = 'Examples copy'"), 1);
+    let text = copied.output.text;
+    assert!(text.contains("Examples copy") && !text.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{text}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn ai_settings_synced_on_one_device_organize_on_another() {
     let (store, devices) = devices(2).await;
     let (a, b) = (&devices[0], &devices[1]);
@@ -798,11 +813,18 @@ async fn a_round_started_but_never_read_in_before_the_app_stopped_is_failed_on_r
     let maker = Maker { user: b.user.clone(), token_id: String::new(), via: Some(ai::ACTOR.into()) };
     assert!(b.drive().step(maker, run, start).await.unwrap());
     assert_eq!(a.job(&job).unwrap().0, "waiting");
+    // In the account's language, with no request to take one from.
+    for d in [a, b] {
+        d.db().hold(|c| {
+            let prefs = Prefs { language: Some(Language::En), ..store::prefs(c, &d.user).unwrap() };
+            store::set_prefs(c, &d.user, &prefs).unwrap();
+        });
+    }
     ai::interrupted(&a.st).await.unwrap();
     until(|| a.job(&job).is_some_and(|(state, _)| state == "failed")).await;
     caught_up(&store, &devices).await;
     assert_same(&devices);
-    assert_eq!(b.job(&job), Some(("failed".into(), Some("服务器重启，整理中断".into()))));
+    assert_eq!(b.job(&job), Some(("failed".into(), Some("The server restarted mid-way".into()))));
     until(|| a.count("SELECT count(*) FROM sync_runs") == 0).await;
 }
 

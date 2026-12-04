@@ -28,7 +28,8 @@ use std::time::Duration;
 
 use crate::rt::Instant;
 use nexttodo_core::board::Now;
-use nexttodo_core::model::{AttachmentId, FolderId, MutationId, NoteText};
+use nexttodo_core::i18n;
+use nexttodo_core::model::{AttachmentId, FolderId, Language, MutationId, NoteText};
 use nexttodo_core::ops::{Mutation, Op};
 use nexttodo_core::tr;
 use rusqlite::Connection;
@@ -197,6 +198,8 @@ struct Request {
     maker: Maker,
     work: Work,
     progress: Arc<Progress>,
+    /// The language of the request it came with: what it names and answers is in it, as without a drive.
+    language: Language,
 }
 
 type Answer<T> = Option<oneshot::Sender<Result<T, ApiError>>>;
@@ -506,7 +509,7 @@ impl Drive {
 
     fn queue<T>(&self, maker: Maker, work: impl FnOnce(Answer<T>) -> Work) -> Queued<T> {
         let (answer, receiver) = oneshot::channel();
-        let request = Request { maker, work: work(Some(answer)), progress: Arc::new(Progress::default()) };
+        let request = Request { maker, work: work(Some(answer)), progress: Arc::new(Progress::default()), language: i18n::speaking() };
         let (id, progress) = (request.id(), request.progress.clone());
         // Fails only once the task has stopped; the answer then says so.
         let _ = self.requests.send(request);

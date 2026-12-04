@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use nexttodo_core::board::Now;
-use nexttodo_core::model::{AttachmentId, MutationId};
+use nexttodo_core::i18n;
+use nexttodo_core::model::{AttachmentId, Language, MutationId};
 use nexttodo_core::tr;
 use rusqlite::{Connection, Transaction};
 use tokio::sync::{Notify, mpsc, watch};
@@ -170,7 +171,7 @@ impl Worker {
             self.queue.push_back(r);
         }
         for mut r in self.queue.drain(..).chain(self.sent.take().into_iter().flat_map(|s| s.requests)) {
-            r.fail(ApiError::internal());
+            r.fail(i18n::answering_blocking(r.language, ApiError::internal));
         }
     }
 
@@ -267,7 +268,8 @@ impl Worker {
             .db
             .call(move |c| {
                 let mut tx = c.transaction()?;
-                let tried: Vec<_> = requests.iter().map(|r| try_out(&mut tx, r, &files, now)).collect();
+                let tried: Vec<_> =
+                    requests.iter().map(|r| i18n::answering_blocking(r.language, || try_out(&mut tx, r, &files, now))).collect();
                 // Rolled back: it is written here once it is in the drive.
                 drop(tx);
                 Ok((requests, tried))
@@ -297,7 +299,8 @@ impl Worker {
         match self.upload(&items).await {
             Ok(None) => {}
             Ok(Some(item)) => {
-                kept.remove(makers[item]).fail(ApiError::conflict(tr!("网盘里已经有另一个文件用了这个附件 ID")));
+                let mut r = kept.remove(makers[item]);
+                r.fail(i18n::answering_blocking(r.language, || ApiError::conflict(tr!("网盘里已经有另一个文件用了这个附件 ID"))));
                 // Made again without it: what they did may have rested on it.
                 self.requeue(kept);
                 return Ok(true);
@@ -581,10 +584,13 @@ impl Worker {
     async fn write_in(&mut self, body: &[u8], mine: &[Request]) -> Result<ReadIn, Trouble> {
         let commit = parse(body)?;
         let tokens: HashMap<MutationId, String> = mine.iter().filter_map(|r| Some((r.id()?, r.maker.token_id.clone()))).collect();
-        let tools: HashMap<MutationId, Option<Now>> = mine
+        // From the last: the first request with an id made its change, a retry in the same commit
+        // gets its answer.
+        let tools: HashMap<MutationId, (Option<Now>, Language)> = mine
             .iter()
+            .rev()
             .filter_map(|r| match &r.work {
-                Work::Tool { id, local, .. } => Some((*id, local.clone())),
+                Work::Tool { id, local, .. } => Some((*id, (local.clone(), r.language))),
                 Work::Mutation { .. } | Work::Step { .. } | Work::Note { .. } | Work::AiSettings { .. } | Work::Purge { .. } => None,
             })
             .collect();
@@ -610,13 +616,18 @@ impl Worker {
         self.db
             .call(move |c| {
                 for mut r in requests {
-                    let actor = r.maker.actor();
-                    match &mut r.work {
-                        Work::Mutation { mutation, answer } => send(answer, Ok(mutate::earlier(c, &actor, mutation.id)?.expect(HERE))),
-                        Work::Tool { id, answer, .. } => send(answer, Ok(write::earlier(c, &actor, *id)?.expect(HERE))),
-                        Work::Step { answer, .. } => send(answer, Ok(true)),
-                        Work::Note { answer, .. } | Work::AiSettings { answer, .. } | Work::Purge { answer, .. } => send(answer, Ok(())),
-                    }
+                    i18n::answering_blocking(r.language, || {
+                        let actor = r.maker.actor();
+                        match &mut r.work {
+                            Work::Mutation { mutation, answer } => send(answer, Ok(mutate::earlier(c, &actor, mutation.id)?.expect(HERE))),
+                            Work::Tool { id, answer, .. } => send(answer, Ok(write::earlier(c, &actor, *id)?.expect(HERE))),
+                            Work::Step { answer, .. } => send(answer, Ok(true)),
+                            Work::Note { answer, .. } | Work::AiSettings { answer, .. } | Work::Purge { answer, .. } => {
+                                send(answer, Ok(()))
+                            }
+                        }
+                        Ok::<_, ApiError>(())
+                    })?;
                 }
                 Ok(())
             })
@@ -742,14 +753,15 @@ pub(super) fn parse(body: &[u8]) -> Result<Commit, Trouble> {
 
 /// Writes `commit`, number `number`, here in one transaction, as docs/local/drive.md#读入 has it, for `user`:
 /// `tokens` and `tools` are what this device knows of the changes in it it made, their tokens and,
-/// for a tool, the day it was made on, to answer with. Returns the files it cleared.
+/// for a tool, the day it was made on and the language it was asked in, to answer with. Returns the
+/// files it cleared.
 pub(super) fn read_in(
     c: &mut Connection,
     user: &str,
     commit: Commit,
     number: i64,
     tokens: &HashMap<MutationId, String>,
-    tools: &HashMap<MutationId, Option<Now>>,
+    tools: &HashMap<MutationId, (Option<Now>, Language)>,
 ) -> Result<Vec<AttachmentId>, ApiError> {
     let tx = c.transaction()?;
     let mut cleared = Vec::new();
@@ -757,10 +769,10 @@ pub(super) fn read_in(
         match item {
             Item::Mutation(m) => {
                 let actor = Actor { user, token_id: tokens.get(&m.id).map_or("", String::as_str), via: m.via.as_deref() };
-                let reply = tools.get(&m.id).map(|local| (local.clone(), m.effects.clone()));
+                let reply = tools.get(&m.id).map(|(local, language)| (local.clone(), *language, m.effects.clone()));
                 let seq = replay::mutation(&tx, &actor, m.id, m.at, &m.ops, m.effects)?.seq;
-                if let Some((local, effects)) = reply {
-                    write::reported(&tx, user, m.at, local, seq, &effects)?;
+                if let Some((local, language, effects)) = reply {
+                    i18n::answering_blocking(language, || write::reported(&tx, user, m.at, local, seq, &effects))?;
                 }
             }
             Item::Note(n) => store::set_ai_note(&tx, user, n.folder_id, &n.text, n.at)?,

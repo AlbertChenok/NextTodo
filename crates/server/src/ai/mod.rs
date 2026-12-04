@@ -127,7 +127,13 @@ pub async fn run_queue(st: AppState) {
 pub async fn interrupted(st: &AppState) -> Result<(), ApiError> {
     let _direct = match st.drive.route().await {
         Route::Drive(drive) => {
-            cut_rounds(st, &drive, own_rounds(st).await?, &cut());
+            let rounds = own_rounds(st).await?;
+            // No request to answer: in the language of the one they are of, as without a drive.
+            if let Some((_, _, owner)) = rounds.first() {
+                let owner = owner.clone();
+                let language = st.db.call(move |c| Ok(store::language(c, &owner)?)).await?;
+                i18n::answering(language, async { cut_rounds(st, &drive, rounds, &cut()) }).await;
+            }
             return Ok(());
         }
         Route::Direct(held) => held,
