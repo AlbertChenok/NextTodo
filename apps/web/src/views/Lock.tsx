@@ -40,7 +40,7 @@ export function LockScreen({ lock }: { lock: PrivacyLock }) {
     <div className="login" data-tauri-drag-region="deep">
       <div className="login-card">
         <div className="login-brand">
-          <img className="brand-mark" src="/icon.svg" alt="" />
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" />
           <h1>{tr("NextTodo 已锁定")}</h1>
           {at === "new" && <p>{tr("设一个新的 PIN")}</p>}
         </div>

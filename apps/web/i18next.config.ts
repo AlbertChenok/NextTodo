@@ -6,7 +6,7 @@ export default defineConfig({
   locales: ["en"],
   extract: {
     input: ["src/**/*.{ts,tsx}"],
-    ignore: ["src/**/*.test.{ts,tsx}"],
+    ignore: ["src/**/*.test.{ts,tsx}", "src/browser/wasm/**"],
     output: "src/locales/{{language}}.json",
     functions: ["tr"],
     transComponents: [],

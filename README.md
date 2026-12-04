@@ -107,12 +107,13 @@ curl -fsSL https://juniexd.github.io/NextTodo/install.sh | sh
 
 | 做什么 | 命令 |
 |---|---|
-| 跑全部检查（Rust、生成的类型、网页端、桌面 App 的外壳、Android 原生部分的 Lint、文档链接） | `pnpm install --frozen-lockfile && ./check.sh` |
+| 跑全部检查（Rust、浏览器里的服务端、生成的类型、网页端、桌面 App 的外壳、Android 原生部分的 Lint、文档链接） | `pnpm install --frozen-lockfile && ./check.sh` |
 | 启用提交检查（提交信息、Android 原生部分的改动） | `git config core.hooksPath .githooks` |
 | 启动开发版服务端（`127.0.0.1:8080`） | `cargo run -p nexttodo-server -- --data .dev-data serve` |
 | 创建管理员 | `cargo run -p nexttodo-server -- --data .dev-data create-admin <用户名>` |
 | 网页端开发（`127.0.0.1:5173`，转发到开发版服务端） | `cd apps/web && pnpm install && pnpm dev` |
 | 网页端检查 | `cd apps/web && pnpm check` |
+| 应用页开发（[网页端的本机模式](docs/local/web.md)，`/NextTodo/app/`，服务端在页面里） | `apps/web/scripts/wasm.sh && cd apps/web && pnpm dev --mode app` |
 | 安装命令行 `nexttodo` | `cargo install --path crates/cli` |
 | 命令行连开发版 | `nexttodo login --url http://127.0.0.1:8080` |
 | 打包 iOS App（不签名的 IPA） | `cd apps/web && pnpm ios:build` |

@@ -6,8 +6,8 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use clap::Parser;
@@ -162,6 +162,9 @@ const COPIED: f64 = 0.5;
 /// Nor is a description made of the title's words more than the title.
 const REPEATED: f64 = 0.7;
 const TIMEOUT: Duration = Duration::from_secs(300);
+/// Where the calls to the model run: they are async, and the cases run on threads of their own.
+static RUNTIME: LazyLock<tokio::runtime::Runtime> =
+    LazyLock::new(|| tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("a runtime"));
 
 /// What a good tidying suggests. Whatever is left out is not checked.
 #[derive(Deserialize)]
@@ -397,7 +400,7 @@ fn chat(config: &Config, prompt: &Prompt) -> (Result<String, String>, f64) {
     loop {
         let start = Instant::now();
         // As in local mode, where any address is called: a proxy here may give every name one of its own.
-        let answer = Http { public_only: false }.chat(config, prompt, true, TIMEOUT);
+        let answer = RUNTIME.block_on(Http { public_only: false }.chat(config.clone(), prompt.clone(), true, TIMEOUT));
         if let Err(f) = &answer
             && f.status.is_some_and(|s| s == 429 || s >= 500)
             && let Some(wait) = waits.next()

@@ -31,7 +31,7 @@ const swallowing = [
 ];
 
 export default defineConfig([
-  globalIgnores(["dist", "dev-dist", "src/api/types"]),
+  globalIgnores(["dist", "dist-app", "dev-dist", "src/api/types", "src/browser/wasm"]),
   {
     files: ["**/*.{ts,tsx,js}"],
     extends: [js.configs.recommended, tseslint.configs.recommended, reactHooks.configs.flat["recommended-latest"]],

@@ -1,6 +1,7 @@
 // The WebSocket to the server. See `docs/api.md#同步协议` and `docs/web.md#同步`.
 
-import { reachable } from "../api/http";
+import { reachable, webLocal } from "../api/http";
+import { WorkerSocket } from "../browser/link";
 import type { ClientMessage } from "../api/types/ClientMessage";
 import type { Mutation } from "../api/types/Mutation";
 import type { ServerMessage } from "../api/types/ServerMessage";
@@ -26,7 +27,7 @@ const FIRST_RETRY = 1000;
 const LAST_RETRY = 30_000;
 
 export class Socket {
-  private ws: WebSocket | null = null;
+  private ws: WebSocket | WorkerSocket | null = null;
   /** Waiting to connect until the server may be sent to. */
   private waiting = false;
   private synced = false;
@@ -84,10 +85,10 @@ export class Socket {
   }
 
   private open() {
-    const ws = new WebSocket(this.opts.url);
+    const ws = webLocal ? new WorkerSocket() : new WebSocket(this.opts.url);
     this.ws = ws;
     ws.onopen = () => this.write({ type: "hello", token: this.opts.token, since: this.store.since, user: this.opts.user });
-    ws.onmessage = (e) => this.handle(JSON.parse(e.data) as ServerMessage);
+    ws.onmessage = (e: { data: string }) => this.handle(JSON.parse(e.data) as ServerMessage);
     ws.onclose = () => {
       if (this.ws !== ws) return;
       this.ws = null;

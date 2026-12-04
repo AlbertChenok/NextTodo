@@ -444,7 +444,7 @@ pub async fn put_settings(
             .collect();
         let owner = auth.user_id.clone();
         let synced = Synced::All { configs, active, at: now };
-        drive.ai_settings(auth.into(), Some(synced), Some(tokio::time::Instant::now() + drive::WAIT)).await?;
+        drive.ai_settings(auth.into(), Some(synced), Some(crate::rt::Instant::now() + drive::WAIT)).await?;
         let put = st.db.call(move |c| Ok(listed(kept_all(c, &owner)?, None, &owner))).await?;
         return put.map(Json).ok_or_else(|| ApiError::conflict(tr!("配置刚在另一台设备上被清除")));
     }
@@ -490,7 +490,7 @@ pub async fn delete_settings(State(st): State<AppState>, auth: Auth) -> Result<S
     auth.require_device()?;
     let _direct = match st.drive.route().await {
         Route::Drive(d) => {
-            d.ai_settings(auth.into(), None, Some(tokio::time::Instant::now() + drive::WAIT)).await?;
+            d.ai_settings(auth.into(), None, Some(crate::rt::Instant::now() + drive::WAIT)).await?;
             return Ok(StatusCode::NO_CONTENT);
         }
         Route::Direct(held) => held,
@@ -518,14 +518,9 @@ pub async fn test(State(st): State<AppState>, auth: Auth, Json(mut input): Json<
     auth.require_device()?;
     let api_key = key(&st, auth.user_id.clone(), Some(input.id), input.api_key.take()).await?;
     let config = checked(input.named(api_key).config)?;
-    let (api, model, at) = (st.ai.api.clone(), config.model.clone(), st.clock.now());
-    let ((answer, took), seen) = crate::spawn_blocking(move || {
-        let answer = timed(|| api.chat(&config, &organize::test_prompt(), true, TEST_TIMEOUT));
-        let seen = answer.0.is_ok().then(|| timed(|| api.chat(&config, &organize::vision_prompt(), true, TEST_TIMEOUT)));
-        (answer, seen)
-    })
-    .await
-    .expect("chat task panicked");
+    let (model, at) = (config.model.clone(), st.clock.now());
+    let (answer, took) = timed(st.ai.api.chat(config.clone(), organize::test_prompt(), true, TEST_TIMEOUT)).await;
+    let seen = if answer.is_ok() { Some(timed(st.ai.api.chat(config, organize::vision_prompt(), true, TEST_TIMEOUT)).await) } else { None };
     // Many APIs answer a picture they cannot take with an error: the model does not see pictures.
     let vision = seen.as_ref().map(|(seen, _)| seen.as_ref().is_ok_and(|r| organize::sees_red(&r.text)));
     let result = match &answer {
@@ -584,9 +579,6 @@ pub async fn models(State(st): State<AppState>, auth: Auth, Json(input): Json<Mo
     auth.require_device()?;
     let api_key = key(&st, auth.user_id, input.id, input.api_key).await?;
     Endpoint { base_url: &input.base_url, api_key: &api_key }.check().map_err(|m| ApiError::invalid(m, None))?;
-    let api = st.ai.api.clone();
-    let listed = crate::spawn_blocking(move || api.models(Endpoint { base_url: &input.base_url, api_key: &api_key }))
-        .await
-        .expect("models task panicked");
+    let listed = st.ai.api.models(input.base_url, api_key).await;
     listed.map(|models| Json(Models { models })).map_err(|f| ApiError::upstream(f.message))
 }

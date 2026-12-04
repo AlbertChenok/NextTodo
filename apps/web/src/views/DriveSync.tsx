@@ -2,7 +2,7 @@
 
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useId, useState } from "react";
-import { ApiError, api } from "../api/http";
+import { ApiError, api, webLocal } from "../api/http";
 import type { DriveConfig } from "../api/types/DriveConfig";
 import type { DriveConfigView } from "../api/types/DriveConfigView";
 import type { DriveSync } from "../api/types/DriveSync";
@@ -27,6 +27,8 @@ export function useDriveSync(watch: boolean): [DriveSync | null, () => Promise<v
   /** Syncs now, and has how it went then (docs/local/drive.md#立即同步). */
   const now = useCallback(() => api<DriveSync>("POST", "/local/sync/now").then(setSync), []);
   useEffect(() => {
+    // The app page syncs through no drive (docs/local/web.md#不做).
+    if (webLocal) return;
     void load();
     if (!watch) return;
     const look = () => document.visibilityState === "visible" && void load();

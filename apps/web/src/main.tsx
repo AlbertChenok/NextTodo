@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
+import { Router } from "wouter";
 import { App } from "./App";
 import { followAccent } from "./app-icon";
 import { loadAiMode } from "./ai";
@@ -64,7 +65,10 @@ start().then(
     root.render(
       <StrictMode>
         <ErrorBoundary>
-          <App />
+          {/* The app page is in a folder of the website (docs/local/web.md): its paths are under it. */}
+          <Router base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+            <App />
+          </Router>
         </ErrorBoundary>
       </StrictMode>,
     );

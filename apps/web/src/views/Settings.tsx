@@ -3,7 +3,7 @@
 import { Bell, ChevronRight, HardDrive, History, Info, KeyRound, LayoutGrid, ListChecks, Lock, type LucideIcon, MonitorSmartphone, Palette, Paperclip, Server, Sparkles, Tag } from "lucide-react";
 import { type ReactNode } from "react";
 import { useLocation } from "wouter";
-import { app, desktopOs, phoneApp } from "../api/http";
+import { app, desktopOs, phoneApp, webLocal } from "../api/http";
 import * as local from "../local";
 import { useServerVersions } from "../server-update";
 import { useSession } from "../session";
@@ -24,6 +24,7 @@ import { WidgetSettings } from "./WidgetSettings";
 import { type SettingsSection, settingsUrl } from "./nav";
 import { Account } from "./AccountSettings";
 import { LocalMode } from "./LocalSettings";
+import { WebLocalMode } from "./WebLocal";
 import { Appearance } from "./AppearanceSettings";
 import { Lists } from "./ListSettings";
 import { TagSettings } from "./TagSettings";
@@ -168,7 +169,7 @@ function Entry({ onClick, children }: { onClick(): void; children: ReactNode }) 
 export function SettingsPage({ section, onSignOut }: { section: SettingsSection; onSignOut(): void }) {
   const pages: Record<SettingsSection, () => ReactNode> = {
     account: () => <Account onSignOut={onSignOut} />,
-    local: () => <LocalMode />,
+    local: () => (webLocal ? <WebLocalMode /> : <LocalMode />),
     log: () => <LogPage />,
     lock: () => <LockPage />,
     appearance: () => <Appearance />,

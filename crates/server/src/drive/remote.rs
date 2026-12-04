@@ -13,6 +13,7 @@ pub(crate) enum Created {
 #[derive(Debug)]
 pub(crate) enum Failed {
     /// It never reached the drive: nothing was done.
+    #[cfg_attr(target_family = "wasm", expect(dead_code, reason = "the browser reaches no drive"))]
     Unsent(String),
     /// It was sent, and may or may not have been done.
     Unknown(String),

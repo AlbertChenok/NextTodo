@@ -4,7 +4,7 @@
 import { useEffect } from "react";
 import { useLocalRunner } from "../ai";
 import { useLocation, useSearchParams } from "wouter";
-import { app } from "../api/http";
+import { app, webLocal } from "../api/http";
 import { fetchServerSettings, serverSettings } from "../attach";
 import type { LogEntry } from "../api/types/LogEntry";
 import type { Task } from "../api/types/Task";
@@ -30,6 +30,7 @@ import { Panel } from "./Panel";
 import { Phone } from "./Phone";
 import { settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
+import { WebBanners } from "./WebLocal";
 import { tr } from "../i18n";
 
 export function Main({ session, onSignedOut }: { session: Session; onSignedOut(notice?: string): void }) {
@@ -57,6 +58,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
     <SessionContext value={session}>
       <MarksProvider>
         <Root className={className} outside={outside}>
+          {webLocal && <WebBanners />}
           <Events onSignedOut={onSignedOut} />
           {/* The main window's, done once; the card hands AI jobs over itself. */}
           {!inPanel && !inCard && (

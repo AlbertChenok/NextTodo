@@ -5,7 +5,9 @@
 
 import { Preferences } from "@capacitor/preferences";
 import { NextTodo } from "./mobile";
-import { ApiError, api, app, connectLocal, connectedLocally, dropSession, holdLocal, phoneApp, serverUrl, syncToken } from "./api/http";
+import { ApiError, api, app, connectLocal, connectedLocally, dropSession, holdLocal, phoneApp, serverUrl, syncToken, webLocal } from "./api/http";
+import * as backups from "./browser/backup";
+import * as browser from "./browser/link";
 import type { DriveChange } from "./api/types/DriveChange";
 import type { DriveConfig } from "./api/types/DriveConfig";
 import type { DriveTurnOn } from "./api/types/DriveTurnOn";
@@ -14,8 +16,9 @@ import { isoDate } from "./domain/dates";
 import { Session } from "./session";
 import { forgetSynced, unsent, unsentOfOthers } from "./sync/persist";
 import type { Store } from "./sync/store";
-import { UserError, sentences, tr } from "./i18n";
+import { UserError, language, sentences, tr } from "./i18n";
 import { NativeError, invoke } from "./native";
+import { pick } from "./ui/files";
 
 /** The epoch of the database the local user's data on this device came from. Kept on leaving local
  * mode, as the data is, for coming back. Should it be lost, the data is downloaded again. */
@@ -56,7 +59,7 @@ export interface Started {
 }
 
 /** What the app's native part does for local mode: `apps/desktop/src-tauri/src/local.rs`, and
- * `NextTodoPlugin` in `apps/android` and `apps/ios`. */
+ * `NextTodoPlugin` in `apps/android` and `apps/ios`. On the app page, the server's worker. */
 const shell = phoneApp
     ? {
         // Capacitor's, which the app reads as it starts.
@@ -68,7 +71,23 @@ const shell = phoneApp
         commitRestore: () => NextTodo.commitRestore(),
         restart: () => NextTodo.restart(),
       }
-    : {
+    : webLocal
+      ? {
+          // Local mode is all the app page has (docs/local/web.md).
+          mode: () => Promise.resolve(true),
+          setMode: () => Promise.resolve(),
+          // Trying again, the data is taken over from the page in another tab that has it.
+          start: async (take: boolean): Promise<Started> => ({ url: "", ...(await browser.start(language, take)) }),
+          backup: backups.hand,
+          prepareRestore: async () => {
+            const file = await pick();
+            if (file) await browser.prepareRestore(await file.arrayBuffer());
+            return file !== null;
+          },
+          commitRestore: browser.commitRestore,
+          restart: () => Promise.resolve(location.reload()),
+        }
+      : {
         mode: () => invoke<boolean>("local_mode"),
         setMode: (on: boolean) => invoke<void>("set_local_mode", { on }),
         start: (renew: boolean) => invoke<Started>("start_local", { renew }),
@@ -83,7 +102,7 @@ let mode = false;
 
 /** Reads whether the app is in local mode. Call before `inLocalMode`. */
 export async function loadMode() {
-  if (app) mode = await shell.mode();
+  if (app || webLocal) mode = await shell.mode();
 }
 
 export const inLocalMode = () => mode;
@@ -111,8 +130,9 @@ async function start(renew: boolean): Promise<Started> {
   try {
     return await shell.start(renew);
   } catch (e) {
-    if (!(e instanceof NativeError)) throw e;
-    throw new StartFailed(e.message, e.code === "locked" || e.code === "blocked" ? e.code : null);
+    if (e instanceof browser.Busy) throw new StartFailed(e.unanswered ? tr("另一个窗口没有回应，请关掉它后重试") : tr("NextTodo 已在另一个窗口打开"), "locked");
+    if (!(e instanceof NativeError || (webLocal && e instanceof UserError))) throw e;
+    throw new StartFailed(e.message, e instanceof NativeError && (e.code === "locked" || e.code === "blocked") ? e.code : null);
   }
 }
 
@@ -254,7 +274,9 @@ export async function restore(confirm: (body: string) => Promise<boolean>, sessi
   const lost = session ? session.store.getView().pending : await unsent();
   const body = sentences([
     lost ? tr("尚未发出的 {{count}} 项改动将丢弃，无法找回。", { count: lost }) : "",
-    tr("现在的数据会留在数据目录的旧数据文件夹里；从现在到 NextTodo 重新启动之间，{{v1}}AI 整理写入的改动也只在那里。", { v1: app === "android" ? tr("小组件和 ") : app === "desktop" ? tr("agent 和 ") : "" }),
+    webLocal
+      ? tr("现在的数据将删除，无法找回；需要的话请先备份。")
+      : tr("现在的数据会留在数据目录的旧数据文件夹里；从现在到 NextTodo 重新启动之间，{{v1}}AI 整理写入的改动也只在那里。", { v1: app === "android" ? tr("小组件和 ") : app === "desktop" ? tr("agent 和 ") : "" }),
   ]);
   if (!(await confirm(body))) return;
   // Should it fail, nothing has changed, and the session carries on.

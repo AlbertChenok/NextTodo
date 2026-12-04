@@ -38,6 +38,7 @@ import { useCommit, useConnection, useSession, useUndo, useView } from "../sessi
 import type { Staged } from "../sync/drafts";
 import { dropFiles } from "../sync/files";
 import { useBack } from "../ui/back";
+import { download } from "../ui/files";
 import { RootContext, Tip, forUser, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
 import { Icon } from "../ui/icons";
@@ -104,16 +105,6 @@ export async function saveFile(as: Pick<Attachment, "id" | "name" | "type">, fil
     return to ? tr("已保存到 {{to}}", { to }) : undefined;
   }
   download(as.name, file);
-}
-
-function download(name: string, b: Blob) {
-  const url = URL.createObjectURL(b);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  // Once the browser has taken it.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /** Opening and saving attachments' files: in the app by its native part, in a browser in a tab or as

@@ -14,6 +14,7 @@ pub(crate) use write::{PlannedTask, plan_into};
 
 use std::sync::Arc;
 
+use crate::rt::Instant;
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use nexttodo_core::board::{Board, Now};
@@ -24,7 +25,6 @@ use rmcp::model::JsonObject;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tokio::time::Instant;
 
 use crate::AppState;
 use crate::ai::usage::UsageArgs;

@@ -6,5 +6,8 @@ dist/
 .DS_Store
 .worktrees/
 .vitepress/cache/
+# The server built for the browser by apps/web/scripts/wasm.sh, and the app page built with it.
+apps/web/src/browser/wasm/
+apps/web/dist-app/
 # Kotlin's build state in apps/android: here, as a change under apps/android raises the app's native version.
 .kotlin/

@@ -1,17 +1,24 @@
 //! The providers' OpenAI-compatible chat APIs: what to send each of them, and reading the answer.
 //! See `docs/ai.md#模型配置`.
 
-use std::io::{BufRead, BufReader, ErrorKind};
-use std::net::IpAddr;
-use std::time::{Duration, Instant};
+use std::pin::Pin;
+use std::time::Duration;
 
 use nexttodo_core::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
-use ureq::http::Uri;
-use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
-use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
+
+use crate::rt::Instant;
+
+#[cfg(target_family = "wasm")]
+mod browser;
+#[cfg(not(target_family = "wasm"))]
+mod native;
+#[cfg(target_family = "wasm")]
+pub use browser::Http;
+#[cfg(not(target_family = "wasm"))]
+pub use native::Http;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
@@ -78,6 +85,14 @@ impl Format {
         match self {
             Format::Chat => "chat",
             Format::Responses => "responses",
+        }
+    }
+
+    /// Where on the API a chat goes.
+    fn path(self) -> &'static str {
+        match self {
+            Format::Chat => "/chat/completions",
+            Format::Responses => "/responses",
         }
     }
 }
@@ -224,6 +239,7 @@ fn check_key(api_key: &str) -> Result<(), String> {
 }
 
 /// A chat: the instructions, and what the user gives, with pictures after their words.
+#[derive(Clone)]
 pub struct Prompt {
     pub system: String,
     pub user: String,
@@ -231,6 +247,7 @@ pub struct Prompt {
 }
 
 /// A picture the user gives: the words saying which it is, then the picture as a `data:` URL.
+#[derive(Clone)]
 pub struct Picture {
     pub caption: String,
     pub url: String,
@@ -307,12 +324,16 @@ pub struct Reply {
     pub spent: Spent,
 }
 
-/// Where chats go: the provider's API, or a stand-in in tests. Calls block.
+/// Where chats go: the provider's API, or a stand-in in tests.
 pub trait Api: Send + Sync {
     /// The model's answer, with `json` when the prompt asks for JSON.
-    fn chat(&self, c: &Config, prompt: &Prompt, json: bool, timeout: Duration) -> Result<Reply, Failure>;
-    fn models(&self, e: Endpoint) -> Result<Vec<String>, Failure>;
+    fn chat(&self, c: Config, prompt: Prompt, json: bool, timeout: Duration) -> Calling<'_, Reply>;
+    /// The models at `base_url`, which takes `api_key`.
+    fn models(&self, base_url: String, api_key: String) -> Calling<'_, Vec<String>>;
 }
+
+/// A call to an API under way.
+pub type Calling<'a, T> = Pin<Box<dyn Future<Output = Result<T, Failure>> + Send + 'a>>;
 
 /// The request body for `c`'s provider: its way to set the thinking level, and JSON mode where it
 /// has one that goes with that level. In the Responses format, only the user's own provider, there
@@ -375,116 +396,29 @@ pub fn body(c: &Config, p: &Provider, prompt: &Prompt, json: bool) -> Value {
     b
 }
 
-/// The API at the address the user gives: no redirects, and only so much read back.
-pub struct Http {
-    /// Public addresses over HTTPS only, on a server: several people use it, and none of them is to
-    /// reach into the network it runs in. Not where its administrator allows that, for a model on
-    /// that network, nor in local mode, where the device's user is the only one, and a proxy there
-    /// may give every name an address of its own (fake-ip, in `198.18.0.0/15`).
-    pub public_only: bool,
-}
-
 /// How much of the model's answer is taken.
 const MAX_ANSWER: usize = 1 << 20;
 /// How much is read from a stream, which repeats a lot around the few characters of each piece.
 const MAX_STREAM: u64 = 64 << 20;
 /// How much of an error answer is read.
 const MAX_ERROR: u64 = 64 << 10;
+/// How long listing the models may take.
+const LIST_TIMEOUT: Duration = Duration::from_secs(20);
 
-/// IPv4 blocks not reachable from anywhere, from IANA's special-purpose registry: address and
-/// prefix length. Multicast and the reserved 240.0.0.0/4, the broadcast address in it, close it.
-const V4_NOT_PUBLIC: [([u8; 4], u32); 15] = [
-    ([0, 0, 0, 0], 8),
-    ([10, 0, 0, 0], 8),
-    ([100, 64, 0, 0], 10),
-    ([127, 0, 0, 0], 8),
-    ([169, 254, 0, 0], 16),
-    ([172, 16, 0, 0], 12),
-    ([192, 0, 0, 0], 24),
-    ([192, 0, 2, 0], 24),
-    ([192, 88, 99, 0], 24),
-    ([192, 168, 0, 0], 16),
-    ([198, 18, 0, 0], 15),
-    ([198, 51, 100, 0], 24),
-    ([203, 0, 113, 0], 24),
-    ([224, 0, 0, 0], 4),
-    ([240, 0, 0, 0], 4),
-];
-
-/// Whether `ip` is reachable from anywhere, not only from the server or its network. IPv6 has to
-/// be global unicast (`2000::/3`), outside the blocks in it set aside for protocols (`2001::/23`),
-/// documentation (`2001:db8::/32`, `3fff::/20`) and 6to4 (`2002::/16`), which may lead to IPv4 ones.
-fn public(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            let n = u32::from(v4);
-            !V4_NOT_PUBLIC.iter().any(|&(block, len)| n >> (32 - len) == u32::from_be_bytes(block) >> (32 - len))
-        }
-        IpAddr::V6(v6) => match (v6.to_ipv4_mapped(), v6.segments()) {
-            (Some(v4), _) => public(v4.into()),
-            (None, [a, b, ..]) => {
-                a & 0xe000 == 0x2000 && !(a == 0x2001 && (b < 0x200 || b == 0xdb8)) && a != 0x2002 && !(a == 0x3fff && b < 0x1000)
-            }
-        },
+/// `reply`, unless it is longer than is taken.
+fn kept(reply: Reply) -> Result<Reply, Failure> {
+    if reply.text.len() > MAX_ANSWER {
+        return Err(Failure { spent: reply.spent, ..Failure::new(tr!("模型的回复过长")) });
     }
+    Ok(reply)
 }
 
-fn not_public() -> String {
-    tr!("接口地址不是公网地址，服务器不会访问；内网里的模型要服务器管理员放行")
-}
-
-fn not_https() -> String {
-    tr!("服务器只访问 https:// 的接口地址；内网里的模型要服务器管理员放行")
-}
-
-/// Resolves names as usual and, told to, keeps only public addresses, whatever a name resolves to.
-/// The connection goes to the addresses kept, so a name resolving differently later changes nothing.
-#[derive(Debug)]
-struct Addresses {
-    names: DefaultResolver,
-    public_only: bool,
-}
-
-impl Resolver for Addresses {
-    fn resolve(&self, uri: &Uri, config: &ureq::config::Config, timeout: NextTimeout) -> Result<ResolvedSocketAddrs, ureq::Error> {
-        let mut kept = self.empty();
-        for addr in self.names.resolve(uri, config, timeout)?.iter().filter(|a| !self.public_only || public(a.ip())) {
-            kept.push(*addr);
-        }
-        if kept.is_empty() {
-            return Err(ureq::Error::Io(std::io::Error::new(ErrorKind::PermissionDenied, not_public())));
-        }
-        Ok(kept)
-    }
-}
-
-fn agent(timeout: Duration, public_only: bool) -> ureq::Agent {
-    let config = ureq::Agent::config_builder()
-        .https_only(public_only)
-        // It connects itself, so that the addresses are the ones checked.
-        .proxy(None)
-        .max_redirects(0)
-        .http_status_as_error(false)
-        .timeout_global(Some(timeout))
-        .build();
-    ureq::Agent::with_parts(config, DefaultConnector::default(), Addresses { names: DefaultResolver::default(), public_only })
-}
-
-/// Why the API could not be reached, in words for the user. The network's own go to the log, where
-/// they help: to the user they mean little.
-fn transport(e: ureq::Error) -> Failure {
-    Failure::new(match e {
-        ureq::Error::Timeout(_) => tr!("接口超时，请稍后重试"),
-        ureq::Error::BodyExceedsLimit(_) => tr!("接口的回复过长"),
-        ureq::Error::Io(e) if e.kind() == ErrorKind::PermissionDenied => not_public(),
-        ureq::Error::RequireHttpsOnly(_) => not_https(),
-        ureq::Error::HostNotFound => tr!("无法解析接口地址的域名，请检查接口地址"),
-        ureq::Error::Tls(_) | ureq::Error::Rustls(_) => tr!("接口的 HTTPS 证书无效，请检查接口地址"),
-        e => {
-            tracing::warn!("can't reach the model's API: {e}");
-            tr!("无法连接接口，请检查接口地址和网络")
-        }
-    })
+/// The models a listing of an API's names, in order.
+fn listed(text: &str) -> Result<Vec<String>, Failure> {
+    let v: Value = serde_json::from_str(text).map_err(|_| Failure::new(tr!("接口返回的模型列表无法识别")))?;
+    let mut ids: Vec<String> = v["data"].as_array().into_iter().flatten().filter_map(|m| m["id"].as_str().map(str::to_owned)).collect();
+    ids.sort();
+    Ok(ids)
 }
 
 /// The message in an API's error answer: OpenAI's `error.message`, or what others write, such as
@@ -500,8 +434,7 @@ fn api_message(v: &Value) -> &str {
 /// says more, but often in English, and in its terms.
 fn meaning(status: u16) -> Option<String> {
     Some(match status {
-        // Not followed: the address is another than the provider's own.
-        300..=399 => tr!("接口地址有误，请按服务商的文档填写"),
+        300..=399 => redirected(),
         401 => tr!("API 密钥无效"),
         402 => tr!("账户余额不足"),
         403 => tr!("API 密钥没有权限"),
@@ -510,6 +443,11 @@ fn meaning(status: u16) -> Option<String> {
         500..=599 => tr!("服务商暂时不可用，请稍后重试"),
         _ => return None,
     })
+}
+
+/// What a redirect means: not followed, the address is another than the provider's own.
+fn redirected() -> String {
+    tr!("接口地址有误，请按服务商的文档填写")
 }
 
 /// The error an API answered with: what its status means, then its message, or just the status.
@@ -522,67 +460,6 @@ fn refused(status: u16, body: &str) -> Failure {
     Failure {
         status: Some(status),
         ..Failure::new(meaning(status).map_or_else(|| said.clone(), |m| tr!("{{meaning}}（{{said}}）", meaning = m, said = said)))
-    }
-}
-
-impl Http {
-    fn send(&self, c: &Config, req: ureq::RequestBuilder<ureq::typestate::WithBody>, body: &Value) -> Result<ureq::Body, Failure> {
-        let res = req
-            .header("Authorization", format!("Bearer {}", c.api_key))
-            .content_type("application/json")
-            .send(body.to_string())
-            .map_err(transport)?;
-        Self::accepted(res)
-    }
-
-    fn accepted(res: ureq::http::Response<ureq::Body>) -> Result<ureq::Body, Failure> {
-        let status = res.status().as_u16();
-        let mut body = res.into_body();
-        if (200..300).contains(&status) {
-            return Ok(body);
-        }
-        let text = body.with_config().limit(MAX_ERROR).lossy_utf8(true).read_to_string().unwrap_or_default();
-        Err(refused(status, &text))
-    }
-
-    fn answer(&self, c: &Config, prompt: &Prompt, json: bool, timeout: Duration) -> Result<Reply, Failure> {
-        let p = c.check().map_err(Failure::new)?;
-        let path = match c.format {
-            Format::Chat => "/chat/completions",
-            Format::Responses => "/responses",
-        };
-        let began = Instant::now();
-        let body = self.send(c, agent(timeout, self.public_only).post(c.endpoint().url(path)), &body(c, p, prompt, json))?;
-        let streamed = body.mime_type() == Some("text/event-stream");
-        let reader = body.into_with_config().limit(MAX_STREAM).reader();
-        let reply = if streamed { read_stream(BufReader::new(reader), c.format, began)? } else { read_whole(reader)? };
-        if reply.text.len() > MAX_ANSWER {
-            return Err(Failure { spent: reply.spent, ..Failure::new(tr!("模型的回复过长")) });
-        }
-        Ok(reply)
-    }
-
-    fn list(&self, e: Endpoint) -> Result<Vec<String>, Failure> {
-        let res = agent(Duration::from_secs(20), self.public_only)
-            .get(e.url("/models"))
-            .header("Authorization", format!("Bearer {}", e.api_key))
-            .call()
-            .map_err(transport)?;
-        let text = Self::accepted(res)?.with_config().limit(MAX_ERROR * 16).read_to_string().map_err(transport)?;
-        let v: Value = serde_json::from_str(&text).map_err(|_| Failure::new(tr!("接口返回的模型列表无法识别")))?;
-        let mut ids: Vec<String> = v["data"].as_array().into_iter().flatten().filter_map(|m| m["id"].as_str().map(str::to_owned)).collect();
-        ids.sort();
-        Ok(ids)
-    }
-}
-
-impl Api for Http {
-    fn chat(&self, c: &Config, prompt: &Prompt, json: bool, timeout: Duration) -> Result<Reply, Failure> {
-        self.answer(c, prompt, json, timeout).map_err(|f| f.without(&c.api_key))
-    }
-
-    fn models(&self, e: Endpoint) -> Result<Vec<String>, Failure> {
-        self.list(e).map_err(|f| f.without(e.api_key))
     }
 }
 
@@ -599,38 +476,40 @@ fn incomplete(response: &Value) -> Failure {
     })
 }
 
-/// What a stream of server-sent events adds up to, begun at `began`, and what it took, cut off or not.
-fn read_stream(reader: impl BufRead, format: Format, began: Instant) -> Result<Reply, Failure> {
-    let mut spent = Spent::default();
-    match read_events(reader, format, began, &mut spent) {
-        Ok(text) => Ok(Reply { text, spent }),
-        Err(f) => Err(Failure { spent, ..f }),
-    }
+/// A stream of server-sent events, read a line at a time as they come: the answer so far, and what it
+/// took. In the Responses format it ends saying what became of the answer, and what it took: without
+/// that, it was cut off. In the Chat format, what it took comes in a piece of its own, the last.
+struct Stream {
+    format: Format,
+    began: Instant,
+    answer: String,
+    spent: Spent,
 }
 
-/// The text of a stream of server-sent events, `spent` keeping what it took as it comes. In the Responses
-/// format it ends saying what became of the answer, and what it took: without that, it was cut off. In
-/// the Chat format, what it took comes in a piece of its own, the last.
-fn read_events(reader: impl BufRead, format: Format, began: Instant, spent: &mut Spent) -> Result<String, Failure> {
-    let mut answer = String::new();
-    for line in reader.lines() {
-        let line = line.map_err(|e| Failure::new(tr!("读取接口回复时出错：{{error}}", error = e)))?;
-        let Some(data) = line.strip_prefix("data:").map(str::trim) else { continue };
+impl Stream {
+    fn new(format: Format, began: Instant) -> Self {
+        Stream { format, began, answer: String::new(), spent: Spent::default() }
+    }
+
+    /// Reads the next line: how the stream ended, once it says.
+    fn read(&mut self, line: &str) -> Option<Result<(), Failure>> {
+        let data = line.strip_prefix("data:")?.trim();
         if data == "[DONE]" {
-            break;
+            return Some(self.ended());
         }
-        let v: Value = serde_json::from_str(data).map_err(|_| unreadable())?;
+        let Ok(v) = serde_json::from_str::<Value>(data) else { return Some(Err(unreadable())) };
+        let spent = &mut self.spent;
         // The Chat format's, or the Responses format's, at its end however it ends.
         spent.usage = Usage::of(&v["usage"]).or_else(|| Usage::of(&v["response"]["usage"])).or(spent.usage);
         if !v["error"].is_null() {
-            return Err(Failure::new(tr!("接口报错：{{message}}", message = api_message(&v))));
+            return Some(Err(Failure::new(tr!("接口报错：{{message}}", message = api_message(&v)))));
         }
         // The Responses format's ends and the text as it comes, else the Chat format's.
         match v["type"].as_str() {
-            Some("error") => return Err(Failure::new(tr!("接口报错：{{message}}", message = api_message(&v)))),
-            Some("response.failed") => return Err(Failure::new(tr!("接口报错：{{message}}", message = api_message(&v["response"])))),
-            Some("response.incomplete") => return Err(incomplete(&v["response"])),
-            Some("response.completed") => return Ok(answer),
+            Some("error") => return Some(Err(Failure::new(tr!("接口报错：{{message}}", message = api_message(&v))))),
+            Some("response.failed") => return Some(Err(Failure::new(tr!("接口报错：{{message}}", message = api_message(&v["response"]))))),
+            Some("response.incomplete") => return Some(Err(incomplete(&v["response"]))),
+            Some("response.completed") => return Some(Ok(())),
             _ => {}
         }
         let delta = &v["choices"][0]["delta"];
@@ -639,19 +518,32 @@ fn read_events(reader: impl BufRead, format: Format, began: Instant, spent: &mut
             && (v["type"].as_str().is_some_and(|t| t.ends_with(".delta"))
                 || ["content", "reasoning_content", "reasoning"].into_iter().any(said))
         {
-            spent.first = Some(began.elapsed());
+            spent.first = Some(self.began.elapsed());
         }
         let piece = if v["type"] == "response.output_text.delta" { v["delta"].as_str() } else { delta["content"].as_str() };
         if let Some(piece) = piece {
-            answer.push_str(piece);
-            if answer.len() > MAX_ANSWER {
-                return Err(Failure::new(tr!("模型的回复过长")));
+            self.answer.push_str(piece);
+            if self.answer.len() > MAX_ANSWER {
+                return Some(Err(Failure::new(tr!("模型的回复过长"))));
             }
         }
+        None
     }
-    match format {
-        Format::Chat => Ok(answer),
-        Format::Responses => Err(Failure::new(tr!("接口的回复不完整"))),
+
+    /// How the stream ended where it says no more.
+    fn ended(&self) -> Result<(), Failure> {
+        match self.format {
+            Format::Chat => Ok(()),
+            Format::Responses => Err(Failure::new(tr!("接口的回复不完整"))),
+        }
+    }
+
+    /// The answer, once the stream `ended`; what it took either way.
+    fn reply(self, ended: Result<(), Failure>) -> Result<Reply, Failure> {
+        match ended {
+            Ok(()) => Ok(Reply { text: self.answer, spent: self.spent }),
+            Err(f) => Err(Failure { spent: self.spent, ..f }),
+        }
     }
 }
 
@@ -684,8 +576,8 @@ fn whole_text(v: &Value) -> Result<String, Failure> {
 
 #[cfg(test)]
 mod tests {
+    use super::native::read_stream;
     use super::*;
-    use std::io::{Read, Write};
 
     fn config(provider: &str, thinking: Thinking) -> Config {
         Config {
@@ -800,68 +692,6 @@ mod tests {
         }
         assert!(Config { api_key: "a b".into(), ..config("deepseek", Thinking::Off) }.check().is_err());
         assert!(Config { model: String::new(), ..config("deepseek", Thinking::Off) }.check().is_err());
-    }
-
-    #[test]
-    fn only_public_addresses_are_called() {
-        let public_ones =
-            ["8.8.8.8", "1.1.1.1", "172.32.0.1", "100.128.0.1", "223.255.255.255", "2606:4700::1111", "2001:4860::8888", "::ffff:1.1.1.1"];
-        for ip in public_ones {
-            assert!(public(ip.parse().unwrap()), "{ip}");
-        }
-        let private = [
-            "127.0.0.1",
-            "10.1.2.3",
-            "172.17.0.1",
-            "172.31.255.255",
-            "192.168.1.1",
-            "169.254.169.254",
-            "100.100.1.1",
-            "0.0.0.0",
-            "198.18.0.1",
-            "198.19.255.255",
-            "192.0.2.1",
-            "240.0.0.1",
-            "255.255.255.255",
-            "224.0.0.1",
-            "::",
-            "::1",
-            "fd00::1",
-            "fe80::1",
-            "fec0::1",
-            "ff02::1",
-            "2001:db8::1",
-            "2001::1",
-            "2002:a00:1::",
-            "3fff::1",
-            "64:ff9b::a00:1",
-            "::ffff:10.0.0.1",
-        ];
-        for ip in private {
-            assert!(!public(ip.parse().unwrap()), "{ip}");
-        }
-        for url in ["https://127.0.0.1:9/v1", "https://localhost:9/v1", "https://[::1]:9/v1"] {
-            let e = Endpoint { base_url: url, api_key: "k" };
-            assert_eq!(Http { public_only: true }.models(e).unwrap_err().message, not_public(), "{url}");
-            // In local mode it is called: nothing listens there.
-            assert!(Http { public_only: false }.models(e).unwrap_err().message.starts_with("无法连接接口"), "{url}");
-        }
-    }
-
-    /// Plain HTTP, such as a local model's, only where the network is open too.
-    #[test]
-    fn plain_http_only_where_the_network_is_open() {
-        let model = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/v1", model.local_addr().unwrap());
-        let e = Endpoint { base_url: &url, api_key: "k" };
-        assert_eq!(Http { public_only: true }.models(e).unwrap_err().message, not_https());
-        std::thread::spawn(move || {
-            let (mut s, _) = model.accept().unwrap();
-            let _ = s.read(&mut [0; 4096]);
-            let body = r#"{"data":[{"id":"llama3"}]}"#;
-            write!(s, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}", body.len()).unwrap();
-        });
-        assert_eq!(Http { public_only: false }.models(e).unwrap(), ["llama3"]);
     }
 
     #[test]

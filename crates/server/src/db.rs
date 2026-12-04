@@ -69,7 +69,12 @@ pub(crate) struct Newer;
 
 impl std::fmt::Display for Newer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&tr!("数据来自更新版本的 NextTodo，请先更新 App"))
+        // On the app page, the newer version is a reload away (docs/local/web.md#更新).
+        f.write_str(&if cfg!(target_family = "wasm") {
+            tr!("数据来自更新版本的 NextTodo，请刷新页面")
+        } else {
+            tr!("数据来自更新版本的 NextTodo，请先更新 App")
+        })
     }
 }
 
@@ -86,14 +91,17 @@ impl Db {
     /// Opens the database at `path`, made when missing, and migrates it. One that would not migrate
     /// is looked at read-only first and left as it is.
     pub fn open(path: &Path) -> anyhow::Result<Db> {
-        if path.try_exists()? {
-            let version = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-                .and_then(|c| c.pragma_query_value(None, "user_version", |r| r.get(0)))
-                .map_err(|e| {
+        // Asked of SQLite, not of the file system: in the browser, its VFS keeps the files
+        // (docs/local/web.md#做法).
+        match Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY) {
+            Err(rusqlite::Error::SqliteFailure(e, _)) if e.code == ErrorCode::CannotOpen => {}
+            opened => {
+                let version = opened.and_then(|c| c.pragma_query_value(None, "user_version", |r| r.get(0))).map_err(|e| {
                     tracing::error!(error = %e, "database unreadable");
                     anyhow!(Said::new(tr!("数据库损坏")))
                 })?;
-            pending(version)?;
+                pending(version)?;
+            }
         }
         let conn = Connection::open(path)?;
         conn.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;

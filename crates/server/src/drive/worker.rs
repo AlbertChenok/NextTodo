@@ -136,7 +136,7 @@ impl Worker {
                 },
                 () = wake.notified() => {}
                 () = self.stopping() => return self.end(requests),
-                () = tokio::time::sleep(wait) => {}
+                () = crate::rt::sleep(wait) => {}
             }
         }
     }
@@ -157,7 +157,7 @@ impl Worker {
     /// Waits for `wait`, unless the task is to stop first.
     async fn pause(&self, wait: Duration) -> Result<(), Trouble> {
         tokio::select! {
-            () = tokio::time::sleep(wait) => Ok(()),
+            () = crate::rt::sleep(wait) => Ok(()),
             () = self.stopping() => Err(Trouble::Stopped),
         }
     }

@@ -1,7 +1,7 @@
 import { ChevronRight, Cloud, MonitorSmartphone, ScanQrCode } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { NextTodo } from "../mobile";
-import { ApiError, FOREIGN, api, deviceName, keepSession, native, phoneApp, serverUrl, setServer } from "../api/http";
+import { ApiError, FOREIGN, api, deviceName, keepSession, native, phoneApp, serverUrl, setServer, webLocal } from "../api/http";
 import type { Session as SignedIn } from "../api/types/Session";
 import type { SetupNeeded } from "../api/types/SetupNeeded";
 import type { User } from "../api/types/User";
@@ -265,10 +265,10 @@ function Way({ icon, title, sub, disabled, onClick }: { icon: typeof Cloud; titl
   );
 }
 
-function Brand() {
+export function Brand() {
   return (
     <div className="login-brand">
-      <img className="brand-mark" src="/icon.svg" alt="" />
+      <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" />
       <h1>NextTodo</h1>
       <p>{tr("理清先后，专注当下")}</p>
     </div>
@@ -276,8 +276,21 @@ function Brand() {
 }
 
 /** Local mode would not open, its server or its data: why, and what can be done. `retry` when trying
- * again may help; `settings` when a setting of the app's in the system's settings keeps it closed. */
-export function StartFailedPage({ message, retry, settings, onRetry }: { message: string; retry: boolean; settings: boolean; onRetry(): Promise<void> }) {
+ * again may help; `settings` when a setting of the app's in the system's settings keeps it closed;
+ * `taking` when the data is in another tab's on the app page, which trying again takes it from. */
+export function StartFailedPage({
+  message,
+  retry,
+  settings,
+  taking,
+  onRetry,
+}: {
+  message: string;
+  retry: boolean;
+  settings: boolean;
+  taking: boolean;
+  onRetry(): Promise<void>;
+}) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState("");
   const { confirm } = useFeedback();
@@ -291,7 +304,7 @@ export function StartFailedPage({ message, retry, settings, onRetry }: { message
   const restore = () => local.restore((body) => confirm({ title: tr("用备份替换这台设备上的全部数据？"), body, ok: tr("恢复"), danger: true }));
   const again = (className: string) => (
     <button className={className} disabled={busy} onClick={act(tr("启动本机模式"), onRetry)}>
-      {tr("重试")}
+      {taking ? tr("在这里使用") : tr("重试")}
     </button>
   );
   return (
@@ -309,12 +322,17 @@ export function StartFailedPage({ message, retry, settings, onRetry }: { message
         )}
         <div className="login-local">
           {settings && retry && again("text-btn")}
-          <button className="text-btn" disabled={busy} onClick={act(tr("恢复备份"), restore)}>
-            {tr("恢复备份")}
-          </button>
-          <button className="text-btn" disabled={busy} onClick={act(tr("改用服务器"), () => local.leave())}>
-            {tr("改用服务器")}
-          </button>
+          {!taking && (
+            <button className="text-btn" disabled={busy} onClick={act(tr("恢复备份"), restore)}>
+              {tr("恢复备份")}
+            </button>
+          )}
+          {/* The app page has local mode alone. */}
+          {!webLocal && (
+            <button className="text-btn" disabled={busy} onClick={act(tr("改用服务器"), () => local.leave())}>
+              {tr("改用服务器")}
+            </button>
+          )}
         </div>
         <p className="help-line">
           <a className="help" href={QQ_GROUP.url} target="_blank" rel="noreferrer">

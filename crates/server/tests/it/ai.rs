@@ -1,18 +1,18 @@
 //! AI organizing, with a stand-in for the model.
 
 use std::collections::VecDeque;
-use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::common::{TestApp, id};
 use axum::http::StatusCode;
 use nexttodo_core::model::{AiJobId, JobState};
-use nexttodo_server::ai::llm::{Api, Config, Endpoint, Failure, Prompt, Reply, Spent, Usage};
+use nexttodo_server::ai::llm::{Api, Calling, Config, Failure, Prompt, Reply, Spent, Usage};
 use nexttodo_server::ai::secret::SecretKey;
 use nexttodo_server::ai::{ACTOR, Ai, interrupted, run_queue};
 use nexttodo_server::mutate::{Actor, set_job_state};
 use serde_json::{Value, json};
+use tokio::sync::oneshot;
 
 const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 /// What each answer of the stand-in says it took.
@@ -26,7 +26,7 @@ struct Fake {
     asked: Mutex<Vec<(String, String)>>,
     /// The pictures each chat came with, by caption and URL.
     pictures: Mutex<Vec<Vec<(String, String)>>>,
-    held: Mutex<Option<Receiver<()>>>,
+    held: Mutex<Option<oneshot::Receiver<()>>>,
 }
 
 impl Fake {
@@ -35,8 +35,8 @@ impl Fake {
     }
 
     /// Holds the next chat back until the sender is used.
-    fn hold(&self) -> Sender<()> {
-        let (tx, rx) = channel();
+    fn hold(&self) -> oneshot::Sender<()> {
+        let (tx, rx) = oneshot::channel();
         *self.held.lock().unwrap() = Some(rx);
         tx
     }
@@ -52,24 +52,26 @@ impl Fake {
 }
 
 impl Api for Fake {
-    fn chat(&self, c: &Config, prompt: &Prompt, json: bool, _: Duration) -> Result<Reply, Failure> {
+    fn chat(&self, c: Config, prompt: Prompt, json: bool, _: Duration) -> Calling<'_, Reply> {
         assert!(json);
-        self.asked.lock().unwrap().push((c.api_key.clone(), prompt.user.clone()));
-        self.pictures.lock().unwrap().push(prompt.pictures.iter().map(|p| (p.caption.clone(), p.url.clone())).collect());
+        self.asked.lock().unwrap().push((c.api_key, prompt.user));
+        self.pictures.lock().unwrap().push(prompt.pictures.into_iter().map(|p| (p.caption, p.url)).collect());
         let held = self.held.lock().unwrap().take();
-        if let Some(rx) = held {
-            rx.recv().unwrap();
-        }
-        let answer = self.answers.lock().unwrap().pop_front().expect("an answer queued");
-        answer.map(|text| Reply { text, spent: Spent { usage: Some(USAGE), first: None } }).map_err(|message| Failure {
-            status: Some(401),
-            message,
-            spent: Spent::default(),
+        Box::pin(async move {
+            if let Some(rx) = held {
+                rx.await.unwrap();
+            }
+            let answer = self.answers.lock().unwrap().pop_front().expect("an answer queued");
+            answer.map(|text| Reply { text, spent: Spent { usage: Some(USAGE), first: None } }).map_err(|message| Failure {
+                status: Some(401),
+                message,
+                spent: Spent::default(),
+            })
         })
     }
 
-    fn models(&self, _: Endpoint) -> Result<Vec<String>, Failure> {
-        Ok(vec!["model-a".into(), "model-b".into()])
+    fn models(&self, _: String, _: String) -> Calling<'_, Vec<String>> {
+        Box::pin(async { Ok(vec!["model-a".into(), "model-b".into()]) })
     }
 }
 

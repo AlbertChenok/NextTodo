@@ -15,7 +15,9 @@ use uuid::Uuid;
 
 use super::commit;
 use super::remote::{Created, Failed, Remote};
+#[cfg(not(target_family = "wasm"))]
 use super::s3::S3;
+#[cfg(not(target_family = "wasm"))]
 use super::webdav::WebDav;
 use super::worker::{self, read_in, snapshots};
 use super::{Drive, Status, Trouble, WAIT, snapshot};
@@ -102,6 +104,13 @@ pub enum View {
 }
 
 impl Config {
+    /// Pages can't reach the drives (docs/local/web.md#不做).
+    #[cfg(target_family = "wasm")]
+    fn remote(&self) -> Result<Arc<dyn Remote>, ApiError> {
+        Err(ApiError::invalid(tr!("网页端不能借网盘同步"), None))
+    }
+
+    #[cfg(not(target_family = "wasm"))]
     fn remote(&self) -> Result<Arc<dyn Remote>, ApiError> {
         let invalid = |m: String, field: &str| ApiError::invalid(m, Some(field.into()));
         let folder = match self {
@@ -347,6 +356,7 @@ async fn download(st: &AppState) -> Result<(), ApiError> {
 
 /// Syncs again as the app did when it last ran, if it did: before any request, so that every change
 /// goes through the drive.
+#[cfg(not(target_family = "wasm"))]
 pub(crate) async fn resume(st: &AppState, dir: &Path) -> anyhow::Result<()> {
     let Some(config) = Config::load(dir)? else { return Ok(()) };
     let synced: bool = st.db.call(|c| Ok(c.query_row("SELECT EXISTS (SELECT 1 FROM sync_state)", [], |r| r.get(0))?)).await?;

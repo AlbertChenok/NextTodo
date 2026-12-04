@@ -166,6 +166,7 @@ NEXTTODO_HOST=myserver NEXTTODO_DIR=/srv/nexttodo NEXTTODO_PORT=8080 deploy/depl
 |---|---|
 | 服务端和命令行（Linux amd64、arm64） | Rust，`rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl`，`cargo-zigbuild` 和 Zig |
 | 网页端 | Node.js 和 pnpm |
+| 官网下的应用页 | `rustup target add wasm32-unknown-unknown`，LLVM（`brew install llvm`，编译 SQLite），和 `Cargo.lock` 同版本的 `wasm-bindgen-cli`，见[网页端的本机模式](local/web.md#做法) |
 | Android | JDK 21、Android SDK 和 NDK，`rustup target add aarch64-linux-android`，`cargo-ndk`，见 [Android](android.md#构建和签名) |
 | iOS | Xcode，`rustup target add aarch64-apple-ios`，见 [iOS](ios.md#构建和发布)；不签名，不要密钥 |
 | macOS、Windows 和 Linux | 见[桌面 App](desktop.md#构建)；Linux 版在 Docker 里编译，`deploy/build.sh` 要先开着 Docker Desktop |
@@ -199,6 +200,7 @@ NEXTTODO_HOST=myserver NEXTTODO_DIR=/srv/nexttodo NEXTTODO_PORT=8080 deploy/depl
 |---|---|
 | `cd apps/site && pnpm dev` | 本地预览 |
 | `deploy/site.sh` | 发布：在本地构建，把构建结果作为一个提交推到 `gh-pages` 分支，GitHub Pages 从这个分支的根目录提供网页 |
+| `deploy/site.sh --app` | 发版时用：同时构建[应用页](local/web.md#更新)，放进 `app/`；不加时原样保留上次发布的 `app/` |
 
 - 不用 GitHub Actions 构建。发布要求工作区干净；和上次发布的内容相同时不提交。
 - 截图用 `docs/images` 里的，和 README 共用一份；英文页和 `README.en.md` 用 `docs/images/en` 里英文界面的，文件名相同；还没有英文版的（桌面 App 的配对 `guide-lan-pair.webp`）先用中文的。教程里的手机截图（`guide-*.webp`）是 Android 模拟器上示例数据的界面，只有浅色；截到的界面改了要重截。

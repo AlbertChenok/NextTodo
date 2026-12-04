@@ -4,9 +4,10 @@ use std::time::Duration;
 use crate::common::{TestApp, id};
 use axum::http::StatusCode;
 use futures_util::{SinkExt, StreamExt};
-use nexttodo_server::{MUTATION_RETENTION_MS, db};
+use nexttodo_server::{MUTATION_RETENTION_MS, db, ws};
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
+use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
@@ -90,6 +91,29 @@ async fn every_connection_gets_every_change() {
 
     let mut later = Client::connect(addr, Some(&s)).await;
     assert_eq!(later.hello(&me, None, 1).await["changes"].as_array().unwrap().len(), 1, "a reconnect gets only what it missed");
+}
+
+/// In the browser the page in the same tab is the client (docs/local/web.md#做法): the heartbeat is
+/// answered for it, so a connection left idle stays, until the page closes it.
+#[tokio::test(start_paused = true)]
+async fn the_page_in_the_browser_stays_connected_until_it_closes() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let me = t.me(&s).await;
+    let (page, heard) = mpsc::unbounded_channel();
+    let (say, mut said) = mpsc::unbounded_channel();
+    let served =
+        nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard, move |text| say.send(text).unwrap()), s.clone()));
+    let mut recv = async || serde_json::from_str::<Value>(&said.recv().await?).ok();
+    page.send(json!({ "type": "hello", "since": 0, "user": me }).to_string()).unwrap();
+    assert_eq!(recv().await.unwrap()["seq"], 0);
+
+    tokio::time::sleep(Duration::from_secs(600)).await;
+    t.mutate(&s, json!([{ "op": "task.create", "id": id(), "title": "交电费" }])).await;
+    assert_eq!(recv().await.expect("still connected")["seq"], 1);
+
+    drop(page);
+    served.await.unwrap();
 }
 
 #[tokio::test]

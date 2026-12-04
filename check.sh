@@ -19,6 +19,11 @@ rust() {
   for crate in server cli android ios; do
     cargo clippy --locked -p nexttodo-$crate -- -D warnings
   done
+  # The server built for the browser, with LLVM's clang for SQLite, as apps/web/scripts/wasm.sh builds it.
+  local llvm
+  llvm=$(brew --prefix llvm)
+  CC_wasm32_unknown_unknown=$llvm/bin/clang AR_wasm32_unknown_unknown=$llvm/bin/llvm-ar \
+    cargo clippy --locked --target wasm32-unknown-unknown -p nexttodo-web -- -D warnings
   # The types go to a directory of their own, to be compared with the repository's: stale ones and
   # ones left behind by a type removed both show.
   TS_RS_EXPORT_DIR=$tmp/types cargo test --locked --all-features

@@ -7,6 +7,7 @@ import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type { ErrorBody } from "./types/ErrorBody";
+import { workerFetch } from "../browser/link";
 import { UserError, language, tr } from "../i18n";
 import { invoke } from "../native";
 
@@ -18,6 +19,9 @@ export const phoneApp = app === "android" || app === "ios";
 
 /** Running in an app rather than a browser. */
 export const native = app !== null;
+
+/** The app page, local mode in the browser (docs/local/web.md): its server runs in a worker. */
+export const webLocal = import.meta.env.MODE === "app";
 
 /** The system the desktop app runs on. */
 export const desktopOs = /Windows/.test(navigator.userAgent) ? "Windows" : /Linux/.test(navigator.userAgent) ? "Linux" : "macOS";
@@ -139,6 +143,10 @@ export class ApiError extends Error {
 }
 
 export const OFFLINE = "offline";
+
+/** The server not answering; local mode's is on this device, where the network has nothing to do with it. */
+const unreachable = () =>
+  new ApiError(0, OFFLINE, !server.local ? tr("无法连接服务器，请检查网络后重试") : webLocal ? tr("本机模式无响应，请刷新页面后重试") : tr("无法连接 App 内置的服务端，请重试"));
 /** The code of an answer that is not the server's: a proxy's page, or something else at that address. */
 export const FOREIGN = "foreign";
 
@@ -177,7 +185,7 @@ const TIMEOUT_MS = 20_000;
 export async function fetchServer(path: string, init?: RequestInit): Promise<Response> {
   await reachable(init?.signal);
   if (app === "desktop") return tauriFetch(`${server.url}${path}`, { ...init, ...(await route(init?.signal)) });
-  return (server.local ? window.CapacitorWebFetch : fetch)(`${server.url}${path}`, init);
+  return (server.local ? (webLocal ? workerFetch : window.CapacitorWebFetch) : fetch)(`${server.url}${path}`, init);
 }
 
 /** How long sending or fetching a file may take: 20 MB over a slow line. */
@@ -209,7 +217,7 @@ export async function fetchExport(today: string): Promise<{ name: string; file: 
 async function bulk(method: "GET" | "PUT", path: string, stop: AbortSignal, timeoutMs: number, body?: { blob: Blob; type: string }): Promise<{ answer: Blob; headers: Headers }> {
   const headers: Record<string, string> = { "Accept-Language": language, ...(body && { "Content-Type": body.type }) };
   if (server.token) headers.Authorization = `Bearer ${server.token}`;
-  const send = app === "desktop" ? tauriFetch : phoneApp ? window.CapacitorWebFetch : fetch;
+  const send = app === "desktop" ? tauriFetch : phoneApp ? window.CapacitorWebFetch : webLocal ? workerFetch : fetch;
   const abort = new AbortController();
   const stopped = () => abort.abort();
   stop.addEventListener("abort", stopped);
@@ -222,7 +230,7 @@ async function bulk(method: "GET" | "PUT", path: string, stop: AbortSignal, time
     res = await send(`${server.url}${path}`, { method, headers, body: body?.blob, signal: abort.signal, ...(app === "desktop" && (await route(abort.signal))) });
     answer = await res.blob();
   } catch {
-    throw new ApiError(0, OFFLINE, server.local ? tr("无法连接 App 内置的服务端，请重试") : tr("无法连接服务器，请检查网络后重试"));
+    throw unreachable();
   } finally {
     clearTimeout(timer);
     stop.removeEventListener("abort", stopped);
@@ -251,8 +259,7 @@ export async function api<T>(method: string, path: string, body?: unknown, timeo
     res = await fetchServer(`/api/v1${path}`, init);
     text = await res.text();
   } catch {
-    // The app's own server is on this device: the network has nothing to do with it.
-    throw new ApiError(0, OFFLINE, server.local ? tr("无法连接 App 内置的服务端，请重试") : tr("无法连接服务器，请检查网络后重试"));
+    throw unreachable();
   } finally {
     // Answered, the request is not aborted: the desktop app's HTTP plugin would cancel it again.
     clearTimeout(timer);

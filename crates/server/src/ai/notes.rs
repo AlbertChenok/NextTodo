@@ -57,7 +57,7 @@ pub async fn put_note(State(st): State<AppState>, auth: Auth, Json(note): Json<N
     auth.require_device()?;
     let _direct = match st.drive.route().await {
         Route::Drive(d) => {
-            d.note(auth.into(), note.folder_id, note.text, Some(tokio::time::Instant::now() + drive::WAIT)).await?;
+            d.note(auth.into(), note.folder_id, note.text, Some(crate::rt::Instant::now() + drive::WAIT)).await?;
             return Ok(StatusCode::NO_CONTENT);
         }
         Route::Direct(held) => held,

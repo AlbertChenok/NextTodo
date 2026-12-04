@@ -11,7 +11,7 @@ pub mod usage;
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -32,6 +32,7 @@ use crate::auth::Auth;
 use crate::drive::{self, Drive, Maker, Route, StepFn};
 use crate::error::{ApiError, Json};
 use crate::mutate::{self, Actor, Done};
+use crate::rt::Instant;
 use crate::store;
 use crate::{AppState, Hub};
 use llm::{Api, Config};
@@ -235,7 +236,7 @@ pub(crate) async fn end_rounds(st: &AppState, drive: &Drive) {
     // A failure to read them is logged as it is made; syncing stops all the same.
     let Ok(rounds) = own_rounds(st).await else { return };
     let failing = fail_rounds(drive, rounds, &stopped());
-    let _ = tokio::time::timeout(drive::WAIT, async {
+    let _ = crate::rt::timeout(drive::WAIT, async {
         for (_, failed) in failing {
             let _ = failed.await;
         }
@@ -312,7 +313,7 @@ async fn start_synced(st: &AppState, drive: Arc<Drive>, turn: Turn, job: AiJobId
             forget(&st, run).await;
         }
     });
-    match tokio::time::timeout(drive::WAIT, told).await {
+    match crate::rt::timeout(drive::WAIT, told).await {
         Ok(started) => started.expect("the task tells"),
         Err(_) => Err(ApiError::unavailable(tr!("暂时无法连接网盘，连接后开始整理"))),
     }
@@ -385,9 +386,9 @@ async fn forget(st: &AppState, run: MutationId) {
 }
 
 /// What `f` gives, and how long it took.
-fn timed<T>(f: impl FnOnce() -> T) -> (T, Duration) {
+async fn timed<T>(f: impl Future<Output = T>) -> (T, Duration) {
     let began = Instant::now();
-    (f(), began.elapsed())
+    (f.await, began.elapsed())
 }
 
 /// How a job ended.
@@ -451,17 +452,21 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
         Ok(None) => return,
         Ok(Some(Err(message))) => (None, Err(message), None),
         Ok(Some(Ok((mut prompt, shown, pictures)))) => {
-            let (api, files, model) = (st.ai.api.clone(), st.files.clone(), config.model.clone());
+            let (files, model) = (st.files.clone(), config.model.clone());
             let at = st.clock.now();
-            let asked = crate::spawn_blocking(move || {
-                prompt.pictures = pictures.into_iter().map(|p| p.read(&files)).collect::<std::io::Result<_>>().map_err(|e| {
+            let read = crate::spawn_blocking(move || pictures.into_iter().map(|p| p.read(&files)).collect::<std::io::Result<_>>())
+                .await
+                .expect("reading pictures panicked");
+            let asked = match read {
+                Ok(pictures) => {
+                    prompt.pictures = pictures;
+                    Ok(timed(st.ai.api.chat(config, prompt, true, TIMEOUT)).await)
+                }
+                Err(e) => {
                     tracing::error!(job = %job, error = %e, "reading a picture for the model");
-                    tr!("读取附件里的图片失败")
-                })?;
-                Ok(timed(|| api.chat(&config, &prompt, true, TIMEOUT)))
-            })
-            .await
-            .expect("chat task panicked");
+                    Err(tr!("读取附件里的图片失败"))
+                }
+            };
             match asked {
                 Ok((answer, took)) => {
                     let kind = match shown {

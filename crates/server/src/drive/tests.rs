@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::body::Body;
@@ -15,13 +15,14 @@ use nexttodo_core::model::MutationId;
 use nexttodo_core::ops::Mutation;
 use rusqlite::types::Value;
 use serde_json::json;
+use tokio::sync::oneshot;
 use tokio::time::Instant;
 use uuid::Uuid;
 
 use super::remote::Remote;
 use super::remote::memory::{Fault, Store, View};
 use super::{DAY_MS, Drive, Maker, StepFn, Synced, Trouble, not_made, setup};
-use crate::ai::llm::{self, Api, Config, Endpoint, Failure, Prompt};
+use crate::ai::llm::{self, Api, Calling, Config, Prompt};
 use crate::ai::{self, Ai};
 use crate::auth::{Auth, Scope, TokenKind};
 use crate::error::{ApiError, Json};
@@ -96,13 +97,13 @@ impl Drop for Device {
 struct Model {
     title: String,
     asked: Mutex<usize>,
-    held: Mutex<Option<mpsc::Receiver<()>>>,
+    held: Mutex<Option<oneshot::Receiver<()>>>,
 }
 
 impl Model {
     /// Holds the next chat back until the sender is used.
-    fn hold(&self) -> mpsc::Sender<()> {
-        let (tx, rx) = mpsc::channel();
+    fn hold(&self) -> oneshot::Sender<()> {
+        let (tx, rx) = oneshot::channel();
         *self.held.lock().unwrap() = Some(rx);
         tx
     }
@@ -113,16 +114,18 @@ impl Model {
 }
 
 impl Api for Model {
-    fn chat(&self, _: &Config, _: &Prompt, _: bool, _: Duration) -> Result<llm::Reply, Failure> {
+    fn chat(&self, _: Config, _: Prompt, _: bool, _: Duration) -> Calling<'_, llm::Reply> {
         *self.asked.lock().unwrap() += 1;
         let held = self.held.lock().unwrap().take();
-        if let Some(rx) = held {
-            rx.recv().unwrap();
-        }
-        Ok(llm::Reply { text: json!({ "tasks": [{ "title": self.title }] }).to_string(), spent: llm::Spent::default() })
+        Box::pin(async move {
+            if let Some(rx) = held {
+                rx.await.unwrap();
+            }
+            Ok(llm::Reply { text: json!({ "tasks": [{ "title": self.title }] }).to_string(), spent: llm::Spent::default() })
+        })
     }
 
-    fn models(&self, _: Endpoint) -> Result<Vec<String>, Failure> {
+    fn models(&self, _: String, _: String) -> Calling<'_, Vec<String>> {
         unreachable!()
     }
 }

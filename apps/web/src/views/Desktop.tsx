@@ -348,7 +348,7 @@ function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "ca
       <div className="sb-inner">
         <div className="sb-head" data-tauri-drag-region="deep">
           <span className="brand">
-            <img className="brand-mark" src="/icon.svg" alt="" />
+            <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" />
             NextTodo
           </span>
         </div>

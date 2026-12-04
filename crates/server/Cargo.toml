@@ -27,12 +27,11 @@ anyhow = "1.0.104"
 argon2 = "0.6.0"
 base64 = "0.22.1"
 chacha20poly1305 = "0.11.0"
-axum = { version = "0.8.9", features = ["ws", "macros"] }
-clap = { version = "4.6.7", features = ["derive", "env"] }
+# Without its server, which needs sockets: only on a server and in the apps (below), not in the browser
+# (docs/local/web.md#做法).
+axum = { version = "0.8.9", default-features = false, features = ["json", "query", "form", "matched-path", "original-uri", "macros"] }
 # For upgrading from the settings (src/upgrade.rs): the image's layers are gzipped tar files.
 flate2 = "1.1.10"
-# Signing requests to S3 (docs/local/drive.md#只在不存在时写入).
-hmac = "0.13.0"
 http-body-util = "0.1.5"
 mime_guess = "2.0.5"
 hyper-util = { version = "0.1.21", features = ["server-auto", "tokio", "service"], optional = true }
@@ -41,12 +40,9 @@ jiff = { version = "1.1.0", default-features = false, features = ["std", "tzdb-b
 # With ring, as tokio-rustls.
 lettre = { version = "0.11.25", default-features = false, features = ["builder", "smtp-transport", "file-transport", "tokio1-rustls", "ring", "webpki-roots"], optional = true }
 nexttodo-core = { path = "../core", features = ["sql"] }
-# The listings WebDAV and S3 answer with.
-quick-xml = "0.42.0"
 rand = "0.10.3"
 rcgen = { version = "0.14.10", optional = true }
-rmcp = { version = "3.8.0", default-features = false, features = ["server", "transport-streamable-http-server"] }
-rpassword = "7.5.4"
+rmcp = { version = "3.8.0", default-features = false, features = ["server"] }
 rusqlite = { version = "0.41.1", features = ["bundled"] }
 schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }
@@ -54,22 +50,62 @@ serde_json = "1.0.154"
 serde_path_to_error = "0.1.20"
 sha2 = "0.11.1"
 tar = { version = "0.4.46", default-features = false }
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "signal", "sync", "time", "fs", "io-util"] }
+tokio = { version = "1.54.1", features = ["rt", "macros", "sync", "time", "io-util"] }
 # With ring, as the rest of the desktop app: with two crypto providers, rustls can't pick a default.
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"], optional = true }
 tower = { version = "0.5.3", features = ["util"] }
 # cors: for the page of the Android app, at another origin (docs/api.md#附件).
-tower-http = { version = "0.7.1", features = ["compression-br", "compression-zstd", "compression-gzip", "cors", "fs", "trace"] }
+tower-http = { version = "0.7.1", features = ["cors", "trace"] }
 tracing = "0.1.44"
 ts-rs = { version = "12.0.1", features = ["no-serde-warnings", "serde-json-impl"] }
+uuid = { version = "1.29.0", features = ["v7", "serde"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+axum = { version = "0.8.9", features = ["ws"] }
+clap = { version = "4.6.7", features = ["derive", "env"] }
+# Signing requests to S3 (docs/local/drive.md#只在不存在时写入).
+hmac = "0.13.0"
+# The listings WebDAV and S3 answer with.
+quick-xml = "0.42.0"
+rmcp = { version = "3.8.0", default-features = false, features = ["transport-streamable-http-server"] }
+rpassword = "7.5.4"
+sha1 = "0.11"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "signal", "fs"] }
+tower-http = { version = "0.7.1", features = ["compression-br", "compression-zstd", "compression-gzip", "fs"] }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 ureq = "3.5.0"
-uuid = { version = "1.29.0", features = ["v7", "serde"] }
-sha1 = "0.11"
+
+# In the browser (docs/local/web.md#做法): randomness and time from JavaScript, tasks on its event loop.
+[target.'cfg(target_family = "wasm")'.dependencies]
+futures-channel = "0.3.34"
+getrandom = { version = "0.4", features = ["wasm_js"] }
+js-sys = "0.3.107"
+uuid = { version = "1.29.0", features = ["js"] }
+# Backups taken and restored in memory: there is no file system (docs/local/web.md#备份和恢复).
+rusqlite = { version = "0.41.1", features = ["serialize"] }
+wasm-bindgen = "0.2.130"
+wasm-bindgen-futures = "0.4"
+wasmtimer = "0.4"
+# The models' APIs, fetched (docs/local/web.md#ai-整理).
+web-sys = { version = "0.3.107", features = [
+    "AbortController",
+    "AbortSignal",
+    "Headers",
+    "ReadableStream",
+    "ReadableStreamDefaultReader",
+    "ReadableStreamReadResult",
+    "RequestInit",
+    "RequestRedirect",
+    "Response",
+    "ResponseType",
+    "WorkerGlobalScope",
+] }
 
 [lints]
 workspace = true
 
 [dev-dependencies]
 futures-util = "0.3.34"
+# Paused time, for what happens after minutes of nothing.
+tokio = { version = "1.54.1", features = ["test-util"] }
 tokio-tungstenite = "0.29.0"

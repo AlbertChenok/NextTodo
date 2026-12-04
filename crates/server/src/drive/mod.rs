@@ -5,14 +5,17 @@
 //! writes it here, the same way as the commits of other devices.
 
 mod commit;
+#[cfg(not(target_family = "wasm"))]
 mod http;
 mod remote;
 mod replay;
+#[cfg(not(target_family = "wasm"))]
 mod s3;
 pub mod setup;
 mod snapshot;
 #[cfg(test)]
 mod tests;
+#[cfg(not(target_family = "wasm"))]
 mod webdav;
 mod worker;
 
@@ -23,13 +26,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use crate::rt::Instant;
 use nexttodo_core::board::Now;
 use nexttodo_core::model::{AttachmentId, FolderId, MutationId, NoteText};
 use nexttodo_core::ops::{Mutation, Op};
 use nexttodo_core::tr;
 use rusqlite::Connection;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
-use tokio::time::Instant;
 use uuid::Uuid;
 
 use crate::auth::Auth;
@@ -260,7 +263,7 @@ impl<T> Queued<T> {
     async fn answered(self, deadline: Option<Instant>) -> Result<T, ApiError> {
         let answer = match deadline {
             None => self.answer.await,
-            Some(deadline) => match tokio::time::timeout_at(deadline, self.answer).await {
+            Some(deadline) => match crate::rt::timeout_at(deadline, self.answer).await {
                 Ok(answer) => answer,
                 Err(_) if self.progress.give_up() => return Err(ApiError::outcome_unknown(self.id)),
                 Err(_) => return Err(ApiError::unavailable(not_made())),
@@ -521,7 +524,7 @@ impl Drive {
         let asked = self.asked.fetch_add(1, Ordering::SeqCst) + 1;
         self.pull();
         let mut looked = self.looked.clone();
-        match tokio::time::timeout(wait, looked.wait_for(|(n, _)| *n >= asked)).await {
+        match crate::rt::timeout(wait, looked.wait_for(|(n, _)| *n >= asked)).await {
             Ok(Ok(looked)) => looked.1.clone().map_or(Synced::Done, Synced::HeldUp),
             // The task has ended.
             Ok(Err(_)) => Synced::Stopped,

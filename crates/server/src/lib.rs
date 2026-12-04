@@ -17,34 +17,47 @@ pub mod lan;
 pub mod local;
 #[cfg(feature = "mail")]
 pub mod mail;
+#[cfg(not(target_family = "wasm"))]
 pub mod mcp;
 pub mod mutate;
 pub mod pairing;
+pub mod rt;
 pub mod start;
 pub mod store;
 pub mod sync;
 pub mod tools;
+#[cfg(not(target_family = "wasm"))]
 pub mod transfer;
+#[cfg(not(target_family = "wasm"))]
 pub mod upgrade;
 pub mod ws;
 
-use std::path::{Path, PathBuf};
+#[cfg(not(target_family = "wasm"))]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::Router;
+#[cfg(not(target_family = "wasm"))]
 use axum::body::Body;
 use axum::extract::DefaultBodyLimit;
 use axum::extract::Request;
-use axum::http::{HeaderValue, StatusCode, Uri, header};
+use axum::http::HeaderValue;
+#[cfg(not(target_family = "wasm"))]
+use axum::http::{StatusCode, Uri, header};
 use axum::middleware::{self, Next};
-use axum::response::{IntoResponse, Response};
+#[cfg(not(target_family = "wasm"))]
+use axum::response::IntoResponse;
+use axum::response::Response;
 use axum::routing::{delete, get, post};
 use files::Files;
-use tokio::task::JoinHandle;
+#[cfg(not(target_family = "wasm"))]
 use tower::ServiceExt;
+#[cfg(not(target_family = "wasm"))]
 use tower_http::compression::CompressionLayer;
+#[cfg(not(target_family = "wasm"))]
 use tower_http::services::ServeDir;
+#[cfg(not(target_family = "wasm"))]
 use tower_http::trace::TraceLayer;
 
 pub use db::Db;
@@ -52,6 +65,7 @@ use error::ApiError;
 use nexttodo_core::i18n;
 use nexttodo_core::model::Language;
 use nexttodo_core::tr;
+pub use rt::{spawn, spawn_blocking};
 
 /// How long the mutation log is kept.
 pub const MUTATION_RETENTION_MS: i64 = 90 * 24 * 3600 * 1000;
@@ -63,7 +77,7 @@ pub struct Clock(pub Arc<dyn Fn() -> i64 + Send + Sync>);
 impl Clock {
     pub fn system() -> Self {
         Clock(Arc::new(|| {
-            let ms = SystemTime::now().duration_since(UNIX_EPOCH).expect("system clock is after 1970").as_millis();
+            let ms = rt::SystemTime::now().duration_since(rt::UNIX_EPOCH).expect("system clock is after 1970").as_millis();
             i64::try_from(ms).expect("milliseconds fit in i64")
         }))
     }
@@ -80,6 +94,7 @@ pub struct AppState {
     pub hub: Hub,
     pub ai: Arc<ai::Ai>,
     /// Only where the server can upgrade itself.
+    #[cfg(not(target_family = "wasm"))]
     pub upgrade: Option<Arc<upgrade::Upgrade>>,
     pub files: Arc<Files>,
     /// In the app, for its one user, with its data directory (docs/local.md).
@@ -97,13 +112,18 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// With API keys kept only on devices, and models called over HTTPS.
+    /// With API keys kept only on devices, and models called over HTTPS; in the browser, as the page
+    /// would call them.
     pub fn new(db: Db, clock: Clock, files: Files) -> Self {
         AppState {
             db,
             clock,
             hub: Hub::default(),
+            #[cfg(not(target_family = "wasm"))]
             ai: Arc::new(ai::Ai::new(None, Arc::new(ai::llm::Http { public_only: true }))),
+            #[cfg(target_family = "wasm")]
+            ai: Arc::new(ai::Ai::new(None, Arc::new(ai::llm::Http))),
+            #[cfg(not(target_family = "wasm"))]
             upgrade: None,
             files: Arc::new(files),
             local: None,
@@ -123,6 +143,7 @@ impl AppState {
         AppState { setup: Some(code.into()), ..self }
     }
 
+    #[cfg(not(target_family = "wasm"))]
     pub fn with_upgrade(self, upgrade: Arc<upgrade::Upgrade>) -> Self {
         AppState { upgrade: Some(upgrade), ..self }
     }
@@ -181,19 +202,15 @@ pub fn app(state: AppState) -> Router {
         .route("/tokens/calendar", post(auth::create_calendar_token))
         .route("/tokens/{id}", delete(auth::delete_token))
         .route("/invites", get(auth::list_invites).post(auth::create_invite))
-        .route("/admin/upgrade", get(upgrade::status).post(upgrade::start))
         .route("/admin/users", get(accounts::list))
         .route("/admin/users/{id}", delete(accounts::remove))
         .route("/admin/users/{id}/password", post(accounts::set_password))
         .route("/snapshot", get(sync::snapshot))
         .route("/changes", get(sync::changes))
         .route("/mutations", post(sync::mutate))
-        .route("/sync", get(ws::sync))
         .route("/tools", get(tools::list_tools))
         .route("/calendar/{file}", get(ical::feed))
         .route("/files/{id}", get(attachments::get_file).put(attachments::put_file).layer(page_cors()))
-        .route("/export", get(transfer::export).layer(page_cors()))
-        .route("/import", post(transfer::import))
         .route("/settings", get(attachments::get_settings).put(attachments::put_settings))
         .route("/tools/{name}", post(tools::call_tool).layer(DefaultBodyLimit::max(tools::MAX_BODY)))
         .route("/ai/providers", get(ai::settings::providers))
@@ -202,47 +219,39 @@ pub fn app(state: AppState) -> Router {
         .route("/ai/models", post(ai::settings::models))
         .route("/ai/jobs/{id}/run", post(ai::run))
         .route("/ai/notes", get(ai::notes::get_notes).put(ai::notes::put_note))
-        .route("/ai/usage", get(ai::usage::get_usage))
+        .route("/ai/usage", get(ai::usage::get_usage));
+    // What the browser can't do or has no use for (docs/local/web.md#做法): its sync connection is
+    // the page's messages, not a WebSocket.
+    #[cfg(not(target_family = "wasm"))]
+    let api = api
+        .route("/admin/upgrade", get(upgrade::status).post(upgrade::start))
+        .route("/sync", get(ws::sync))
+        .route("/export", get(transfer::export).layer(page_cors()))
+        .route("/import", post(transfer::import))
         .route("/local/sync", get(drive::setup::get).put(drive::setup::put).patch(drive::setup::patch).delete(drive::setup::delete))
         .route("/local/sync/now", post(drive::setup::sync_now));
     #[cfg(feature = "mail")]
     let api = api.route("/me/email", post(mail::send_code)).route("/me/email/verify", post(mail::verify));
     let api = api.fallback(|| async { ApiError::not_found(tr!("接口不存在")) });
-    let mcp = Router::new()
-        .route_service("/mcp", mcp::service(state.clone()))
-        .route_layer(middleware::from_fn_with_state(state.clone(), mcp::authenticate));
     // Not the calendar's path, which is its secret (docs/design/ical.md).
+    #[cfg(not(target_family = "wasm"))]
     let trace = TraceLayer::new_for_http().make_span_with(|req: &Request| {
         let path = req.uri().path();
         let path = if path.starts_with("/api/v1/calendar/") { "/api/v1/calendar/…" } else { path };
         tracing::debug_span!("request", method = %req.method(), path)
     });
-    Router::new()
-        .nest("/api/v1", api)
-        .merge(mcp)
-        .layer(middleware::from_fn(in_language))
-        .layer(CompressionLayer::new())
-        .layer(trace)
-        .with_state(state)
-}
-
-/// `tokio::spawn`, in the language of the request being answered, if any; else in the process's,
-/// whichever it is by then.
-#[expect(clippy::disallowed_methods, reason = "this is the way round it")]
-pub fn spawn<F: Future<Output: Send> + Send + 'static>(task: F) -> JoinHandle<F::Output> {
-    match i18n::answered() {
-        Some(language) => tokio::spawn(i18n::answering(language, task)),
-        None => tokio::spawn(task),
-    }
-}
-
-/// `tokio::task::spawn_blocking`, as `spawn`.
-#[expect(clippy::disallowed_methods, reason = "this is the way round it")]
-pub fn spawn_blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> JoinHandle<T> {
-    match i18n::answered() {
-        Some(language) => tokio::task::spawn_blocking(move || i18n::answering_blocking(language, f)),
-        None => tokio::task::spawn_blocking(f),
-    }
+    let router = Router::new().nest("/api/v1", api);
+    #[cfg(not(target_family = "wasm"))]
+    let router = router.merge(
+        Router::new()
+            .route_service("/mcp", mcp::service(state.clone()))
+            .route_layer(middleware::from_fn_with_state(state.clone(), mcp::authenticate)),
+    );
+    let router = router.layer(middleware::from_fn(in_language));
+    // Nowhere to log to in the browser, nor a clock for how long a request took.
+    #[cfg(not(target_family = "wasm"))]
+    let router = router.layer(CompressionLayer::new()).layer(trace);
+    router.with_state(state)
 }
 
 /// Answers a request in the language it asks for, Chinese if none, until its account's is known. A
@@ -266,6 +275,7 @@ pub(crate) fn page_cors() -> tower_http::cors::CorsLayer {
         .max_age(std::time::Duration::from_secs(3600))
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// Adds the web app's files from `dir`, using the compressed copies made at build time. Page
 /// addresses (no file extension in the last segment) get `index.html`, so the app's own routes work
 /// when opened directly; a missing file is a 404, and unknown `/api` and `/mcp` paths answer in JSON.
@@ -274,6 +284,7 @@ pub fn with_web(router: Router, dir: &Path) -> Router {
     router.fallback_service(Router::new().fallback(move |req: Request| web(files.clone(), req)).layer(middleware::from_fn(in_language)))
 }
 
+#[cfg(not(target_family = "wasm"))]
 async fn web(files: ServeDir, mut req: Request) -> Response {
     let Some(file) = web_file(req.uri().path()) else { return ApiError::not_found(tr!("接口不存在")).into_response() };
     if file.page {
@@ -286,8 +297,10 @@ async fn web(files: ServeDir, mut req: Request) -> Response {
     res
 }
 
+#[cfg(not(target_family = "wasm"))]
 const INDEX: &str = "/index.html";
 
+#[cfg(not(target_family = "wasm"))]
 /// What of the web app a request gets.
 pub(crate) struct WebFile {
     /// One of the app's own pages, which have no file extension in the last segment: `index.html`, so
@@ -298,6 +311,7 @@ pub(crate) struct WebFile {
     immutable: bool,
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl WebFile {
     /// The file's path, the request being for `path`.
     #[cfg(feature = "lan")]
@@ -310,6 +324,7 @@ impl WebFile {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 /// None for an unknown `/api` or `/mcp` path, which answers in JSON.
 pub(crate) fn web_file(path: &str) -> Option<WebFile> {
     if path == "/api" || path.starts_with("/api/") || path.starts_with("/mcp/") {

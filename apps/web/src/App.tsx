@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { webLocal } from "./api/http";
 import * as local from "./local";
 import { Session } from "./session";
 import { Root } from "./ui/Root";
@@ -12,12 +13,16 @@ import { CardOut } from "./views/Card";
 import { Login, StartFailedPage } from "./views/Login";
 import { Main } from "./views/Main";
 import { PanelLocked, PanelOut } from "./views/Panel";
+import { WebIntro, begun } from "./views/WebLocal";
 import { tr } from "./i18n";
 
 type State =
   | { kind: "loading" }
+  /** On the app page, before its data is first used: the session opens meanwhile (docs/local/web.md#打开). */
+  | { kind: "intro"; opening: Promise<Session | null>; next: Promise<State> }
   | { kind: "out"; notice?: string }
-  | { kind: "failed"; message: string; retry: boolean; settings: boolean }
+  /** `taking`: on the app page, the data is in another tab's, and trying again takes it over. */
+  | { kind: "failed"; message: string; retry: boolean; settings: boolean; taking: boolean }
   | { kind: "in"; session: Session };
 
 const resume = () => (local.inLocalMode() ? local.resume() : Session.resume());
@@ -27,10 +32,12 @@ const outcome = (opening: Promise<Session | null>): Promise<State> =>
   opening.then(
     (session) => (session ? { kind: "in", session } : { kind: "out" }),
     (e: Error): State => {
-      if (e instanceof local.StartFailed) return { kind: "failed", message: e.message, retry: e.reason !== null, settings: e.reason === "blocked" };
+      if (e instanceof local.StartFailed) {
+        return { kind: "failed", message: e.message, retry: e.reason !== null, settings: e.reason === "blocked", taking: webLocal && e.reason === "locked" };
+      }
       // The server started, but its data would not open: the page could not reach it, say. Not the
       // sign-in page, where in local mode there is nothing to sign in to.
-      if (local.inLocalMode()) return { kind: "failed", message: forUser(tr("打开本机数据"), e), retry: true, settings: false };
+      if (local.inLocalMode()) return { kind: "failed", message: forUser(tr("打开本机数据"), e), retry: true, settings: false, taking: false };
       return { kind: "out", notice: forUser(tr("读取登录信息"), e) };
     },
   );
@@ -38,8 +45,16 @@ const outcome = (opening: Promise<Session | null>): Promise<State> =>
 // Started once, outside React, so that development's double effects do not open two sessions.
 let resuming: Promise<Session | null> | undefined;
 
+/** What the app shows first: on the app page before its data is first used, the page before it, the
+ * session opening meanwhile. */
+function first(): State {
+  if (!webLocal || begun()) return { kind: "loading" };
+  const opening = (resuming ??= resume());
+  return { kind: "intro", opening, next: outcome(opening) };
+}
+
 export function App() {
-  const [state, setState] = useState<State>({ kind: "loading" });
+  const [state, setState] = useState(first);
   const lock = usePrivacyLock();
   const locked = useLocked();
   // The first page has rendered, the sign-in page or the app: a build being tried works. Should it
@@ -49,8 +64,8 @@ export function App() {
     if (shown) started();
   }, [shown]);
   useEffect(() => {
-    void outcome((resuming ??= resume())).then(setState);
-  }, []);
+    if (!shown) void outcome((resuming ??= resume())).then(setState);
+  }, [shown]);
 
   if (state.kind === "loading") return null;
   if (inPanel && state.kind !== "in") {
@@ -67,10 +82,24 @@ export function App() {
       </Root>
     );
   }
+  if (state.kind === "intro") {
+    const { opening, next } = state;
+    return (
+      <Root className="app">
+        <WebIntro opening={opening} onStart={() => void next.then(setState)} />
+      </Root>
+    );
+  }
   if (state.kind === "failed") {
     return (
       <Root className="app">
-        <StartFailedPage message={state.message} retry={state.retry} settings={state.settings} onRetry={() => outcome((resuming = local.resume(true))).then(setState)} />
+        <StartFailedPage
+          message={state.message}
+          retry={state.retry}
+          settings={state.settings}
+          taking={state.taking}
+          onRetry={() => outcome((resuming = local.resume(true))).then(setState)}
+        />
       </Root>
     );
   }

@@ -289,7 +289,7 @@ tasks:
 
 ### 网页
 
-React 单页应用，可以安装成 PWA。第一版网页不做提醒。
+React 单页应用，可以安装成 PWA。第一版网页不做提醒。官网下的应用页是浏览器里的[本机模式](local/web.md)，服务端编译成 WebAssembly 随页面运行。
 
 ### Android（包括小米澎湃 OS）
 
@@ -328,6 +328,7 @@ React 单页应用，可以安装成 PWA。第一版网页不做提醒。
 | 命令行 `crates/cli` | Rust：clap、ureq（HTTP）、serde-saphyr（读 YAML 计划）、chrono（本机的日期，完成重复的事项时用） |
 | Android 本机模式 `crates/android` | Rust：jni，把服务端编译成 App 里的动态库，见[本机模式](local.md#android) |
 | iOS 本机模式 `crates/ios` | Rust：把服务端编译成静态库链接进 App，经 C 接口调用，见 [iOS](ios.md#本机模式) |
+| 网页端的本机模式 `crates/web` | Rust：wasm-bindgen，把服务端编译成 WebAssembly 在 Worker 里运行；sqlite-wasm-rs 编译的 SQLite，用它的 sahpool 存在 OPFS，见[网页端的本机模式](local/web.md#做法) |
 | 前端 `apps/web` | React、Vite、TypeScript、Tailwind CSS、Radix、React Flow + elkjs、react-markdown + remark-gfm、vite-plugin-pwa、Lucide（图标）；动效用 CSS 动画 |
 | Android `apps/android` | Capacitor，小组件用 Kotlin + Jetpack Glance |
 | iOS `apps/ios` | Capacitor，原生部分用 Swift |

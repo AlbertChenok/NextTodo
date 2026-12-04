@@ -107,12 +107,13 @@ Planned, not started yet:
 
 | What | Command |
 |---|---|
-| Run every check (Rust, generated types, the web app, the desktop app's shell, Android native lint, doc links) | `pnpm install --frozen-lockfile && ./check.sh` |
+| Run every check (Rust, the server built for the browser, generated types, the web app, the desktop app's shell, Android native lint, doc links) | `pnpm install --frozen-lockfile && ./check.sh` |
 | Turn on the commit checks (commit messages, changes to Android's native part) | `git config core.hooksPath .githooks` |
 | Start a development server (`127.0.0.1:8080`) | `cargo run -p nexttodo-server -- --data .dev-data serve` |
 | Make an admin | `cargo run -p nexttodo-server -- --data .dev-data create-admin <username>` |
 | Web development (`127.0.0.1:5173`, proxied to the development server) | `cd apps/web && pnpm install && pnpm dev` |
 | Check the web app | `cd apps/web && pnpm check` |
+| App page development ([local mode in the browser](docs/local/web.md), `/NextTodo/app/`, its server in the page) | `apps/web/scripts/wasm.sh && cd apps/web && pnpm dev --mode app` |
 | Install the command line `nexttodo` | `cargo install --path crates/cli` |
 | Point the command line at the development server | `nexttodo login --url http://127.0.0.1:8080` |
 | Package the iOS app (an unsigned IPA) | `cd apps/web && pnpm ios:build` |
