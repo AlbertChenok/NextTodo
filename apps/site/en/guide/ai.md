@@ -81,7 +81,7 @@ What's sent to the provider: the text, the time it was sent, the folder's path a
 
 ### Attachments and images {#images}
 
-Paste or drag images and files into the add box to send them with the text; with an image the model can see, no text is needed. When done, the attachments go on the tasks made.
+Paste or drag images and files into the add box to send them with the text; with an image the model can see, no text is needed. When done, the attachments go on the tasks made. Whether the images the model read are kept is up to "Images AI read" in "Settings → AI": "Keep", "Drop", or "AI decides" (the default: photos, receipts and such go on the tasks, and screenshots of mere text are deleted once their text is in the tasks). Undoing the organizing brings the request back, images and all.
 
 - When the model can read images (provider docs usually say "vision" or "multimodal"), turn on "Read images" in "Settings → AI": images go to the model with the text, and what's in them goes into the tasks too, like a meeting time in a screenshot or a list in a photo. "Test" sets this switch for you.
 - Up to 10 images each time, up to 5 MB each, in PNG, JPEG, WebP or GIF. Images the model can't see (with "Read images" off, or beyond these limits) are marked "AI can't see it" in the add box, and only their names and types are sent.
