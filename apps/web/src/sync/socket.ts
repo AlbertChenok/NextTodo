@@ -5,6 +5,7 @@ import { WorkerSocket } from "../browser/link";
 import type { ClientMessage } from "../api/types/ClientMessage";
 import type { Mutation } from "../api/types/Mutation";
 import type { ServerMessage } from "../api/types/ServerMessage";
+import * as older from "./older";
 import type { Store } from "./store";
 
 export type Connection = "connecting" | "online" | "offline";
@@ -107,7 +108,11 @@ export class Socket {
   private handle(msg: ServerMessage) {
     switch (msg.type) {
       case "changes":
-        this.store.receive(msg.changes, msg.seq, msg.prefs);
+        this.store.receive(
+          msg.changes.map((e) => ({ ...e, effects: older.effects(e.effects) })),
+          msg.seq,
+          msg.prefs,
+        );
         if (!this.synced) {
           // Caught up: everything still unconfirmed goes again, in order. The server knows the
           // ids, so a change that did arrive before is not applied twice.

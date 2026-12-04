@@ -21,6 +21,7 @@ import * as desktop from "./desktop";
 import { type FileMessage, Files, dropFiles } from "./sync/files";
 import { exclusive } from "./sync/locks";
 import { type Saver, forget, forgetCopy, forgetOthers, load, outbox, saver } from "./sync/persist";
+import * as older from "./sync/older";
 import { type Connection, Socket } from "./sync/socket";
 import { type Saved, Store } from "./sync/store";
 import { forUser, useFeedback } from "./ui/feedback";
@@ -429,12 +430,14 @@ async function finishSignOut(out: Login) {
 
 /** The user's data from the server, unless this browser has signed in as someone else by now. A server
  * from before attachments has none to send, and one from before completion records none of those; one
- * from before settings went with the account sends none, which is not having set any. */
+ * from before settings went with the account sends none, which is not having set any; one from before
+ * members could only view, shares without viewers. */
 async function download(user: string) {
-  type Sent = Omit<SeqSnapshot, "attachments" | "completions" | "prefs"> & Partial<Pick<SeqSnapshot, "attachments" | "completions" | "prefs">>;
+  type Sent = Omit<SeqSnapshot, "attachments" | "completions" | "prefs" | "shares"> &
+    Partial<Pick<SeqSnapshot, "attachments" | "completions" | "prefs">> & { shares: older.OlderShare[] };
   const snapshot = await api<Sent>("GET", "/snapshot");
   if (snapshot.user !== user) throw new ApiError(401, "unauthenticated", tr("本机已切换账号，请重新登录"));
-  return { ...snapshot, attachments: snapshot.attachments ?? [], completions: snapshot.completions ?? [] };
+  return { ...snapshot, attachments: snapshot.attachments ?? [], completions: snapshot.completions ?? [], shares: snapshot.shares.map(older.share) };
 }
 
 export const SessionContext = createContext<Session>(null!);

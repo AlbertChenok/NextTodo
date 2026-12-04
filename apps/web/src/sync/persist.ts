@@ -23,7 +23,6 @@ import type { Effect } from "../api/types/Effect";
 import type { Folder } from "../api/types/Folder";
 import type { Link } from "../api/types/Link";
 import type { MutationId } from "../api/types/MutationId";
-import type { Share } from "../api/types/Share";
 import type { Suggestion } from "../api/types/Suggestion";
 import type { Task } from "../api/types/Task";
 import type { User } from "../api/types/User";
@@ -32,6 +31,7 @@ import { forgetAiConfig, forgetOtherAiConfigs } from "../ai";
 import { forgetDrafts, forgetOtherDrafts, withdrawn } from "./drafts";
 import type { Copy, Pending, Saved } from "./store";
 import { UserError, tr } from "../i18n";
+import { type OlderShare, share } from "./older";
 
 /** How copies are kept: one more each time a copy an earlier version kept may lack what that version
  * could not read; such a copy is downloaded afresh (docs/web.md#同步). 2: a time of a repeating task
@@ -139,15 +139,14 @@ const pendingOf = (p: Pending): Pending => ({
 
 type SavedFolder = Omit<Folder, "color" | "icon"> & Partial<Pick<Folder, "color" | "icon">>;
 type SavedCompletion = Omit<Completion, "again"> & Partial<Pick<Completion, "again">>;
-type SavedShare = Omit<Share, "viewers"> & Partial<Pick<Share, "viewers">>;
 type SavedEffect =
   | Exclude<Effect, { kind: "folder" | "completion" | "task" | "share" }>
-  | ({ kind: "share" } & Change<SavedShare>)
+  | ({ kind: "share" } & Change<OlderShare>)
   | ({ kind: "task" } & Change<SavedTask>)
   | ({ kind: "folder" } & Change<SavedFolder>)
   | ({ kind: "completion" } & Link<SavedCompletion>);
 type SavedBase = Omit<Copy["base"], "tasks" | "folders" | "attachments" | "completions" | "ai_jobs" | "shares"> &
-  Partial<Pick<Copy["base"], "attachments" | "ai_jobs">> & { tasks: SavedTask[]; folders: SavedFolder[]; completions?: SavedCompletion[]; shares: SavedShare[] };
+  Partial<Pick<Copy["base"], "attachments" | "ai_jobs">> & { tasks: SavedTask[]; folders: SavedFolder[]; completions?: SavedCompletion[]; shares: OlderShare[] };
 
 /** A copy as an earlier version may have saved it: without what came later. */
 type SavedCopy = Omit<Copy, "base" | "log"> & {
@@ -174,7 +173,6 @@ type SavedCopy = Omit<Copy, "base" | "log"> & {
 function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
   const looked = (f: SavedFolder): Folder => ({ ...f, color: f.color ?? null, icon: f.icon ?? null });
   const recorded = (c: SavedCompletion): Completion => ({ ...c, again: c.again ?? 0 });
-  const shared = (s: SavedShare): Share => ({ ...s, viewers: s.viewers ?? [] });
   const kept = {
     folders: saved.base.folders.map(looked),
     attachments: saved.base.attachments ?? [],
@@ -197,11 +195,11 @@ function current(saved: SavedCopy, { id, username, display_name }: User): Copy {
             : e.kind === "completion"
               ? { ...e, before: e.before && recorded(e.before), after: e.after && recorded(e.after) }
               : e.kind === "share"
-                ? { ...e, before: e.before && shared(e.before), after: e.after && shared(e.after) }
+                ? { ...e, before: e.before && share(e.before), after: e.after && share(e.after) }
                 : e,
     ),
   ]);
-  return { ...saved, base: { ...saved.base, ...kept, tasks: saved.base.tasks.map(taskOf), shares: saved.base.shares.map(shared) }, log };
+  return { ...saved, base: { ...saved.base, ...kept, tasks: saved.base.tasks.map(taskOf), shares: saved.base.shares.map(share) }, log };
 }
 
 export interface Saver {
