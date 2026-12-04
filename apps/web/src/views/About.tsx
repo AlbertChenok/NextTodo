@@ -12,6 +12,7 @@ import { Help, QQ_GROUP, REPOSITORY, SPONSOR } from "../ui/help";
 import { Icon } from "../ui/icons";
 import { appVersion, check, failureText, install, newer, restart, useChecked, useChecking, usePending } from "../updates";
 import { Changelog } from "./Changelog";
+import { tr } from "../i18n";
 
 export function About() {
   const { snack } = useFeedback();
@@ -22,7 +23,7 @@ export function About() {
   const [installed, setInstalled] = useState<string | null>(null);
   const [changelog, setChangelog] = useState(false);
   useEffect(() => {
-    appVersion().then(setInstalled, (e) => snack(forUser("读取版本", e)));
+    appVersion().then(setInstalled, (e) => snack(forUser(tr("读取版本"), e)));
   }, [snack]);
   // However lately it was asked: the server may have been upgraded since it was told to be older than
   // the app. Its admin has it in the server's settings.
@@ -39,8 +40,8 @@ export function About() {
           <button className="row" onClick={() => void check({ local: user.local, now: true })}>
             <div className="row-inner">
               <span className="folder-main">
-                <span>App 版本</span>
-                {installed && installed !== version && <span className="folder-sub full">安装包 {installed}</span>}
+                <span>{tr("App 版本")}</span>
+                {installed && installed !== version && <span className="folder-sub full">{tr("安装包 {{installed}}", { installed })}</span>}
                 <LastCheck />
               </span>
               <span className="row-value">{version}</span>
@@ -50,14 +51,14 @@ export function About() {
             </div>
           </button>
         ) : (
-          <Row label="网页版本" value={version} />
+          <Row label={tr("网页版本")} value={version} />
         )}
         {asks && server && newer(version, server.server) && (
           <div className="row">
             <div className="row-inner">
               <span className="folder-main">
-                <span>服务器版本</span>
-                <span className="folder-sub full">比 App 旧，请联系管理员升级服务器</span>
+                <span>{tr("服务器版本")}</span>
+                <span className="folder-sub full">{tr("比 App 旧，请联系管理员升级服务器")}</span>
               </span>
               <span className="row-value">{server.server}</span>
             </div>
@@ -67,19 +68,19 @@ export function About() {
           <div className="row">
             <div className="row-inner">
               <span className="folder-main">
-                <span>{pending.kind === "restart" ? "新版本已准备好" : "有新版本"}</span>
+                <span>{pending.kind === "restart" ? tr("新版本已准备好") : tr("有新版本")}</span>
                 <span className="folder-sub">
-                  {pending.version}，{{ apk: "下载后由系统安装", restart: "重启后生效", sidestore: "在 SideStore 里更新" }[pending.kind]}
+                  {tr("{{version}}，{{v1}}", { version: pending.version, v1: { apk: tr("下载后由系统安装"), restart: tr("重启后生效"), sidestore: tr("在 SideStore 里更新") }[pending.kind] })}
                 </span>
               </span>
               {pending.kind === "apk" && (
                 <button className="text-btn" onClick={() => void install(pending.url, snack)}>
-                  下载安装
+                  {tr("下载安装")}
                 </button>
               )}
               {pending.kind === "restart" && (
                 <button className="text-btn" onClick={() => void restart(snack)}>
-                  重启
+                  {tr("重启")}
                 </button>
               )}
             </div>
@@ -88,7 +89,7 @@ export function About() {
         <button className="row" onClick={() => setChangelog(true)}>
           <div className="row-inner">
             <span className="folder-main">
-              <span>更新日志</span>
+              <span>{tr("更新日志")}</span>
             </span>
             <span className="chev">
               <Icon of={ChevronRight} size={18} />
@@ -101,17 +102,17 @@ export function About() {
         <div className="row">
           <div className="row-inner">
             <span className="folder-main">
-              <span>QQ 群</span>
-              <span className="folder-sub">反馈和交流</span>
+              <span>{tr("QQ 群")}</span>
+              <span className="folder-sub">{tr("反馈和交流")}</span>
             </span>
-            <Tip label="复制群号">
-              <button className="row-value copy-value" onClick={() => copy(QQ_GROUP.number, "群号")}>
+            <Tip label={tr("复制群号")}>
+              <button className="row-value copy-value" onClick={() => copy(QQ_GROUP.number, tr("群号"))}>
                 {QQ_GROUP.number}
                 <Icon of={Copy} size={16} />
               </button>
             </Tip>
             <a className="text-btn" href={QQ_GROUP.url} target="_blank" rel="noreferrer">
-              加入
+              {tr("加入")}
             </a>
           </div>
         </div>
@@ -119,27 +120,27 @@ export function About() {
           <div className="row-inner">
             <span className="folder-main">
               <span>GitHub</span>
-              <span className="folder-sub">开源项目，欢迎 Star 支持</span>
+              <span className="folder-sub">{tr("开源项目，欢迎 Star 支持")}</span>
             </span>
             <a className="text-btn" href={REPOSITORY} target="_blank" rel="noreferrer">
-              打开
+              {tr("打开")}
             </a>
           </div>
         </div>
         <div className="row">
           <div className="row-inner">
             <span className="folder-main">
-              <span>赞助</span>
-              <span className="folder-sub">请作者喝杯奶茶</span>
+              <span>{tr("赞助")}</span>
+              <span className="folder-sub">{tr("请作者喝杯奶茶")}</span>
             </span>
             <a className="text-btn" href={SPONSOR} target="_blank" rel="noreferrer">
-              打开
+              {tr("打开")}
             </a>
           </div>
         </div>
       </div>
       <p className="help-line">
-        <Help to="">使用教程</Help>
+        <Help to="">{tr("使用教程")}</Help>
       </p>
     </>
   );
@@ -153,16 +154,16 @@ function LastCheck() {
   const checked = useChecked();
   const pending = usePending();
   const text = checking
-    ? "正在检查更新…"
+    ? tr("正在检查更新…")
     : !checked
       ? null
       : checked.failure
-        ? failureText("检查更新", checked.failure)
+        ? failureText(tr("检查更新"), checked.failure)
         : pending
           ? null
           : checked.staged
-            ? "新版本已下载，下次打开时生效"
-            : `已是最新版本，${ago(checked.at, new Date())}检查`;
+            ? tr("新版本已下载，下次打开时生效")
+            : tr("已是最新版本，{{v1}}检查", { v1: ago(checked.at, new Date()) });
   return text && <span className="folder-sub full">{text}</span>;
 }
 

@@ -10,6 +10,7 @@ import { useCommit, useConnection, useSession, useUndo, useView } from "../sessi
 import { Box } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
 import { LookValue } from "./folder-look";
+import { tr } from "../i18n";
 
 /** Takes the suggestions of tidyings asked to be applied as they come (docs/ai.md#整理文件夹), as
  * "应用" would with what it ticks: online and in front, so that the user sees it and another device
@@ -38,7 +39,7 @@ export function Tidied() {
       if (parts.some((p) => p.now !== undefined)) continue;
       const taking = ops(parts, j, board).map((o) => (o.op === "ai_job.delete" ? { ...o, if_updated_at: updated_at } : o));
       const r = commit(taking);
-      if (r) snack({ text: parts.length ? `AI 整理已应用 ${parts.length} 处修改` : "AI 整理完成，无需修改", action: "撤销", onAction: () => undo(r.id) });
+      if (r) snack({ text: parts.length ? tr("AI 整理已应用 {{count}} 处修改", { count: parts.length }) : tr("AI 整理完成，无需修改"), action: tr("撤销"), onAction: () => undo(r.id) });
     }
   });
   return null;
@@ -65,35 +66,35 @@ export function Suggestions({ job: j, board, onRetry, onClose }: { job: AiJob; b
   const apply = () => {
     const r = commit(ops(taken, j, board));
     if (!r) return;
-    snack({ text: `已应用 ${taken.length} 处修改`, action: "撤销", onAction: () => undo(r.id) });
+    snack({ text: tr("已应用 {{count}} 处修改", { count: taken.length }), action: tr("撤销"), onAction: () => undo(r.id) });
     onClose();
   };
   const discard = () => {
     const r = commit([{ op: "ai_job.delete", id: j.id }]);
-    if (r) snack({ text: "已放弃整理建议", action: "撤销", onAction: () => undo(r.id) });
+    if (r) snack({ text: tr("已放弃整理建议"), action: tr("撤销"), onAction: () => undo(r.id) });
     onClose();
   };
 
   return (
     <Modal
-      title="整理建议"
+      title={tr("整理建议")}
       onClose={onClose}
       footer={
         <>
           <button className="text-btn danger-text" onClick={discard}>
-            放弃
+            {tr("放弃")}
           </button>
           <button className="tonal-btn" onClick={() => (onRetry(), onClose())}>
-            重新整理
+            {tr("重新整理")}
           </button>
           <button className="filled-btn" disabled={!taken.length} onClick={apply}>
-            应用 {taken.length} 处
+            {tr("应用 {{count}} 处", { count: taken.length })}
           </button>
         </>
       }
     >
       <p className="empty">
-        {shown.length ? "勾选要采纳的修改，一起应用；应用后可以撤销。" : "暂无可采纳的修改：AI 认为不需要改，或建议已不再适用。"}
+        {shown.length ? tr("勾选要采纳的修改，一起应用；应用后可以撤销。") : tr("暂无可采纳的修改：AI 认为不需要改，或建议已不再适用。")}
       </p>
       {shown.map((g) => (
         <section key={g.key} className="suggestion">
@@ -124,7 +125,7 @@ export function Suggestions({ job: j, board, onRetry, onClose }: { job: AiJob; b
 
 /** `蓝色 → 绿色`, each drawn, `默认` for the default. */
 function Look({ field, was, to }: LookChange) {
-  const value = (code: string | null) => (code === null ? "默认" : <LookValue field={field} code={code} />);
+  const value = (code: string | null) => (code === null ? tr("默认") : <LookValue field={field} code={code} />);
   return (
     <>
       {value(was)} → {value(to)}

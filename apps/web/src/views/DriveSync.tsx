@@ -13,6 +13,7 @@ import { Password, Seg } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
+import { tr } from "../i18n";
 
 /** How often the settings look at how syncing goes while they show it. */
 const LOOK_MS = 5000;
@@ -22,7 +23,7 @@ const LOOK_MS = 5000;
 export function useDriveSync(watch: boolean): [DriveSync | null, () => Promise<void>, () => Promise<void>] {
   const { snack } = useFeedback();
   const [sync, setSync] = useState<DriveSync | null>(null);
-  const load = useCallback(() => api<DriveSync>("GET", "/local/sync").then(setSync, (e) => snack(forUser("读取同步的状态", e))), [snack]);
+  const load = useCallback(() => api<DriveSync>("GET", "/local/sync").then(setSync, (e) => snack(forUser(tr("读取同步的状态"), e))), [snack]);
   /** Syncs now, and has how it went then (docs/local/drive.md#立即同步). */
   const now = useCallback(() => api<DriveSync>("POST", "/local/sync/now").then(setSync), []);
   useEffect(() => {
@@ -47,7 +48,7 @@ export function useSyncNow(): { text: string; warn: boolean; busy: boolean; stop
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     // Back online, the drive is looked at at once, not at the next retry (docs/local/drive.md#运行).
-    const back = () => void now().catch((e) => snack(forUser("同步", e)));
+    const back = () => void now().catch((e) => snack(forUser(tr("同步"), e)));
     addEventListener("online", back);
     return () => removeEventListener("online", back);
   }, [now, snack]);
@@ -58,22 +59,22 @@ export function useSyncNow(): { text: string; warn: boolean; busy: boolean; stop
     try {
       await now();
     } catch (e) {
-      snack(forUser("同步", e));
+      snack(forUser(tr("同步"), e));
     } finally {
       setBusy(false);
     }
   };
-  if (!state.status) return { text: "同步已停止", warn: true, busy, stopped: true, sync };
+  if (!state.status) return { text: tr("同步已停止"), warn: true, busy, stopped: true, sync };
   const { enabling, problem, synced_at } = state.status;
   const text = busy
-    ? "正在同步…"
+    ? tr("正在同步…")
     : problem
-      ? `同步受阻：${problem}`
+      ? tr("同步受阻：{{problem}}", { problem })
       : enabling
-        ? "正在开启同步…"
+        ? tr("正在开启同步…")
         : synced_at === null
-          ? "尚未同步"
-          : `${ago(synced_at, new Date())}同步`;
+          ? tr("尚未同步")
+          : tr("{{v1}}同步", { v1: ago(synced_at, new Date()) });
   return { text, warn: !busy && !!problem, busy, stopped: false, sync };
 }
 
@@ -101,11 +102,11 @@ const where = (d: DriveConfigView) => `${d.kind === "webdav" ? new URL(d.url).ho
 
 /** How syncing goes, in a line: on the settings' card, and over the dialog's buttons. */
 export function syncLine(sync: DriveSync, now: Date): string {
-  if (!sync.drive || !sync.status) return sync.stopped ? `同步已停止：${sync.stopped}` : "数据只存在这台设备上，不同步";
+  if (!sync.drive || !sync.status) return sync.stopped ? tr("同步已停止：{{stopped}}", { stopped: sync.stopped }) : tr("数据只存在这台设备上，不同步");
   const { enabling, problem, synced_at } = sync.status;
-  if (problem) return `同步受阻：${problem}`;
-  if (enabling) return `正在把数据传上网盘 ${where(sync.drive)}`;
-  return `借网盘同步到 ${where(sync.drive)}，${synced_at === null ? "尚未同步" : `${ago(synced_at, now)}同步`}`;
+  if (problem) return tr("同步受阻：{{problem}}", { problem });
+  if (enabling) return tr("正在把数据传上网盘 {{v1}}", { v1: where(sync.drive) });
+  return tr("借网盘同步到 {{v1}}，{{v2}}", { v1: where(sync.drive), v2: synced_at === null ? tr("尚未同步") : tr("{{v1}}同步", { v1: ago(synced_at, now) }) });
 }
 
 /** Turning syncing on, or how it goes, changing how to reach the drive and stopping it while it is on. */
@@ -124,29 +125,29 @@ function Syncing({ sync, onEdit, onStopped, onClose }: { sync: DriveSync; onEdit
   const { confirm, snack } = useFeedback();
   const [busy, setBusy] = useState(false);
   const stop = async () => {
-    const body = "这台设备的数据保留，之后的改动不再同步，网盘中的数据不变。再次开启时，将用网盘中的数据替换这台设备的数据。";
-    if (!(await confirm({ title: "停止同步？", body, ok: "停止同步", danger: true }))) return;
-    const anyway = (body: string) => confirm({ title: "仍然停止同步？", body, ok: "仍然停止", danger: true });
+    const body = tr("这台设备的数据保留，之后的改动不再同步，网盘中的数据不变。再次开启时，将用网盘中的数据替换这台设备的数据。");
+    if (!(await confirm({ title: tr("停止同步？"), body, ok: tr("停止同步"), danger: true }))) return;
+    const anyway = (body: string) => confirm({ title: tr("仍然停止同步？"), body, ok: tr("仍然停止"), danger: true });
     setBusy(true);
     try {
       if (await local.stopSyncing(anyway)) onStopped();
     } catch (e) {
-      snack(forUser("停止同步", e));
+      snack(forUser(tr("停止同步"), e));
     } finally {
       setBusy(false);
     }
   };
   return (
     <Modal
-      title="借网盘同步"
+      title={tr("借网盘同步")}
       onClose={onClose}
       footer={
         <>
           <button className="text-btn danger-text" onClick={stop} disabled={busy}>
-            {busy ? "正在停止…" : "停止同步"}
+            {busy ? tr("正在停止…") : tr("停止同步")}
           </button>
           <button className="text-btn" onClick={onEdit} disabled={busy || sync.status?.enabling}>
-            修改
+            {tr("修改")}
           </button>
         </>
       }
@@ -174,7 +175,7 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
   );
   const [folder, setFolder] = useState(shown?.folder ?? "NextTodo");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<{ message: string; field?: string } | null>(stopped ? { message: `同步已停止：${stopped}` } : null);
+  const [error, setError] = useState<{ message: string; field?: string } | null>(stopped ? { message: tr("同步已停止：{{stopped}}", { stopped }) } : null);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const config: DriveConfig = kind === "webdav" ? { kind, ...dav, folder } : { kind, ...s3, folder };
@@ -183,16 +184,16 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
     try {
       if (shown) {
         await local.changeDrive(config);
-        snack("已保存，照常同步");
+        snack(tr("已保存，照常同步"));
         return onDone();
       }
-      const replace = (body: string) => confirm({ title: "用网盘里的数据替换这台设备上的全部数据？", body, ok: "替换", danger: true });
+      const replace = (body: string) => confirm({ title: tr("用网盘里的数据替换这台设备上的全部数据？"), body, ok: tr("替换"), danger: true });
       if (await local.syncThrough(config, replace, session)) {
-        snack("已开启借网盘同步");
+        snack(tr("已开启借网盘同步"));
         onDone();
       }
     } catch (e) {
-      if (!(e instanceof ApiError)) return snack(forUser("开启同步", e));
+      if (!(e instanceof ApiError)) return snack(forUser(tr("开启同步"), e));
       setError({ message: e.message, field: e.field });
     } finally {
       setBusy(false);
@@ -220,7 +221,7 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
   const form = useId();
   return (
     <Modal
-      title="借网盘同步"
+      title={tr("借网盘同步")}
       onClose={onCancel}
       footer={
         <>
@@ -230,10 +231,10 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
             </p>
           )}
           <button type="button" className="text-btn" onClick={onCancel}>
-            取消
+            {tr("取消")}
           </button>
           <button className="filled-btn" form={form} disabled={busy}>
-            {busy ? "正在连接网盘…" : shown ? "保存" : "开启"}
+            {busy ? tr("正在连接网盘…") : shown ? tr("保存") : tr("开启")}
           </button>
         </>
       }
@@ -241,17 +242,17 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
       <form id={form} onSubmit={submit}>
         <p className="empty">
           {shown ? (
-            "网盘的密码、密钥或地址换了时在这里改，同步照常进行。密码和 Secret Access Key 要重新填写。"
+            tr("网盘的密码、密钥或地址换了时在这里改，同步照常进行。密码和 Secret Access Key 要重新填写。")
           ) : (
             <>
-              几台设备的本机模式通过网盘同步，无需服务器，改动几十秒内同步到其他设备。先在数据最全的设备上开启，其他设备开启时换成网盘里的数据。
-              <Help to="local#drive">如何设置</Help>
+              {tr("几台设备的本机模式通过网盘同步，无需服务器，改动几十秒内同步到其他设备。先在数据最全的设备上开启，其他设备开启时换成网盘里的数据。")}
+              <Help to="local#drive">{tr("如何设置")}</Help>
             </>
           )}
         </p>
         <div style={{ margin: "0 16px 14px" }}>
           <Seg<Kind>
-            label="网盘"
+            label={tr("网盘")}
             items={[
               ["webdav", "WebDAV"],
               ["s3", "S3"],
@@ -262,26 +263,26 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
         </div>
         {kind === "webdav" ? (
           <>
-            {field("url", "地址", dav.url, (url) => setDav({ ...dav, url }), "坚果云不用改")}
-            {field("user", "用户名", dav.user, (user) => setDav({ ...dav, user }))}
-            {field("password", "密码", dav.password, (password) => setDav({ ...dav, password }), "坚果云要用应用密码", true)}
+            {field("url", tr("地址"), dav.url, (url) => setDav({ ...dav, url }), tr("坚果云不用改"))}
+            {field("user", tr("用户名"), dav.user, (user) => setDav({ ...dav, user }))}
+            {field("password", tr("密码"), dav.password, (password) => setDav({ ...dav, password }), tr("坚果云要用应用密码"), true)}
           </>
         ) : (
           <>
-            {field("endpoint", "接口地址", s3.endpoint, (endpoint) => setS3({ ...s3, endpoint }), "如 https://s3.example.com")}
-            {field("region", "区域", s3.region, (region) => setS3({ ...s3, region }), "不填为 us-east-1")}
-            {field("bucket", "存储桶", s3.bucket, (bucket) => setS3({ ...s3, bucket }))}
+            {field("endpoint", tr("接口地址"), s3.endpoint, (endpoint) => setS3({ ...s3, endpoint }), tr("如 https://s3.example.com"))}
+            {field("region", tr("区域"), s3.region, (region) => setS3({ ...s3, region }), tr("不填为 us-east-1"))}
+            {field("bucket", tr("存储桶"), s3.bucket, (bucket) => setS3({ ...s3, bucket }))}
             {field("access_key", "Access Key ID", s3.access_key, (access_key) => setS3({ ...s3, access_key }))}
             {field("secret_key", "Secret Access Key", s3.secret_key, (secret_key) => setS3({ ...s3, secret_key }), undefined, true)}
             <div className="field">
               <span>
-                地址风格 <span className="hint">MinIO 这类自建的选路径</span>
+                {tr("地址风格")} <span className="hint">{tr("MinIO 这类自建的选路径")}</span>
               </span>
               <Seg<"host" | "path">
-                label="地址风格"
+                label={tr("地址风格")}
                 items={[
-                  ["host", "虚拟主机"],
-                  ["path", "路径"],
+                  ["host", tr("虚拟主机")],
+                  ["path", tr("路径")],
                 ]}
                 value={s3.path_style ? "path" : "host"}
                 onChange={(style) => setS3({ ...s3, path_style: style === "path" })}
@@ -289,7 +290,7 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
             </div>
           </>
         )}
-        {field("folder", "文件夹", folder, setFolder, shown ? undefined : "不存在就新建")}
+        {field("folder", tr("文件夹", { context: "single" }), folder, setFolder, shown ? undefined : tr("不存在就新建"))}
       </form>
     </Modal>
   );

@@ -28,22 +28,23 @@ import { Appearance } from "./AppearanceSettings";
 import { Lists } from "./ListSettings";
 import { TagSettings } from "./TagSettings";
 import { Agent } from "./AgentSettings";
+import { tr } from "../i18n";
 
 const TITLES: Record<SettingsSection, string> = {
-  account: "账号",
-  local: "本机模式",
-  log: "改动记录",
-  lock: "隐私锁",
-  appearance: "外观",
-  lists: "列表和添加",
-  tags: "标签",
-  reminders: "提醒",
-  widget: "小组件",
-  system: "系统",
-  ai: "AI 整理",
-  agent: "agent 接入",
-  server: "服务器",
-  about: "关于",
+  account: tr("账号"),
+  local: tr("本机模式"),
+  log: tr("改动记录"),
+  lock: tr("隐私锁"),
+  appearance: tr("外观"),
+  lists: tr("列表和添加"),
+  tags: tr("标签"),
+  reminders: tr("提醒"),
+  widget: tr("小组件"),
+  system: tr("系统"),
+  ai: tr("AI 整理"),
+  agent: tr("agent 接入"),
+  server: tr("服务器"),
+  about: tr("关于"),
 };
 
 const ICONS: Record<Exclude<SettingsSection, "account">, LucideIcon> = {
@@ -63,7 +64,7 @@ const ICONS: Record<Exclude<SettingsSection, "account">, LucideIcon> = {
 };
 
 /** In local mode the server is the app's, and has nothing of its own to set but the attachments. */
-export const settingsTitle = (section: SettingsSection) => (section === "server" && local.inLocalMode() ? "附件" : TITLES[section]);
+export const settingsTitle = (section: SettingsSection) => (section === "server" && local.inLocalMode() ? tr("附件") : TITLES[section]);
 
 const icon = (section: Exclude<SettingsSection, "account">) => (section === "server" && local.inLocalMode() ? Paperclip : ICONS[section]);
 
@@ -106,8 +107,8 @@ export function SettingsHome() {
   // Only what is worth seeing without opening it.
   const values: Partial<Record<SettingsSection, string>> = {
     ai,
-    server: upgradable ? "可升级" : undefined,
-    about: pending ? "有新版本" : undefined,
+    server: upgradable ? tr("可升级") : undefined,
+    about: pending ? tr("有新版本") : undefined,
   };
   const open = (s: SettingsSection) => () => navigate(settingsUrl(s));
   return (
@@ -123,7 +124,7 @@ export function SettingsHome() {
                   </span>
                   <span className="folder-main">
                     <span>{user.display_name}</span>
-                    <span className="folder-sub">用户名 {user.username}</span>
+                    <span className="folder-sub">{tr("用户名 {{username}}", { username: user.username })}</span>
                   </span>
                 </Entry>
               );
@@ -199,7 +200,7 @@ function LocalCard() {
   const [sync] = useDriveSync(false);
   return (
     <span className="folder-main">
-      <span>本机模式</span>
+      <span>{tr("本机模式")}</span>
       <span className="folder-sub">{sync ? syncLine(sync, new Date()) : " "}</span>
     </span>
   );

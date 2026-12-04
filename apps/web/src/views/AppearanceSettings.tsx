@@ -18,33 +18,41 @@ import { Select, Seg, Swatch, Switch } from "../ui/controls";
 import { useTimeGridOn } from "./calendar";
 import { useMarkedRegion } from "./daynote";
 import { forUser, useFeedback } from "../ui/feedback";
+import { type LanguageSetting, languageSetting, setLanguage, tr } from "../i18n";
+
+/** Each language by its own name (docs/design/languages.md). */
+const LANGUAGES: [LanguageSetting, string][] = [
+  ["system", tr("跟随系统")],
+  ["zh", "简体中文"],
+  ["en", "English"],
+];
 
 const THEMES: [Theme, string][] = [
-  ["system", "跟随系统"],
-  ["light", "浅色"],
-  ["dark", "深色"],
+  ["system", tr("跟随系统")],
+  ["light", tr("浅色")],
+  ["dark", tr("深色")],
 ];
 
 const WEEK_STARTS: [WeekStart, string][] = [
-  ["monday", "周一"],
-  ["sunday", "周日"],
+  ["monday", tr("周一")],
+  ["sunday", tr("周日")],
 ];
 
 /** Whose days off calendars mark, or none (docs/design/repeat.md#其他地区), a line before each area's. */
 const HOLIDAYS: ([Region | "none", string] | null)[] = [
-  ["none", "不标"],
+  ["none", tr("不标")],
   ...REGIONS.flatMap((r): ([Region, string] | null)[] => [...(["CN", "HK", "SG", "US", "GB", "AU"].includes(r) ? [null] : []), [r, regionName(r)]]),
 ];
 
 const ACCENTS: ["emerald" | Preset, string][] = [
-  ["emerald", "翡翠绿"],
-  ["lime", "草绿"],
-  ["cyan", "青"],
-  ["blue", "蓝"],
-  ["indigo", "靛蓝"],
-  ["purple", "紫"],
-  ["pink", "粉"],
-  ["gray", "灰"],
+  ["emerald", tr("翡翠绿")],
+  ["lime", tr("草绿")],
+  ["cyan", tr("青")],
+  ["blue", tr("蓝")],
+  ["indigo", tr("靛蓝")],
+  ["purple", tr("紫")],
+  ["pink", tr("粉")],
+  ["gray", tr("灰")],
 ];
 
 /** The last colour of the user's own dragged to, kept in the account a moment later: dragging makes one
@@ -81,11 +89,14 @@ export function Appearance() {
   const [picking, setPicking] = useState(false);
   return (
     <>
-      <h2 className="group-title">主题</h2>
-      <div style={{ margin: "0 16px" }}>
-        <Seg<Theme> label="主题" items={THEMES} value={theme} onChange={setTheme} />
+      <div className="group settings">
+        <Select<LanguageSetting> look="row" label={tr("语言")} items={LANGUAGES} value={languageSetting()} onChange={setLanguage} />
       </div>
-      <h2 className="group-title">主题色</h2>
+      <h2 className="group-title">{tr("主题")}</h2>
+      <div style={{ margin: "0 16px" }}>
+        <Seg<Theme> label={tr("主题")} items={THEMES} value={theme} onChange={setTheme} />
+      </div>
+      <h2 className="group-title">{tr("主题色")}</h2>
       <div className="color-choices accents">
         {ACCENTS.map(([a, name]) => (
           <Swatch
@@ -97,7 +108,7 @@ export function Appearance() {
           />
         ))}
         <Swatch
-          label="自定义"
+          label={tr("自定义")}
           color={own ? primaryOf(own, dark) : undefined}
           rainbow
           chosen={own !== null}
@@ -107,35 +118,35 @@ export function Appearance() {
       {own && (
         <div hidden={!picking}>
           <ColorPicker value={own} onChange={tune} hueOnly />
-          {hue !== null && hue >= 10 && hue <= 100 && <p className="group-note">与逾期的红色、今天到期的琥珀色相近，可能难以区分</p>}
+          {hue !== null && hue >= 10 && hue <= 100 && <p className="group-note">{tr("与逾期的红色、今天到期的琥珀色相近，可能难以区分")}</p>}
         </div>
       )}
-      <h2 className="group-title">事项</h2>
+      <h2 className="group-title">{tr("事项")}</h2>
       <div className="group settings">
-        <Switch label="事项用文件夹的颜色" sub="勾选圆圈和日历中的事项用所在文件夹的颜色" on={taskColors} onChange={(on) => setPrefs({ task_colors: on })} />
-        <Switch label="倒数日" sub="截止写成还有几天，如“还有 20 天”" on={countdown} onChange={(on) => setPrefs({ countdown: on })} />
+        <Switch label={tr("事项用文件夹的颜色")} sub={tr("勾选圆圈和日历中的事项用所在文件夹的颜色")} on={taskColors} onChange={(on) => setPrefs({ task_colors: on })} />
+        <Switch label={tr("倒数日")} sub={tr("截止写成还有几天，如“还有 20 天”")} on={countdown} onChange={(on) => setPrefs({ countdown: on })} />
       </div>
       {phoneApp && <AppIcons />}
       {app === "desktop" && <Zooms />}
-      <h2 className="group-title">日历</h2>
+      <h2 className="group-title">{tr("日历")}</h2>
       <div className="group settings">
         <div className="row">
           <div className="row-inner controls">
-            一周的第一天
+            {tr("一周的第一天")}
             <span className="row-value">
-              <Seg<WeekStart> small label="一周的第一天" items={WEEK_STARTS} value={weekStart} onChange={(week_start) => setPrefs({ week_start })} />
+              <Seg<WeekStart> small label={tr("一周的第一天")} items={WEEK_STARTS} value={weekStart} onChange={(week_start) => setPrefs({ week_start })} />
             </span>
           </div>
         </div>
-        <Switch label="农历" sub="在日历中写出农历日子和节气" on={lunar} onChange={(on) => setPrefs({ lunar: on })} />
+        <Switch label={tr("农历")} sub={tr("在日历中写出农历日子和节气")} on={lunar} onChange={(on) => setPrefs({ lunar: on })} />
         <Select<Region | "none">
           look="row"
-          label="节假日"
+          label={tr("节假日")}
           items={HOLIDAYS}
           value={region ?? "none"}
           onChange={(r) => setPrefs(r === "none" ? { holidays: false } : { holidays: null, holiday_region: r === "CN" ? null : r })}
         />
-        <Switch label="时间轴视图" sub="在日历中按小时查看一周的事项" on={grid} onChange={(on) => setPrefs({ time_grid: on })} />
+        <Switch label={tr("时间轴视图")} sub={tr("在日历中按小时查看一周的事项")} on={grid} onChange={(on) => setPrefs({ time_grid: on })} />
       </div>
     </>
   );
@@ -144,8 +155,8 @@ export function Appearance() {
 const swatchOf = (a: "emerald" | Preset, dark: boolean) => (a === "emerald" ? "var(--accent-emerald)" : primaryOf(a, dark));
 
 const BASES: [IconBase, string][] = [
-  ["dark", "深色底"],
-  ["white", "白底"],
+  ["dark", tr("深色底")],
+  ["white", tr("白底")],
 ];
 
 /** The app icon (docs/ui.md#换图标): a row of each tile, the accents' colours column by column under their
@@ -166,7 +177,7 @@ function AppIcons() {
     setShown(next);
     // Not changed: back to following as before, and to the icon there is.
     NextTodo.setAppIcon({ icon: next }).catch((e: unknown) => {
-      snack(forUser("更换图标", e));
+      snack(forUser(tr("更换图标"), e));
       follow(was);
       setFollows(was);
       void NextTodo.appIcon().then(({ icon }) => setShown(icon));
@@ -174,13 +185,13 @@ function AppIcons() {
   };
   return (
     <>
-      <h2 className="group-title">App 图标</h2>
+      <h2 className="group-title">{tr("App 图标")}</h2>
       {BASES.map(([base, tile]) => (
         <div key={base} className="color-choices accents">
           {ACCENTS.map(([a, name]) => {
             const it: AppIcon = `${a}-${base}`;
             return (
-              <button key={it} type="button" className="color-choice" aria-label={`${name}，${tile}`} aria-pressed={it === icon} title={`${name}，${tile}`} onClick={() => show(it, follows && a === color ? base : null)}>
+              <button key={it} type="button" className="color-choice" aria-label={tr("{{name}}，{{tile}}", { name, tile })} aria-pressed={it === icon} title={tr("{{name}}，{{tile}}", { name, tile })} onClick={() => show(it, follows && a === color ? base : null)}>
                 <img className={`app-icon ${base}`} src={`/app-icons/${it}.svg`} alt="" style={{ "--swatch": swatchOf(a, dark) }} />
               </button>
             );
@@ -189,8 +200,8 @@ function AppIcons() {
       ))}
       <div className="group settings">
         <Switch
-          label="跟随主题色"
-          sub="更换主题色时，图标换成相同的颜色"
+          label={tr("跟随主题色")}
+          sub={tr("更换主题色时，图标换成相同的颜色")}
           on={follows !== null}
           onChange={(on) => {
             const base = baseOf(icon ?? "emerald-dark");
@@ -198,34 +209,34 @@ function AppIcons() {
           }}
         />
       </div>
-      {app === "android" && <p className="group-note">离开 NextTodo 后更换图标，部分桌面会将它移到别处</p>}
+      {app === "android" && <p className="group-note">{tr("离开 NextTodo 后更换图标，部分桌面会将它移到别处")}</p>}
     </>
   );
 }
 
 const ZOOMS: [Zoom, string][] = [
-  ["small", "小"],
-  ["standard", "标准"],
-  ["large", "大"],
+  ["small", tr("小")],
+  ["standard", tr("标准")],
+  ["large", tr("大")],
 ];
 
 /** How large each window of the desktop app draws (docs/desktop.md#界面大小). */
 function Zooms() {
   const { snack } = useFeedback();
   const zooms: [Zoomed, string, Zoom][] = [
-    ["main", "主窗口", useZoom("main")],
-    ["panel", desktopOs === "macOS" ? "菜单栏小窗" : "托盘小窗", useZoom("panel")],
+    ["main", tr("主窗口"), useZoom("main")],
+    ["panel", desktopOs === "macOS" ? tr("菜单栏小窗") : tr("托盘小窗"), useZoom("panel")],
   ];
   return (
     <>
-      <h2 className="group-title">界面大小</h2>
+      <h2 className="group-title">{tr("界面大小")}</h2>
       <div className="group settings">
         {zooms.map(([w, name, value]) => (
           <div key={w} className="row">
             <div className="row-inner controls">
               {name}
               <span className="row-value">
-                <Seg<Zoom> small label={`${name}的界面大小`} items={ZOOMS} value={value} onChange={(z) => void setZoom(w, z).catch((e: unknown) => snack(forUser("设置界面大小", e)))} />
+                <Seg<Zoom> small label={tr("{{name}}的界面大小", { name })} items={ZOOMS} value={value} onChange={(z) => void setZoom(w, z).catch((e: unknown) => snack(forUser(tr("设置界面大小"), e)))} />
               </span>
             </div>
           </div>

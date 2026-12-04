@@ -28,6 +28,7 @@ import {
 import { Copyable, Password, Seg, Switch } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
+import { tr } from "../i18n";
 
 /** Takes the place of the app, in every window, while it is locked. */
 export function LockScreen({ lock }: { lock: PrivacyLock }) {
@@ -40,14 +41,14 @@ export function LockScreen({ lock }: { lock: PrivacyLock }) {
       <div className="login-card">
         <div className="login-brand">
           <img className="brand-mark" src="/icon.svg" alt="" />
-          <h1>NextTodo 已锁定</h1>
-          {at === "new" && <p>设一个新的 PIN</p>}
+          <h1>{tr("NextTodo 已锁定")}</h1>
+          {at === "new" && <p>{tr("设一个新的 PIN")}</p>}
         </div>
         {at === "pin" && <PinEntry lock={lock} onPin={(pin) => tryPin(lock, pin)} onForgot={() => setStep("recover")} />}
-        {at === "recover" && <Recover lock={lock} action="解锁" onBack={tries < MAX_TRIES ? () => setStep("pin") : undefined} onRecovered={() => setStep("new")} />}
+        {at === "recover" && <Recover lock={lock} action={tr("解锁")} onBack={tries < MAX_TRIES ? () => setStep("pin") : undefined} onRecovered={() => setStep("new")} />}
         {at === "new" && (
           <NewPin onDone={(pin) => setPin(lock, pin).then(unlock)}>
-            <button className="filled-btn">下一步</button>
+            <button className="filled-btn">{tr("下一步")}</button>
           </NewPin>
         )}
       </div>
@@ -93,12 +94,12 @@ function PinEntry({ lock, label = "PIN", onPin, onForgot }: { lock: PrivacyLock;
       </label>
       {wrong && (
         <p className="form-error" role="alert">
-          PIN 错误，还可尝试 {MAX_TRIES - tries} 次
+          {tr("PIN 错误，还可尝试 {{count}} 次", { count: MAX_TRIES - tries })}
         </p>
       )}
       <div className="login-local">
         <button type="button" className="text-btn" onClick={onForgot}>
-          忘记 PIN？
+          {tr("忘记 PIN？")}
         </button>
       </div>
     </form>
@@ -107,23 +108,23 @@ function PinEntry({ lock, label = "PIN", onPin, onForgot }: { lock: PrivacyLock;
 
 /** Unlocking, or getting on to change the lock, with the recovery code, checked here; or with the
  * account's password, which the server checks, when signed in to one. */
-function Recover({ lock, action, onBack, onRecovered }: { lock: PrivacyLock; action: "解锁" | "关闭" | "验证"; onBack?: () => void; onRecovered(): void }) {
+function Recover({ lock, action, onBack, onRecovered }: { lock: PrivacyLock; action: string; onBack?: () => void; onRecovered(): void }) {
   const [by, setBy] = useState<"code" | "password">("code");
   const [typed, setTyped] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const withPassword = !inLocalMode();
-  const what = by === "code" ? "恢复码" : "账号密码";
+  const what = by === "code" ? tr("恢复码") : tr("账号密码");
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!typed) return setError(`请填写${what}`);
+    if (!typed) return setError(tr("请填写{{what}}", { what }));
     setBusy(true);
     try {
-      if (by === "code") return (await isCode(lock, typed)) ? onRecovered() : setError("恢复码错误");
+      if (by === "code") return (await isCode(lock, typed)) ? onRecovered() : setError(tr("恢复码错误"));
       await api("POST", "/auth/verify", { password: typed });
       if (isCurrent(lock)) onRecovered();
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 400 ? "密码错误" : forUser("核对密码", e));
+      setError(e instanceof ApiError && e.status === 400 ? tr("密码错误") : forUser(tr("核对密码"), e));
     } finally {
       setBusy(false);
     }
@@ -135,7 +136,13 @@ function Recover({ lock, action, onBack, onRecovered }: { lock: PrivacyLock; act
   };
   return (
     <form onSubmit={submit}>
-      {!onBack && <p className="form-error">PIN 已连续错误 {MAX_TRIES} 次，请用恢复码{withPassword && "或账号密码"}{action}</p>}
+      {!onBack && (
+        <p className="form-error">
+          {withPassword
+            ? tr("PIN 已连续错误 {{MAX_TRIES}} 次，请用恢复码或账号密码{{action}}", { MAX_TRIES, action })
+            : tr("PIN 已连续错误 {{MAX_TRIES}} 次，请用恢复码{{action}}", { MAX_TRIES, action })}
+        </p>
+      )}
       <label className={`field${error ? " error" : ""}`}>
         {what}
         {by === "code" ? (
@@ -172,12 +179,12 @@ function Recover({ lock, action, onBack, onRecovered }: { lock: PrivacyLock; act
         {withPassword && (
           // Not while one is being checked: its answer is of the other.
           <button type="button" className="text-btn" disabled={busy} onClick={switchTo(by === "code" ? "password" : "code")}>
-            {by === "code" ? `用账号密码${action}` : `用恢复码${action}`}
+            {by === "code" ? tr("用账号密码{{action}}", { action }) : tr("用恢复码{{action}}", { action })}
           </button>
         )}
         {onBack && (
           <button type="button" className="text-btn" onClick={onBack}>
-            输入 PIN
+            {tr("输入 PIN")}
           </button>
         )}
       </div>
@@ -196,22 +203,22 @@ function NewPin({ onDone, children }: { onDone(pin: string): Promise<void>; chil
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    if (pin.length < 4) return setError("PIN 是 4 到 6 位数字");
+    if (pin.length < 4) return setError(tr("PIN 是 4 到 6 位数字"));
     setTyped("");
     if (first === null) return setFirst(pin);
     if (pin !== first) {
       setFirst(null);
-      return setError("两次输入的不一样，请重新输入");
+      return setError(tr("两次输入的不一样，请重新输入"));
     }
     setBusy(true);
     onDone(pin)
-      .catch((e: unknown) => snack(forUser("设置 PIN", e)))
+      .catch((e: unknown) => snack(forUser(tr("设置 PIN"), e)))
       .finally(() => setBusy(false));
   };
   return (
     <form onSubmit={submit}>
       <label className={`field${error ? " error" : ""}`}>
-        {first === null ? "输入 4 到 6 位数字" : "再输一遍"}
+        {first === null ? tr("输入 4 到 6 位数字") : tr("再输一遍")}
         <input
           // A new field for the second time, which password managers take for a new one.
           key={first === null ? "first" : "again"}
@@ -242,23 +249,23 @@ function NewCode({ code, onSaved }: { code: string; onSaved(): Promise<void> }) 
   const saved = () => {
     setBusy(true);
     onSaved()
-      .catch((e: unknown) => snack(forUser("保存恢复码", e)))
+      .catch((e: unknown) => snack(forUser(tr("保存恢复码"), e)))
       .finally(() => setBusy(false));
   };
   return (
     <>
-      <Copyable label="恢复码" text={code} />
-      <p className="group-note">忘记 PIN 时用它解锁。仅显示这一次，请存入密码管理器或另行记录</p>
+      <Copyable label={tr("恢复码")} text={code} />
+      <p className="group-note">{tr("忘记 PIN 时用它解锁。仅显示这一次，请存入密码管理器或另行记录")}</p>
       <div className="actions">
         <button className="filled-btn" disabled={busy} onClick={saved}>
-          我已存好
+          {tr("我已存好")}
         </button>
       </div>
     </>
   );
 }
 
-const IDLE_ITEMS = IDLE.map((m): [Idle, string] => [m, `${m} 分钟`]);
+const IDLE_ITEMS = IDLE.map((m): [Idle, string] => [m, tr("{{count}} 分钟", { count: m })]);
 
 export function LockPage() {
   const lock = usePrivacyLock();
@@ -266,29 +273,29 @@ export function LockPage() {
   const close = () => setOpen(null);
   // Turned off in another tab, say: what was open for that lock goes, not to come back with another.
   if (!lock && open !== null && open !== "on") setOpen(null);
-  if (!canLock()) return <p className="group-note">经 HTTP 打开时无法使用隐私锁，请改用 HTTPS</p>;
+  if (!canLock()) return <p className="group-note">{tr("经 HTTP 打开时无法使用隐私锁，请改用 HTTPS")}</p>;
   return (
     <>
       <div className="group">
-        <Switch label="隐私锁" sub="闲置一段时间后锁定 NextTodo，用 PIN 解锁。仅防他人查看，不加密数据" on={lock !== null} onChange={(on) => setOpen(on ? "on" : "off")} />
+        <Switch label={tr("隐私锁")} sub={tr("闲置一段时间后锁定 NextTodo，用 PIN 解锁。仅防他人查看，不加密数据")} on={lock !== null} onChange={(on) => setOpen(on ? "on" : "off")} />
       </div>
       {lock && (
         <>
           <div className="group">
             <div className="row">
               <div className="row-inner controls">
-                闲置多久锁定
+                {tr("闲置多久锁定")}
                 <span className="row-value">
-                  <Seg<Idle> small label="闲置多久锁定" items={IDLE_ITEMS} value={lock.idle} onChange={(idle) => setIdle(lock, idle)} />
+                  <Seg<Idle> small label={tr("闲置多久锁定")} items={IDLE_ITEMS} value={lock.idle} onChange={(idle) => setIdle(lock, idle)} />
                 </span>
               </div>
             </div>
-            <Entry onClick={() => setOpen("pin")}>修改 PIN</Entry>
-            <Entry onClick={() => setOpen("code")}>换一个恢复码</Entry>
+            <Entry onClick={() => setOpen("pin")}>{tr("修改 PIN")}</Entry>
+            <Entry onClick={() => setOpen("code")}>{tr("换一个恢复码")}</Entry>
           </div>
           <div className="group">
             <button className="row" onClick={lockNow}>
-              <div className="row-inner">立即锁定</div>
+              <div className="row-inner">{tr("立即锁定")}</div>
             </button>
           </div>
         </>
@@ -319,9 +326,9 @@ function Actions({ onCancel }: { onCancel(): void }) {
   return (
     <div className="actions">
       <button type="button" className="text-btn" onClick={onCancel}>
-        取消
+        {tr("取消")}
       </button>
-      <button className="filled-btn">下一步</button>
+      <button className="filled-btn">{tr("下一步")}</button>
     </div>
   );
 }
@@ -330,7 +337,7 @@ function TurnOn({ onClose }: { onClose(): void }) {
   const [pin, setTyped] = useState<string | null>(null);
   const [code] = useState(newCode);
   return (
-    <Modal title="设置 PIN" onClose={onClose}>
+    <Modal title={tr("设置 PIN")} onClose={onClose}>
       {pin === null ? (
         <NewPin onDone={async (p) => setTyped(p)}>
           <Actions onCancel={onClose} />
@@ -345,7 +352,7 @@ function TurnOn({ onClose }: { onClose(): void }) {
 /** First the current PIN, as on the lock screen, or the recovery code or the account's password: anyone
  * at the device could change the lock or turn it off while it is open. `onVerified` only while this is
  * shown: an answer that comes after the dialog has closed does nothing. */
-function Verify({ lock, action, onVerified }: { lock: PrivacyLock; action: "关闭" | "验证"; onVerified(verified: PrivacyLock): void }) {
+function Verify({ lock, action, onVerified }: { lock: PrivacyLock; action: string; onVerified(verified: PrivacyLock): void }) {
   const tries = useWrongTries();
   const [forgot, setForgot] = useState(false);
   const shown = useRef(true);
@@ -364,14 +371,14 @@ function Verify({ lock, action, onVerified }: { lock: PrivacyLock; action: "关�
   return forgot || tries >= MAX_TRIES ? (
     <Recover lock={lock} action={action} onBack={tries < MAX_TRIES ? () => setForgot(false) : undefined} onRecovered={() => verified(lock)} />
   ) : (
-    <PinEntry lock={lock} label="当前 PIN" onPin={pin} onForgot={() => setForgot(true)} />
+    <PinEntry lock={lock} label={tr("当前 PIN")} onPin={pin} onForgot={() => setForgot(true)} />
   );
 }
 
 function TurnOff({ lock, onClose }: { lock: PrivacyLock; onClose(): void }) {
   return (
-    <Modal title="关闭隐私锁" onClose={onClose}>
-      <Verify lock={lock} action="关闭" onVerified={() => (turnOff(), onClose())} />
+    <Modal title={tr("关闭隐私锁")} onClose={onClose}>
+      <Verify lock={lock} action={tr("关闭", { context: "action" })} onVerified={() => (turnOff(), onClose())} />
     </Modal>
   );
 }
@@ -381,13 +388,13 @@ function TurnOff({ lock, onClose }: { lock: PrivacyLock; onClose(): void }) {
 function ChangePin({ lock, onClose }: { lock: PrivacyLock; onClose(): void }) {
   const [verified, setVerified] = useState<PrivacyLock | null>(null);
   return (
-    <Modal title="修改 PIN" onClose={onClose}>
+    <Modal title={tr("修改 PIN")} onClose={onClose}>
       {verified && isCurrent(verified) ? (
         <NewPin onDone={(pin) => setPin(verified, pin).then(onClose)}>
           <Actions onCancel={onClose} />
         </NewPin>
       ) : (
-        <Verify lock={lock} action="验证" onVerified={setVerified} />
+        <Verify lock={lock} action={tr("验证")} onVerified={setVerified} />
       )}
     </Modal>
   );
@@ -398,14 +405,14 @@ function ChangeCode({ lock, onClose }: { lock: PrivacyLock; onClose(): void }) {
   const [code] = useState(newCode);
   const [verified, setVerified] = useState<PrivacyLock | null>(null);
   return (
-    <Modal title="换一个恢复码" onClose={onClose}>
+    <Modal title={tr("换一个恢复码")} onClose={onClose}>
       {verified && isCurrent(verified) ? (
         <>
-          <p className="group-note">点“我已存好”后，旧的恢复码随即失效</p>
+          <p className="group-note">{tr("点“我已存好”后，旧的恢复码随即失效")}</p>
           <NewCode code={code} onSaved={() => setCode(verified, code).then(onClose)} />
         </>
       ) : (
-        <Verify lock={lock} action="验证" onVerified={setVerified} />
+        <Verify lock={lock} action={tr("验证")} onVerified={setVerified} />
       )}
     </Modal>
   );

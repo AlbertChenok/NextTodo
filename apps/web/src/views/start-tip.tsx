@@ -11,6 +11,7 @@ import { doneToday } from "../domain/repeat";
 import { keep, onKept } from "../kept";
 import { useCommit, useView } from "../session";
 import { StartEditor } from "./due";
+import { tr } from "../i18n";
 
 const PREFIX = "nexttodo.startTipSeen:";
 
@@ -29,13 +30,13 @@ export function StartTip({ ready, now }: { ready: Task[]; now: Date }) {
     <>
       {t && (
         <div className="tip-card">
-          <p>“{t.title}”完成后会留在这里，等待下一次。如不想提前看到，可设为截止前几天才显示。</p>
+          <p>{tr("“{{title}}”完成后会留在这里，等待下一次。如不想提前看到，可设为截止前几天才显示。", { title: t.title })}</p>
           <div className="tip-actions">
             <button className="text-btn" onClick={() => startTipSeen(board.me)}>
-              知道了
+              {tr("知道了")}
             </button>
             <button className="text-btn" onClick={() => (startTipSeen(board.me), setEditing(t.id))}>
-              设开始时间
+              {tr("设开始时间")}
             </button>
           </div>
         </div>

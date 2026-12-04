@@ -7,8 +7,13 @@ import type { RemindAt } from "../api/types/RemindAt";
 import type { RemindOn } from "../api/types/RemindOn";
 import type { Task } from "../api/types/Task";
 import type { WeekStart } from "../api/types/WeekStart";
+import { language, tr } from "../i18n";
 
 const WEEK = "日一二三四五六";
+const EN_WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const EN_WEEK_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const EN_MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** `YYYY-MM-DD` of a moment, in local time. */
@@ -33,8 +38,42 @@ export function parseTime(s: string): string | null {
   return h < 24 && min < 60 ? `${pad(h)}:${pad(min)}` : null;
 }
 
-/** `2026-11-04 16:30 星期三`: the local time, as AI organizing reads "tomorrow" by. */
+/** `2026-11-04 16:30 星期三`: the local time, as AI organizing reads "tomorrow" by, whatever the
+ * interface's language. */
 export const localTime = (d: Date) => `${isoDate(d)} ${isoTime(d)} 星期${WEEK[d.getDay()]}`;
+
+/** `11月20日`, `Nov 20`. */
+export const monthDay = (d: Date) => (language === "en" ? `${EN_MONTHS[d.getMonth()]} ${d.getDate()}` : `${d.getMonth() + 1}月${d.getDate()}日`);
+
+/** `11月20日`, `Nov 20`; with the year when it is not `now`'s: `2027年3月15日`, `Mar 15, 2027`. */
+export function dateOf(d: Date, now: Date): string {
+  if (d.getFullYear() === now.getFullYear()) return monthDay(d);
+  return language === "en" ? `${monthDay(d)}, ${d.getFullYear()}` : `${d.getFullYear()}年${monthDay(d)}`;
+}
+
+/** `周五`, `Fri`. */
+export const weekdayName = (d: Date) => (language === "en" ? EN_WEEK[d.getDay()] : `周${WEEK[d.getDay()]}`);
+
+/** Day `i` of a week from Monday, 0–6, as repeats pick them: `一`, `Mon`; in a circle, `一`, `Mo`; in
+ * full, `周一`, `Monday`. */
+export const nthWeekday = (i: number) => (language === "en" ? EN_WEEK[(i + 1) % 7] : WEEK[(i + 1) % 7]);
+export const nthWeekdayCircle = (i: number) => nthWeekday(i).slice(0, 2);
+export const nthWeekdayLong = (i: number) => (language === "en" ? EN_WEEK_LONG[(i + 1) % 7] : `周${WEEK[(i + 1) % 7]}`);
+
+/** `星期五`, `Friday`. */
+export const weekdayLong = (d: Date) => (language === "en" ? EN_WEEK_LONG[d.getDay()] : `星期${WEEK[d.getDay()]}`);
+
+/** A month in a year's calendar: `12月`, `Dec`. */
+export const monthName = (month: number) => (language === "en" ? EN_MONTHS[month] : `${month + 1}月`);
+
+/** A calendar's title: `2026年12月`, `December 2026`; a year's, `2026年`, `2026`. */
+export const monthTitle = (year: number, month: number) => (language === "en" ? `${EN_MONTHS_LONG[month]} ${year}` : `${year}年${month + 1}月`);
+export const yearTitle = (year: number) => (language === "en" ? `${year}` : `${year}年`);
+
+/** `3 天`, `3 days`; and so for hours and minutes. */
+export const daysText = (count: number) => tr("{{count}} 天", { count });
+export const hoursText = (count: number) => tr("{{count}} 小时", { count });
+export const minutesText = (count: number) => tr("{{count}} 分钟", { count });
 
 /** The start of `date`, `YYYY-MM-DD`, in local time. */
 export function day(date: string): Date {
@@ -67,35 +106,39 @@ export function dueKind(due: Due, now: Date): DueKind {
  * already says. */
 export function dueIn(due: Due, now: Date): string | null {
   const ms = deadline(due).getTime() - now.getTime();
-  const word = ms > 0 ? "还有" : "逾期";
+  const said = (amount: string) => (ms > 0 ? tr("还有 {{amount}}", { amount }) : tr("逾期 {{amount}}", { amount }));
   const days = Math.abs(daysFrom(now, due.date));
   // On its date, a day may have 25 hours, the clocks going back.
   if (due.time && (Math.abs(ms) < 864e5 || days === 0)) {
     const minutes = Math.floor(Math.abs(ms) / 60_000);
-    return minutes < 1 ? `${word}不到 1 分钟` : minutes < 60 ? `${word} ${minutes} 分钟` : `${word} ${Math.floor(minutes / 60)} 小时`;
+    if (minutes < 1) return ms > 0 ? tr("还有不到 1 分钟") : tr("逾期不到 1 分钟");
+    return said(minutes < 60 ? minutesText(minutes) : hoursText(Math.floor(minutes / 60)));
   }
-  return days === 0 ? null : `${word} ${days} 天`;
+  return days === 0 ? null : said(daysText(days));
 }
 
 /** `前置完成后 3 天内`, `前置完成当天 18:00`: a due date still to come after the prerequisites, as the
  * server's `text::due_after` writes it. */
 export function dueAfterLabel(a: DueAfter): string {
-  const days = a.days === 0 ? "前置完成当天" : `前置完成后 ${a.days} 天内`;
+  const days = a.days === 0 ? tr("前置完成当天") : tr("前置完成后 {{count}} 天内", { count: a.days });
   return a.time ? `${days} ${a.time}` : days;
 }
+
+/** `s` with its first letter in capitals, for a label standing alone: English writes today, tomorrow and the
+ * like in lowercase within a sentence. */
+export const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** `今天 18:00`, `明天`, `周五`, `11月20日 18:00`, `2027年3月15日`. */
 export function formatDue(due: Due, now: Date): string {
   const time = due.time ? ` ${due.time}` : "";
   const days = daysFrom(now, due.date);
-  if (days === 0) return `今天${time}`;
-  if (days === -1) return `昨天${time}`;
-  if (days === 1) return `明天${time}`;
+  if (days === 0) return tr("今天{{time}}", { time });
+  if (days === -1) return tr("昨天{{time}}", { time });
+  if (days === 1) return tr("明天{{time}}", { time });
   const d = day(due.date);
   const leftThisWeek = 7 - ((now.getDay() + 6) % 7);
-  if (days > 1 && days < leftThisWeek) return `周${WEEK[d.getDay()]}${time}`;
-  if (d.getFullYear() === now.getFullYear()) return `${d.getMonth() + 1}月${d.getDate()}日${time}`;
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日${time}`;
+  if (days > 1 && days < leftThisWeek) return `${weekdayName(d)}${time}`;
+  return `${dateOf(d, now)}${time}`;
 }
 
 /** `还有 20 天`, `逾期 3 天`: a due date as lists write it with “倒数日” on (docs/ui.md#事项行), for a task
@@ -103,31 +146,34 @@ export function formatDue(due: Due, now: Date): string {
 export function dueLabel(due: Due, now: Date, countdown: boolean): string {
   const days = daysFrom(now, due.date);
   if (!countdown || Math.abs(days) <= 1) return formatDue(due, now);
-  return days > 0 ? `还有 ${days} 天` : `逾期 ${-days} 天`;
+  return days > 0 ? tr("还有 {{amount}}", { amount: daysText(days) }) : tr("逾期 {{amount}}", { amount: daysText(-days) });
 }
 
 /** `20:00 开始`, `明天开始`, `周五 09:30 开始`, `11月14日开始`: when a task starts, written as due dates
  * are; today's has a time, or it would have started. */
 export function startLabel(date: string, time: string | undefined, now: Date): string {
-  if (time && date === isoDate(now)) return `${time} 开始`;
-  return time ? `${formatDue({ date, time }, now)} 开始` : `${formatDue({ date }, now)}开始`;
+  if (time && date === isoDate(now)) return tr("{{when}} 开始", { when: time });
+  return time ? tr("{{when}} 开始", { when: formatDue({ date, time }, now) }) : tr("{{when}}开始", { when: formatDue({ date }, now) });
 }
 
 /** `截止当天`, `截止前 2 天 09:00`: a start counted back from the due date, as a repeating task's is
  * each time. */
 export function startBeforeLabel(days: number, time: string | undefined): string {
-  const back = days === 0 ? "截止当天" : `截止前 ${days} 天`;
+  const back = days === 0 ? tr("截止当天") : tr("截止前 {{count}} 天", { count: days });
   return time ? `${back} ${time}` : back;
 }
 
 /** How many days `d` is into its week, as the calendars lay weeks out from `start` (docs/ui/calendar.md). */
 export const intoWeek = (d: Date, start: WeekStart) => (d.getDay() + (start === "sunday" ? 0 : 6)) % 7;
 
-/** `五` for a Friday. */
-export const weekdayOf = (d: Date) => "日一二三四五六"[d.getDay()];
+/** `五`, `Fri` for a Friday, as a calendar's week heads its days. */
+export const weekdayOf = (d: Date) => (language === "en" ? EN_WEEK[d.getDay()] : WEEK[d.getDay()]);
 
-/** The weekdays' names in the order the calendars lay a week out. */
-export const weekdays = (start: WeekStart) => (start === "sunday" ? "日一二三四五六" : "一二三四五六日");
+/** The weekdays' names, as `weekdayOf` writes them, in the order the calendars lay a week out. */
+export function weekdays(start: WeekStart): string[] {
+  const names = language === "en" ? EN_WEEK : [...WEEK];
+  return start === "sunday" ? names : [...names.slice(1), names[0]];
+}
 
 /** The day of the month, 1 or before, its calendar starts on. */
 const gridStart = (year: number, month: number, start: WeekStart) => 1 - intoWeek(new Date(year, month, 1), start);
@@ -144,32 +190,35 @@ export const weeksOf = (year: number, month: number, start: WeekStart) =>
   Math.ceil((new Date(year, month + 1, 0).getDate() - gridStart(year, month, start) + 1) / 7);
 
 /** `11月2日 星期一` */
-export const formatToday = (now: Date) => `${now.getMonth() + 1}月${now.getDate()}日 星期${WEEK[now.getDay()]}`;
+export const formatToday = (now: Date) => (language === "en" ? `${EN_WEEK_LONG[now.getDay()]}, ${monthDay(now)}` : `${monthDay(now)} 星期${WEEK[now.getDay()]}`);
 
 /** `今天`, `昨天`, `11月1日 周六`, with the year when it is not this year. */
 export function formatDay(ms: number, now: Date): string {
   const d = new Date(ms);
   const days = daysFrom(now, isoDate(d));
-  if (days === 0) return "今天";
-  if (days === -1) return "昨天";
-  const year = d.getFullYear() === now.getFullYear() ? "" : `${d.getFullYear()}年`;
-  return `${year}${d.getMonth() + 1}月${d.getDate()}日 周${WEEK[d.getDay()]}`;
+  if (days === 0 || days === -1) return formatDue({ date: isoDate(d) }, now);
+  return language === "en" ? `${weekdayName(d)}, ${dateOf(d, now)}` : `${dateOf(d, now)} ${weekdayName(d)}`;
 }
 
 /** `11月2日 10:29`, with the year when it is not this year. */
 export function formatMoment(ms: number, now: Date): string {
   const d = new Date(ms);
-  const year = d.getFullYear() === now.getFullYear() ? "" : `${d.getFullYear()}年`;
-  return `${year}${d.getMonth() + 1}月${d.getDate()}日 ${isoTime(d)}`;
+  return `${dateOf(d, now)} ${isoTime(d)}`;
+}
+
+/** `今天 10:29`, `昨天 10:29`, `11月2日 10:29`: when a task ended. */
+export function formatEnded(ms: number, now: Date): string {
+  const d = new Date(ms);
+  return daysFrom(now, isoDate(d)) >= -1 ? formatDue({ date: isoDate(d), time: isoTime(d) }, now) : formatMoment(ms, now);
 }
 
 /** `刚刚`, `3 分钟前`, `2 小时前`, `5 天前`. */
 export function ago(ms: number, now: Date): string {
   const s = Math.max(0, now.getTime() - ms) / 1000;
-  if (s < 60) return "刚刚";
-  if (s < 3600) return `${Math.floor(s / 60)} 分钟前`;
-  if (s < 86_400) return `${Math.floor(s / 3600)} 小时前`;
-  return `${Math.floor(s / 86_400)} 天前`;
+  if (s < 60) return tr("刚刚");
+  if (s < 3600) return tr("{{count}} 分钟前", { count: Math.floor(s / 60) });
+  if (s < 86_400) return tr("{{count}} 小时前", { count: Math.floor(s / 3600) });
+  return tr("{{count}} 天前", { count: Math.floor(s / 86_400) });
 }
 
 /** How long `t` took from being created to being done (docs/design.md#完成时间); none for one given up
@@ -181,11 +230,10 @@ export function took(t: Task): string | null {
 /** `45 分钟`, `3 小时 20 分钟`, `2 天 4 小时`, as `fixtures/duration.json` has them; none under a minute. */
 export function duration(ms: number): string | null {
   const m = Math.floor(ms / 60_000);
-  const and = (n: number, unit: string) => (n ? ` ${n} ${unit}` : "");
   if (m < 1) return null;
-  if (m < 60) return `${m} 分钟`;
-  if (m < 1440) return `${Math.floor(m / 60)} 小时${and(m % 60, "分钟")}`;
-  return `${Math.floor(m / 1440)} 天${and(Math.floor(m / 60) % 24, "小时")}`;
+  if (m < 60) return minutesText(m);
+  if (m < 1440) return [hoursText(Math.floor(m / 60)), m % 60 ? minutesText(m % 60) : ""].filter(Boolean).join(" ");
+  return [daysText(Math.floor(m / 1440)), Math.floor(m / 60) % 24 ? hoursText(Math.floor(m / 60) % 24) : ""].filter(Boolean).join(" ");
 }
 
 /** The reminders offered for a task due at a time, in minutes before it. */
@@ -245,10 +293,10 @@ export const MAX_REMINDERS = 100;
 
 export type RemindUnit = "minute" | "hour" | "day";
 
-export const REMIND_UNITS: Record<RemindUnit, { minutes: number; name: string }> = {
-  minute: { minutes: 1, name: "分钟" },
-  hour: { minutes: 60, name: "小时" },
-  day: { minutes: 1440, name: "天" },
+export const REMIND_UNITS: Record<RemindUnit, { minutes: number; name(n: number): string; amount(n: number): string }> = {
+  minute: { minutes: 1, name: (count) => tr("分钟", { count }), amount: minutesText },
+  hour: { minutes: 60, name: (count) => tr("小时", { count }), amount: hoursText },
+  day: { minutes: 1440, name: (count) => tr("天", { count }), amount: daysText },
 };
 
 /** In whole numbers only: 90 minutes are not 1.5 hours. */
@@ -258,18 +306,18 @@ function remindIn(minutes: number): [number, RemindUnit] {
 
 /** `截止时`, `提前 90 分钟`, `提前 3 小时`, `提前 2 天`; `当天 09:00`, `前一天 20:00`, `提前 3 天 09:00`. */
 export function remindLabel(r: Remind): string {
-  if ("days" in r) return r.days === 0 ? `当天 ${r.time}` : r.days === 1 ? `前一天 ${r.time}` : `提前 ${r.days} 天 ${r.time}`;
-  if (r.before === 0) return "截止时";
+  if ("days" in r) return r.days === 0 ? tr("当天 {{time}}", { time: r.time }) : r.days === 1 ? tr("前一天 {{time}}", { time: r.time }) : tr("提前 {{count}} 天 {{time}}", { count: r.days, time: r.time });
+  if (r.before === 0) return tr("截止时");
   const [n, unit] = remindIn(r.before);
-  return `提前 ${n} ${REMIND_UNITS[unit].name}`;
+  return tr("提前 {{amount}}", { amount: REMIND_UNITS[unit].amount(n) });
 }
 
 /** A reminder by the start: `开始时`, `开始前 30 分钟`, `开始当天 09:00`, `开始前一天 20:00`. */
 export function startRemindLabel(r: Remind): string {
-  if ("days" in r) return r.days === 0 ? `开始当天 ${r.time}` : r.days === 1 ? `开始前一天 ${r.time}` : `开始前 ${r.days} 天 ${r.time}`;
-  if (r.before === 0) return "开始时";
+  if ("days" in r) return r.days === 0 ? tr("开始当天 {{time}}", { time: r.time }) : r.days === 1 ? tr("开始前一天 {{time}}", { time: r.time }) : tr("开始前 {{count}} 天 {{time}}", { count: r.days, time: r.time });
+  if (r.before === 0) return tr("开始时");
   const [n, unit] = remindIn(r.before);
-  return `开始前 ${n} ${REMIND_UNITS[unit].name}`;
+  return tr("开始前 {{amount}}", { amount: REMIND_UNITS[unit].amount(n) });
 }
 
 /** When a reminder at a time of its own comes. */
@@ -277,8 +325,7 @@ export const remindAtTime = (r: RemindAt) => remindAt({ date: r.date }, { days: 
 
 /** A reminder at a time of its own: `11月28日 15:00`, with the year when it is not `now`'s. */
 export function remindAtLabel(r: RemindAt, now: Date): string {
-  const [y, m, d] = r.date.split("-").map(Number);
-  return `${y === now.getFullYear() ? "" : `${y}年`}${m}月${d}日 ${r.time}`;
+  return `${dateOf(day(r.date), now)} ${r.time}`;
 }
 
 /** Reminders at times of their own, as the server keeps them: the first first, none twice. */
@@ -291,6 +338,6 @@ export function timesInOrder(list: RemindAt[]): RemindAt[] {
 /** Reminders on a row, said as `labels` in the order they come: up to two, all of them, `前一天 20:00、开始时`;
  *  more, the first and how many, `提前 7 天 09:00 等 5 个`; `不提醒` for none. */
 export function remindersLabel(labels: string[]): string {
-  if (!labels.length) return "不提醒";
-  return labels.length > 2 ? `${labels[0]} 等 ${labels.length} 个` : labels.join("、");
+  if (!labels.length) return tr("不提醒");
+  return labels.length > 2 ? tr("{{first}} 等 {{count}} 个", { first: labels[0], count: labels.length }) : labels.join(tr("、"));
 }

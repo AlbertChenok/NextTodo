@@ -31,6 +31,7 @@ import { FolderGlyph, styled } from "./folder-look";
 import { FolderName, SharedWith, sharer } from "./share";
 import { useSyncNow } from "./DriveSync";
 import * as local from "../local";
+import { tr } from "../i18n";
 
 /** What a click in the middle column is meant for; anywhere else there it closes the details. The
  * time grid's blank half hours and the month's days written with titles are picked, the column edges
@@ -94,14 +95,14 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   let main: ReactNode;
   if (query.trim()) {
     main = (
-      <Page title="搜索">
+      <Page title={tr("搜索")}>
         <SearchResults query={query} now={now} />
       </Page>
     );
   } else if (at === "next") {
     main = (
       <Page
-        title="接下来"
+        title={tr("接下来")}
         crumbs={formatToday(now)}
         actions={
           <div className="head-actions">
@@ -119,12 +120,12 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         <Redirect to={settingsUrl()} replace />
       ) : (
         <Page
-          title={section ? settingsTitle(section) : "设置"}
+          title={section ? settingsTitle(section) : tr("设置")}
           crumbs={
             section && (
               <Link className="crumb-back" to={settingsUrl()}>
                 <Icon of={ChevronLeft} size={16} />
-                设置
+                {tr("设置")}
               </Link>
             )
           }
@@ -140,7 +141,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     ) : (
       any && (
         <div className="head-actions">
-          <Tip label="批量操作">
+          <Tip label={tr("批量操作")}>
             <button className="icon-btn" onClick={() => batch.start()}>
               <Icon of={ListChecks} />
             </button>
@@ -149,7 +150,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       )
     );
     main = (
-      <Page title={batch.on ? batchTitle(batch.tasks.length) : "已完成"} actions={actions}>
+      <Page title={batch.on ? batchTitle(batch.tasks.length) : tr("已完成")} actions={actions}>
         <DoneBody now={now} />
       </Page>
     );
@@ -171,9 +172,9 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       </div>
     );
     const by = f && sharer(board, f.id);
-    const viewing = !board.editable(id) && " · 只能看";
+    const viewing = !board.editable(id) && tr(" · 只能看");
     const crumbs = by ? (
-      `${board.name(by)} 共享${viewing || ""}`
+      tr("{{v1}} 共享{{v2}}", { v1: board.name(by), v2: viewing || "" })
     ) : (
       f && (
         <>
@@ -195,7 +196,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       );
   }
 
-  const label = `${sideOpen ? "收起" : "展开"}左侧栏`;
+  const label = tr("{{v1}}左侧栏", { v1: sideOpen ? tr("收起") : tr("展开") });
   return (
     <div
       className={`desk-cols${sideOpen ? "" : " side-closed"}${open ? "" : " pane-closed"}${columns.dragging ? " resizing" : ""}`}
@@ -353,29 +354,29 @@ function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "ca
         </div>
         <label className="search">
           <Icon of={Search} size={18} />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索" autoComplete="off" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("搜索")} autoComplete="off" />
         </label>
         <div className="sb-scroll" ref={scroll}>
           <button className={`sb-item${at === "next" ? " on" : ""}`} onClick={() => go("/")}>
             <span className="tw" />
             <Icon of={CircleCheck} size={18} />
-            <span>接下来</span>
+            <span>{tr("接下来")}</span>
             <span className="count">{readyIn(board, listed).length}</span>
           </button>
           <button className={`sb-item${at === "done" ? " on" : ""}`} onClick={() => go("/done")}>
             <span className="tw" />
             <Icon of={History} size={18} />
-            <span>已完成</span>
+            <span>{tr("已完成")}</span>
           </button>
           <button className={`sb-item${at === "calendar" ? " on" : ""}`} onClick={() => go("/calendar")}>
             <span className="tw" />
             <Icon of={CalendarDays} size={18} />
-            <span>日历</span>
+            <span>{tr("日历")}</span>
           </button>
           <div className="sb-label">
-            文件夹
+            {tr("文件夹")}
             {nested.length > 0 && (
-              <Tip label={folded ? "全部展开" : "全部收起"}>
+              <Tip label={folded ? tr("全部展开") : tr("全部收起")}>
                 <button className="icon-btn sb-fold" onClick={() => setClosedFolders(board.me, folded ? [] : nested)}>
                   <Icon of={folded ? ChevronsUpDown : ChevronsDownUp} size={16} />
                 </button>
@@ -385,7 +386,7 @@ function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "ca
           {tree(null, null, 0)}
           {board.sharedWithMe().length > 0 && (
             <div data-theirs>
-              <div className="sb-label">共享给我</div>
+              <div className="sb-label">{tr("共享给我")}</div>
               {board.sharedWithMe().map((f) => tree(f.id, null, 0))}
             </div>
           )}
@@ -411,15 +412,15 @@ function Foot({ on, go, sub, children }: { on: boolean; go(to: string): void; su
         <span className="folder-main">
           <span>{user.display_name}</span>
           {connection === "offline" ? (
-            <span className="folder-sub">{pending ? `离线，${pending} 项改动待同步` : "离线"}</span>
+            <span className="folder-sub">{pending ? tr("离线，{{count}} 项改动待同步", { count: pending }) : tr("离线")}</span>
           ) : (
-            <span className={`folder-sub${sub?.warn ? " warn" : ""}`}>{sub?.text ?? "设置和令牌"}</span>
+            <span className={`folder-sub${sub?.warn ? " warn" : ""}`}>{sub?.text ?? tr("设置和令牌")}</span>
           )}
         </span>
       </button>
       {children}
       {lock && (
-        <Tip label="锁定">
+        <Tip label={tr("锁定")}>
           <button className="icon-btn" onClick={lockNow}>
             <Icon of={Lock} size={18} />
           </button>
@@ -436,7 +437,7 @@ function LocalFoot({ on, go }: { on: boolean; go(to: string): void }) {
   return (
     <Foot on={on} go={go} sub={shown}>
       {shown && !shown.stopped && (
-        <Tip label="立即同步">
+        <Tip label={tr("立即同步")}>
           <button className={`icon-btn${shown.busy ? " spin" : ""}`} onClick={() => void shown.sync()}>
             <Icon of={RefreshCw} size={18} />
           </button>

@@ -1,3 +1,4 @@
+import { tr } from "../i18n";
 // The same checks the server makes on text (`crates/core/src/model/`), so the app can say what is
 // wrong before anything is sent. Each returns the cleaned value or an error message.
 
@@ -12,13 +13,13 @@ const control = /[^\P{Cc}\n\r\t]/gu;
 function line(s: string, what: string, max: number): Checked {
   // A tab on one line is a space: between cells pasted from a spreadsheet, say.
   const value = s.replace(control, "").replace(/\t/g, " ").trim();
-  if (!value) return { ok: false, error: `${what}不能为空` };
-  if (/[\n\r]/.test(value)) return { ok: false, error: `${what}不能换行` };
-  if (length(value) > max) return { ok: false, error: `${what}不能超过 ${max} 个字` };
+  if (!value) return { ok: false, error: tr("{{what}}不能为空", { what }) };
+  if (/[\n\r]/.test(value)) return { ok: false, error: tr("{{what}}不能换行", { what }) };
+  if (length(value) > max) return { ok: false, error: tr("{{what}}不能超过 {{max}} 个字", { what, max }) };
   return { ok: true, value };
 }
 
-export const checkTitle = (s: string) => line(s, "标题", 200);
+export const checkTitle = (s: string) => line(s, tr("标题"), 200);
 
 /** Blanks, control characters and punctuation but `_` and `-` (docs/design/tags.md#标点). */
 const stops = /[\p{White_Space}\p{Cc}!-,./:-@[-^`{-~\u3000-\u303f\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65\u2010-\u2027\u00b7]/u;
@@ -29,10 +30,10 @@ export const endsTag = (c: string) => stops.test(c);
 /** A tag, as `crates/core/src/model/mod.rs` checks it: given as `#早上`, it is `早上`. */
 export function checkTag(s: string): Checked {
   const given = s.trim();
-  const c = line(given.startsWith("#") ? given.slice(1) : given, "标签", 20);
+  const c = line(given.startsWith("#") ? given.slice(1) : given, tr("标签"), 20);
   if (!c.ok) return c;
-  if ([...c.value].some(endsTag)) return { ok: false, error: "标签不能包含空格和标点" };
-  if (/^[0-9]+$/.test(c.value)) return { ok: false, error: "标签不能全是数字" };
+  if ([...c.value].some(endsTag)) return { ok: false, error: tr("标签不能包含空格和标点") };
+  if (/^[0-9]+$/.test(c.value)) return { ok: false, error: tr("标签不能全是数字") };
   return c;
 }
 
@@ -40,22 +41,22 @@ export function checkTag(s: string): Checked {
 export const MAX_NAME = 100;
 
 export function checkFolderName(s: string): Checked {
-  const c = line(s, "名称", MAX_NAME);
-  return c.ok && c.value.includes("/") ? { ok: false, error: "文件夹名称不能包含 /" } : c;
+  const c = line(s, tr("名称"), MAX_NAME);
+  return c.ok && c.value.includes("/") ? { ok: false, error: tr("文件夹名称不能包含 /") } : c;
 }
 
 export function checkDescription(s: string): Checked {
   const value = s.replace(control, "");
-  if (length(value) > 20_000) return { ok: false, error: "描述不能超过 20000 个字" };
+  if (length(value) > 20_000) return { ok: false, error: tr("描述不能超过 20000 个字") };
   return { ok: true, value };
 }
 
 /** An attachment's name, which is the file's name when it is saved: not a path. */
 export function checkFileName(s: string): Checked {
-  const c = line(s, "名称", 200);
+  const c = line(s, tr("名称"), 200);
   if (!c.ok) return c;
-  if (/[/\\]/.test(c.value)) return { ok: false, error: "名称不能包含 / 或 \\" };
-  if (c.value === "." || c.value === "..") return { ok: false, error: "名称不能是 . 或 .." };
+  if (/[/\\]/.test(c.value)) return { ok: false, error: tr("名称不能包含 / 或 \\") };
+  if (c.value === "." || c.value === "..") return { ok: false, error: tr("名称不能是 . 或 ..") };
   return c;
 }
 
@@ -66,7 +67,7 @@ export const blank = (s: string) => !s.replace(control, "").trim();
  * it all, which its callers see to. */
 export function checkJobText(s: string): Checked {
   const value = s.replace(control, "");
-  if (length(value) > 10_000) return { ok: false, error: "内容不能超过 10000 个字" };
+  if (length(value) > 10_000) return { ok: false, error: tr("内容不能超过 10000 个字") };
   return { ok: true, value };
 }
 
@@ -74,28 +75,28 @@ export function checkJobText(s: string): Checked {
 export const MAX_TIDY_PROMPTS = 50;
 
 /** What the user calls one of their model configs. */
-export const checkConfigName = (s: string) => line(s, "名字", 20);
+export const checkConfigName = (s: string) => line(s, tr("名字"), 20);
 
 /** A quick instruction's name, on its chip. */
-export const checkPromptName = (s: string) => line(s, "名字", 20);
+export const checkPromptName = (s: string) => line(s, tr("名字"), 20);
 
 /** A saved filter's name, on its chip. */
-export const checkFilterName = (s: string) => line(s, "名字", 20);
+export const checkFilterName = (s: string) => line(s, tr("名字"), 20);
 
 /** What a quick instruction puts in the request for a tidying: as that may be, but not empty. */
 export function checkPromptText(s: string): Checked {
   const c = checkJobText(s);
-  return c.ok && !c.value.trim() ? { ok: false, error: "内容不能为空" } : c;
+  return c.ok && !c.value.trim() ? { ok: false, error: tr("内容不能为空") } : c;
 }
 
 /** A note for AI organizing in a folder: empty clears it. */
 export function checkNoteText(s: string): Checked {
   const value = s.replace(control, "").trim();
-  if (length(value) > 2000) return { ok: false, error: "说明不能超过 2000 个字" };
+  if (length(value) > 2000) return { ok: false, error: tr("说明不能超过 2000 个字") };
   return { ok: true, value };
 }
 
-export const checkDisplayName = (s: string) => line(s, "显示名", 50);
+export const checkDisplayName = (s: string) => line(s, tr("显示名"), 50);
 
-export const checkTokenName = (s: string) => line(s, "令牌名", 50);
-export const checkLinkName = (s: string) => line(s, "名字", 50);
+export const checkTokenName = (s: string) => line(s, tr("令牌名"), 50);
+export const checkLinkName = (s: string) => line(s, tr("名字"), 50);

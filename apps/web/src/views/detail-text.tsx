@@ -17,12 +17,13 @@ import { caretAt, sourceAt } from "../ui/md-caret";
 import { ListButtons } from "../ui/md-lists";
 import { OpenFully } from "../ui/Sheet";
 import type { Adding } from "./attachments";
+import { tr } from "../i18n";
 
 /** Who made a change: the user's own token, or someone else, by name or by their token, `Bob 的
  * Claude Code`; nobody named for the user themselves. */
 export function source(board: Board, user: string, via: string | null): string | null {
   if (user === board.me) return via;
-  return via ? `${board.name(user)} 的 ${via}` : board.name(user);
+  return via ? tr("{{v1}} 的 {{via}}", { v1: board.name(user), via }) : board.name(user);
 }
 
 /** Saves a text field; what `useCommit` gives back. */
@@ -51,11 +52,11 @@ function useKeepEdit(field: "title" | "description", what: string) {
     if (t[field] !== base && t[field] !== mine) {
       const by = source(store.getView().board, t.updated_by, t.updated_via);
       const theirs = await confirm({
-        title: `${what}在编辑期间已${by ? `被“${by}”` : "在别处"}改过`,
-        body: "对方现在的版本如下。保留对方的版本，本次修改将丢弃。",
+        title: tr("{{what}}在编辑期间已{{v1}}改过", { what, v1: by ? tr("被“{{by}}”", { by }) : tr("在别处") }),
+        body: tr("对方现在的版本如下。保留对方的版本，本次修改将丢弃。"),
         detail: t[field],
-        ok: "保留对方的",
-        cancel: "用我的覆盖",
+        ok: tr("保留对方的"),
+        cancel: tr("用我的覆盖"),
         danger: true,
       });
       t = current();
@@ -63,7 +64,7 @@ function useKeepEdit(field: "title" | "description", what: string) {
       if (theirs) return { value: t[field], mine: false };
       if (t[field] !== mine) {
         const r = save(mine);
-        if (r) snack({ text: `已用本次修改覆盖${what}`, action: "撤销", onAction: () => undo(r.id) });
+        if (r) snack({ text: tr("已用本次修改覆盖{{what}}", { what }), action: tr("撤销"), onAction: () => undo(r.id) });
       }
       return { value: mine, mine: true };
     }
@@ -76,7 +77,7 @@ function useKeepEdit(field: "title" | "description", what: string) {
 export function Title({ task, onSave }: { task: Task; onSave: Save }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const { snack } = useFeedback();
-  const keep = useKeepEdit("title", "标题");
+  const keep = useKeepEdit("title", tr("标题"));
   // Where the cursor starts in the box: where the title was clicked.
   const caret = useRef(0);
   const placeCaret = useCallback((box: HTMLTextAreaElement | null) => box?.setSelectionRange(caret.current, caret.current), []);
@@ -121,7 +122,7 @@ export function Title({ task, onSave }: { task: Task; onSave: Save }) {
       autoFocus
       rows={1}
       value={draft.text}
-      aria-label="标题"
+      aria-label={tr("标题")}
       onChange={(e) => setDraft({ ...draft, text: e.target.value.replace(/\n/g, "") })}
       onBlur={() => {
         finish();
@@ -148,7 +149,7 @@ export function DescriptionView({ task, attachments, onAttachment }: { task: Tas
   return (
     <>
       <div className="d-sec">
-        <h3>描述</h3>
+        <h3>{tr("描述")}</h3>
       </div>
       <div className="group">
         <div className="md">
@@ -213,7 +214,7 @@ export function DescriptionSection({
   });
   const openFully = useContext(OpenFully);
   const { snack } = useFeedback();
-  const keep = useKeepEdit("description", "描述");
+  const keep = useKeepEdit("description", tr("描述"));
   const pending = useRef({ draft, task, onSave });
   useEffect(() => {
     pending.current = { draft, task, onSave };
@@ -319,13 +320,13 @@ export function DescriptionSection({
   return (
     <>
       <div ref={heading} className="d-sec">
-        <h3>描述</h3>
+        <h3>{tr("描述")}</h3>
         <Seg
-          label="描述"
+          label={tr("描述")}
           small
           items={[
-            ["view", "预览"],
-            ["edit", "编辑"],
+            ["view", tr("预览")],
+            ["edit", tr("编辑")],
           ]}
           value={draft === null ? "view" : "edit"}
           onChange={mode}
@@ -353,7 +354,7 @@ export function DescriptionSection({
             ref={area}
             className="md-edit"
             value={draft.text}
-            placeholder="支持 Markdown，以 - [ ] 开头为清单项"
+            placeholder={tr("支持 Markdown，以 - [ ] 开头为清单项")}
             onChange={(e) => setDraft({ ...draft, text: e.target.value })}
             onFocus={openFully}
             onBlur={() => void blur()}

@@ -4,10 +4,11 @@ import type { Due } from "../api/types/Due";
 import type { Occurrence } from "../api/types/Occurrence";
 import type { Repeat } from "../api/types/Repeat";
 import type { Task } from "../api/types/Task";
-import { formatDue } from "./dates";
+import { formatDue, nthWeekday } from "./dates";
 import type { Region } from "../api/types/Region";
 import { holidayIn, regionName } from "./holidays";
 import { dayName, dayOf, lunarDate, monthName, monthOf, monthOn } from "./lunar";
+import { tr } from "../i18n";
 
 /** Midnight UTC of a day, years before 100 included (`Date.UTC` takes them for 19xx). */
 function utc(y: number, m: number, d: number): Date {
@@ -163,34 +164,38 @@ export function shifted(date: string, from: string, to: string): string {
 }
 
 /** 每个法定工作日 by `region`'s days off, which it names when not mainland China's. */
-export const legalLabel = (region: Region) => (region === "CN" ? "每个法定工作日" : `每个法定工作日（${regionName(region)}）`);
+export const legalLabel = (region: Region) => (region === "CN" ? tr("每个法定工作日") : tr("每个法定工作日（{{region}}）", { region: regionName(region) }));
 
 /** `每天`, `每 2 周`, `每 3 个月`, `每个工作日`, `每个法定工作日`, `每个法定工作日（香港）`, `每 2 周的周二、四`, `每月 1、15 号`, `每年`; by the lunar
  * calendar `农历每月初一、十五`, `每年农历八月十五`, its month that of the task `due`. As the command
  * line has them too. */
 export function repeatLabel(r: Repeat, due: string): string {
   if (r.days && r.lunar) {
-    const days = r.days.map(dayName).join("、");
+    const days = r.days.map(dayName).join(tr("、"));
     // Picked past the table in the editor, which says so before it is saved.
     const l = lunarDate(due);
     const month = l ? monthName(l.month) : "";
-    if (r.every === 1) return `农历每月${days}`;
-    if (r.every === 12) return `每年农历${month}${days}`;
-    return r.every % 12 === 0 ? `每 ${r.every / 12} 年的农历${month}${days}` : `农历每 ${r.every} 个月的${days}`;
+    if (r.every === 1) return tr("农历每月{{days}}", { days });
+    if (r.every === 12) return tr("每年农历{{month}}{{days}}", { month, days });
+    return r.every % 12 === 0 ? tr("每 {{count}} 年的农历{{month}}{{days}}", { count: r.every / 12, month, days }) : tr("农历每 {{count}} 个月的{{days}}", { count: r.every, days });
   }
   if (r.legal) return legalLabel(r.region ?? "CN");
   if (r.days && r.unit === "week") {
-    if (r.every === 1 && r.days.join() === WORKDAYS.join()) return "每个工作日";
-    const names = r.days.map((d) => "一二三四五六日"[d - 1]).join("、");
-    return r.every > 1 ? `每 ${r.every} 周的周${names}` : `每周${names}`;
+    if (r.every === 1 && r.days.join() === WORKDAYS.join()) return tr("每个工作日");
+    const names = r.days.map((d) => nthWeekday(d - 1)).join(tr("、"));
+    return r.every > 1 ? tr("每 {{count}} 周的周{{names}}", { count: r.every, names }) : tr("每周{{names}}", { names });
   }
-  if (r.days) return r.every > 1 ? `每 ${r.every} 个月的 ${r.days.join("、")} 号` : `每月 ${r.days.join("、")} 号`;
-  if (r.unit === "month" && r.every % 12 === 0) return r.every === 12 ? "每年" : `每 ${r.every / 12} 年`;
-  const unit = { day: "天", week: "周", month: "个月" }[r.unit];
-  if (r.every > 1) return `每 ${r.every} ${unit}`;
-  return r.unit === "month" ? "每月" : `每${unit}`;
+  if (r.days) {
+    const days = r.days.join(tr("、"));
+    return r.every > 1 ? tr("每 {{count}} 个月的 {{days}} 号", { count: r.every, days }) : tr("每月 {{days}} 号", { days });
+  }
+  if (r.unit === "month" && r.every % 12 === 0) return r.every === 12 ? tr("每年") : tr("每 {{count}} 年", { count: r.every / 12 });
+  const count = r.every;
+  if (r.unit === "day") return count > 1 ? tr("每 {{count}} 天", { count }) : tr("每天");
+  if (r.unit === "week") return count > 1 ? tr("每 {{count}} 周", { count }) : tr("每周");
+  return count > 1 ? tr("每 {{count}} 个月", { count }) : tr("每月");
 }
 
 /** `每天，到12月19日`: how a task due `due` repeats, and until when if it ends. */
 export const repeatText = (r: Repeat, due: string, now: Date) =>
-  r.until ? `${repeatLabel(r, due)}，到${formatDue({ date: r.until }, now)}` : repeatLabel(r, due);
+  r.until ? tr("{{repeat}}，到{{until}}", { repeat: repeatLabel(r, due), until: formatDue({ date: r.until }, now) }) : repeatLabel(r, due);

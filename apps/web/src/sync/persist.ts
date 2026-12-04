@@ -31,6 +31,7 @@ import type { Was } from "../api/types/Was";
 import { forgetAiConfig, forgetOtherAiConfigs } from "../ai";
 import { forgetDrafts, forgetOtherDrafts, withdrawn } from "./drafts";
 import type { Copy, Pending, Saved } from "./store";
+import { UserError, tr } from "../i18n";
 
 /** How copies are kept: one more each time a copy an earlier version kept may lack what that version
  * could not read; such a copy is downloaded afresh (docs/web.md#同步). 2: a time of a repeating task
@@ -55,7 +56,7 @@ export const db = () =>
       },
       // A page of an earlier version of the app has it open and does not give way: only closing that
       // page lets this one upgrade it.
-      blocked: () => reject(new Error("其他开着的 NextTodo 页面还是旧版本，请关闭它们后刷新这一页")),
+      blocked: () => reject(new UserError(tr("其他开着的 NextTodo 页面还是旧版本，请关闭它们后刷新这一页"))),
       // A later version of the app is opening it in another tab: this page gives way, and loads as that
       // version.
       blocking(_, __, e) {

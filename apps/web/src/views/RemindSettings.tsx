@@ -18,6 +18,7 @@ import { Action, MultiSelect, Switch } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { TimeRow } from "./due";
 import { useRemindBefore, useRemindOn } from "./remind";
+import { tr } from "../i18n";
 
 /** The menu of `presets` and those of `value`, the reminders picked, ordered as for a task due at
  * `time`; “自定义…” opens a dialog of the rows of `custom`, which adds its reminder. */
@@ -33,7 +34,7 @@ function Pick<R extends Remind>(p: {
   const { snack } = useFeedback();
   const key = (r: Remind) => JSON.stringify(r);
   // A task given a due date gets them all, and can't be saved with more.
-  const set = (v: R[]) => (v.length > MAX_REMINDERS ? snack(`提醒最多 ${MAX_REMINDERS} 个`) : p.onChange(v));
+  const set = (v: R[]) => (v.length > MAX_REMINDERS ? snack(tr("提醒最多 {{MAX_REMINDERS}} 个", { MAX_REMINDERS })) : p.onChange(v));
   const value = inOrder(p.value, p.time);
   // From the due time back.
   const listed = inOrder([...p.presets, ...value], p.time).reverse();
@@ -45,20 +46,20 @@ function Pick<R extends Remind>(p: {
         groups={[{ options: listed.map((r) => ({ value: key(r), text: remindLabel(r) })) }]}
         value={value.map(key)}
         onChange={(keys) => set(listed.filter((r) => keys.includes(key(r))))}
-        none="不提醒"
-        more={["自定义…", () => setAdding(true)]}
+        none={tr("不提醒")}
+        more={[tr("自定义…"), () => setAdding(true)]}
       />
       {adding && (
         <Modal
-          title="自定义提醒"
+          title={tr("自定义提醒")}
           onClose={() => setAdding(false)}
           footer={
             <>
               <button className="text-btn" onClick={() => setAdding(false)}>
-                取消
+                {tr("取消")}
               </button>
               <button className="filled-btn" onClick={() => (set(inOrder([...value, p.custom[1]], p.time)), setAdding(false))}>
-                添加
+                {tr("添加")}
               </button>
             </>
           }
@@ -89,7 +90,7 @@ export function RemindSettings() {
         {/* Only so far before the time: one by the day, 当天 09:00 say, would come after a task due
             earlier. Any time orders those alike. */}
         <Pick
-          label="有时间的事项"
+          label={tr("有时间的事项")}
           presets={REMINDERS.map((before) => ({ before }))}
           value={defaults.timed}
           time="00:00"
@@ -97,7 +98,7 @@ export function RemindSettings() {
           custom={before}
         />
         <Pick
-          label="只有日期的事项"
+          label={tr("只有日期的事项")}
           presets={DAY_REMINDERS}
           value={defaults.dated}
           time={undefined}
@@ -108,13 +109,13 @@ export function RemindSettings() {
       {app && (
         <>
           <div className="group settings">
-            <Switch label="显示描述" sub="通知里显示事项描述的第一行" on={notes && !hidden} disabled={hidden} onChange={setRemindNotes} />
-            <Switch label="隐藏通知内容" sub="通知里不显示事项的标题和文件夹" on={hidden} onChange={setHideReminders} />
+            <Switch label={tr("显示描述")} sub={tr("通知里显示事项描述的第一行")} on={notes && !hidden} disabled={hidden} onChange={setRemindNotes} />
+            <Switch label={tr("隐藏通知内容")} sub={tr("通知里不显示事项的标题和文件夹")} on={hidden} onChange={setHideReminders} />
           </div>
           <div className="group settings">
             <Switch
-              label="每日汇总"
-              sub="每天定时通知今天截止和已逾期的未完成事项"
+              label={tr("每日汇总")}
+              sub={tr("每天定时通知今天截止和已逾期的未完成事项")}
               on={digest.on}
               onChange={(on) => setDailyDigest({ ...digest, on })}
             />
@@ -147,14 +148,14 @@ function EmailReminders() {
       if (on) zoneHere(session);
       changed(await api<User>("PATCH", "/me", { email_reminders: on } satisfies Profile));
     } catch (e) {
-      snack(forUser(on ? "打开邮件提醒" : "关闭邮件提醒", e));
+      snack(forUser(on ? tr("打开邮件提醒") : tr("关闭邮件提醒"), e));
     }
   };
   return (
     <>
       <div className="group settings">
-        <Switch label="邮件提醒" sub="到点时同时发送邮件，用于收不到通知的设备" on={user.email_reminders} onChange={(on) => void turn(on)} />
-        {user.email_reminders && <Action label="邮箱" value={user.email ?? ""} onClick={() => setVerifying(true)} />}
+        <Switch label={tr("邮件提醒")} sub={tr("到点时同时发送邮件，用于收不到通知的设备")} on={user.email_reminders} onChange={(on) => void turn(on)} />
+        {user.email_reminders && <Action label={tr("邮箱")} value={user.email ?? ""} onClick={() => setVerifying(true)} />}
       </div>
       {verifying && (
         <VerifyEmail
@@ -181,7 +182,7 @@ function VerifyEmail({ address: before, onClose, onVerified }: { address: string
   const [error, setError] = useState<{ message: string; field?: string } | null>(null);
   const send = async () => {
     const to = address.trim();
-    if (!to) return setError({ message: "请填写邮箱", field: "address" });
+    if (!to) return setError({ message: tr("请填写邮箱"), field: "address" });
     setBusy(true);
     try {
       await api("POST", "/me/email", { address: to } satisfies EmailAddress);
@@ -196,7 +197,7 @@ function VerifyEmail({ address: before, onClose, onVerified }: { address: string
   };
   const verify = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!code.trim()) return setError({ message: "请填写验证码", field: "code" });
+    if (!code.trim()) return setError({ message: tr("请填写验证码"), field: "code" });
     setBusy(true);
     try {
       onVerified(await api<User>("POST", "/me/email/verify", { code: code.trim() } satisfies EmailCode));
@@ -210,7 +211,7 @@ function VerifyEmail({ address: before, onClose, onVerified }: { address: string
   const form = useId();
   return (
     <Modal
-      title="验证邮箱"
+      title={tr("验证邮箱")}
       onClose={onClose}
       footer={
         <>
@@ -220,20 +221,20 @@ function VerifyEmail({ address: before, onClose, onVerified }: { address: string
             </p>
           )}
           <button type="button" className="text-btn" onClick={onClose}>
-            取消
+            {tr("取消")}
           </button>
           <button type="button" className="tonal-btn" onClick={() => void send()} disabled={busy}>
-            {sent ? "重新发送" : "发送验证码"}
+            {sent ? tr("重新发送") : tr("发送验证码")}
           </button>
           <button className="filled-btn" form={form} disabled={busy || !sent}>
-            验证
+            {tr("验证")}
           </button>
         </>
       }
     >
       <form id={form} onSubmit={verify}>
         <label className={`field${wrong("address") ? " error" : ""}`}>
-          邮箱
+          {tr("邮箱")}
           <input
             type="email"
             autoComplete="email"
@@ -245,7 +246,7 @@ function VerifyEmail({ address: before, onClose, onVerified }: { address: string
         </label>
         <label className={`field${wrong("code") ? " error" : ""}`}>
           <span>
-            验证码 <span className="hint">{sent ? `已发送至 ${sent}，10 分钟内有效` : "6 位数字"}</span>
+            {tr("验证码")} <span className="hint">{sent ? tr("已发送至 {{sent}}，10 分钟内有效", { sent }) : tr("6 位数字")}</span>
           </span>
           <input
             inputMode="numeric"
@@ -257,7 +258,7 @@ function VerifyEmail({ address: before, onClose, onVerified }: { address: string
           />
         </label>
       </form>
-      <p className="group-note">提醒邮件含事项的标题、时间和文件夹，会经过服务器的发信邮箱和所用邮箱的服务商。</p>
+      <p className="group-note">{tr("提醒邮件含事项的标题、时间和文件夹，会经过服务器的发信邮箱和所用邮箱的服务商。")}</p>
     </Modal>
   );
 }

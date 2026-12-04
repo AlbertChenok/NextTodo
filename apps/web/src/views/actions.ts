@@ -20,9 +20,10 @@ import { useMarking } from "./marks";
 import { folderUrl, useSelection } from "./nav";
 import type { RowActions } from "./rows";
 import { lost } from "./share";
+import { tr } from "../i18n";
 
 /** “解锁了“写周报””, “解锁了 3 项”, or nothing. */
-const unlocking = (unlocked: Task[]) => (unlocked.length === 1 ? `解锁了“${unlocked[0].title}”` : unlocked.length ? `解锁了 ${unlocked.length} 项` : "");
+const unlocking = (unlocked: Task[]) => (unlocked.length === 1 ? tr("解锁了“{{title}}”", { title: unlocked[0].title }) : unlocked.length ? tr("解锁了 {{count}} 项", { count: unlocked.length }) : "");
 
 export function useTaskActions(): RowActions & {
   link(before: TaskId, after: TaskId): void;
@@ -48,12 +49,12 @@ export function useTaskActions(): RowActions & {
     const completing = t.done_at === null;
     if (completing && board().status(t) === "waiting") {
       const on = board().waitingOn(t);
-      const waits = [on > 0 && `还有 ${on} 项前置未完成`, board().notStarted(t) && `要到${formatDue({ date: t.start!, time: t.start_time }, new Date())}${t.start_time ? " " : ""}才开始`,
+      const waits = [on > 0 && tr("还有 {{count}} 项前置未完成", { count: on }), board().notStarted(t) && (t.start_time ? tr("要到{{when}} 才开始", { when: formatDue({ date: t.start!, time: t.start_time }, new Date()) }) : tr("要到{{when}}才开始", { when: formatDue({ date: t.start! }, new Date()) })),
       ];
       const ok = await confirm({
-        title: on > 0 ? "前置尚未完成" : "未到开始时间",
-        body: `“${t.title}”${waits.filter(Boolean).join("，")}，仍要标为完成吗？`,
-        ok: "标为完成",
+        title: on > 0 ? tr("前置尚未完成") : tr("未到开始时间"),
+        body: tr("“{{title}}”{{v1}}，仍要标为完成吗？", { title: t.title, v1: waits.filter(Boolean).join(tr("，")) }),
+        ok: tr("标为完成"),
       });
       if (!ok) return;
     }
@@ -82,7 +83,7 @@ export function useTaskActions(): RowActions & {
     if (!r) return;
     if (!completing) {
       marking.pop(t.id);
-      snack({ text: `已恢复“${t.title}”`, action: "撤销", onAction: () => undo(r.id) });
+      snack({ text: tr("已恢复“{{title}}”", { title: t.title }), action: tr("撤销"), onAction: () => undo(r.id) });
       return;
     }
     const unlocked = board()
@@ -93,8 +94,8 @@ export function useTaskActions(): RowActions & {
     if (repeating && !last) {
       marking.pop(t.id);
       marking.flash(unlocked.map((x) => x.id));
-      const text = [`下一次：${formatDue(board().task(t.id)!.due!, new Date())}`, unlocking(unlocked)].filter(Boolean).join("，");
-      snack({ text, action: "撤销", onAction: () => undo(r.id) });
+      const text = [tr("下一次：{{v1}}", { v1: formatDue(board().task(t.id)!.due!, new Date()) }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
+      snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
       return;
     }
     marking.completed(
@@ -104,11 +105,11 @@ export function useTaskActions(): RowActions & {
     );
     const unlocks = unlocking(unlocked);
     const duration = took(board().task(t.id)!);
-    const spent = duration && `用时 ${duration}`;
+    const spent = duration && tr("用时 {{duration}}", { duration });
     const text = last
-      ? (unlocks ? `已完成最后一次，${unlocks}` : `“${t.title}”已完成最后一次`)
-      : (unlocks ? [spent, unlocks] : [`已完成“${t.title}”`, spent]).filter(Boolean).join("\n");
-    snack({ text, action: "撤销", onAction: () => undo(r.id) });
+      ? (unlocks ? tr("已完成最后一次，{{unlocks}}", { unlocks }) : tr("“{{title}}”已完成最后一次", { title: t.title }))
+      : (unlocks ? [spent, unlocks] : [tr("已完成“{{title}}”", { title: t.title }), spent]).filter(Boolean).join("\n");
+    snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
   };
 
   return {
@@ -136,9 +137,9 @@ export function useTaskActions(): RowActions & {
       let along = false;
       if (after.length) {
         const chosen = await choose({
-          title: `放弃“${t.title}”？`,
-          body: `它还有 ${after.length} 项后续没结束。`,
-          options: ["只放弃这一项", `连同 ${after.length} 项后续一起放弃`],
+          title: tr("放弃“{{title}}”？", { title: t.title }),
+          body: tr("它还有 {{count}} 项后续没结束。", { count: after.length }),
+          options: [tr("只放弃这一项"), tr("连同 {{count}} 项后续一起放弃", { count: after.length })],
         });
         if (chosen === null) return;
         along = chosen === 1;
@@ -159,8 +160,8 @@ export function useTaskActions(): RowActions & {
         unlocked.map((x) => x.id),
         by,
       );
-      const text = [going.length > 1 ? `已放弃 ${going.length} 项` : `已放弃“${t.title}”`, unlocking(unlocked)].filter(Boolean).join("，");
-      snack({ text, action: "撤销", onAction: () => undo(r.id) });
+      const text = [going.length > 1 ? tr("已放弃 {{count}} 项", { count: going.length }) : tr("已放弃“{{title}}”", { title: t.title }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
+      snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     skip(task) {
@@ -177,8 +178,8 @@ export function useTaskActions(): RowActions & {
         .next()
         .filter((x) => !readyBefore.has(x.id));
       marking.flash(unlocked.map((x) => x.id));
-      const text = [`已跳过，下一次：${formatDue(moved, new Date())}`, unlocking(unlocked)].filter(Boolean).join("，");
-      snack({ text, action: "撤销", onAction: () => undo(r.id) });
+      const text = [tr("已跳过，下一次：{{v1}}", { v1: formatDue(moved, new Date()) }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
+      snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     /** Moves `t` to the end of `folder`. */
@@ -189,7 +190,7 @@ export function useTaskActions(): RowActions & {
           .map((x) => x.sort_key),
       );
       const r = commit([{ op: "task.update", id: t.id, folder_id: folder, sort_key }]);
-      if (r) snack({ text: `已移至“${board().folderName(folder)}”${lost(r.effects)}`, action: "撤销", onAction: () => undo(r.id) });
+      if (r) snack({ text: tr("已移至“{{v1}}”{{v2}}", { v1: board().folderName(folder), v2: lost(r.effects) }), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     /** Copies `t` right after it in manual order, open again, and opens the copy (docs/design.md#事项):
@@ -202,24 +203,24 @@ export function useTaskActions(): RowActions & {
       const keys = rekey(wanted, id);
       const copied = copyTask(b, t, id, keys.find((k) => k.id === id)!.sort_key);
       const ops: Op[] = [...keys.filter((k) => k.id !== id).map((k): Op => ({ op: "task.update", ...k })), ...copied.ops];
-      const r = await commitCopy(ops, copied.files, "复制事项");
+      const r = await commitCopy(ops, copied.files, tr("复制事项"));
       if (!r) return;
       if (!inPanel) select(id);
-      snack({ text: `已复制“${t.title}”`, action: "撤销", onAction: () => undo(r.id) });
+      snack({ text: tr("已复制“{{title}}”", { title: t.title }), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     remove(t) {
       const r = commit([{ op: "task.delete", id: t.id }]);
       if (!r) return;
       if (selected === t.id) close();
-      snack({ text: `已删除“${t.title}”`, action: "撤销", onAction: () => undo(r.id) });
+      snack({ text: tr("已删除“{{title}}”", { title: t.title }), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     link(before, after) {
       const r = commit([{ op: "dep.add", before, after }]);
       if (!r) return;
       const [a, b] = [board().task(before)!, board().task(after)!];
-      snack({ text: `已将“${b.title}”排在“${a.title}”之后`, action: "撤销", onAction: () => undo(r.id) });
+      snack({ text: tr("已将“{{title}}”排在“{{title2}}”之后", { title: b.title, title2: a.title }), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     /** Creates a task in `folder`, last there, before (`pred`) or after (`succ`) `task`: one change. */
@@ -230,12 +231,12 @@ export function useTaskActions(): RowActions & {
         { op: "task.create", id, title, sort_key: lastKey(board().contents(folder).map((t) => t.sort_key)), ...(folder && { folder_id: folder }) },
         { op: "dep.add", before, after },
       ]);
-      if (r) snack({ text: `已新建${dir === "pred" ? "前置" : "后续"}“${title}”`, action: "撤销", onAction: () => undo(r.id) });
+      if (r) snack({ text: (dir === "pred" ? tr("已新建前置“{{title}}”", { title }) : tr("已新建后续“{{title}}”", { title })), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     unlink(before, after) {
       const r = commit([{ op: "dep.remove", before, after }]);
-      if (r) snack({ text: "已移除依赖", action: "撤销", onAction: () => undo(r.id) });
+      if (r) snack({ text: tr("已移除依赖"), action: tr("撤销"), onAction: () => undo(r.id) });
     },
   };
 }

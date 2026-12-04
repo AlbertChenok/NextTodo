@@ -11,6 +11,7 @@ import type { Task } from "../api/types/Task";
 import { type Board, cmp } from "./board";
 import { day, isoDate } from "./dates";
 import { daysBefore, movedOn, nextDue } from "./repeat";
+import { tr } from "../i18n";
 
 /** A task due on a day: when it is due now, or, `later`, a time a repeating one will be due after that. */
 export interface DueOn {
@@ -187,5 +188,5 @@ export const heat = (n: number) => (n === 0 ? 0 : n === 1 ? 1 : n <= 3 ? 2 : n <
 export function lateness(c: Completion): string {
   const day = (s: string) => Date.parse(`${s}T00:00:00Z`) / 86_400_000;
   const late = day(c.done) - day(c.due);
-  return late === 0 ? "按时" : late > 0 ? `晚 ${late} 天` : `提前 ${-late} 天`;
+  return late === 0 ? tr("按时") : late > 0 ? tr("晚 {{count}} 天", { count: late }) : tr("提前 {{count}} 天", { count: -late });
 }

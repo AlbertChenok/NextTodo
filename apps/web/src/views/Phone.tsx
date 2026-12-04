@@ -28,6 +28,7 @@ import { SettingsHome, SettingsPage, settingsTitle, useSectionAt } from "./Setti
 import { ConnectionNote } from "./status";
 import { SyncLine } from "./DriveSync";
 import * as local from "../local";
+import { tr } from "../i18n";
 
 export function Phone({ onSignOut }: { onSignOut(): void }) {
   const [location, navigate] = useLocation();
@@ -81,19 +82,19 @@ export function Phone({ onSignOut }: { onSignOut(): void }) {
         <BatchBar />
       ) : (
         <nav className="tabbar">
-          {tabButton("next", "接下来", CircleCheck, "/")}
-          {tabButton("calendar", "日历", CalendarDays, "/calendar")}
-          {tabButton("folders", "文件夹", FolderIcon, "/folders")}
+          {tabButton("next", tr("接下来"), CircleCheck, "/")}
+          {tabButton("calendar", tr("日历"), CalendarDays, "/calendar")}
+          {tabButton("folders", tr("文件夹"), FolderIcon, "/folders")}
           <button className={`tab${tab === "settings" ? " on" : ""}`} onClick={() => navigate(settingsUrl())}>
             <span className="tab-ic">
               <span className="avatar">{[...user.display_name][0]}</span>
             </span>
-            设置
+            {tr("设置")}
           </button>
         </nav>
       )}
       {selected && board.task(selected) && (
-        <Sheet label="事项详情" onClose={close}>
+        <Sheet label={tr("事项详情")} onClose={close}>
           <Detail id={selected} now={now} onClose={close} />
         </Sheet>
       )}
@@ -157,12 +158,12 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
   const connection = useConnection();
   const [, navigate] = useLocation();
   return (
-    <Screen title="接下来" anim={anim} after={<QuickAdd floats />}>
+    <Screen title={tr("接下来")} anim={anim} after={<QuickAdd floats />}>
       <div className="hero">
-        <h1 className="large-title">接下来</h1>
+        <h1 className="large-title">{tr("接下来")}</h1>
         <span className="hero-actions">
           <FilterButton />
-          <Tip label="已完成">
+          <Tip label={tr("已完成")}>
             <button className="icon-btn" onClick={() => navigate("/done")}>
               <Icon of={History} />
             </button>
@@ -170,7 +171,7 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
         </span>
       </div>
       <p className="subtitle">
-        {formatToday(now)}，{readyIn(board, listed).length} 项可做
+        {tr("{{v1}}，{{count}} 项可做", { v1: formatToday(now), count: readyIn(board, listed).length })}
       </p>
       {local.inLocalMode() && <SyncLine />}
       <ConnectionNote connection={connection} />
@@ -185,7 +186,7 @@ function CalendarScreen({ anim, now }: { anim: string; now: Date }) {
   const [titled] = useMonthTitles();
   const pick = useCalendarPick(now, view);
   return (
-    <Screen title="日历" anim={anim} pinned={view === "time" || (view === "month" && titled)} after={<QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} floats />}>
+    <Screen title={tr("日历")} anim={anim} pinned={view === "time" || (view === "month" && titled)} after={<QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} floats />}>
       <CalendarBody now={now} view={view} onView={setView} pick={pick} hero />
     </Screen>
   );
@@ -193,9 +194,9 @@ function CalendarScreen({ anim, now }: { anim: string; now: Date }) {
 
 /** The settings' home page, or a section of them. */
 function SettingsScreen({ section, anim, onSignOut }: { section: SettingsSection | null; anim: string; onSignOut(): void }) {
-  const title = section ? settingsTitle(section) : "设置";
+  const title = section ? settingsTitle(section) : tr("设置");
   return (
-    <Screen title={title} nav={section && <Back to={settingsUrl()} label="设置" />} anim={anim}>
+    <Screen title={title} nav={section && <Back to={settingsUrl()} label={tr("设置")} />} anim={anim}>
       <div className="hero">
         <h1 className="large-title">{title}</h1>
       </div>
@@ -209,11 +210,11 @@ function DoneScreen({ anim, now }: { anim: string; now: Date }) {
   const batch = useBatch();
   const any = board.snapshot.tasks.some((t) => t.done_at !== null && board.mine(t));
   return (
-    <Screen title="已完成" nav={<Back to="/" label="接下来" />} anim={anim} choosing={batch.on}>
+    <Screen title={tr("已完成")} nav={<Back to="/" label={tr("接下来")} />} anim={anim} choosing={batch.on}>
       <div className="hero">
-        <h1 className="large-title">已完成</h1>
+        <h1 className="large-title">{tr("已完成")}</h1>
         {any && !batch.on && (
-          <Tip label="批量操作">
+          <Tip label={tr("批量操作")}>
             <button className="icon-btn" onClick={() => batch.start()}>
               <Icon of={ListChecks} />
             </button>
@@ -241,8 +242,8 @@ function FolderScreen({ folder, anim, now }: { folder: FolderId | null; anim: st
     if (request) setQuery("");
   }
   const f = folder ? board.folder(folder)! : null;
-  const title = f ? f.name : "文件夹";
-  const nav = f && <Back to={folderUrl(f.parent_id)} label={f.parent_id ? board.folderName(f.parent_id) : "文件夹"} />;
+  const title = f ? f.name : tr("文件夹");
+  const nav = f && <Back to={folderUrl(f.parent_id)} label={f.parent_id ? board.folderName(f.parent_id) : tr("文件夹")} />;
   const batch = useBatch();
   const graph = f !== null && view === "graph";
   // Only to view: said over its subfolders' titles too (docs/ui/sharing.md).
@@ -252,7 +253,7 @@ function FolderScreen({ folder, anim, now }: { folder: FolderId | null; anim: st
     <Screen title={title} nav={nav} anim={anim} fill={graph} choosing={batch.on} after={!graph && !batch.on && !viewing && <QuickAdd folder={folder} floats />}>
       {by && (
         <p className="over-title">
-          {board.name(by)} 共享{viewing && " · 只能看"}
+          {tr("{{v1}} 共享", { v1: board.name(by) })}{viewing && tr(" · 只能看")}
         </p>
       )}
       <div className="hero">
@@ -274,7 +275,7 @@ function FolderScreen({ folder, anim, now }: { folder: FolderId | null; anim: st
       ) : (
         <label className="search" style={{ marginTop: 12 }}>
           <Icon of={Search} size={18} />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索全部事项" autoComplete="off" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("搜索全部事项")} autoComplete="off" />
         </label>
       )}
       {graph ? (

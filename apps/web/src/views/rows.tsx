@@ -8,7 +8,7 @@ import type { Folder } from "../api/types/Folder";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board, Dated } from "../domain/board";
-import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel } from "../domain/dates";
+import { dueAfterLabel, dueKind, dueLabel, isoDate, startLabel, upperFirst } from "../domain/dates";
 import { plainRail, railLayout } from "../domain/rail";
 import { doneToday, skippable } from "../domain/repeat";
 import { moves } from "../domain/reorder";
@@ -30,6 +30,7 @@ import { FolderGlyph, styled, useTaskColor } from "./folder-look";
 import { tint } from "../ui/tint";
 import { Avatars, FolderName } from "./share";
 import { TagsMeta } from "./tags";
+import { tr } from "../i18n";
 
 export interface RowActions {
   open(t: Task): void;
@@ -100,13 +101,13 @@ export function TaskRow({
   const countdown = useCountdown() && status !== "done" && status !== "dropped";
   const unlocks = status === "ready" ? board.unlocks(t).length : 0;
   const meta: ReactNode[] = [];
-  if (status === "dropped") meta.push(<span key="dropped">已放弃</span>);
+  if (status === "dropped") meta.push(<span key="dropped">{tr("已放弃")}</span>);
   if (path && t.folder_id) meta.push(<PathMeta key="path" board={board} folder={t.folder_id} />);
   if (t.done_at === null && doneToday(t, isoDate(now))) {
     meta.push(
       <span key="today" className="m-done-today">
         <Icon of={CheckIcon} size={14} />
-        今天已完成
+        {tr("今天已完成")}
       </span>,
     );
   }
@@ -114,20 +115,20 @@ export function TaskRow({
     meta.push(
       <span key="due" className={dueClass(t, now)}>
         <Icon of={t.due.repeat ? Repeat : Clock} size={14} />
-        {dueLabel(t.due, now, countdown)}
+        {upperFirst(dueLabel(t.due, now, countdown))}
       </span>,
     );
     if (dueBy)
       meta.push(
         <span key="by" className="m-warn">
-          晚于后续
+          {tr("晚于后续")}
         </span>,
       );
   } else if (!dueTimeOnly && dueBy) {
     meta.push(
       <span key="due" className={dueClass(dueBy, now)}>
         <Icon of={Clock} size={14} />
-        后续 {dueLabel(dueBy.due, now, countdown)}
+        {tr("后续 {{v1}}", { v1: dueLabel(dueBy.due, now, countdown) })}
       </span>,
     );
   } else if (!dueTimeOnly && t.due_after) {
@@ -141,7 +142,7 @@ export function TaskRow({
   if (status === "waiting" && board.waitingOn(t) > 0) {
     meta.push(
       <span key="wait">
-        <Icon of={Inbound} size={14} />等 {board.waitingOn(t)} 项
+        <Icon of={Inbound} size={14} />{tr("等 {{count}} 项", { count: board.waitingOn(t) })}
       </span>,
     );
   }
@@ -149,7 +150,7 @@ export function TaskRow({
     meta.push(
       <span key="start">
         <Icon of={CalendarClock} size={14} />
-        {startLabel(t.start!, t.start_time, now)}
+        {upperFirst(startLabel(t.start!, t.start_time, now))}
       </span>,
     );
   }
@@ -158,14 +159,14 @@ export function TaskRow({
     meta.push(
       <span key="unlock" className="m-unlock">
         <Icon of={Outbound} size={14} />
-        解锁 {unlocks} 项
+        {tr("解锁 {{count}} 项", { count: unlocks })}
       </span>,
     );
   }
   const files = board.attachments(t.id).length;
   if (files) {
     meta.push(
-      <span key="files" aria-label={`${files} 个附件`}>
+      <span key="files" aria-label={tr("{{count}} 个附件", { count: files })}>
         <Icon of={Paperclip} size={14} />
         {files}
       </span>,
@@ -230,7 +231,7 @@ export function TaskRow({
             {/* After the avatars, for the times of a day to line up. */}
             {dueTimeOnly && t.due?.time && <span className={`agenda-time ${dueClass(t, now)}`}>{t.due.time}</span>}
             {chain && (
-              <Tip label={chain.open ? "收起后续" : "展开后续"}>
+              <Tip label={chain.open ? tr("收起后续") : tr("展开后续")}>
                 <button
                   type="button"
                   className={`icon-btn sm chain-btn${chain.open ? " open" : ""}`}
@@ -296,20 +297,20 @@ export function useTaskMenu(t: Task, now: Date, actions: RowActions, { selected,
   const { board } = useView();
   const [moving, setMoving] = useState(false);
   const seeing: MenuItem[] = [
-    ...(selected ? [] : [{ icon: PanelRightOpen, label: "打开", onSelect: () => actions.open(t) }]),
+    ...(selected ? [] : [{ icon: PanelRightOpen, label: tr("打开"), onSelect: () => actions.open(t) }]),
     // In the lists of tasks from many folders; not in the menu bar panel, which shows them elsewhere.
-    ...(path && !inPanel ? [{ icon: ArrowUpRight, label: "在文件夹中显示", onSelect: () => actions.reveal(t) }] : []),
+    ...(path && !inPanel ? [{ icon: ArrowUpRight, label: tr("在文件夹中显示"), onSelect: () => actions.reveal(t) }] : []),
   ];
   if (!board.editable(t.folder_id)) return { menu: seeing, picker: null };
   const menu: MenuItem[] = [
     ...seeing,
-    t.done_at === null ? { icon: CheckIcon, label: "标为完成", onSelect: () => actions.toggle(t) } : { icon: RotateCcw, label: "重新打开", onSelect: () => actions.toggle(t) },
-    ...(skippable(t, isoDate(now)) ? [{ icon: SkipForward, label: "跳过这一次", onSelect: () => actions.skip(t) }] : []),
-    ...(t.due?.repeat ? [{ icon: CheckCheck, label: "结束重复并完成", onSelect: () => actions.endRepeat(t) }] : []),
-    ...(t.done_at === null ? [{ icon: Ban, label: "放弃", onSelect: () => actions.drop(t) }] : []),
-    { icon: FolderInput, label: "移动到…", onSelect: () => setMoving(true) },
-    { icon: Copy, label: "复制一份", onSelect: () => actions.copy(t) },
-    { icon: Trash2, label: "删除", danger: true, onSelect: () => actions.remove(t) },
+    t.done_at === null ? { icon: CheckIcon, label: tr("标为完成"), onSelect: () => actions.toggle(t) } : { icon: RotateCcw, label: tr("重新打开"), onSelect: () => actions.toggle(t) },
+    ...(skippable(t, isoDate(now)) ? [{ icon: SkipForward, label: tr("跳过这一次"), onSelect: () => actions.skip(t) }] : []),
+    ...(t.due?.repeat ? [{ icon: CheckCheck, label: tr("结束重复并完成"), onSelect: () => actions.endRepeat(t) }] : []),
+    ...(t.done_at === null ? [{ icon: Ban, label: tr("放弃"), onSelect: () => actions.drop(t) }] : []),
+    { icon: FolderInput, label: tr("移动到…"), onSelect: () => setMoving(true) },
+    { icon: Copy, label: tr("复制一份"), onSelect: () => actions.copy(t) },
+    { icon: Trash2, label: tr("删除"), danger: true, onSelect: () => actions.remove(t) },
   ];
   const picker = moving && <FolderPicker mode="move" current={t.folder_id} onPick={(f: FolderId | null) => actions.move(t, f)} onClose={() => setMoving(false)} />;
   return { menu, picker };
@@ -327,12 +328,12 @@ function SwipeLabel({ action }: { action: SwipeAction }) {
   return action === "done" ? (
     <>
       <Icon of={CheckIcon} size={18} />
-      完成
+      {tr("完成")}
     </>
   ) : (
     <>
       <Icon of={Trash2} size={18} />
-      删除
+      {tr("删除")}
     </>
   );
 }
@@ -401,7 +402,7 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: 
 export function FolderRow({ folder, board, onOpen }: { folder: Folder; board: Board; onOpen(): void }) {
   const pending = board.within(folder.id).filter((t) => t.done_at === null);
   const ready = pending.filter((t) => board.status(t) === "ready").length;
-  const sub = pending.length ? `${ready} 项可做，共 ${pending.length} 项待办` : `${board.subfolders(folder.id).length} 个文件夹`;
+  const sub = pending.length ? tr("{{ready}} 项可做，共 {{length}} 项待办", { ready, length: pending.length }) : tr("{{count}} 个文件夹", { count: board.subfolders(folder.id).length });
   return (
     <FolderContextMenu folder={folder.id}>
       <button className="row folder-row" data-into={folder.id} onClick={onOpen}>
@@ -456,8 +457,8 @@ export function RailList({
       const t = tasks[from];
       const { to, follows } = moves(board, tasks, from);
       // The one it follows may be done already, kept in the list.
-      if (target < to[0].at) snack(`${follows!.done_at === null ? `“${t.title}”需等待“${follows!.title}”完成` : `“${t.title}”在“${follows!.title}”之后`}，只能排在其后`);
-      else if (target > to.at(-1)!.at) snack(`“${t.title}”跟在“${follows!.title}”后面，只能在这一串里移动`);
+      if (target < to[0].at) snack(tr("{{v1}}，只能排在其后", { v1: follows!.done_at === null ? tr("“{{title}}”需等待“{{title2}}”完成", { title: t.title, title2: follows!.title }) : tr("“{{title}}”在“{{title2}}”之后", { title: t.title, title2: follows!.title }) }));
+      else if (target > to.at(-1)!.at) snack(tr("“{{title}}”跟在“{{title2}}”后面，只能在这一串里移动", { title: t.title, title2: follows!.title }));
       else {
         const place = nearest(to, target);
         if (place.rows().some((r, i) => r !== i)) commit(place.keys().map((k): Op => ({ op: "task.update", ...k })));
@@ -471,8 +472,8 @@ export function RailList({
       {!layout && (
         <button className="row rail-note" onClick={() => setView("graph")}>
           <div className="row-inner">
-            依赖较多，列表里不画连线
-            <span className="text-primary">看关系图</span>
+            {tr("依赖较多，列表里不画连线")}
+            <span className="text-primary">{tr("看关系图")}</span>
           </div>
         </button>
       )}

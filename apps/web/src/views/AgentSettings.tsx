@@ -13,6 +13,7 @@ import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
 import { TokenRow, useTokens, used } from "./tokens";
+import { tr } from "../i18n";
 
 export function Agent() {
   const [error, failed] = useFailure();
@@ -23,17 +24,17 @@ export function Agent() {
     <>
       {error && <p className="form-error">{error}</p>}
       <h2 className="group-title">
-        <span>令牌</span>
-        <span>供 agent 和命令行使用</span>
+        <span>{tr("令牌")}</span>
+        <span>{tr("供 agent 和命令行使用")}</span>
       </h2>
       <div className="group">
         {tokens?.map((t) => (
-          <TokenRow key={t.id} icon={KeyRound} title={t.name} sub={`${t.scope === "write" ? "读写" : "只读"}，${used(t, now)}`} action={["删除", () => revoke(t)]} />
+          <TokenRow key={t.id} icon={KeyRound} title={t.name} sub={tr("{{v1}}，{{v2}}", { v1: t.scope === "write" ? tr("读写") : tr("只读"), v2: used(t, now) })} action={[tr("删除"), () => revoke(t)]} />
         ))}
         <button className="row add-row" onClick={() => setDialog("new")}>
           <div className="row-inner">
             <Icon of={Plus} />
-            生成令牌
+            {tr("生成令牌")}
           </div>
         </button>
       </div>
@@ -49,23 +50,23 @@ function CommandLine() {
   const { confirm, snack } = useFeedback();
   const [status, setStatus] = useState<CliStatus | null>(null);
   useEffect(() => {
-    cli.status().then(setStatus, (e) => snack(forUser("读取命令行的状态", e)));
+    cli.status().then(setStatus, (e) => snack(forUser(tr("读取命令行的状态"), e)));
   }, [snack]);
   const install = async () => {
     const replace = status?.state === "taken";
-    const body = `${desktopOs === "Linux" ? "~/.local/bin" : "/usr/local/bin"}/nexttodo 现在${status?.state === "taken" ? status.by : ""}，将换成 NextTodo 带的命令行。`;
-    if (replace && !(await confirm({ title: "替换已有的 nexttodo？", body, ok: "替换", danger: true }))) return;
+    const body = tr("{{v1}}/nexttodo 现在{{v2}}，将换成 NextTodo 带的命令行。", { v1: desktopOs === "Linux" ? "~/.local/bin" : "/usr/local/bin", v2: status?.state === "taken" ? status.by : "" });
+    if (replace && !(await confirm({ title: tr("替换已有的 nexttodo？"), body, ok: tr("替换"), danger: true }))) return;
     await cli.install(replace).then(
-      () => (setStatus({ state: "installed" }), snack({ Windows: "已安装命令行，新打开的终端可以使用", Linux: "已安装命令行，终端里找不到时重新登录一次", macOS: "已安装命令行" }[desktopOs])),
-      (e) => snack(forUser("安装命令行", e)),
+      () => (setStatus({ state: "installed" }), snack({ Windows: tr("已安装命令行，新打开的终端可以使用"), Linux: tr("已安装命令行，终端里找不到时重新登录一次"), macOS: tr("已安装命令行") }[desktopOs])),
+      (e) => snack(forUser(tr("安装命令行"), e)),
     );
   };
-  const sub = { installed: "已安装，在终端里运行 nexttodo", missing: "未安装", taken: "已有另一个 nexttodo" };
+  const sub = { installed: tr("已安装，在终端里运行 nexttodo"), missing: tr("未安装"), taken: tr("已有另一个 nexttodo") };
   return (
     <>
       <h2 className="group-title">
-        <span>命令行</span>
-        <span>供 agent 在终端使用</span>
+        <span>{tr("命令行")}</span>
+        <span>{tr("供 agent 在终端使用")}</span>
       </h2>
       <div className="group">
         <div className="row">
@@ -79,7 +80,7 @@ function CommandLine() {
             </span>
             {status && status.state !== "installed" && (
               <button className="text-btn" onClick={install}>
-                {status.state === "taken" ? "替换" : "安装"}
+                {status.state === "taken" ? tr("替换") : tr("安装")}
               </button>
             )}
           </div>
@@ -107,16 +108,16 @@ function TokenPage({ onCreated, onClose }: { onCreated(c: CreatedToken): void; o
   const form = useId();
   return (
     <Modal
-      title="生成令牌"
+      title={tr("生成令牌")}
       onClose={onClose}
       footer={
         <>
           {error && <p className="form-error">{error}</p>}
           <button type="button" className="text-btn" onClick={onClose}>
-            取消
+            {tr("取消")}
           </button>
           <button className="filled-btn" form={form}>
-            生成
+            {tr("生成")}
           </button>
         </>
       }
@@ -124,16 +125,16 @@ function TokenPage({ onCreated, onClose }: { onCreated(c: CreatedToken): void; o
       <form id={form} onSubmit={submit}>
         <label className="field">
           <span>
-            名称 <span className="hint">显示在它所做的改动旁，如 Claude Code</span>
+            {tr("名称")} <span className="hint">{tr("显示在它所做的改动旁，如 Claude Code")}</span>
           </span>
           <input autoFocus value={name} onChange={(e) => (setName(e.target.value), setError(""))} />
         </label>
         <div style={{ margin: "0 16px 14px" }}>
           <Seg<Scope>
-            label="权限"
+            label={tr("权限")}
             items={[
-              ["write", "读写"],
-              ["read", "只读"],
+              ["write", tr("读写")],
+              ["read", tr("只读")],
             ]}
             value={scope}
             onChange={setScope}
@@ -154,20 +155,22 @@ function TokenCreated({ name, secret, onDone }: { name: string; secret: string; 
   const viaCli = (agent: string) => `${agent} mcp add nexttodo --env NEXTTODO_URL=local --env NEXTTODO_TOKEN=${secret} -- nexttodo mcp`;
   return (
     <Modal
-      title="令牌已生成"
+      title={tr("令牌已生成")}
       onClose={onDone}
       onBack={onDone}
       footer={
         <button className="filled-btn" onClick={onDone}>
-          完成
+          {tr("完成")}
         </button>
       }
     >
       <p className="empty">
-        “{name}”的令牌只显示这一次。下面的写法已填好{inLocal ? "令牌，须先安装命令行" : "服务器地址和令牌"}，复制即可。
-        {app === "desktop" ? "命令行在本页下方的“命令行”一组安装。" : <Help to="agent#cli">如何安装命令行</Help>}
+        {inLocal
+          ? tr("“{{name}}”的令牌只显示这一次。下面的写法已填好令牌，须先安装命令行，复制即可。", { name })
+          : tr("“{{name}}”的令牌只显示这一次。下面的写法已填好服务器地址和令牌，复制即可。", { name })}
+        {app === "desktop" ? tr("命令行在本页下方的“命令行”一组安装。") : <Help to="agent#cli">{tr("如何安装命令行")}</Help>}
       </p>
-      <Copyable label="令牌" text={secret} />
+      <Copyable label={tr("令牌")} text={secret} />
       {inLocal ? (
         <Copyable label="Claude Code" text={viaCli("claude")} />
       ) : (
@@ -179,7 +182,7 @@ function TokenCreated({ name, secret, onDone }: { name: string; secret: string; 
       ) : (
         <Copyable label="Codex" hint="~/.codex/config.toml" text={`[mcp_servers.nexttodo]\nurl = "${url}/mcp"\nbearer_token_env_var = "NEXTTODO_TOKEN"`} />
       )}
-      <Copyable label="把 skill 装给 agent" text="nexttodo skill install" />
+      <Copyable label={tr("把 skill 装给 agent")} text="nexttodo skill install" />
     </Modal>
   );
 }
@@ -191,15 +194,15 @@ function EnvVars({ url, secret }: { url: string; secret: string }) {
   const unix = os === "unix";
   return (
     <Copyable
-      label={url === "local" ? "命令行用的环境变量" : "命令行和 Codex 用的环境变量"}
-      hint={unix ? "写进 ~/.zshrc 等 shell 配置" : "运行后重新打开终端"}
+      label={url === "local" ? tr("命令行用的环境变量") : tr("命令行和 Codex 用的环境变量")}
+      hint={unix ? tr("写进 ~/.zshrc 等 shell 配置") : tr("运行后重新打开终端")}
       text={unix ? `export NEXTTODO_URL=${url}\nexport NEXTTODO_TOKEN=${secret}` : `setx NEXTTODO_URL "${url}"\nsetx NEXTTODO_TOKEN "${secret}"`}
     >
       <Seg<"unix" | "windows">
-        label="系统"
+        label={tr("系统")}
         small
         items={[
-          ["unix", "macOS、Linux"],
+          ["unix", tr("macOS、Linux")],
           ["windows", "Windows"],
         ]}
         value={os}

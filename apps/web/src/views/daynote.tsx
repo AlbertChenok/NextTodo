@@ -11,6 +11,7 @@ import { markedRegionOf } from "../prefs";
 import { usePrefs } from "../session";
 import { tint } from "../ui/tint";
 import type { Mark } from "./tags";
+import { tr } from "../i18n";
 
 /** Whose days off calendars mark, unless they mark none. */
 export const useMarkedRegion = () => markedRegionOf(usePrefs());
@@ -41,7 +42,7 @@ export function DayNote({ date, shown, mark }: { date: string; shown: DayShown; 
   return (
     <>
       {mark ? <small {...tint("day-note day-title", mark.hex)}>{mark.title}</small> : <small className={note ? "day-note" : undefined}>{text}</small>}
-      {h && <i className={`day-mark ${h}`}>{h === "off" ? "休" : "班"}</i>}
+      {h && <i className={`day-mark ${h}`}>{h === "off" ? tr("休") : tr("班")}</i>}
     </>
   );
 }
@@ -50,9 +51,9 @@ export function DayNote({ date, shown, mark }: { date: string; shown: DayShown; 
 export function daySpoken(date: string, shown: DayShown, mark?: Mark): string {
   const l = shown.lunar && lunarDate(date);
   const { names, h } = notes(date, shown);
-  return [mark?.title, l && `农历${lunarText(l)}`, ...names, h && (h === "off" ? "放假" : "补班")]
+  return [mark?.title, l && tr("农历{{v1}}", { v1: lunarText(l) }), ...names, h && (h === "off" ? tr("放假") : tr("补班"))]
     .filter(Boolean)
-    .map((s) => `，${s}`)
+    .map((s) => tr("，{{s}}", { s }))
     .join("");
 }
 
@@ -62,9 +63,9 @@ export function DayNotes({ date, shown }: { date: string; shown: DayShown }) {
   const { names, h } = notes(date, shown);
   return (
     <>
-      {l && <span className="cal-lunar">农历{lunarText(l)}</span>}
+      {l && <span className="cal-lunar">{tr("农历{{v1}}", { v1: lunarText(l) })}</span>}
       {names.length > 0 && <span className="cal-lunar day-note">{names.join(" ")}</span>}
-      {h && <span className={`cal-holiday ${h}`}>{h === "off" ? "放假" : "补班"}</span>}
+      {h && <span className={`cal-holiday ${h}`}>{h === "off" ? tr("放假") : tr("补班")}</span>}
     </>
   );
 }

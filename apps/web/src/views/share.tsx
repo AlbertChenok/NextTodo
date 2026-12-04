@@ -20,6 +20,7 @@ import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
 import { folderUrl } from "./nav";
+import { tr } from "../i18n";
 
 /** Sends a change to the server and waits for it to be made. */
 async function send(ops: Op[]): Promise<{ id: MutationId; effects: Effect[] }> {
@@ -66,12 +67,12 @@ const assignable = (board: Board, f: FolderId) => {
   return [share.owner, ...share.members.filter((m) => !share.viewers.includes(m))];
 };
 
-const ROLES: Record<Role, string> = { edit: "可编辑", view: "只能看" };
+const ROLES: Record<Role, string> = { edit: tr("可编辑"), view: tr("只能看") };
 
 /** `Alice`, `Alice、Bob`, `Alice、Bob 等 3 人`. */
 export function namesOf(board: Board, ids: string[]): string {
   const names = ids.slice(0, 2).map((id) => board.name(id));
-  return ids.length > 2 ? `${names.join("、")} 等 ${ids.length} 人` : names.join("、");
+  return ids.length > 2 ? tr("{{v1}} 等 {{count}} 人", { v1: names.join(tr("、")), count: ids.length }) : names.join(tr("、"));
 }
 
 /** Who shares folder `f` with the user, when it is a folder someone else shares. */
@@ -107,7 +108,7 @@ function crossing(board: Board, f: FolderId): number {
 /** Of whom a change of role took tasks off: `，去掉了 3 项的负责人`. */
 function unassigned(effects: Effect[]): string {
   const tasks = effects.filter((e) => e.kind === "task").length;
-  return tasks ? `，去掉了 ${tasks} 项的负责人` : "";
+  return tasks ? tr("，去掉了 {{count}} 项的负责人", { count: tasks }) : "";
 }
 
 /** What a move took away, if anything: `，去掉了 2 条依赖和 1 位负责人`. */
@@ -118,8 +119,8 @@ export function lost(effects: Effect[]): string {
     if (e.kind === "dependency" && !e.after) deps++;
     if (e.kind === "task" && e.before && e.after) people += e.before.assignees.filter((u) => !e.after!.assignees.includes(u)).length;
   }
-  const parts = [deps && `${deps} 条依赖`, people && `${people} 位负责人`].filter(Boolean);
-  return parts.length ? `，去掉了 ${parts.join("和 ")}` : "";
+  const parts = [deps && tr("{{count}} 条依赖", { count: deps }), people && tr("{{count}} 位负责人", { count: people })].filter(Boolean);
+  return parts.length ? tr("，去掉了 {{v1}}", { v1: parts.join(tr("和 ")) }) : "";
 }
 
 /** One of the people a folder is shared with, as the panels list them. */
@@ -130,7 +131,7 @@ function Person({ board, id, children }: { board: Board; id: string; children?: 
       <span className="folder-main">
         <span>
           {board.name(id)}
-          {id === board.me && "（我）"}
+          {id === board.me && tr("（我）")}
         </span>
         <span className="folder-sub">{board.person(id)?.username}</span>
       </span>
@@ -167,15 +168,15 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
 
   const undo = (id: MutationId) =>
     void send([{ op: "undo", mutation: id }]).then(
-      () => snack("已撤销"),
-      (e: unknown) => snack(forUser("撤销", e)),
+      () => snack(tr("已撤销")),
+      (e: unknown) => snack(forUser(tr("撤销"), e)),
     );
   /** Sends `ops` and tells what they did, `said` of the effects, with undo unless it is leaving. */
   const change = async (ops: Op[], said: (effects: Effect[]) => string, undoable = true) => {
     setBusy(true);
     try {
       const { id, effects } = await send(ops);
-      snack(undoable ? { text: said(effects), action: "撤销", onAction: () => undo(id) } : said(effects));
+      snack(undoable ? { text: said(effects), action: tr("撤销"), onAction: () => undo(id) } : said(effects));
     } finally {
       setBusy(false);
     }
@@ -190,42 +191,42 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
       await change([{ op: "share.add", folder_id: folder, username: name }], (effects) => {
         const met = effects.flatMap((x) => (x.kind === "person" && x.after ? [x.after] : []));
         const known = board.snapshot.people.find((p) => p.username.toLowerCase() === name.toLowerCase());
-        return `已添加 ${(met[0] ?? known)!.display_name}`;
+        return tr("已添加 {{display_name}}", { display_name: (met[0] ?? known)!.display_name });
       });
       setUsername("");
     } catch (e) {
       // Under the field, the reason says it all: “没有用户“dave””.
-      setError(e instanceof ApiError ? e.message : forUser("添加", e));
+      setError(e instanceof ApiError ? e.message : forUser(tr("添加"), e));
     }
     input.current?.focus();
   };
   const remove = (user: string) =>
-    change([{ op: "share.remove", folder_id: folder, user_id: user }], () => `已移除 ${board.name(user)}`).catch((e: unknown) =>
-      snack(forUser("移除", e)),
+    change([{ op: "share.remove", folder_id: folder, user_id: user }], () => tr("已移除 {{v1}}", { v1: board.name(user) })).catch((e: unknown) =>
+      snack(forUser(tr("移除"), e)),
     );
   const setRole = (user: string, role: Role) =>
     roleOf(user) !== role &&
-    change([{ op: "share.role", folder_id: folder, user_id: user, role }], (effects) => `${board.name(user)} 改为${ROLES[role]}${unassigned(effects)}`).catch(
-      (e: unknown) => snack(forUser("改权限", e)),
+    change([{ op: "share.role", folder_id: folder, user_id: user, role }], (effects) => tr("{{v1}} 改为{{v2}}{{v3}}", { v1: board.name(user), v2: ROLES[role], v3: unassigned(effects) })).catch(
+      (e: unknown) => snack(forUser(tr("改权限"), e)),
     );
   const stop = async () => {
-    const ok = await confirm({ title: `停止共享“${f.name}”？`, body: "所有成员将无法查看这个文件夹，事项的负责人一并去掉。", ok: "停止共享", danger: true });
+    const ok = await confirm({ title: tr("停止共享“{{name}}”？", { name: f.name }), body: tr("所有成员将无法查看这个文件夹，事项的负责人一并去掉。"), ok: tr("停止共享"), danger: true });
     if (!ok) return;
     const ops = members.map((user): Op => ({ op: "share.remove", folder_id: folder, user_id: user }));
     try {
-      await change(ops, () => `已停止共享“${f.name}”`);
+      await change(ops, () => tr("已停止共享“{{name}}”", { name: f.name }));
       onClose();
     } catch (e) {
-      snack(forUser("停止共享", e));
+      snack(forUser(tr("停止共享"), e));
     }
   };
   const leave = async () => {
-    const body = `退出后将无法查看这个文件夹，须 ${board.name(owner)} 重新添加才能回来。`;
-    if (!(await confirm({ title: `退出共享“${f.name}”？`, body, ok: "退出", danger: true }))) return;
+    const body = tr("退出后将无法查看这个文件夹，须 {{v1}} 重新添加才能回来。", { v1: board.name(owner) });
+    if (!(await confirm({ title: tr("退出共享“{{name}}”？", { name: f.name }), body, ok: tr("退出", { context: "share" }), danger: true }))) return;
     try {
-      await change([{ op: "share.remove", folder_id: folder, user_id: board.me }], () => `已退出共享“${f.name}”`, false);
+      await change([{ op: "share.remove", folder_id: folder, user_id: board.me }], () => tr("已退出共享“{{name}}”", { name: f.name }), false);
     } catch (e) {
-      snack(forUser("退出共享", e));
+      snack(forUser(tr("退出共享"), e));
       return;
     }
     onClose();
@@ -237,13 +238,13 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
   const crossed = share ? 0 : crossing(board, folder);
   return (
     <Modal
-      title={`共享“${f.name}”`}
+      title={tr("共享“{{name}}”", { name: f.name })}
       onClose={onClose}
       focus={mine ? input : undefined}
       footer={
         (!mine || members.length > 0) && (
           <button className="text-btn danger-text" disabled={busy} onClick={() => void (mine ? stop() : leave())}>
-            {mine ? "停止共享" : "退出共享"}
+            {mine ? tr("停止共享") : tr("退出共享")}
           </button>
         )
       }
@@ -255,15 +256,15 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
               ref={input}
               value={username}
               onChange={(e) => (setUsername(e.target.value), setError(""))}
-              placeholder="输入用户名添加"
-              aria-label="用户名"
+              placeholder={tr("输入用户名添加")}
+              aria-label={tr("用户名")}
               aria-invalid={error ? true : undefined}
               autoCapitalize="off"
               autoComplete="off"
               spellCheck={false}
             />
             <button className="tonal-btn" disabled={!username.trim() || busy}>
-              添加
+              {tr("添加")}
             </button>
           </span>
           {error && (
@@ -275,8 +276,8 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
       )}
       {!members.length && (
         <p className="share-note">
-          共享后，成员可以查看和修改这个文件夹里的一切，也可以改成只能看。
-          {crossed > 0 && `连到外面的 ${crossed} 条依赖将去掉。`}
+          {tr("共享后，成员可以查看和修改这个文件夹里的一切，也可以改成只能看。")}
+          {crossed > 0 && tr("连到外面的 {{count}} 条依赖将去掉。", { count: crossed })}
         </p>
       )}
       <div className="group share-people">
@@ -284,14 +285,14 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
           <div key={id} className="row">
             <Person board={board} id={id}>
               {id === owner ? (
-                <span className="share-role">共享人</span>
+                <span className="share-role">{tr("共享人")}</span>
               ) : mine ? (
                 <MenuButton
                   className="text-btn select-text"
                   items={[
                     { icon: Pencil, label: ROLES.edit, checked: roleOf(id) === "edit", onSelect: () => void setRole(id, "edit") },
                     { icon: Eye, label: ROLES.view, checked: roleOf(id) === "view", onSelect: () => void setRole(id, "view") },
-                    { icon: UserMinus, label: "移除", danger: true, onSelect: () => void remove(id) },
+                    { icon: UserMinus, label: tr("移除"), danger: true, onSelect: () => void remove(id) },
                   ]}
                 >
                   {ROLES[roleOf(id)]}
@@ -306,7 +307,7 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
       </div>
       {members.length > 0 && (
         <div className="group share-calendar">
-          <Switch label="日历里显示别人负责的事项" sub="关掉后，日历和小组件里只显示我要做的" on={!onlyMine.includes(folder)} onChange={showOthers} />
+          <Switch label={tr("日历里显示别人负责的事项")} sub={tr("关掉后，日历和小组件里只显示我要做的")} on={!onlyMine.includes(folder)} onChange={showOthers} />
         </div>
       )}
     </Modal>
@@ -322,7 +323,7 @@ export function SharedWith({ folder }: { folder: FolderId | null }) {
   const ids = sharers(board, folder);
   return (
     <>
-      <button className="shared-with" aria-label={`共享：${namesOf(board, ids)}`} onClick={() => setOpen(true)}>
+      <button className="shared-with" aria-label={tr("共享：{{v1}}", { v1: namesOf(board, ids) })} onClick={() => setOpen(true)}>
         <Avatars board={board} ids={ids} size={28} max={4} />
       </button>
       {open && <SharePanel folder={folder} onClose={() => setOpen(false)} />}
@@ -357,16 +358,16 @@ export function AssigneePicker({
   if (!board.share(folder)) return null;
   return (
     <Modal
-      title="负责人"
+      title={tr("负责人")}
       onClose={onClose}
       footer={
         onDone && (
           <>
             <button className="text-btn" onClick={onClose}>
-              取消
+              {tr("取消")}
             </button>
             <button className="filled-btn" onClick={() => (onDone(picked), onClose())}>
-              确定
+              {tr("确定")}
             </button>
           </>
         )

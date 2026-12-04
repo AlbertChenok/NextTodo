@@ -9,6 +9,7 @@ import { RootContext, Tip } from "./feedback";
 import { Icon } from "./icons";
 import { useTapOpens } from "./menu";
 import { tint } from "./tint";
+import { tr } from "../i18n";
 
 /** The round check box of a task, in `color`, its folder's, or the theme's: solid ring when ready, dashed
  * while waiting, filled when done, and crossed when given up. */
@@ -33,7 +34,7 @@ export function Check({
     <button
       className={look.className}
       style={left === undefined ? look.style : { ...look.style, left }}
-      aria-label={status === "done" || status === "dropped" ? "标为待办" : "标为完成"}
+      aria-label={status === "done" || status === "dropped" ? tr("标为待办") : tr("标为完成")}
       disabled={!onToggle}
       onClick={(e) => {
         e.stopPropagation();
@@ -302,7 +303,7 @@ export function Stepper({ label, value, min, max, onChange }: { label: string; v
   const digits = String(max).length;
   return (
     <span className="stepper">
-      <Tip label="减少">
+      <Tip label={tr("减少")}>
         <button disabled={value <= min} onClick={() => onChange(value - 1)}>
           <Icon of={Minus} size={16} />
         </button>
@@ -320,7 +321,7 @@ export function Stepper({ label, value, min, max, onChange }: { label: string; v
         }}
         onBlur={() => setTyped(null)}
       />
-      <Tip label="增加">
+      <Tip label={tr("增加")}>
         <button disabled={value >= max} onClick={() => onChange(value + 1)}>
           <Icon of={Plus} size={16} />
         </button>
@@ -343,7 +344,7 @@ export function Copyable({ label, hint, text, children }: { label: string; hint?
       </div>
       <div className="secret">
         <span>{text}</span>
-        <Tip label={`复制${label}`}>
+        <Tip label={tr("复制{{label}}", { label })}>
           <button className="icon-btn sm" onClick={() => copy(text, label)}>
             <Icon of={Copy} size={18} />
           </button>
@@ -359,7 +360,7 @@ export function Password(props: Omit<InputHTMLAttributes<HTMLInputElement>, "typ
   return (
     <span className="password">
       <input {...props} type={shown ? "text" : "password"} autoCapitalize="off" spellCheck={false} />
-      <Tip label={shown ? "隐藏密码" : "显示密码"}>
+      <Tip label={shown ? tr("隐藏密码") : tr("显示密码")}>
         <button type="button" className="icon-btn sm" onClick={() => setShown(!shown)}>
           <Icon of={shown ? EyeOff : Eye} size={18} />
         </button>

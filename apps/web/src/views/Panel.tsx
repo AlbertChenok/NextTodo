@@ -24,16 +24,17 @@ import { folderUrl } from "./nav";
 import { QuickAdd } from "./quick-add";
 import { FolderName } from "./share";
 import { ConnectionNote } from "./status";
+import { tr } from "../i18n";
 
 const PANEL_PAGE = "nexttodo.panelPage";
 const PAGE = widgetLabel ? widgetPageKey(widgetLabel) : PANEL_PAGE;
 
 export const PAGES = [
-  { path: "/", name: "接下来", icon: CircleCheck },
-  { path: "/agenda", name: "日程", icon: List },
-  { path: "/calendar/week", name: "一周", icon: CalendarRange, view: "week" },
-  { path: "/calendar/month", name: "月历", icon: CalendarDays, view: "month" },
-  { path: "/calendar/time", name: "时间轴", icon: CalendarClock, view: "time" },
+  { path: "/", name: tr("接下来"), icon: CircleCheck },
+  { path: "/agenda", name: tr("日程"), icon: List },
+  { path: "/calendar/week", name: tr("一周"), icon: CalendarRange, view: "week" },
+  { path: "/calendar/month", name: tr("月历"), icon: CalendarDays, view: "month" },
+  { path: "/calendar/time", name: tr("时间轴"), icon: CalendarClock, view: "time" },
 ] as const;
 
 const availablePath = (path: string, grid: boolean) => (path === "/calendar/time" && !grid ? "/calendar/week" : path);
@@ -109,7 +110,7 @@ export function Panel() {
     () =>
       whenRemoved(async () => {
         const saved = await store.saved();
-        if (!saved) snack("移除失败：还有改动没有保存，请稍后重试");
+        if (!saved) snack(tr("移除失败：还有改动没有保存，请稍后重试"));
         return saved;
       }),
     [store, snack],
@@ -129,7 +130,7 @@ export function Panel() {
             <span className="hero-actions">
               {(next || agenda || view) && <FilterButton />}
               {inLocalMode() && <SyncNow />}
-              <Tip label="在主窗口打开">
+              <Tip label={tr("在主窗口打开")}>
                 <button className="icon-btn" onClick={() => void openMain(mainPath)}>
                   <Icon of={AppWindow} />
                 </button>
@@ -168,7 +169,7 @@ function SyncNow() {
   const shown = useSyncNow();
   if (!shown || shown.stopped) return null;
   return (
-    <Tip label={shown.warn ? shown.text : "立即同步"}>
+    <Tip label={shown.warn ? shown.text : tr("立即同步")}>
       <button className={`icon-btn${shown.busy ? " spin" : ""}${shown.warn ? " warn" : ""}`} onClick={() => void shown.sync()}>
         <Icon of={RefreshCw} />
       </button>
@@ -204,9 +205,9 @@ function Pages({ path }: { path: string }) {
   useEffect(() => {
     if (widgetLabel) void desktopWidget.pinned().then(setPinned);
   }, []);
-  const pin = (on: boolean) => void desktopWidget.pin(on).then(() => setPinned(on), (e: unknown) => snack(forUser("置顶", e)));
+  const pin = (on: boolean) => void desktopWidget.pin(on).then(() => setPinned(on), (e: unknown) => snack(forUser(tr("置顶"), e)));
   const remove = () => {
-    if (widgetLabel) void desktopWidget.remove(widgetLabel).catch((e: unknown) => snack(forUser("移除桌面小组件", e)));
+    if (widgetLabel) void desktopWidget.remove(widgetLabel).catch((e: unknown) => snack(forUser(tr("移除桌面小组件"), e)));
   };
   return (
     <DropdownMenu.Root open={menu} onOpenChange={setMenu}>
@@ -223,7 +224,7 @@ function Pages({ path }: { path: string }) {
           {tree(null, 0)}
           {theirs.length > 0 && (
             <>
-              <DropdownMenu.Label className="menu-label">共享给我</DropdownMenu.Label>
+              <DropdownMenu.Label className="menu-label">{tr("共享给我")}</DropdownMenu.Label>
               {theirs.flatMap((f) => tree(f.id, 0))}
             </>
           )}
@@ -232,14 +233,14 @@ function Pages({ path }: { path: string }) {
               <DropdownMenu.Separator className="menu-sep" />
               <DropdownMenu.CheckboxItem className="menu-item" checked={pinned} onCheckedChange={pin}>
                 <Icon of={Pin} />
-                置顶
+                {tr("置顶")}
                 <DropdownMenu.ItemIndicator className="tick">
                   <Icon of={Check} size={18} />
                 </DropdownMenu.ItemIndicator>
               </DropdownMenu.CheckboxItem>
               <DropdownMenu.Item className="menu-item danger-text" onSelect={remove}>
                 <Icon of={X} />
-                移除这个小组件
+                {tr("移除这个小组件")}
               </DropdownMenu.Item>
             </>
           )}
@@ -263,7 +264,7 @@ export function PanelOut({ failed }: { failed?: string }) {
     <div className="panel-out">
       {failed && <p>{failed}</p>}
       <button className="filled-btn" onClick={() => void openMain("/")}>
-        {failed ? "打开 NextTodo" : "打开 NextTodo 登录"}
+        {failed ? tr("打开 NextTodo") : tr("打开 NextTodo 登录")}
       </button>
     </div>
   );

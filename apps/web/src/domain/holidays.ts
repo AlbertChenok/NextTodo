@@ -7,30 +7,33 @@ import regions from "../../../../crates/core/src/regions.json";
 import terms from "../../../../crates/core/src/terms.json";
 import type { Region } from "../api/types/Region";
 import { lunarDate, lunarLabel } from "./lunar";
+import { language, tr } from "../i18n";
 
 /** A day the State Council has set: off, or worked to make up for one. */
 export type Holiday = "off" | "work";
 
 /** The solar terms in a year, two a month. */
-const TERM_NAMES = "小寒 大寒 立春 雨水 惊蛰 春分 清明 谷雨 立夏 小满 芒种 夏至 小暑 大暑 立秋 处暑 白露 秋分 寒露 霜降 立冬 小雪 大雪 冬至".split(" ");
+const TERM_NAMES = [
+  tr("小寒"), tr("大寒"), tr("立春"), tr("雨水"), tr("惊蛰"), tr("春分"), tr("清明"), tr("谷雨"), tr("立夏"), tr("小满"), tr("芒种"), tr("夏至"), tr("小暑"), tr("大暑"), tr("立秋"), tr("处暑"), tr("白露"), tr("秋分"), tr("寒露"), tr("霜降"), tr("立冬"), tr("小雪"), tr("大雪"), tr("冬至"),
+];
 
 const LUNAR_FESTIVALS: Record<string, string> = {
-  "1-1": "春节",
-  "1-15": "元宵节",
-  "5-5": "端午节",
-  "7-7": "七夕",
-  "8-15": "中秋节",
-  "9-9": "重阳节",
-  "12-8": "腊八节",
+  "1-1": tr("春节"),
+  "1-15": tr("元宵节"),
+  "5-5": tr("端午节"),
+  "7-7": tr("七夕"),
+  "8-15": tr("中秋节"),
+  "9-9": tr("重阳节"),
+  "12-8": tr("腊八节"),
 };
 
 const SOLAR_FESTIVALS: Record<string, string> = {
-  "01-01": "元旦",
-  "03-08": "妇女节",
-  "05-01": "劳动节",
-  "06-01": "儿童节",
-  "09-10": "教师节",
-  "10-01": "国庆节",
+  "01-01": tr("元旦"),
+  "03-08": tr("妇女节"),
+  "05-01": tr("劳动节"),
+  "06-01": tr("儿童节"),
+  "09-10": tr("教师节"),
+  "10-01": tr("国庆节"),
 };
 
 /** The day after `date`, `YYYY-MM-DD`; not through `Date.UTC`, which takes years before 100 for 19xx. */
@@ -47,7 +50,7 @@ export function festival(date: string): string | undefined {
   const next = lunarDate(dayAfter(date));
   return (
     (l && !l.leap ? LUNAR_FESTIVALS[`${l.month}-${l.day}`] : undefined) ??
-    (next && !next.leap && next.month === 1 && next.day === 1 ? "除夕" : undefined) ??
+    (next && !next.leap && next.month === 1 && next.day === 1 ? tr("除夕") : undefined) ??
     SOLAR_FESTIVALS[date.slice(5)]
   );
 }
@@ -63,15 +66,15 @@ export function solarTerm(date: string): string | undefined {
 
 /** Each region's holidays but mainland China's, by day: their Chinese names
  * (docs/design/repeat.md#其他地区). */
-const REGION_DAYS = new Map(Object.entries(regions).map(([code, r]) => [code, new Map(r.days.map(([date, name]) => [date, name]))]));
+const REGION_DAYS = new Map(Object.entries(regions).map(([code, r]) => [code, new Map(r.days.map(([date, zh, en]) => [date, language === "en" ? en : zh]))]));
 
 /** The regions there are, in the order the settings list them. */
 export const REGIONS: Region[] = ["CN", ...Object.keys(regions)];
 
-const REGION_NAMES = new Map(Object.entries(regions).map(([code, r]) => [code, r.name]));
+const REGION_NAMES = new Map(Object.entries(regions).map(([code, r]) => [code, language === "en" ? r.english : r.name]));
 
 /** A region's name, as the settings write it: 中国大陆, 香港. */
-export const regionName = (region: Region): string => REGION_NAMES.get(region) ?? "中国大陆";
+export const regionName = (region: Region): string => REGION_NAMES.get(region) ?? tr("中国大陆");
 
 /** Whether `date` is a day off in `region`, or, in mainland China, a made-up working day. */
 export const holidayIn = (date: string, region: Region): Holiday | undefined =>
@@ -92,7 +95,7 @@ export function holiday(date: string): Holiday | undefined {
 /** The solar term on `date` as calendars write it: with `lunar` off, only 清明, a festival too. */
 export function shownTerm(date: string, lunar: boolean): string | undefined {
   const term = solarTerm(date);
-  return lunar || term === "清明" ? term : undefined;
+  return lunar || term === tr("清明") ? term : undefined;
 }
 
 /** What a calendar writes under day `date`: the name of the holiday `region` has on it, its festival or

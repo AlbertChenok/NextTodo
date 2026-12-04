@@ -12,6 +12,7 @@ import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { CalendarLinks } from "./ical";
 import { TokenRow, useTokens, used } from "./tokens";
+import { tr } from "../i18n";
 
 type LanState = { on: boolean; port: number; addresses: string[]; problem: string | null };
 type Pairing = { code: string; until: number; qr: string[] };
@@ -35,37 +36,37 @@ export function LanGroup() {
   const [pairing, setPairing] = useState(false);
   const now = new Date();
   if (!state) return error && <p className="form-error">{error}</p>;
-  const apply = (on: boolean, port: number) => void set(on, port).catch((e: unknown) => snack(forUser("保存", e)));
+  const apply = (on: boolean, port: number) => void set(on, port).catch((e: unknown) => snack(forUser(tr("保存"), e)));
   const changePort = async () => {
-    const port = await prompt({ title: "修改端口", label: "端口", value: String(state.port), hint: "其他设备填写的地址随之改变", ok: "保存", check: checkPort });
+    const port = await prompt({ title: tr("修改端口"), label: tr("端口"), value: String(state.port), hint: tr("其他设备填写的地址随之改变"), ok: tr("保存"), check: checkPort });
     if (port) apply(true, Number(port));
   };
   const others = tokens?.filter((t) => !t.current) ?? [];
   return (
     <>
       <div className="group">
-        <Switch label="让其他设备连接" sub="同一网络中的手机、电脑和浏览器可连接这台电脑，实时同步" on={state.on} onChange={(on) => apply(on, state.port)} />
-        {state.on && <Action label="端口" value={String(state.port)} onClick={() => void changePort()} />}
+        <Switch label={tr("让其他设备连接")} sub={tr("同一网络中的手机、电脑和浏览器可连接这台电脑，实时同步")} on={state.on} onChange={(on) => apply(on, state.port)} />
+        {state.on && <Action label={tr("端口")} value={String(state.port)} onClick={() => void changePort()} />}
         {state.addresses.length > 0 && (
           <button className="row add-row" onClick={() => setPairing(true)}>
             <div className="row-inner">
               <Icon of={Plus} />
-              添加设备
+              {tr("添加设备")}
             </div>
           </button>
         )}
       </div>
       {state.on && (
         <p className="group-note">
-          {state.problem ?? (state.addresses.length ? `其他设备在登录页选择“连接服务器”，填写 ${state.addresses.join(" 或 ")}，再输入配对码。仅在信任的网络中开启。` : "未连接网络。")}
+          {state.problem ?? (state.addresses.length ? tr("其他设备在登录页选择“连接服务器”，填写 {{v1}}，再输入配对码。仅在信任的网络中开启。", { v1: state.addresses.join(tr(" 或 ")) }) : tr("未连接网络。"))}
         </p>
       )}
       {others.length > 0 && (
         <>
-          <h2 className="group-title">已连接的设备</h2>
+          <h2 className="group-title">{tr("已连接的设备")}</h2>
           <div className="group">
             {others.map((t) => (
-              <TokenRow key={t.id} icon={Monitor} title={t.name} sub={used(t, now)} action={["退出", () => revoke(t)]} />
+              <TokenRow key={t.id} icon={Monitor} title={t.name} sub={used(t, now)} action={[tr("退出"), () => revoke(t)]} />
             ))}
           </div>
         </>
@@ -84,7 +85,7 @@ export function LanCalendarLinks() {
 
 function checkPort(s: string): Checked {
   const port = Number(s.trim());
-  return Number.isInteger(port) && port >= 1 && port <= 65535 ? { ok: true, value: String(port) } : { ok: false, error: "端口须在 1–65535 之间" };
+  return Number.isInteger(port) && port >= 1 && port <= 65535 ? { ok: true, value: String(port) } : { ok: false, error: tr("端口须在 1–65535 之间") };
 }
 
 /** A code, the addresses to type in with it and the QR code of both; once a device has paired with it,
@@ -102,14 +103,14 @@ function PairDialog({ addresses, onPaired, onClose }: { addresses: string[]; onP
         known = all.map((t) => t.id);
         return invoke<Pairing>("pairing_code");
       })
-      .then(setPairing, (e: unknown) => setError(forUser("生成配对码", e)));
+      .then(setPairing, (e: unknown) => setError(forUser(tr("生成配对码"), e)));
     const timer = setInterval(() => {
       const before = known;
       if (!before) return;
       void tokens().then((all) => {
         const paired = all.find((t) => t.kind === "session" && !before.includes(t.id));
         if (!paired) return;
-        snack(`已连接“${paired.name}”`);
+        snack(tr("已连接“{{name}}”", { name: paired.name }));
         void onPaired();
         onClose();
       });
@@ -119,21 +120,21 @@ function PairDialog({ addresses, onPaired, onClose }: { addresses: string[]; onP
   }, []);
   return (
     <Modal
-      title="添加设备"
+      title={tr("添加设备")}
       onClose={onClose}
       footer={
         <button className="filled-btn" onClick={onClose}>
-          完成
+          {tr("完成")}
         </button>
       }
     >
       {error && <p className="form-error">{error}</p>}
       {pairing && (
         <>
-          <p className="empty">在其他设备的登录页选择“连接服务器”，扫描二维码，或填写地址和配对码。10 分钟内有效，只能使用一次。</p>
+          <p className="empty">{tr("在其他设备的登录页选择“连接服务器”，扫描二维码，或填写地址和配对码。10 分钟内有效，只能使用一次。")}</p>
           <QrCode rows={pairing.qr} />
-          <Copyable label="地址" hint={addresses.length > 1 ? `也可用 ${addresses.slice(1).join("、")}` : undefined} text={addresses[0]} />
-          <Copyable label="配对码" text={`${pairing.code.slice(0, 4)} ${pairing.code.slice(4)}`} />
+          <Copyable label={tr("地址")} hint={addresses.length > 1 ? tr("也可用 {{v1}}", { v1: addresses.slice(1).join(tr("、")) }) : undefined} text={addresses[0]} />
+          <Copyable label={tr("配对码")} text={`${pairing.code.slice(0, 4)} ${pairing.code.slice(4)}`} />
         </>
       )}
     </Modal>
@@ -146,7 +147,7 @@ function QrCode({ rows }: { rows: string[] }) {
   const size = rows.length + 8;
   const d = rows.flatMap((row, y) => [...row].flatMap((m, x) => (m === "1" ? [`M${x + 4} ${y + 4}h1v1h-1z`] : []))).join("");
   return (
-    <svg className="qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="配对二维码" shapeRendering="crispEdges">
+    <svg className="qr" viewBox={`0 0 ${size} ${size}`} role="img" aria-label={tr("配对二维码")} shapeRendering="crispEdges">
       <rect width={size} height={size} fill="#fff" />
       <path d={d} fill="#000" />
     </svg>

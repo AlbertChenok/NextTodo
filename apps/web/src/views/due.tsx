@@ -10,7 +10,7 @@ import type { Region } from "../api/types/Region";
 import type { Repeat } from "../api/types/Repeat";
 import type { RepeatFrom } from "../api/types/RepeatFrom";
 import type { RepeatUnit } from "../api/types/RepeatUnit";
-import { MAX_REMINDERS, day, formatDue, inOrder, isoDate, monthGrid, nextFive, parseTime, startLabel, weekdays } from "../domain/dates";
+import { MAX_REMINDERS, day, formatDue, inOrder, isoDate, monthDay, monthGrid, monthName, monthTitle, nextFive, nthWeekdayCircle, nthWeekdayLong, parseTime, startLabel, upperFirst, weekdays, yearTitle } from "../domain/dates";
 import { dayName, lunarDate, lunarText } from "../domain/lunar";
 import { WORKDAYS, daysBefore, legalLabel, nextDue, plus, repeatLabel, usual } from "../domain/repeat";
 import { defaultReminders } from "../remind-settings";
@@ -23,11 +23,13 @@ import { Icon } from "../ui/icons";
 import { composing } from "../ui/keys";
 import { useSwipeTurn } from "../ui/swipe";
 import { DayNote, daySpoken, useDayShown, useMarkedRegion } from "./daynote";
+import { tr } from "../i18n";
 
-const UNITS: [RepeatUnit, string][] = [
-  ["day", "天"],
-  ["week", "周"],
-  ["month", "个月"],
+/** The units of a repeat every `n` of them. */
+const units = (n: number): [RepeatUnit, string][] => [
+  ["day", tr("天", { count: n })],
+  ["week", tr("周", { count: n })],
+  ["month", tr("个月", { count: n })],
 ];
 
 /** Sets or clears the due date, its time and how it repeats; a task `endedAs` “已完成” or “已放弃”
@@ -139,11 +141,11 @@ export function DueEditor({
     const today = isoDate(new Date());
     const [onceNext, allNext] = [nextDue(once, date, today), nextDue(r, date, today)];
     if (onceNext === allNext) return r;
-    const then = (next: string | null) => (next ? `下一次在${formatDue({ date: next }, now)}` : "这是最后一次");
+    const then = (next: string | null) => (next ? tr("下一次在{{v1}}", { v1: formatDue({ date: next }, now) }) : tr("这是最后一次"));
     const chosen = await choose({
-      title: "只改这一次吗？",
-      body: `只改这一次，${then(onceNext)}；以后都改，${then(allNext)}。`,
-      options: ["只改这一次", "以后都改"],
+      title: tr("只改这一次吗？"),
+      body: tr("只改这一次，{{v1}}；以后都改，{{v2}}。", { v1: then(onceNext), v2: then(allNext) }),
+      options: [tr("只改这一次"), tr("以后都改")],
     });
     return chosen === null ? null : chosen === 0 ? once : r;
   };
@@ -162,52 +164,52 @@ export function DueEditor({
   };
   return (
     <Modal
-      title="截止时间"
+      title={tr("截止时间")}
       onClose={onClose}
       footer={
         <>
           {tried && (early || ended || unlisted) && (
             <p className="form-error" role="alert">
-              {early ? "截止不能早于开始" : ended ? "重复到不能早于截止" : "按农历重复的截止日期应在 1900 年 1 月 31 日到 2101 年 1 月 28 日之间"}
+              {early ? tr("截止不能早于开始") : ended ? tr("重复到不能早于截止") : tr("按农历重复的截止日期应在 1900 年 1 月 31 日到 2101 年 1 月 28 日之间")}
             </p>
           )}
           {timing && (
             <button className="text-btn danger-text" onClick={() => (onSave({ due: null }), onClose())}>
-              清除截止时间
+              {tr("清除截止时间")}
             </button>
           )}
           <button className="filled-btn" onClick={save}>
-            保存
+            {tr("保存")}
           </button>
         </>
       }
     >
       <div className="due-mode">
         <Seg<"date" | "after">
-          label="截止方式"
+          label={tr("截止方式")}
           items={[
-            ["date", "按日期"],
-            ["after", "前置完成后"],
+            ["date", tr("按日期")],
+            ["after", tr("前置完成后")],
           ]}
           value={after ? "after" : "date"}
           disabled={repeat ? ["after"] : undefined}
           onChange={(m) => setAfter(m === "after")}
         />
       </div>
-      {repeat && <p className="group-note">重复的事项按日期算截止</p>}
+      {repeat && <p className="group-note">{tr("重复的事项按日期算截止")}</p>}
       {after ? (
         <>
           <div className="group settings">
-            <Controls name="几天内">
-              <Stepper label="几天内" min={0} max={365} value={afterDays} onChange={setAfterDays} />
+            <Controls name={tr("几天内")}>
+              <Stepper label={tr("几天内")} min={0} max={365} value={afterDays} onChange={setAfterDays} />
             </Controls>
           </div>
           <p className="group-note">
-            前置都完成的那天起算，0 是当天
+            {tr("前置都完成的那天起算，0 是当天")}
             {dueAfter && due && (
               <>
                 <br />
-                已定下：{formatDue({ date: due.date }, now)}
+                {tr("已定下：{{v1}}", { v1: formatDue({ date: due.date }, now) })}
               </>
             )}
           </p>
@@ -218,18 +220,18 @@ export function DueEditor({
       <div className="group settings">
         <TimeRow value={time} extra={timing?.time} min={(after ? afterDays === 0 : date === start) ? startTime : undefined} onChange={setTime} optional />
         {!after && <Select<typeof menu>
-          label="重复"
+          label={tr("重复")}
           look="row"
           items={[
-            ["off", endedAs ? `${endedAs}的事项不能重复` : "不重复"],
-            ["day", "每天"],
-            ["workdays", "每个工作日"],
+            ["off", endedAs ? tr("{{endedAs}}的事项不能重复", { endedAs }) : tr("不重复")],
+            ["day", tr("每天")],
+            ["workdays", tr("每个工作日")],
             ...(legalRegion ? [["legal", legalLabel(legalRegion)] satisfies [typeof menu, string]] : []),
-            ["week", "每周"],
+            ["week", tr("每周")],
             ...(named ? [["days", named] satisfies [typeof menu, string]] : []),
-            ["month", "每月"],
-            ["year", "每年"],
-            ["custom", "自定义"],
+            ["month", tr("每月")],
+            ["year", tr("每年")],
+            ["custom", tr("自定义")],
           ]}
           value={menu}
           disabled={endedAs !== null}
@@ -243,12 +245,12 @@ export function DueEditor({
           }}
         />}
         {kind === "custom" && (
-          <Controls name="间隔">
-            <Stepper label="间隔数" min={1} value={every} max={365} onChange={setEvery} />
+          <Controls name={tr("间隔")}>
+            <Stepper label={tr("间隔数")} min={1} value={every} max={365} onChange={setEvery} />
             <Seg<RepeatUnit>
-              label="间隔单位"
+              label={tr("间隔单位")}
               small
-              items={UNITS}
+              items={units(every)}
               value={unit}
               onChange={(u) => {
                 setUnit(u);
@@ -259,14 +261,14 @@ export function DueEditor({
           </Controls>
         )}
         {on === "week" && !legal && (
-          <Controls name="周几">
-            <Days label="周几" texts={[...WEEKDAYS]} name={(t) => `周${t}`} value={shownDays} onChange={setDays} />
+          <Controls name={tr("周几")}>
+            <Days label={tr("周几")} texts={WEEKDAYS.map(nthWeekdayCircle)} name={(_, i) => nthWeekdayLong(i)} value={shownDays} onChange={setDays} />
           </Controls>
         )}
         {monthly && (
           <Switch
-            label="按农历"
-            sub={lunarDay ? `截止日期是农历${lunarText(lunarDay)}` : "截止日期不在农历的范围里"}
+            label={tr("按农历")}
+            sub={lunarDay ? tr("截止日期是农历{{v1}}", { v1: lunarText(lunarDay) }) : tr("截止日期不在农历的范围里")}
             on={lunar}
             onChange={(to) => {
               setLunar(to);
@@ -275,24 +277,24 @@ export function DueEditor({
           />
         )}
         {lunar ? (
-          <Controls name="几号">
-            <Days label="几号" lunar texts={LUNAR_DAYS} name={(t) => t} value={shownDays} onChange={setDays} />
+          <Controls name={tr("几号")}>
+            <Days label={tr("几号")} lunar texts={LUNAR_DAYS} name={(t) => t} value={shownDays} onChange={setDays} />
           </Controls>
         ) : (
           on === "month" && (
-            <Controls name="几号">
-              <Days label="几号" texts={MONTHDAYS} name={(t) => `${t} 号`} value={shownDays} onChange={setDays} />
+            <Controls name={tr("几号")}>
+              <Days label={tr("几号")} texts={MONTHDAYS} name={(t) => tr("{{t}} 号", { t })} value={shownDays} onChange={setDays} />
             </Controls>
           )
         )}
         {repeat && (
-          <Controls name="下一次从">
+          <Controls name={tr("下一次从")}>
             <Seg<RepeatFrom>
-              label="下一次从"
+              label={tr("下一次从")}
               small
               items={[
-                ["due", "截止日期算"],
-                ["done", "完成那天算"],
+                ["due", tr("截止日期算")],
+                ["done", tr("完成那天算")],
               ]}
               value={from}
               onChange={setFrom}
@@ -305,7 +307,7 @@ export function DueEditor({
   );
 }
 
-export const WEEKDAYS = "一二三四五六日";
+const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
 const monthOf = (d: Date) => ({ year: d.getFullYear(), month: d.getMonth() });
 /** How many days each arrow key moves a calendar's day by. */
 export const ARROWS = new Map([
@@ -364,34 +366,34 @@ export function StartEditor({
   };
   return (
     <Modal
-      title="开始时间"
+      title={tr("开始时间")}
       onClose={onClose}
       footer={
         <>
           {tried && late && (
             <p className="form-error" role="alert">
-              开始不能晚于截止
+              {tr("开始不能晚于截止")}
             </p>
           )}
           {start && (
             <button className="text-btn danger-text" onClick={() => (onSave(null), onClose())}>
-              清除开始时间
+              {tr("清除开始时间")}
             </button>
           )}
           <button className="filled-btn" onClick={save}>
-            保存
+            {tr("保存")}
           </button>
         </>
       }
     >
-      <p className="group-note">开始之前不在“接下来”和小组件里显示</p>
+      <p className="group-note">{tr("开始之前不在“接下来”和小组件里显示")}</p>
       {bound && (
         <div className="due-mode">
           <Seg<"date" | "before">
-            label="开始方式"
+            label={tr("开始方式")}
             items={[
-              ["date", "按日期"],
-              ["before", "截止前"],
+              ["date", tr("按日期")],
+              ["before", tr("截止前")],
             ]}
             value={counting ? "before" : "date"}
             // The same day, the other way.
@@ -405,11 +407,11 @@ export function StartEditor({
       ) : (
         <>
           <div className="group settings">
-            <Controls name="提前几天">
-              <Stepper label="提前几天" min={0} max={MAX_AHEAD} value={ahead} onChange={setAhead} />
+            <Controls name={tr("提前几天")}>
+              <Stepper label={tr("提前几天")} min={0} max={MAX_AHEAD} value={ahead} onChange={setAhead} />
             </Controls>
           </div>
-          <p className="group-note">{ahead === 0 ? "截止当天开始" : startLabel(startDay, undefined, now)}</p>
+          <p className="group-note">{ahead === 0 ? tr("截止当天开始") : upperFirst(startLabel(startDay, undefined, now))}</p>
         </>
       )}
       <div className="group settings">
@@ -488,15 +490,15 @@ export function Calendar({
     <div className="group cal" ref={root}>
       <div className="cal-head">
         <button type="button" className="cal-title" aria-expanded={months} onClick={() => setMonths(!months)}>
-          <span aria-live="polite">{months ? `${shown.year}年` : `${shown.year}年${shown.month + 1}月`}</span>
+          <span aria-live="polite">{months ? yearTitle(shown.year) : monthTitle(shown.year, shown.month)}</span>
           <Icon of={months ? ChevronUp : ChevronDown} size={16} />
         </button>
-        <Tip label={months ? "上一年" : "上个月"}>
+        <Tip label={months ? tr("上一年") : tr("上个月")}>
           <button className="icon-btn sm" onClick={() => step(-1, -grid.current!.offsetWidth / 4)}>
             <Icon of={ChevronLeft} size={18} />
           </button>
         </Tip>
-        <Tip label={months ? "下一年" : "下个月"}>
+        <Tip label={months ? tr("下一年") : tr("下个月")}>
           <button className="icon-btn sm" onClick={() => step(1, grid.current!.offsetWidth / 4)}>
             <Icon of={ChevronRight} size={18} />
           </button>
@@ -512,7 +514,7 @@ export function Calendar({
               disabled={(min !== undefined && isoDate(new Date(shown.year, m + 1, 0)) < min) || (max !== undefined && `${month(m)}-01` > max)}
               onClick={() => toDays(m)}
             >
-              <span>{m + 1}月</span>
+              <span>{monthName(m)}</span>
             </button>
           ))}
         </div>
@@ -535,7 +537,7 @@ export function Calendar({
                   aria-pressed={iso === value}
                   aria-current={iso === today ? "date" : undefined}
                   disabled={out(iso)}
-                  aria-label={`${d.getMonth() + 1}月${d.getDate()}日${daySpoken(iso, noted)}`}
+                  aria-label={`${monthDay(d)}${daySpoken(iso, noted)}`}
                   onClick={() => (pick(d), onPicked?.(iso))}
                   onKeyDown={(e) => move(e, d)}
                 >
@@ -562,7 +564,7 @@ const FIVES = Array.from({ length: 12 }, (_, i) => i * 5);
  * be none, "": opened then, it starts at the next five minutes, not before `min` nor after `max`, to take
  * as it is or change. */
 export function TimeRow({
-  label = "时间",
+  label = tr("时间"),
   value,
   extra,
   optional = false,
@@ -623,7 +625,7 @@ export function TimeRow({
       <Popover.Trigger className="row pick">
         <div className="row-inner">
           {label}
-          <span className="row-value">{value || "不设时间"}</span>
+          <span className="row-value">{value || tr("不设时间")}</span>
           <Icon of={ChevronsUpDown} size={16} />
         </div>
       </Popover.Trigger>
@@ -631,14 +633,14 @@ export function TimeRow({
         <Popover.Content className="menu time-menu" align="end" sideOffset={4} onOpenAutoFocus={show}>
           <TimeInput key={picks} onChange={typed} onDone={() => setOpen(false)} />
           <div className="time-cols">
-            <div ref={hours} role="group" aria-label="时">
+            <div ref={hours} role="group" aria-label={tr("时")}>
               {HOURS.map((h) => (
                 <button key={h} className={h === hour ? "on" : undefined} aria-pressed={h === hour} onClick={() => pick(`${pad(h)}:${pad(minute ?? 0)}`)}>
                   {pad(h)}
                 </button>
               ))}
             </div>
-            <div ref={mins} role="group" aria-label="分">
+            <div ref={mins} role="group" aria-label={tr("分")}>
               {minutes.map((m) => (
                 <button
                   key={m}
@@ -654,7 +656,7 @@ export function TimeRow({
           </div>
           {optional && (
             <button className="menu-item" onClick={() => (onChange(""), setOpen(false))}>
-              不设时间
+              {tr("不设时间")}
             </button>
           )}
         </Popover.Content>
@@ -680,8 +682,8 @@ function UntilRow({ value, min, onChange }: { value: string | null; min: string;
     <Popover.Root open={open} onOpenChange={setOpen} modal>
       <Popover.Trigger className="row pick">
         <div className="row-inner">
-          重复到
-          <span className="row-value">{value ? formatDue({ date: value }, now) : "一直重复"}</span>
+          {tr("重复到")}
+          <span className="row-value">{value ? upperFirst(formatDue({ date: value }, now)) : tr("一直重复")}</span>
           <Icon of={ChevronsUpDown} size={16} />
         </div>
       </Popover.Trigger>
@@ -689,7 +691,7 @@ function UntilRow({ value, min, onChange }: { value: string | null; min: string;
         <Popover.Content ref={content} className="menu until-menu" align="end" sideOffset={4} collisionPadding={8} onOpenAutoFocus={show}>
           <Calendar value={value ?? ""} min={min} onChange={onChange} onPicked={() => setOpen(false)} />
           <button className="menu-item" onClick={() => (onChange(null), setOpen(false))}>
-            一直重复
+            {tr("一直重复")}
           </button>
         </Popover.Content>
       </Popover.Portal>
@@ -720,8 +722,8 @@ function TimeInput({ onChange, onDone }: { onChange(time: string): void; onDone(
       value={text}
       onChange={(e) => type(e.target.value)}
       onKeyDown={enter}
-      placeholder="输入，如 9:07"
-      aria-label="输入时间"
+      placeholder={tr("输入，如 9:07")}
+      aria-label={tr("输入时间")}
       aria-invalid={bad}
       // Digits on a phone, and a dot to part the hour from the minutes: few number pads have a colon.
       inputMode="decimal"
@@ -748,7 +750,7 @@ export function Controls({ name, children }: { name: string; children: ReactNode
 
 /** The days a repeat falls on, seven a line: Monday 1 to Sunday 7, the 1st to the 31st, or 初一 to 三十
  * of a `lunar` month. `texts` are on the buttons, `name` says them in full. The last one picked stays. */
-function Days(p: { label: string; lunar?: boolean; texts: string[]; name(text: string): string; value: number[]; onChange(days: number[]): void }) {
+function Days(p: { label: string; lunar?: boolean; texts: string[]; name(text: string, i: number): string; value: number[]; onChange(days: number[]): void }) {
   return (
     <span className={p.lunar ? "days lunar" : "days"} role="group" aria-label={p.label}>
       {p.texts.map((text, i) => {
@@ -757,7 +759,7 @@ function Days(p: { label: string; lunar?: boolean; texts: string[]; name(text: s
           <button
             key={text}
             aria-pressed={on}
-            aria-label={p.name(text)}
+            aria-label={p.name(text, i)}
             disabled={on && p.value.length === 1}
             onClick={() => p.onChange(on ? p.value.filter((d) => d !== i + 1) : [...p.value, i + 1].sort((a, b) => a - b))}
           >

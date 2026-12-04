@@ -6,15 +6,16 @@ import { api, fileRequest } from "./api/http";
 import type { ImportBackup } from "./api/types/ImportBackup";
 import type { Imported } from "./api/types/Imported";
 import { MAX_FILE_SIZE } from "./attach";
+import { UserError, tr } from "./i18n";
 
-const NOT_OURS = "这不是 NextTodo 的备份，或者文件已损坏";
+const NOT_OURS = tr("这不是 NextTodo 的备份，或者文件已损坏");
 
 /** How backups are written that this version reads: `BACKUP_FORMAT` in crates/core/src/model/mod.rs. */
 const BACKUP_FORMAT = 1;
 
 /** Why an import stops when the device is no longer signed in as it was: its files would go to
  * another account. */
-const SIGNED_OUT = "已退出登录，导入已停止";
+const SIGNED_OUT = tr("已退出登录，导入已停止");
 
 /** How long the server may take to add a backup once its files are up. */
 const IMPORT_TIMEOUT_MS = 5 * 60_000;
@@ -31,7 +32,7 @@ export async function readBackup(file: Blob): Promise<Backup> {
   const entries: [string, Blob][] = [];
   let at = 0;
   while (at < file.size) {
-    if (at + 512 > file.size) throw new Error(NOT_OURS);
+    if (at + 512 > file.size) throw new UserError(NOT_OURS);
     const header = new Uint8Array(await file.slice(at, at + 512).arrayBuffer());
     // The end: blocks of zeros.
     if (header.every((b) => b === 0)) break;
@@ -43,20 +44,20 @@ export async function readBackup(file: Blob): Promise<Backup> {
     const end = at + 512 + Math.ceil(size / 512) * 512;
     // A file's, whole, named in full: no links, directories, long names or name prefixes.
     const plain = (header[156] === 0 || header[156] === 0x30) && !(field(257, 263) === "ustar" && field(345, 500));
-    if (octal(148, 156) !== sum || !plain || !(end <= file.size)) throw new Error(NOT_OURS);
+    if (octal(148, 156) !== sum || !plain || !(end <= file.size)) throw new UserError(NOT_OURS);
     entries.push([field(0, 100), file.slice(at + 512, at + 512 + size)]);
     at = end;
   }
   const [manifest, ...rest] = entries;
-  if (manifest?.[0] !== "backup.json" || manifest[1].size > 1024) throw new Error(NOT_OURS);
+  if (manifest?.[0] !== "backup.json" || manifest[1].size > 1024) throw new UserError(NOT_OURS);
   let format: unknown;
   try {
     format = (JSON.parse(await text(manifest[1])) as { format?: unknown }).format;
   } catch {
-    throw new Error(NOT_OURS);
+    throw new UserError(NOT_OURS);
   }
-  if (typeof format !== "number") throw new Error(NOT_OURS);
-  if (format > BACKUP_FORMAT) throw new Error("备份来自更新版本的 NextTodo，请先更新服务端");
+  if (typeof format !== "number") throw new UserError(NOT_OURS);
+  if (format > BACKUP_FORMAT) throw new UserError(tr("备份来自更新版本的 NextTodo，请先更新服务端"));
   const files = new Map<string, Blob>();
   let database: Blob | undefined;
   for (const [name, blob] of rest) {
@@ -64,14 +65,14 @@ export async function readBackup(file: Blob): Promise<Backup> {
     // One id however it is written, as the server reads it.
     if (id !== null && validate(id) && version(id) === 7 && !files.has(id.toLowerCase()) && blob.size <= MAX_FILE_SIZE) files.set(id.toLowerCase(), blob);
     else if (name === "nexttodo.db" && !database) database = blob;
-    else throw new Error(NOT_OURS);
+    else throw new UserError(NOT_OURS);
   }
-  if (!database) throw new Error(NOT_OURS);
+  if (!database) throw new UserError(NOT_OURS);
   return sized({ database, files: [...files] });
 }
 
 function sized(b: Backup): Backup {
-  if (b.database.size > MAX_FILE_SIZE) throw new Error("备份里的数据库超过 20 MB，暂时导入不了");
+  if (b.database.size > MAX_FILE_SIZE) throw new UserError(tr("备份里的数据库超过 20 MB，暂时导入不了"));
   return b;
 }
 
@@ -83,7 +84,7 @@ export async function uploadBackup(b: Backup, progress: (done: number, all: numb
   const all = b.files.length + 1;
   let done = 0;
   const upload = async (blob: Blob, type: string) => {
-    if (!current()) throw new Error(SIGNED_OUT);
+    if (!current()) throw new UserError(SIGNED_OUT);
     const id = uuidv7();
     await fileRequest("PUT", id, stop, { blob, type });
     progress(++done, all);
@@ -100,6 +101,6 @@ export async function uploadBackup(b: Backup, progress: (done: number, all: numb
  * added. Sent again, it is added once; not once it no longer goes as the upload did, as `current`
  * says. */
 export async function sendImport(body: ImportBackup, current: () => boolean): Promise<Imported> {
-  if (!current()) throw new Error(SIGNED_OUT);
+  if (!current()) throw new UserError(SIGNED_OUT);
   return api<Imported>("POST", "/import", body, IMPORT_TIMEOUT_MS);
 }

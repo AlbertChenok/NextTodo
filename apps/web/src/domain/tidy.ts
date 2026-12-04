@@ -19,6 +19,7 @@ import { Board } from "./board";
 import { dueAfterLabel, formatDue, formatMoment, isoDate, remindAtLabel, remindLabel, startRemindLabel } from "./dates";
 import { arrange } from "./reorder";
 import { daysBefore, lastTime, repeatText, usual } from "./repeat";
+import { tr } from "../i18n";
 
 /** What taking a part does. */
 type Act =
@@ -67,23 +68,23 @@ const sameAfter = (a: DueAfter | undefined, b: DueAfter | undefined) =>
  * start date first (`starting`), and which is which: `开始 11月13日 · 截止 11月20日 18:00`. */
 type Timing = { starting?: { date: string | null; time?: string | null }; due: Due | null; due_after?: DueAfter; start_reminders?: Remind[]; remind_at?: RemindAt[] };
 function timingText({ starting, due, due_after: after, start_reminders, remind_at }: Timing, now: Date): string {
-  const when = !after ? due && formatDue(due, now) : due ? `${formatDue(due, now)}（${dueAfterLabel(after)}）` : dueAfterLabel(after);
+  const when = !after ? due && formatDue(due, now) : due ? tr("{{v1}}（{{v2}}）", { v1: formatDue(due, now), v2: dueAfterLabel(after) }) : dueAfterLabel(after);
   const reminders = [
     ...((after ?? due)?.reminders ?? []).map(remindLabel),
     ...(start_reminders ?? []).map(startRemindLabel),
     ...(remind_at ?? []).map((r) => remindAtLabel(r, now)),
   ];
   const dates = starting
-    ? [`开始 ${starting.date ? formatDue({ date: starting.date, time: starting.time ?? undefined }, now) : "无"}`, when && `截止 ${when}`]
+    ? [tr("开始 {{v1}}", { v1: starting.date ? formatDue({ date: starting.date, time: starting.time ?? undefined }, now) : tr("无") }), when && tr("截止 {{when}}", { when })]
     : [when];
-  return [...dates, reminders.join("、"), due?.repeat && repeatText(due.repeat, usual(due), now)].filter(Boolean).join(" · ") || "无";
+  return [...dates, reminders.join(tr("、")), due?.repeat && repeatText(due.repeat, usual(due), now)].filter(Boolean).join(" · ") || tr("无");
 }
 
 /** Lists the same, none being as many as empty. */
 const sameList = (a: unknown[] | undefined, b: unknown[] | undefined) => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
 
 /** `#早上 #电话`, `无` for none. */
-const tagsText = (tags: Tag[] | undefined) => tags?.map((g) => `#${g}`).join(" ") || "无";
+const tagsText = (tags: Tag[] | undefined) => tags?.map((g) => `#${g}`).join(" ") || tr("无");
 
 /** What `s` would still do: to tasks and folders there and in the state it found them, and links not
  * made yet. */
@@ -105,11 +106,11 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
     const part = (field: "color" | "icon", label: string, to: string | null | undefined, act: Act): Part[] => {
       const is = f[field] ?? null;
       if (to === undefined || to === is) return [];
-      const changed = is !== s.was[field] && { now: `整理后改过${label}`, current: is ?? "" };
+      const changed = is !== s.was[field] && { now: tr("整理后改过{{label}}", { label }), current: is ?? "" };
       return [{ key: field, label, text: { field, was: s.was[field], to }, act, ...changed }];
     };
-    const parts = [...part("color", "颜色", s.color, { restyle: f.id, color: s.color }), ...part("icon", "图标", s.icon, { restyle: f.id, icon: s.icon })];
-    return parts.length ? { key: s.style, heading: `文件夹“${board.place(f.id)}”`, reason: s.reason, parts } : null;
+    const parts = [...part("color", tr("颜色"), s.color, { restyle: f.id, color: s.color }), ...part("icon", tr("图标"), s.icon, { restyle: f.id, icon: s.icon })];
+    return parts.length ? { key: s.style, heading: tr("文件夹“{{v1}}”", { v1: board.place(f.id) }), reason: s.reason, parts } : null;
   }
   if ("order" in s) {
     const open = board.tasksIn(j.folder_id).filter((t) => t.done_at === null);
@@ -119,23 +120,23 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
       .filter((t) => s.order.includes(t.id))
       .map((t, i) => `${i + 1}. #${t.number} ${t.title}`)
       .join("\n");
-    return { key: "order", heading: "调整顺序", reason: s.reason, parts: [{ key: "order", label: "新的顺序", text, act: { order: s.order } }] };
+    return { key: "order", heading: tr("调整顺序"), reason: s.reason, parts: [{ key: "order", label: tr("新的顺序"), text, act: { order: s.order } }] };
   }
   if ("create" in s) {
     const text = [
       s.title,
       s.description,
-      s.done && (s.done === true ? "已完成" : `完成于 ${formatDue({ date: s.done }, now)}`),
-      s.start && `开始：${formatDue({ date: s.start, time: s.start_time }, now)}`,
+      s.done && (s.done === true ? tr("已完成") : tr("完成于 {{v1}}", { v1: formatDue({ date: s.done }, now) })),
+      s.start && tr("开始：{{v1}}", { v1: formatDue({ date: s.start, time: s.start_time }, now) }),
       (s.due || s.start_reminders || s.remind_at) &&
-        `${s.due ? "截止" : "提醒"}：${timingText({ due: s.due ?? null, start_reminders: s.start_reminders, remind_at: s.remind_at }, now)}`,
-      s.tags?.length && `标签：${tagsText(s.tags)}`,
-      s.after.length && `前置：${s.after.map(name).join("、")}`,
-      s.before.length && `后续：${s.before.map(name).join("、")}`,
+        tr("{{v1}}：{{v2}}", { v1: s.due ? tr("截止") : tr("提醒"), v2: timingText({ due: s.due ?? null, start_reminders: s.start_reminders, remind_at: s.remind_at }, now) }),
+      s.tags?.length && tr("标签：{{v1}}", { v1: tagsText(s.tags) }),
+      s.after.length && tr("前置：{{v1}}", { v1: s.after.map(name).join(tr("、")) }),
+      s.before.length && tr("后续：{{v1}}", { v1: s.before.map(name).join(tr("、")) }),
     ]
       .filter(Boolean)
       .join("\n");
-    return { key: s.create, heading: "新建事项", reason: s.reason, parts: [{ key: "create", label: "新建", text, act: { create: s } }] };
+    return { key: s.create, heading: tr("新建事项"), reason: s.reason, parts: [{ key: "create", label: tr("新建"), text, act: { create: s } }] };
   }
   const id = "task" in s ? s.task : s.delete;
   const t = board.task(id);
@@ -156,7 +157,7 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
       !sameList(t.remind_at, s.was.remind_at) ||
       !sameList(t.tags, s.was.tags);
     const current = JSON.stringify([t.title, t.description, t.start, t.start_time, t.due, t.due_after, t.start_reminders, t.remind_at, t.tags]);
-    const part: Part = { key: "delete", label: "删除", text: "删除这个事项", act: { remove: id }, ...(changed && { now: "整理后改过这个事项", current }) };
+    const part: Part = { key: "delete", label: tr("删除"), text: tr("删除这个事项"), act: { remove: id }, ...(changed && { now: tr("整理后改过这个事项"), current }) };
     return { key: id, heading: heading!, place, reason: s.reason, parts: [part] };
   }
   if (!t) return null;
@@ -167,12 +168,12 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
   // A new title and description go together: the title may have left details to the description.
   const text = { ...(s.title !== undefined && { title: s.title }), ...(s.description !== undefined && { description: s.description }) };
   if (text.title !== undefined || text.description !== undefined) {
-    const label = text.description === undefined ? "标题" : text.title === undefined ? "描述" : "标题和描述";
+    const label = text.description === undefined ? tr("标题") : text.title === undefined ? tr("描述") : tr("标题和描述");
     const show = (title: string, description: string) =>
-      [text.title !== undefined && title, text.description !== undefined && (description || "（空）")].filter((x) => x !== false).join("\n\n");
+      [text.title !== undefined && title, text.description !== undefined && (description || tr("（空）"))].filter((x) => x !== false).join("\n\n");
     const changed = (text.title !== undefined && t.title !== s.was.title) || (text.description !== undefined && t.description !== s.was.description);
     const current = JSON.stringify([text.title !== undefined && t.title, text.description !== undefined && t.description]);
-    const was = changed && { now: `整理后已改为：${show(t.title, t.description)}`, current };
+    const was = changed && { now: tr("整理后已改为：{{v1}}", { v1: show(t.title, t.description) }), current };
     parts.push({ key: "text", label, text: show(text.title ?? "", text.description ?? ""), act: { update: id, fields: text }, ...was });
   }
   // The due date, the reminders and the repeat are one part, as the reminders given take the place of
@@ -223,14 +224,14 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
       reminding && t.start_reminders,
       s.remind_at !== undefined && t.remind_at,
     ]);
-    const was = changed && { now: `整理后已改为：${timingText({ ...t, ...(starts && { starting: { date: t.start, time: t.start_time } }) }, now)}`, current };
+    const was = changed && { now: tr("整理后已改为：{{v1}}", { v1: timingText({ ...t, ...(starts && { starting: { date: t.start, time: t.start_time } }) }, now) }), current };
     const fields = {
       ...(starts && { start: s.start ?? null, start_time: s.start_time ?? null }),
       ...(s.due !== undefined && { due: s.due }),
       ...(byStart && { start_reminders: byStart }),
       ...(s.remind_at && { remind_at: s.remind_at }),
     };
-    const label = starts ? (s.due === undefined ? "开始" : "开始和截止") : s.due === undefined ? "提醒" : "截止";
+    const label = starts ? (s.due === undefined ? tr("开始") : tr("开始和截止")) : s.due === undefined ? tr("提醒") : tr("截止");
     parts.push({ key: "due", label, text: `${timingText(from, now)} → ${timingText(to, now)}`, act: { update: id, fields }, ...was });
   }
   const done = typeof s.done === "boolean" ? s.done : date && t.done_at === null ? true : undefined;
@@ -239,33 +240,33 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
     const due = s.due === undefined ? t.due : s.due;
     const moves = due?.repeat && !lastTime(due, date ?? isoDate(now));
     const at = date && formatDue({ date }, now);
-    const action = s.done === false ? "重新打开" : t.done_at !== null ? "修改完成时间" : moves ? "标为完成，截止时间顺延到下一次" : "标为完成";
-    const text = at ? `${action}（${at}）` : action;
+    const action = s.done === false ? tr("重新打开") : t.done_at !== null ? tr("修改完成时间") : moves ? tr("标为完成，截止时间顺延到下一次") : tr("标为完成");
+    const text = at ? tr("{{action}}（{{at}}）", { action, at }) : action;
     const current = t.done_at !== null && s.was.done_at !== undefined && s.was.done_at !== t.done_at
-      ? { now: `整理后已改为：${formatMoment(t.done_at, now)}`, current: String(t.done_at) } : {};
+      ? { now: tr("整理后已改为：{{v1}}", { v1: formatMoment(t.done_at, now) }), current: String(t.done_at) } : {};
     const fields = { done, done_at, today: date, occurrence: date ? s.was.occurrence : undefined };
-    parts.push({ key: "done", label: "状态", text, act: { update: id, fields }, ...current });
+    parts.push({ key: "done", label: tr("状态"), text, act: { update: id, fields }, ...current });
   }
   if (s.folder !== undefined && (s.folder === null || board.folder(s.folder)) && t.folder_id !== s.folder) {
-    const moved = t.folder_id !== was && { now: `整理后已移到“${board.place(t.folder_id)}”`, current: t.folder_id ?? "" };
-    parts.push({ key: "folder", label: "移动", text: `移到“${board.place(s.folder)}”`, act: { update: id, fields: { folder_id: s.folder } }, ...moved });
+    const moved = t.folder_id !== was && { now: tr("整理后已移到“{{v1}}”", { v1: board.place(t.folder_id) }), current: t.folder_id ?? "" };
+    parts.push({ key: "folder", label: tr("移动"), text: tr("移到“{{v1}}”", { v1: board.place(s.folder) }), act: { update: id, fields: { folder_id: s.folder } }, ...moved });
   }
   // Those it has, or lacks, already are no change.
   const tag = (s.tag ?? []).filter((g) => !t.tags?.includes(g));
   const untag = (s.untag ?? []).filter((g) => t.tags?.includes(g));
   if (tag.length || untag.length) {
-    const changed = !sameList(t.tags, s.was.tags) && { now: `整理后已改为：${tagsText(t.tags)}`, current: JSON.stringify(t.tags ?? []) };
+    const changed = !sameList(t.tags, s.was.tags) && { now: tr("整理后已改为：{{v1}}", { v1: tagsText(t.tags) }), current: JSON.stringify(t.tags ?? []) };
     const text = [...tag.map((g) => `+${g}`), ...untag.map((g) => `−${g}`)].join(" ");
-    parts.push({ key: "tags", label: "标签", text, act: { update: id, fields: { tag, untag } }, ...changed });
+    parts.push({ key: "tags", label: tr("标签"), text, act: { update: id, fields: { tag, untag } }, ...changed });
   }
   const before = board.before(t);
   for (const b of s.after) {
     if (before.some((x) => x.id === b) || !(board.task(b) || created.has(b))) continue;
-    parts.push({ key: `after ${b}`, label: "前置", text: name(b), act: { link: [b, id] } });
+    parts.push({ key: `after ${b}`, label: tr("前置"), text: name(b), act: { link: [b, id] } });
   }
   for (const b of s.unlink ?? []) {
     if (!before.some((x) => x.id === b)) continue;
-    parts.push({ key: `unlink ${b}`, label: "去掉前置", text: name(b), act: { unlink: [b, id] } });
+    parts.push({ key: `unlink ${b}`, label: tr("去掉前置"), text: name(b), act: { unlink: [b, id] } });
   }
   return parts.length ? { key: id, heading: heading!, place, reason: s.reason, parts } : null;
 }

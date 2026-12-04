@@ -5,6 +5,7 @@ import { List, ListOrdered, type LucideIcon, SquareCheck, Undo2 } from "lucide-r
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { Tip } from "./feedback";
 import { Icon } from "./icons";
+import { tr } from "../i18n";
 
 export type ListKind = "check" | "bullet" | "number";
 
@@ -232,10 +233,10 @@ export function ListButtons({ area }: { area: RefObject<HTMLTextAreaElement | nu
   );
   return (
     <div className="md-tools">
-      {button("清单", SquareCheck, () => list("check"))}
-      {button("列表", List, () => list("bullet"))}
-      {button("编号", ListOrdered, () => list("number"))}
-      {button("撤销", Undo2, () => act.current!.undo(), !undoable)}
+      {button(tr("清单"), SquareCheck, () => list("check"))}
+      {button(tr("列表"), List, () => list("bullet"))}
+      {button(tr("编号"), ListOrdered, () => list("number"))}
+      {button(tr("撤销"), Undo2, () => act.current!.undo(), !undoable)}
     </div>
   );
 }

@@ -7,8 +7,9 @@ import type { Occurrence } from "../api/types/Occurrence";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "./board";
-import { day, formatDue, isoDate, remindAt, remindAtLabel, remindAtTime, remindLabel, startRemindLabel } from "./dates";
+import { day, formatDue, isoDate, remindAt, remindAtLabel, remindAtTime, remindLabel, startRemindLabel, upperFirst } from "./dates";
 import { occurrence } from "./repeat";
+import { tr } from "../i18n";
 
 export interface Reminder {
   at: Date;
@@ -31,7 +32,7 @@ export interface Reminder {
 export type Telling = "hidden" | "brief" | "described";
 
 /** What a reminder says when its content is hidden. */
-export const HIDDEN = "有事项提醒";
+export const HIDDEN = tr("有事项提醒");
 
 /** The longest the line of a description a reminder shows may be, in characters. */
 const NOTE_MAX = 100;
@@ -80,7 +81,11 @@ function remindersOf(board: Board, t: Task, telling: Telling): Reminder[] {
   if (t.done_at !== null || !board.mine(t)) return [];
   const due = t.due;
   const start = startOf(t);
-  const until = (d: Due, what: string) => (at: Date) => `${formatDue(d, at)}${d.time ? " " : ""}${what}`;
+  const until = (d: Due, starts: boolean) => (at: Date) => {
+    const when = formatDue(d, at);
+    if (starts) return d.time ? tr("{{when}} 开始", { when }) : tr("{{when}}开始", { when });
+    return d.time ? tr("{{when}} 截止", { when }) : tr("{{when}}截止", { when });
+  };
   // What a moment says is what the first of its reminders, by the due date, the start or at a time of
   // its own, goes by; `own`, whether one is at a time of its own.
   const moments = new Map<number, { says: (at: Date) => string; own: boolean }>();
@@ -89,16 +94,16 @@ function remindersOf(board: Board, t: Task, telling: Telling): Reminder[] {
     if (m) m.own ||= own;
     else moments.set(at.getTime(), { says, own });
   };
-  if (due) for (const r of due.reminders ?? []) add(remindAt(due, r), until(due, "截止"), false);
-  if (start) for (const r of t.start_reminders ?? []) add(remindAt(start, r), until(start, "开始"), false);
-  for (const r of t.remind_at ?? []) add(remindAtTime(r), due ? until(due, "截止") : () => "", true);
+  if (due) for (const r of due.reminders ?? []) add(remindAt(due, r), until(due, false), false);
+  if (start) for (const r of t.start_reminders ?? []) add(remindAt(start, r), until(start, true), false);
+  for (const r of t.remind_at ?? []) add(remindAtTime(r), due ? until(due, false) : () => "", true);
   const where = t.folder_id ? board.place(t.folder_id) : "";
-  const times = due?.repeat && t.completions ? `已完成 ${t.completions.count} 次` : "";
+  const times = due?.repeat && t.completions ? tr("已完成 {{count}} 次", { count: t.completions.count }) : "";
   const note = telling === "described" ? noteOf(t.description) : undefined;
   return [...moments].map(([ms, { says: when, own }]) => {
     const at = new Date(ms);
     const says =
-      telling === "hidden" ? { title: HIDDEN, body: "" } : { title: t.title, body: [when(at), where, times].filter(Boolean).join(" · "), ...(note && { note }) };
+      telling === "hidden" ? { title: HIDDEN, body: "" } : { title: t.title, body: [upperFirst(when(at)), where, times].filter(Boolean).join(" · "), ...(note && { note }) };
     const completable = !(own && due?.repeat);
     return { at, occurrence: completable ? occurrence(t) : undefined, completable, task: t, ...says };
   });
@@ -153,4 +158,4 @@ export function digests(board: Board, time: string): DailyDigest[] {
 
 /** What a digest of the tasks titled `titles` says: how many, and unless `hide`, which. The phone apps say it
  * alike of what is left once some are done there. */
-export const digestText = (titles: string[], hide: boolean) => ({ title: `今天还有 ${titles.length} 项未完成`, body: hide ? "" : titles.join("、") });
+export const digestText = (titles: string[], hide: boolean) => ({ title: tr("今天还有 {{count}} 项未完成", { count: titles.length }), body: hide ? "" : titles.join(tr("、")) });

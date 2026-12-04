@@ -8,6 +8,7 @@ import { Preferences } from "@capacitor/preferences";
 import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type { ErrorBody } from "./types/ErrorBody";
+import { UserError, tr } from "../i18n";
 
 /** The app this runs in, if any. */
 export const app = Capacitor.isNativePlatform() ? (Capacitor.getPlatform() as "android" | "ios") : "__TAURI_INTERNALS__" in globalThis ? "desktop" : null;
@@ -197,7 +198,7 @@ export async function fileRequest(method: "GET" | "PUT", id: string, stop: Abort
 export async function fetchExport(today: string): Promise<{ name: string; file: Blob }> {
   const { answer, headers } = await bulk("GET", `/api/v1/export?today=${today}`, new AbortController().signal, EXPORT_TIMEOUT_MS);
   const name = headers.get("Content-Disposition")?.split("filename*=UTF-8''")[1];
-  if (!name) throw new Error("服务器回复缺少文件名");
+  if (!name) throw new UserError(tr("服务器回复缺少文件名"));
   return { name: decodeURIComponent(name), file: answer };
 }
 
@@ -221,14 +222,14 @@ async function bulk(method: "GET" | "PUT", path: string, stop: AbortSignal, time
     res = await send(`${server.url}${path}`, { method, headers, body: body?.blob, signal: abort.signal, ...(app === "desktop" && (await route(abort.signal))) });
     answer = await res.blob();
   } catch {
-    throw new ApiError(0, OFFLINE, server.local ? "无法连接 App 内置的服务端，请重试" : "无法连接服务器，请检查网络后重试");
+    throw new ApiError(0, OFFLINE, server.local ? tr("无法连接 App 内置的服务端，请重试") : tr("无法连接服务器，请检查网络后重试"));
   } finally {
     clearTimeout(timer);
     stop.removeEventListener("abort", stopped);
   }
   if (res.ok) return { answer, headers: res.headers };
   const error = parseError(await answer.text());
-  throw new ApiError(res.status, error.code ?? FOREIGN, error.message ?? `服务器错误（${res.status}），请稍后重试`);
+  throw new ApiError(res.status, error.code ?? FOREIGN, error.message ?? tr("服务器错误（{{status}}），请稍后重试", { status: res.status }));
 }
 
 export async function api<T>(method: string, path: string, body?: unknown, timeoutMs = TIMEOUT_MS): Promise<T> {
@@ -251,7 +252,7 @@ export async function api<T>(method: string, path: string, body?: unknown, timeo
     text = await res.text();
   } catch {
     // The app's own server is on this device: the network has nothing to do with it.
-    throw new ApiError(0, OFFLINE, server.local ? "无法连接 App 内置的服务端，请重试" : "无法连接服务器，请检查网络后重试");
+    throw new ApiError(0, OFFLINE, server.local ? tr("无法连接 App 内置的服务端，请重试") : tr("无法连接服务器，请检查网络后重试"));
   } finally {
     // Answered, the request is not aborted: the desktop app's HTTP plugin would cancel it again.
     clearTimeout(timer);
@@ -261,12 +262,12 @@ export async function api<T>(method: string, path: string, body?: unknown, timeo
     try {
       return (text ? JSON.parse(text) : undefined) as T;
     } catch {
-      throw new ApiError(res.status, FOREIGN, `服务器的回应无法识别（HTTP ${res.status}），请检查服务器地址`);
+      throw new ApiError(res.status, FOREIGN, tr("服务器的回应无法识别（HTTP {{status}}），请检查服务器地址", { status: res.status }));
     }
   }
   const error = parseError(text);
   const field = (error.details as { field?: string } | undefined)?.field;
-  throw new ApiError(res.status, error.code ?? FOREIGN, error.message ?? `服务器错误（${res.status}），请稍后重试`, field);
+  throw new ApiError(res.status, error.code ?? FOREIGN, error.message ?? tr("服务器错误（{{status}}），请稍后重试", { status: res.status }), field);
 }
 
 /** The server's error, or nothing when a proxy in between answers with a page of its own, or another
@@ -283,7 +284,7 @@ function parseError(text: string): Partial<ErrorBody> {
 export function deviceName(): string {
   if (app) return `NextTodo App · ${app === "android" ? "Android" : app === "ios" ? "iOS" : desktopOs}`;
   const ua = navigator.userAgent;
-  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "浏览器";
+  const browser = /Edg\//.test(ua) ? "Edge" : /Firefox\//.test(ua) ? "Firefox" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : tr("浏览器");
   const os = /iPhone|iPad/.test(ua) ? "iOS" : /Android/.test(ua) ? "Android" : /Mac OS/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";
   return os ? `${browser} · ${os}` : browser;
 }

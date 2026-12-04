@@ -30,6 +30,7 @@ import { folderUrl, settingsUrl } from "./nav";
 import { FolderPicker } from "./pickers";
 import { SharePanel, lost, shareable, sharer } from "./share";
 import { TidyPromptChips, TidyPromptList, withPrompt } from "./tidy-prompts";
+import { tr } from "../i18n";
 
 /** Asks for a name and makes a folder inside `parent`. */
 export function useNewFolder() {
@@ -37,10 +38,10 @@ export function useNewFolder() {
   const commit = useCommit();
   const { store } = useSession();
   return async (parent: FolderId | null) => {
-    const name = await prompt({ title: "新建文件夹", label: "名称", ok: "新建", check: checkFolderName });
+    const name = await prompt({ title: tr("新建文件夹"), label: tr("名称"), ok: tr("新建"), check: checkFolderName });
     if (name === null) return;
     const sort_key = lastKey(store.getView().board.subfolders(parent).map((f) => f.sort_key));
-    if (commit([{ op: "folder.create", id: uuidv7(), name, sort_key, ...(parent && { parent_id: parent }) }])) snack(`已新建“${name}”`);
+    if (commit([{ op: "folder.create", id: uuidv7(), name, sort_key, ...(parent && { parent_id: parent }) }])) snack(tr("已新建“{{name}}”", { name }));
   };
 }
 
@@ -54,11 +55,11 @@ function useCopyFolder() {
     const parent = copyPlace(store.getView().board, f.id);
     const taken = (n: string) => store.getView().board.subfolders(parent).some((s) => s.name === n);
     const name = await prompt({
-      title: `复制“${f.name}”`,
-      label: "名称",
+      title: tr("复制“{{name}}”", { name: f.name }),
+      label: tr("名称"),
       value: copyName(f.name, taken),
-      hint: "连同子文件夹、事项、附件和先后关系一起复制，事项均恢复为待办",
-      ok: "复制",
+      hint: tr("连同子文件夹、事项、附件和先后关系一起复制，事项均恢复为待办"),
+      ok: tr("复制"),
       check: checkFolderName,
     });
     // As it is now: it may have changed, or moved, while the name was asked for.
@@ -73,9 +74,9 @@ function useCopyFolder() {
     const keys = rekey(wanted, id);
     const copied = copyFolder(board, f.id, place, { id, name, sort_key: keys.find((k) => k.id === id)!.sort_key });
     const ops: Op[] = [...keys.filter((k) => k.id !== id).map((k): Op => ({ op: "folder.update", ...k })), ...copied.ops];
-    if (ops.length > MAX_OPS) return snack(`文件夹内容过多，一次最多复制 ${MAX_OPS} 项（文件夹、事项、依赖和附件合计）`);
-    const r = await commitCopy(ops, copied.files, "复制文件夹");
-    if (r) snack({ text: `已复制为“${name}”`, action: "撤销", onAction: () => undo(r.id) });
+    if (ops.length > MAX_OPS) return snack(tr("文件夹内容过多，一次最多复制 {{MAX_OPS}} 项（文件夹、事项、依赖和附件合计）", { MAX_OPS }));
+    const r = await commitCopy(ops, copied.files, tr("复制文件夹"));
+    if (r) snack({ text: tr("已复制为“{{name}}”", { name }), action: tr("撤销"), onAction: () => undo(r.id) });
   };
 }
 
@@ -103,7 +104,7 @@ export function usePlaceFolder() {
       { op: "folder.update", id: folder, ...(sort_key && { sort_key }), ...(moved && { parent_id: parent }) },
     ];
     const r = commit(ops);
-    if (r && moved) snack({ text: `已移至“${board.folderName(parent)}”${lost(r.effects)}`, action: "撤销", onAction: () => undo(r.id) });
+    if (r && moved) snack({ text: tr("已移至“{{v1}}”{{v2}}", { v1: board.folderName(parent), v2: lost(r.effects) }), action: tr("撤销"), onAction: () => undo(r.id) });
   };
 }
 
@@ -124,9 +125,9 @@ export function useTidy(): { start(folder: FolderId | null, from?: Pick<AiJob, "
     const board = store.getView().board;
     const tasks = board.contents(folder).length > 0;
     // Nor a folder whose look it could change: the root has none, and only its owner restyles a shared one.
-    if (!tasks && !board.subfolders(folder).length && (folder === null || sharer(board, folder))) return snack("这里没有事项");
+    if (!tasks && !board.subfolders(folder).length && (folder === null || sharer(board, folder))) return snack(tr("这里没有事项"));
     if (!(await aiReady(user.id))) {
-      snack("先选好 AI 整理用的模型");
+      snack(tr("先选好 AI 整理用的模型"));
       return navigate(settingsUrl("ai"));
     }
     setAsking({ folder, text: from?.text ?? "", from: from && { id: from.id, updated_at: from.updated_at } });
@@ -146,7 +147,7 @@ export function useTidy(): { start(folder: FolderId | null, from?: Pick<AiJob, "
       ...(apply && { apply }),
     } as const;
     // As it was when handed over: not one another device brought back meanwhile.
-    if (commit([op, ...(from ? [{ op: "ai_job.delete", id: from.id, if_updated_at: from.updated_at } as const] : [])])) snack(apply ? "已提交整理，完成后直接应用" : "已提交整理，完成后在列表顶部确认建议");
+    if (commit([op, ...(from ? [{ op: "ai_job.delete", id: from.id, if_updated_at: from.updated_at } as const] : [])])) snack(apply ? tr("已提交整理，完成后直接应用") : tr("已提交整理，完成后在列表顶部确认建议"));
   };
   return { start: (folder, from) => void start(folder, from), panel: asking && <TidyRequest initial={asking.text} onSubmit={submit} onClose={() => setAsking(null)} /> };
 }
@@ -172,7 +173,7 @@ function TidyRequest({ initial, onSubmit, onClose }: { initial: string; onSubmit
     e.preventDefault();
     const c = checkJobText(text);
     if (!c.ok) return setError(c.error);
-    if (!c.value.trim()) return setError("要求不能为空");
+    if (!c.value.trim()) return setError(tr("要求不能为空"));
     onSubmit(c.value, apply);
     onClose();
   };
@@ -180,23 +181,23 @@ function TidyRequest({ initial, onSubmit, onClose }: { initial: string; onSubmit
   if (editing) return <TidyPromptList onBack={() => setEditing(false)} onClose={onClose} />;
   return (
     <Modal
-      title="AI 整理事项"
+      title={tr("AI 整理事项")}
       onClose={onClose}
       focus={area}
       footer={
         <>
           <button type="button" className="text-btn" onClick={onClose}>
-            取消
+            {tr("取消")}
           </button>
           <button className="filled-btn" form={form}>
-            开始整理
+            {tr("开始整理")}
           </button>
         </>
       }
     >
       <form id={form} onSubmit={submit}>
         <label className={`field${error ? " error" : ""}`}>
-          要求
+          {tr("要求")}
           <textarea
             ref={area}
             className="job-text"
@@ -216,14 +217,14 @@ function TidyRequest({ initial, onSubmit, onClose }: { initial: string; onSubmit
               {error}
             </span>
           ) : (
-            <span className="hint">可新建、修改、完成、删除、移动事项，调整先后和顺序，设置文件夹的颜色和图标{apply ? "" : "，执行前逐条确认"}</span>
+            <span className="hint">{tr("可新建、修改、完成、删除、移动事项，调整先后和顺序，设置文件夹的颜色和图标{{v1}}", { v1: apply ? "" : tr("，执行前逐条确认") })}</span>
           )}
         </label>
         <TidyPromptChips onPick={(p) => (setText(withPrompt(text, p)), setError(""))} onEdit={() => setEditing(true)} />
         <label className="field field-switch">
           <span>
-            整理完直接应用
-            <span className="hint">不逐条确认，应用后可撤销</span>
+            {tr("整理完直接应用")}
+            <span className="hint">{tr("不逐条确认，应用后可撤销")}</span>
           </span>
           <Toggle.Root className="switch" checked={apply} onCheckedChange={setApply}>
             <Toggle.Thumb />
@@ -256,8 +257,8 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   const { board } = useView();
   const { user } = useSession();
   const ai = {
-    tidy: { icon: WandSparkles, label: "AI 整理事项", onSelect: () => tidy.start(folder) },
-    note: { icon: NotebookPen, label: "AI 说明", onSelect: note.start },
+    tidy: { icon: WandSparkles, label: tr("AI 整理事项"), onSelect: () => tidy.start(folder) },
+    note: { icon: NotebookPen, label: tr("AI 说明"), onSelect: note.start },
   };
   if (folder === null) {
     const panel = (
@@ -266,48 +267,48 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
         {note.panel}
       </>
     );
-    return { editing: { create: { icon: FolderPlus, label: "新建文件夹", onSelect: () => newFolder(null) }, ...ai }, rest: [], panel };
+    return { editing: { create: { icon: FolderPlus, label: tr("新建文件夹"), onSelect: () => newFolder(null) }, ...ai }, rest: [], panel };
   }
   const f = board.folder(folder);
   if (!f) return null;
 
   const rename = async () => {
-    const name = await prompt({ title: "重命名文件夹", label: "名称", value: f.name, ok: "保存", check: checkFolderName });
+    const name = await prompt({ title: tr("重命名文件夹"), label: tr("名称"), value: f.name, ok: tr("保存"), check: checkFolderName });
     if (name !== null && name !== f.name) commit([{ op: "folder.update", id: f.id, name }]);
   };
   const remove = async () => {
     const inside = [...board.snapshot.tasks].filter((t) => t.folder_id && board.inSubtree(t.folder_id, f.id)).length;
-    const body = inside ? `其中的子文件夹和 ${inside} 个事项将一并删除，可撤销。` : "其中的子文件夹将一并删除，可撤销。";
-    if (!(await confirm({ title: `删除“${f.name}”？`, body, ok: "删除", danger: true }))) return;
+    const body = inside ? tr("其中的子文件夹和 {{count}} 个事项将一并删除，可撤销。", { count: inside }) : tr("其中的子文件夹将一并删除，可撤销。");
+    if (!(await confirm({ title: tr("删除“{{name}}”？", { name: f.name }), body, ok: tr("删除"), danger: true }))) return;
     const r = commit([{ op: "folder.delete", id: f.id }]);
     if (!r) return;
     // Out of a page that has gone with it.
     const shown = location.match(/^\/folders\/([^/]+)$/)?.[1];
     if (shown && board.inSubtree(shown, f.id)) navigate(folderUrl(f.parent_id), { replace: true });
-    snack({ text: `已删除“${f.name}”`, action: "撤销", onAction: () => undo(r.id) });
+    snack({ text: tr("已删除“{{name}}”", { name: f.name }), action: tr("撤销"), onAction: () => undo(r.id) });
   };
 
   const theirs = sharer(board, f.id);
-  const copying = { icon: Copy, label: "复制…", onSelect: () => void copy(f) };
+  const copying = { icon: Copy, label: tr("复制…"), onSelect: () => void copy(f) };
   const viewing = !board.editable(f.id);
   if (viewing && (moving || styling)) {
     setMoving(false);
     setStyling(false);
   }
   return {
-    editing: viewing ? null : { create: { icon: FolderPlus, label: "新建子文件夹", onSelect: () => newFolder(f.id) }, ...ai },
+    editing: viewing ? null : { create: { icon: FolderPlus, label: tr("新建子文件夹"), onSelect: () => newFolder(f.id) }, ...ai },
     rest: [
-      ...(shareable(board, f.id) && !user.local ? [{ icon: Users, label: "共享…", onSelect: () => setSharing(true) }] : []),
+      ...(shareable(board, f.id) && !user.local ? [{ icon: Users, label: tr("共享…"), onSelect: () => setSharing(true) }] : []),
       ...(theirs
         ? [copying]
         : viewing
           ? []
           : [
-              { icon: Pencil, label: "重命名", onSelect: rename },
-              { icon: Palette, label: "颜色和图标…", onSelect: () => setStyling(true) },
+              { icon: Pencil, label: tr("重命名"), onSelect: rename },
+              { icon: Palette, label: tr("颜色和图标…"), onSelect: () => setStyling(true) },
               copying,
-              { icon: FolderInput, label: "移动到…", onSelect: () => setMoving(true) },
-              { icon: Trash2, label: "删除文件夹", danger: true, onSelect: remove },
+              { icon: FolderInput, label: tr("移动到…"), onSelect: () => setMoving(true) },
+              { icon: Trash2, label: tr("删除文件夹"), danger: true, onSelect: remove },
             ]),
     ],
     panel: (
@@ -332,8 +333,8 @@ export function FolderMenu({ folder }: { folder: FolderId | null }) {
   const batch = useBatch();
   if (!actions) return null;
   const { editing, rest, panel } = actions;
-  const choose = () => (board.contents(folder).length ? batch.start() : snack("这里没有事项"));
-  const items = [...(editing ? [editing.create, editing.note, { icon: ListChecks, label: "批量操作", onSelect: choose }] : []), ...rest];
+  const choose = () => (board.contents(folder).length ? batch.start() : snack(tr("这里没有事项")));
+  const items = [...(editing ? [editing.create, editing.note, { icon: ListChecks, label: tr("批量操作"), onSelect: choose }] : []), ...rest];
   return (
     <>
       {editing && (
@@ -343,7 +344,7 @@ export function FolderMenu({ folder }: { folder: FolderId | null }) {
           </button>
         </Tip>
       )}
-      {items.length > 0 && <MenuButton label="文件夹操作" items={items} />}
+      {items.length > 0 && <MenuButton label={tr("文件夹操作")} items={items} />}
       {panel}
     </>
   );

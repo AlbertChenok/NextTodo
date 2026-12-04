@@ -12,6 +12,7 @@ import { CardOut } from "./views/Card";
 import { Login, StartFailedPage } from "./views/Login";
 import { Main } from "./views/Main";
 import { PanelLocked, PanelOut } from "./views/Panel";
+import { tr } from "./i18n";
 
 type State =
   | { kind: "loading" }
@@ -29,8 +30,8 @@ const outcome = (opening: Promise<Session | null>): Promise<State> =>
       if (e instanceof local.StartFailed) return { kind: "failed", message: e.message, retry: e.reason !== null, settings: e.reason === "blocked" };
       // The server started, but its data would not open: the page could not reach it, say. Not the
       // sign-in page, where in local mode there is nothing to sign in to.
-      if (local.inLocalMode()) return { kind: "failed", message: forUser("打开本机数据", e), retry: true, settings: false };
-      return { kind: "out", notice: forUser("读取登录信息", e) };
+      if (local.inLocalMode()) return { kind: "failed", message: forUser(tr("打开本机数据"), e), retry: true, settings: false };
+      return { kind: "out", notice: forUser(tr("读取登录信息"), e) };
     },
   );
 

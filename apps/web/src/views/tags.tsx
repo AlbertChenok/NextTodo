@@ -18,6 +18,7 @@ import { Modal } from "../ui/feedback";
 import { composing } from "../ui/keys";
 import { Icon } from "../ui/icons";
 import { tint } from "../ui/tint";
+import { tr } from "../i18n";
 
 /** The colour the user shows each tag in. */
 export function useTagColor(): (name: Tag) => Hex | null {
@@ -111,11 +112,11 @@ export function TagPicker({ tasks, onTag, onClose }: { tasks: Task[]; onTag(name
     else if (named.ok && state(named.value) !== true && onTag(named.value, true)) setQuery("");
   };
   return (
-    <Modal title="标签" onClose={onClose}>
+    <Modal title={tr("标签")} onClose={onClose}>
       <form onSubmit={submit}>
         <label className="search">
           <Icon of={Search} size={18} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索或新建标签" autoComplete="off" enterKeyHint="done" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("搜索或新建标签")} autoComplete="off" enterKeyHint="done" />
         </label>
       </form>
       {(fresh || shown.length > 0) && (
@@ -125,7 +126,7 @@ export function TagPicker({ tasks, onTag, onClose }: { tasks: Task[]; onTag(name
               <div className="row-inner">
                 <Icon of={Plus} />
                 <span className="folder-main">
-                  <span>新建“{typed}”</span>
+                  <span>{tr("新建“{{typed}}”", { typed })}</span>
                   {!named.ok && <span className="folder-sub">{named.error}</span>}
                 </span>
               </div>
@@ -147,7 +148,7 @@ export function TagPicker({ tasks, onTag, onClose }: { tasks: Task[]; onTag(name
           })}
         </div>
       )}
-      {!typed && !all.length && <p className="empty">还没有标签，在上方输入名字新建。</p>}
+      {!typed && !all.length && <p className="empty">{tr("还没有标签，在上方输入名字新建。")}</p>}
     </Modal>
   );
 }

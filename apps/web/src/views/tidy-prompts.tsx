@@ -9,6 +9,7 @@ import { MAX_TIDY_PROMPTS, blank, checkPromptName, checkPromptText } from "../do
 import { usePrefs, useSetPrefs } from "../session";
 import { Modal } from "../ui/feedback";
 import { Icon } from "../ui/icons";
+import { tr } from "../i18n";
 
 /** The user's quick instructions, or until they change them, the one the app comes with. */
 const useTidyPrompts = (): TidyPrompt[] => usePrefs().tidy_prompts ?? builtIn;
@@ -30,7 +31,7 @@ export function TidyPromptChips({ onPick, onEdit }: { onPick(p: TidyPrompt): voi
       ))}
       <button type="button" className="chip" onClick={onEdit}>
         <Icon of={Pencil} size={16} />
-        编辑
+        {tr("编辑")}
       </button>
     </div>
   );
@@ -48,9 +49,9 @@ export function TidyPromptList({ onBack, onClose }: { onBack(): void; onClose():
     // Keeps the list `to` makes of the latest, or says why not: changed since, on another device say,
     // the one opened may have moved or gone.
     const put = (to: (list: TidyPrompt[]) => TidyPrompt[]) => {
-      if (opened && !sameList(opened.list, prompts)) return "快捷指令刚被改过，请返回重新选择";
+      if (opened && !sameList(opened.list, prompts)) return tr("快捷指令刚被改过，请返回重新选择");
       const list = to(prompts);
-      if (list.length > MAX_TIDY_PROMPTS) return `快捷指令最多 ${MAX_TIDY_PROMPTS} 条`;
+      if (list.length > MAX_TIDY_PROMPTS) return tr("快捷指令最多 {{MAX_TIDY_PROMPTS}} 条", { MAX_TIDY_PROMPTS });
       if (setPrefs({ tidy_prompts: list })) setEditing(null);
       return "";
     };
@@ -66,12 +67,12 @@ export function TidyPromptList({ onBack, onClose }: { onBack(): void; onClose():
   }
   return (
     <Modal
-      title="快捷指令"
+      title={tr("快捷指令")}
       onBack={onBack}
       onClose={onClose}
       footer={
         <button className="filled-btn" onClick={onBack}>
-          完成
+          {tr("完成")}
         </button>
       }
     >
@@ -92,7 +93,7 @@ export function TidyPromptList({ onBack, onClose }: { onBack(): void; onClose():
         <button className="row add-row" onClick={() => setEditing("new")}>
           <div className="row-inner">
             <Icon of={Plus} />
-            添加快捷指令
+            {tr("添加快捷指令")}
           </div>
         </button>
       </div>
@@ -128,28 +129,28 @@ function TidyPromptEditor({
   const form = useId();
   return (
     <Modal
-      title={was ? "编辑快捷指令" : "添加快捷指令"}
+      title={was ? tr("编辑快捷指令") : tr("添加快捷指令")}
       onBack={onBack}
       onClose={onClose}
       footer={
         <>
           {was && (
             <button type="button" className="text-btn danger-text" onClick={() => setFailed(onDelete())}>
-              删除
+              {tr("删除")}
             </button>
           )}
           <button type="button" className="text-btn" onClick={onBack}>
-            取消
+            {tr("取消")}
           </button>
           <button className="filled-btn" form={form}>
-            保存
+            {tr("保存")}
           </button>
         </>
       }
     >
       <form id={form} onSubmit={save}>
         <label className={`field${errors.name ? " error" : ""}`}>
-          名字
+          {tr("名字")}
           <input
             value={name}
             aria-invalid={errors.name ? true : undefined}
@@ -162,7 +163,7 @@ function TidyPromptEditor({
           )}
         </label>
         <label className={`field${errors.text ? " error" : ""}`}>
-          内容
+          {tr("内容")}
           <textarea
             className="job-text"
             rows={5}

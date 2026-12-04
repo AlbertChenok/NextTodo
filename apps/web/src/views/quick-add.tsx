@@ -34,6 +34,7 @@ import { ChooseFiles, StagedFiles, useKeepFiles } from "./attachments";
 import { settingsUrl } from "./nav";
 import { FolderPicker } from "./pickers";
 import { useTagCompletion } from "./tags";
+import { tr } from "../i18n";
 
 /** What a quick add sent: its changes, and the task it added or the AI job it asked for. */
 /** What was sent: a task, into a folder, or an AI job. */
@@ -161,7 +162,7 @@ export function QuickAdd({
   /** Whether the files staged can go; one the server turned down has to be taken out first. */
   const canSend = () => {
     const refused = staged.find((f) => f.error);
-    if (refused) snack(`“${refused.name}”上传失败，去掉后再提交`);
+    if (refused) snack(tr("“{{name}}”上传失败，去掉后再提交", { name: refused.name }));
     return !refused;
   };
   // The device remembers the mode last used.
@@ -296,7 +297,7 @@ export function QuickAdd({
 
   const switchMode = async () => {
     if (!ai && !(await aiReady(user.id))) {
-      snack("先选好 AI 整理用的模型");
+      snack(tr("先选好 AI 整理用的模型"));
       return navigate(settingsUrl("ai"));
     }
     await setAiMode(!ai);
@@ -328,7 +329,7 @@ export function QuickAdd({
     edit(prefill);
     stage([]);
     if (folder === undefined) addedTo(board, into);
-    snack("已交给 AI 添加");
+    snack(tr("已交给 AI 添加"));
     onSent?.({ changes: [made.id], job: id });
     return true;
   };
@@ -340,7 +341,7 @@ export function QuickAdd({
     // The tags written in it, unless it would be left without a title.
     const [rest, tags] = takeTags(title);
     const c = checkTitle(rest || title);
-    if (!c.ok) return snack([...title.trim()].length > 200 && canOrganize ? `${c.error}；长段文字可点 ✦ 交给 AI 添加` : c.error);
+    if (!c.ok) return snack([...title.trim()].length > 200 && canOrganize ? tr("{{error}}；长段文字可点 ✦ 交给 AI 添加", { error: c.error }) : c.error);
     if (!canSend()) return;
     const id = uuidv7();
     const op: Op = {
@@ -363,7 +364,7 @@ export function QuickAdd({
     edit(prefill);
     stage([]);
     if (folder === undefined) addedTo(board, into);
-    snack(`已添加“${c.value}”`);
+    snack(tr("已添加“{{value}}”", { value: c.value }));
     onSent?.({ changes, task: id, into });
   };
 
@@ -382,27 +383,27 @@ export function QuickAdd({
     </button>
   );
   const send = (
-    <Tip label={ai ? "交给 AI 添加" : "添加"}>
+    <Tip label={ai ? tr("交给 AI 添加") : tr("添加")}>
       <button type="submit" className="qa-btn icon send" disabled={empty}>
         <Icon of={ArrowUp} size={18} width={2.2} />
       </button>
     </Tip>
   );
   const clip = (
-    <ChooseFiles className="qa-btn icon" label="添加附件" onAdd={(list) => void addFiles(list)}>
+    <ChooseFiles className="qa-btn icon" label={tr("添加附件")} onAdd={(list) => void addFiles(list)}>
       <Icon of={Paperclip} size={16} />
     </ChooseFiles>
   );
   // Not taking the focus from the text: on a phone the keyboard would go down and come up again.
   const spark = canOrganize && (
-    <Tip label="AI 添加">
+    <Tip label={tr("AI 添加")}>
       <button type="button" className={`qa-btn icon${ai ? " on" : ""}`} aria-pressed={ai} onMouseDown={(e) => e.preventDefault()} onClick={() => void switchMode()}>
         <Icon of={Sparkles} size={16} />
       </button>
     </Tip>
   );
   const expand = ai && tall && (
-    <Tip label="展开编辑">
+    <Tip label={tr("展开编辑")}>
       <button type="button" className="qa-btn icon expand" onClick={() => setExpanded(true)}>
         <Icon of={ChevronUp} size={18} />
       </button>
@@ -418,7 +419,7 @@ export function QuickAdd({
         onSubmit={submit}
         onFocus={() => setActive(true)}
       >
-        {dropping && <div className="drop-cover">松开添加附件</div>}
+        {dropping && <div className="drop-cover">{tr("松开添加附件")}</div>}
         <div className="qa-field">
           <StagedFiles files={staged} unseen={hidden} onRemove={unstage} />
           {/* A title pasted on many lines is joined into one. */}
@@ -432,10 +433,10 @@ export function QuickAdd({
               onFocus={() => title === "" && prefill && edit(prefill)}
               onChange={(e) => (edit(ai ? e.target.value : e.target.value.replace(/[\r\n]/g, "")), completion.look())}
               onKeyDown={(e) => completion.key(e) || enter(e)}
-              placeholder={when ? `添加到${/^\d/.test(when) ? " " : ""}${when}` : ai ? "交给 AI 添加事项" : "添加事项"}
+              placeholder={when ? /^\d/.test(when) ? tr("添加到 {{when}}", { when }) : tr("添加到{{when}}", { when }) : ai ? tr("交给 AI 添加事项") : tr("添加事项")}
               autoComplete="off"
               enterKeyHint={ai ? undefined : "done"}
-              aria-label={ai ? "交给 AI 添加的内容" : when ? `新事项标题，截止${when}` : "新事项标题"}
+              aria-label={ai ? tr("交给 AI 添加的内容") : when ? tr("新事项标题，截止{{when}}", { when }) : tr("新事项标题")}
             />,
           )}
         </div>
@@ -536,9 +537,9 @@ function Editor(props: {
           >
             <div className="modal-head">
               <Dialog.Title asChild>
-                <h3>AI 添加</h3>
+                <h3>{tr("AI 添加")}</h3>
               </Dialog.Title>
-              <Tip label="收起">
+              <Tip label={tr("收起")}>
                 <Dialog.Close className="icon-btn">
                   <Icon of={ChevronDown} />
                 </Dialog.Close>
@@ -551,8 +552,8 @@ function Editor(props: {
               onChange={(e) => props.onEdit(e.target.value)}
               onKeyDown={props.onEnter}
               onPaste={props.files.onPaste}
-              placeholder="交给 AI 添加事项"
-              aria-label="交给 AI 添加的内容"
+              placeholder={tr("交给 AI 添加事项")}
+              aria-label={tr("交给 AI 添加的内容")}
             />
             <div className="editor-foot">
               {props.clip}

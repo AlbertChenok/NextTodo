@@ -3,6 +3,7 @@
 
 import { type CSSProperties, type KeyboardEvent, type PointerEvent, useState } from "react";
 import { type Hex, type Hsv, hexOf, hsvOfRgb, parseHex, type Rgb, rgbOf, rgbOfHsv } from "../domain/color";
+import { tr } from "../i18n";
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
@@ -114,8 +115,8 @@ export function ColorPicker({ value, onChange, hueOnly = false }: { value: Hex; 
         <Pad
           className="color-sv"
           style={{ "--hue": h, "--thumb": value }}
-          label="饱和度和亮度"
-          text={`饱和度 ${Math.round(s * 100)}%，亮度 ${Math.round(v * 100)}%`}
+          label={tr("饱和度和亮度")}
+          text={tr("饱和度 {{v1}}%，亮度 {{v2}}%", { v1: Math.round(s * 100), v2: Math.round(v * 100) })}
           now={Math.round(s * 100)}
           max={100}
           at={[s, 1 - v]}
@@ -125,8 +126,8 @@ export function ColorPicker({ value, onChange, hueOnly = false }: { value: Hex; 
       <Pad
         className="color-hue"
         style={{ "--thumb": `hsl(${h} 100% 50%)` }}
-        label="色相"
-        text={`色相 ${Math.round(h)}°`}
+        label={tr("色相")}
+        text={tr("色相 {{v1}}°", { v1: Math.round(h) })}
         now={Math.round(h)}
         max={360}
         at={[h / 360, 0.5]}
@@ -138,7 +139,7 @@ export function ColorPicker({ value, onChange, hueOnly = false }: { value: Hex; 
         <label>
           #
           <input
-            aria-label="十六进制"
+            aria-label={tr("十六进制")}
             autoComplete="off"
             spellCheck={false}
             value={shown("hex", value.slice(1))}

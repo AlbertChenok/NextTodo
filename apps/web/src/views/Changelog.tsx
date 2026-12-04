@@ -4,6 +4,7 @@
 import { useContext, useEffect, useState } from "react";
 import { type Release, RELEASES, byKind, seeVersion, unseen } from "../changelog";
 import { Modal, RootContext } from "../ui/feedback";
+import { tr } from "../i18n";
 
 /** The most releases told of after an update, before the earlier ones are asked for. */
 const MOST = 10;
@@ -39,24 +40,24 @@ export function WhatsNew({ outside }: { outside: boolean }) {
   const listed = earlier ? releases : releases.slice(0, MOST);
   return (
     <Modal
-      title={`已更新到 ${import.meta.env.WEB_VERSION}`}
+      title={tr("已更新到 {{WEB_VERSION}}", { WEB_VERSION: import.meta.env.WEB_VERSION })}
       onClose={close}
       wide
       footer={
         <button className="filled-btn" onClick={close}>
-          知道了
+          {tr("知道了")}
         </button>
       }
     >
       <p className="release-since">
-        自 {since} 以来的更新
-        {releases.length > 1 && ` · ${releases.length} 个版本`}
-        {listed.length < releases.length && `，列出最新 ${MOST} 个`}
+        {tr("自 {{since}} 以来的更新", { since })}
+        {releases.length > 1 && tr(" · {{count}} 个版本", { count: releases.length })}
+        {listed.length < releases.length && tr("，列出最新 {{MOST}} 个", { MOST })}
       </p>
       <Changes releases={listed} tagged={releases.length > 1} />
       {listed.length < releases.length && (
         <button className="text-btn earlier" onClick={() => setEarlier(true)}>
-          还有 {releases.length - MOST} 个更早的版本
+          {tr("还有 {{count}} 个更早的版本", { count: releases.length - MOST })}
         </button>
       )}
     </Modal>
@@ -66,7 +67,7 @@ export function WhatsNew({ outside }: { outside: boolean }) {
 /** All the releases' notes, the latest first. */
 export function Changelog({ onClose }: { onClose(): void }) {
   return (
-    <Modal title="更新日志" onClose={onClose} wide>
+    <Modal title={tr("更新日志")} onClose={onClose} wide>
       {RELEASES.map((r) => (
         <section key={r.version} className="release">
           <h4>

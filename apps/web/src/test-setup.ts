@@ -14,3 +14,7 @@ class MemoryStorage {
 }
 
 vi.stubGlobal("localStorage", new MemoryStorage());
+
+// In Chinese, which the code is written in, unless a test sets another before it loads the app's modules:
+// a test that clears the storage falls back to the system's language.
+Object.defineProperty(navigator, "languages", { value: ["zh-CN"] });

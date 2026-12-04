@@ -8,7 +8,7 @@ import { useContext, useEffect, useState } from "react";
 import { app } from "../api/http";
 import { desktopWidget, widgetPageKey } from "../desktop";
 import { type Hex, parseHex, roles } from "../domain/color";
-import { dueKind, dueLabel } from "../domain/dates";
+import { dueKind, dueLabel, upperFirst } from "../domain/dates";
 import { type WidgetLook, type WidgetTextSize, type WidgetWeek, nativePalettes, widgetColors } from "../domain/widget-look";
 import { NextTodo } from "../mobile";
 import { nextFilter, readyIn } from "../next-filter";
@@ -26,13 +26,14 @@ import { setZoom, useZoom } from "../zoom";
 import { useTimeGridOn } from "./calendar";
 import { useTaskColor } from "./folder-look";
 import { PAGES, PanelPageIcon, PanelPageName } from "./Panel";
+import { tr } from "../i18n";
 
 const SCALES: Record<WidgetTextSize, number> = { small: 0.88, standard: 1, large: 1.15 };
 
 const SIZES: [WidgetTextSize, string][] = [
-  ["small", "小"],
-  ["standard", "标准"],
-  ["large", "大"],
+  ["small", tr("小")],
+  ["standard", tr("标准")],
+  ["large", tr("大")],
 ];
 
 type Choice = "system" | "auto" | "white" | "black" | "own";
@@ -59,7 +60,7 @@ function DesktopWidget() {
         const widgets = await desktopWidget.list();
         if (active) setWidgets(widgets);
       } catch (e) {
-        if (active) snack(forUser("读取桌面小组件的设置", e));
+        if (active) snack(forUser(tr("读取桌面小组件的设置"), e));
       }
     };
     const listening = desktopWidget.onChange(() => void refresh()).then(
@@ -68,7 +69,7 @@ function DesktopWidget() {
         return unlisten;
       },
       (e: unknown) => {
-        if (active) snack(forUser("监听桌面小组件的变动", e));
+        if (active) snack(forUser(tr("监听桌面小组件的变动"), e));
       },
     );
     return () => {
@@ -80,10 +81,10 @@ function DesktopWidget() {
   const grid = useTimeGridOn();
   const [menu, setMenu] = useState(false);
   const tap = useTapOpens(() => setMenu(true));
-  const add = (page: string) => void desktopWidget.add(page).catch((e: unknown) => snack(forUser("添加桌面小组件", e)));
+  const add = (page: string) => void desktopWidget.add(page).catch((e: unknown) => snack(forUser(tr("添加桌面小组件"), e)));
   return (
     <>
-      <h2 className="group-title">桌面上的小组件</h2>
+      <h2 className="group-title">{tr("桌面上的小组件")}</h2>
       <div className="group settings widget-list">
         {widgets?.labels.map((label) => (
           <DesktopWidgetRow key={label} label={label} />
@@ -92,7 +93,7 @@ function DesktopWidget() {
           <DropdownMenu.Trigger className="row" disabled={!widgets || widgets.full} {...tap.trigger}>
             <span className="row-inner">
               <Icon of={Plus} size={18} />
-              <span className="row-name">添加小组件</span>
+              <span className="row-name">{tr("添加小组件")}</span>
             </span>
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal container={root}>
@@ -109,7 +110,7 @@ function DesktopWidget() {
       </div>
       <Preview look={look} dark={useDark()} size={size} head={{ title: true, refresh: false, add: false }} />
       <Colors look={look} change={(to) => setDesktopLook({ ...look, ...to })} />
-      <TextSize value={size} onChange={(z) => void setZoom("widget", z).catch((e: unknown) => snack(forUser("设置文字大小", e)))} />
+      <TextSize value={size} onChange={(z) => void setZoom("widget", z).catch((e: unknown) => snack(forUser(tr("设置文字大小"), e)))} />
     </>
   );
 }
@@ -117,7 +118,7 @@ function DesktopWidget() {
 function DesktopWidgetRow({ label }: { label: string }) {
   const [path] = useKept(widgetPageKey(label));
   const { snack } = useFeedback();
-  const remove = () => void desktopWidget.remove(label).catch((e: unknown) => snack(forUser("移除桌面小组件", e)));
+  const remove = () => void desktopWidget.remove(label).catch((e: unknown) => snack(forUser(tr("移除桌面小组件"), e)));
   return (
     <div className="row">
       <div className="row-inner">
@@ -126,7 +127,7 @@ function DesktopWidgetRow({ label }: { label: string }) {
           <PanelPageName path={path ?? "/"} />
         </span>
         <span className="row-value">
-          <Tip label="移除小组件">
+          <Tip label={tr("移除小组件")}>
             <button type="button" className="icon-btn sm" onClick={remove}>
               <Icon of={X} size={18} />
             </button>
@@ -148,7 +149,7 @@ function AndroidWidgets() {
   const dark = useMedia("(prefers-color-scheme: dark)");
   const weekStart = useWeekStart();
   useEffect(() => {
-    if (!chosen) NextTodo.widgetLook().then(setLook, (e: unknown) => snack(forUser("读取小组件的外观", e)));
+    if (!chosen) NextTodo.widgetLook().then(setLook, (e: unknown) => snack(forUser(tr("读取小组件的外观"), e)));
   }, [snack]);
   if (!look) return null;
   // The preview at once, the widgets a moment after the last change: dragging redraws them once.
@@ -162,7 +163,7 @@ function AndroidWidgets() {
         void NextTodo.setWidgetLook(next).catch((e: unknown) => {
           // Opened again, the page shows what the widgets have.
           if (chosen === next) chosen = null;
-          snack(forUser("设置小组件的外观", e));
+          snack(forUser(tr("设置小组件的外观"), e));
         }),
       300,
     );
@@ -171,20 +172,20 @@ function AndroidWidgets() {
     <>
       <Preview look={look} dark={dark} size={look.size} head={look} />
       <Colors look={look} change={change} />
-      <h2 className="group-title">标题栏</h2>
+      <h2 className="group-title">{tr("标题栏")}</h2>
       <div className="group settings">
-        <Switch label="标题" sub="点按打开 App" on={look.title} onChange={(title) => change({ title })} />
-        <Switch label="刷新按钮" sub="关闭后仍会定时自动刷新" on={look.refresh} onChange={(refresh) => change({ refresh })} />
-        <Switch label="添加按钮" sub="“日程”没有添加按钮" on={look.add} onChange={(add) => change({ add })} />
+        <Switch label={tr("标题")} sub={tr("点按打开 App")} on={look.title} onChange={(title) => change({ title })} />
+        <Switch label={tr("刷新按钮")} sub={tr("关闭后仍会定时自动刷新")} on={look.refresh} onChange={(refresh) => change({ refresh })} />
+        <Switch label={tr("添加按钮")} sub={tr("“日程”没有添加按钮")} on={look.add} onChange={(add) => change({ add })} />
       </div>
       <TextSize value={look.size} onChange={(size) => change({ size })} />
-      <h2 className="group-title">“一周”的日子</h2>
+      <h2 className="group-title">{tr("“一周”的日子")}</h2>
       <div style={{ margin: "0 16px 16px" }}>
         <Seg<WidgetWeek>
-          label="“一周”的日子"
+          label={tr("“一周”的日子")}
           items={[
-            ["today", "从今天起 7 天"],
-            ["week", weekStart === "sunday" ? "本周日到周六" : "本周一到周日"],
+            ["today", tr("从今天起 7 天")],
+            ["week", weekStart === "sunday" ? tr("本周日到周六") : tr("本周一到周日")],
           ]}
           value={look.week}
           onChange={(week) => change({ week })}
@@ -203,8 +204,8 @@ function Colors({ look, change }: { look: DesktopLook; change(to: Partial<Deskto
       <>
         <div style={{ margin: "0 16px" }}>
           <Seg<Choice>
-            label={key === "background" ? "背景颜色" : "文字颜色"}
-            items={[first, ["white", "白色"], ["black", "黑色"], ["own", "自定义"]]}
+            label={key === "background" ? tr("背景颜色") : tr("文字颜色")}
+            items={[first, ["white", tr("白色")], ["black", tr("黑色")], ["own", tr("自定义")]]}
             value={choice(value)}
             onChange={(c) => change({ [key]: c === "own" ? OWN : c })}
           />
@@ -219,12 +220,12 @@ function Colors({ look, change }: { look: DesktopLook; change(to: Partial<Deskto
   };
   return (
     <>
-      <h2 className="group-title">背景颜色</h2>
-      {colors("background", ["system", app === "desktop" ? "跟随主题" : "跟随系统"])}
+      <h2 className="group-title">{tr("背景颜色")}</h2>
+      {colors("background", ["system", app === "desktop" ? tr("跟随主题") : tr("跟随系统")])}
       <div className="group settings">
         <label className="row">
           <div className="row-inner">
-            <span className="row-name">不透明度</span>
+            <span className="row-name">{tr("不透明度")}</span>
             <input
               className="range"
               type="range"
@@ -239,8 +240,8 @@ function Colors({ look, change }: { look: DesktopLook; change(to: Partial<Deskto
           </div>
         </label>
       </div>
-      <h2 className="group-title">文字颜色</h2>
-      {colors("text", ["auto", "自动"])}
+      <h2 className="group-title">{tr("文字颜色")}</h2>
+      {colors("text", ["auto", tr("自动")])}
     </>
   );
 }
@@ -248,9 +249,9 @@ function Colors({ look, change }: { look: DesktopLook; change(to: Partial<Deskto
 function TextSize({ value, onChange }: { value: WidgetTextSize; onChange(size: WidgetTextSize): void }) {
   return (
     <>
-      <h2 className="group-title">文字大小</h2>
+      <h2 className="group-title">{tr("文字大小")}</h2>
       <div style={{ margin: "0 16px 16px" }}>
-        <Seg<WidgetTextSize> label="文字大小" items={SIZES} value={value} onChange={onChange} />
+        <Seg<WidgetTextSize> label={tr("文字大小")} items={SIZES} value={value} onChange={onChange} />
       </div>
     </>
   );
@@ -278,7 +279,7 @@ function Preview({
   const now = new Date();
   const headed = head.title || head.refresh || head.add;
   return (
-    <div className="widget-stage" aria-label="小组件预览" role="img">
+    <div className="widget-stage" aria-label={tr("小组件预览")} role="img">
       <div className="widget-wall">
         <div
           className="widget-card"
@@ -293,7 +294,7 @@ function Preview({
         >
           {headed && (
             <div className={`widget-head${head.title ? "" : " low"}`}>
-              <b>{head.title && "接下来"}</b>
+              <b>{head.title && tr("接下来")}</b>
               <span className="widget-buttons" style={{ color: c.secondary }}>
                 {head.refresh && <Icon of={RefreshCw} size={18} />}
                 {head.add && <Icon of={Plus} size={20} />}
@@ -313,13 +314,13 @@ function Preview({
                   <span className="widget-title">{t.title}</span>
                   {due && (
                     <span className="widget-meta" style={{ color: kind === "overdue" ? c.overdue : kind === "today" ? c.today : c.secondary }}>
-                      {t.due ? "" : "后续 "}
-                      {dueLabel(due, now, countdown)}
+                      {t.due ? "" : tr("后续 ")}
+                      {upperFirst(dueLabel(due, now, countdown))}
                     </span>
                   )}
                   {t.due && by && (
                     <span className="widget-meta" style={{ color: c.today, fontWeight: 500 }}>
-                      晚于后续
+                      {tr("晚于后续")}
                     </span>
                   )}
                 </div>
@@ -327,7 +328,7 @@ function Preview({
             })
           ) : (
             <div className="widget-note" style={{ color: c.secondary }}>
-              暂无可做的事项
+              {tr("暂无可做的事项")}
             </div>
           )}
         </div>

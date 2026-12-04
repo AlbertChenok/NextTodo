@@ -10,6 +10,7 @@ import type { Tag } from "./api/types/Tag";
 import type { Task } from "./api/types/Task";
 import type { Board } from "./domain/board";
 import { keep, onKept } from "./kept";
+import { tr } from "./i18n";
 
 export interface NextFilter {
   /** `[null]`, the root, for all of them. */
@@ -90,5 +91,5 @@ export function filterName(board: Board, filter: NextFilter, saved: readonly Fil
   const named = saved.find((f) => sameFilter(savedFilter(board, f), filter));
   if (named) return named.name;
   const parts = filterParts(board, filter);
-  return parts.length > 2 ? `${parts.length} 项筛选` : parts.join("、");
+  return parts.length > 2 ? tr("{{count}} 项筛选", { count: parts.length }) : parts.join(tr("、"));
 }

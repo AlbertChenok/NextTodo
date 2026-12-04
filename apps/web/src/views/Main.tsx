@@ -29,6 +29,7 @@ import { Panel } from "./Panel";
 import { Phone } from "./Phone";
 import { settingsUrl, useSelection } from "./nav";
 import { Tidied } from "./suggestions";
+import { tr } from "../i18n";
 
 export function Main({ session, onSignedOut }: { session: Session; onSignedOut(notice?: string): void }) {
   const wide = useWide();
@@ -74,7 +75,7 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
 }
 
 /** Who the server's changes for AI jobs are by (`crates/server/src/ai/mod.rs`). */
-const AI_ACTOR = "AI 整理";
+const AI_ACTOR = tr("AI 整理");
 
 /** How long ago an agent's change may be to still be announced when it arrives. */
 const RECENT_MS = 2 * 60_000;
@@ -89,11 +90,11 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   const [, navigate] = useLocation();
   useEffect(() => {
     session.listen({
-      signedOut: () => onSignedOut("登录已失效，请重新登录"),
-      rejected: (_, e) => snack(`保存失败：${e.message}`),
-      unsaved: () => snack("无法保存到本机，关闭页面前请保持联网"),
+      signedOut: () => onSignedOut(tr("登录已失效，请重新登录")),
+      rejected: (_, e) => snack(tr("保存失败：{{message}}", { message: e.message })),
+      unsaved: () => snack(tr("无法保存到本机，关闭页面前请保持联网")),
       told: (text) => snack(text),
-      appFailed: (e) => snack(forUser(app === "android" ? "更新提醒和小组件" : "更新提醒", e)),
+      appFailed: (e) => snack(forUser(app === "android" ? tr("更新提醒和小组件") : tr("更新提醒"), e)),
       arrived(entries) {
         const board = session.store.getView().board;
         // Not a job starting or failing: its row shows that; nor settings, which show as they are.
@@ -102,10 +103,10 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
         for (const e of entries.filter((e) => e.created_at > Date.now() - RECENT_MS).reverse()) {
           if (e.user === board.me) {
             if (e.actor === null || !told(e)) continue;
-            return snack({ text: describe(e, board), action: "撤销", onAction: () => undo(e.id), ms: 8000 });
+            return snack({ text: describe(e, board), action: tr("撤销"), onAction: () => undo(e.id), ms: 8000 });
           }
           const notice = concerning(e, board);
-          if (notice) return snack({ text: notice.text, action: "查看", onAction: () => (notice.open ? select(notice.open) : navigate("/")), ms: 8000 });
+          if (notice) return snack({ text: notice.text, action: tr("查看"), onAction: () => (notice.open ? select(notice.open) : navigate("/")), ms: 8000 });
         }
       },
     });
@@ -124,7 +125,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
 function LocalRunner() {
   const session = useSession();
   const { snack } = useFeedback();
-  useLocalRunner(session.store, session.user.id, (_, e) => snack(forUser("开始 AI 整理", e)));
+  useLocalRunner(session.store, session.user.id, (_, e) => snack(forUser(tr("开始 AI 整理"), e)));
   return null;
 }
 
@@ -146,9 +147,9 @@ function Updates() {
     };
   }, [local]);
   useEffect(() => {
-    if (pending?.kind === "apk") snack({ text: `NextTodo ${pending.version} 可以安装`, action: "安装", onAction: () => void install(pending.url, snack), ms: 8000 });
-    if (pending?.kind === "restart") snack({ text: "新版本已准备好，重启后生效", action: "重启", onAction: () => void restart(snack), ms: 8000 });
-    if (pending?.kind === "sidestore") snack({ text: `NextTodo ${pending.version} 已发布，在 SideStore 里更新`, ms: 8000 });
+    if (pending?.kind === "apk") snack({ text: tr("NextTodo {{version}} 可以安装", { version: pending.version }), action: tr("安装"), onAction: () => void install(pending.url, snack), ms: 8000 });
+    if (pending?.kind === "restart") snack({ text: tr("新版本已准备好，重启后生效"), action: tr("重启"), onAction: () => void restart(snack), ms: 8000 });
+    if (pending?.kind === "sidestore") snack({ text: tr("NextTodo {{version}} 已发布，在 SideStore 里更新", { version: pending.version }), ms: 8000 });
   }, [pending, snack]);
   return null;
 }
@@ -182,11 +183,11 @@ function ServerVersions({ admin }: { admin: boolean }) {
     const tell = (key: string, version: string, text: string) => {
       if (localStorage.getItem(key + versions.of) === version) return;
       localStorage.setItem(key + versions.of, version);
-      snack(admin ? { text, action: "查看", onAction: () => navigate(settingsUrl("server")), ms: 8000 } : { text, ms: 8000 });
+      snack(admin ? { text, action: tr("查看"), onAction: () => navigate(settingsUrl("server")), ms: 8000 } : { text, ms: 8000 });
     };
     const latest = versions.latest;
-    if (admin && latest && newer(latest, versions.server)) tell(SERVER_TOLD, latest, `服务器可升级到 ${latest}`);
-    if (!admin && newer(import.meta.env.WEB_VERSION, versions.server)) tell(OLDER_TOLD, versions.server, "服务器的版本比 App 旧，部分改动可能无法保存，请联系管理员升级服务器");
+    if (admin && latest && newer(latest, versions.server)) tell(SERVER_TOLD, latest, tr("服务器可升级到 {{latest}}", { latest }));
+    if (!admin && newer(import.meta.env.WEB_VERSION, versions.server)) tell(OLDER_TOLD, versions.server, tr("服务器的版本比 App 旧，部分改动可能无法保存，请联系管理员升级服务器"));
   }, [versions, admin, snack, navigate]);
   return null;
 }
@@ -195,13 +196,13 @@ function ServerVersions({ admin }: { admin: boolean }) {
  * assigning them a task, or completing tasks that leave some of the user's ready; and the task to
  * open, when it is one. */
 function concerning(entry: LogEntry, board: Board): { text: string; open: TaskId | null } | null {
-  const who = entry.actor ? `${board.name(entry.user)} 的 ${entry.actor}` : board.name(entry.user);
+  const who = entry.actor ? tr("{{v1}} 的 {{actor}}", { v1: board.name(entry.user), actor: entry.actor }) : board.name(entry.user);
   const changed = entry.effects.flatMap((x) => (x.kind === "task" && x.after ? [{ before: x.before, after: x.after }] : []));
-  /** `“装灯具”`, or ` 3 项`. */
-  const which = (tasks: Task[]) => (tasks.length > 1 ? ` ${tasks.length} 项` : `“${tasks[0].title}”`);
+  /** `“装灯具”`, or ` 3 项`; in English, after a space either way. */
+  const which = (tasks: Task[]) => (tasks.length > 1 ? tr(" {{count}} 项", { count: tasks.length }) : tr("“{{title}}”", { title: tasks[0].title }));
   const open = (tasks: Task[]) => (tasks.length > 1 ? null : tasks[0].id);
   const assigned = changed.filter(({ before, after }) => after.assignees.includes(board.me) && !before?.assignees.includes(board.me)).map((c) => c.after);
-  if (assigned.length) return { text: `${who} 将${which(assigned)}指派给我`, open: open(assigned) };
+  if (assigned.length) return { text: tr("{{who}} 将{{tasks}}指派给我", { who, tasks: which(assigned) }), open: open(assigned) };
   // Done, or a repeating task done this time, and so no longer holding up what follows.
   const done = changed
     .filter(({ before, after }) => before && board.holdsUp(before) && !board.holdsUp(after) && (after.done_at !== null || after.completions?.count !== before.completions?.count))
@@ -213,8 +214,10 @@ function concerning(entry: LogEntry, board: Board): { text: string; open: TaskId
       .map((t) => [t.id, t]),
   );
   const unlocked = [...ready.values()];
-  const did = done.every((t) => t.dropped) ? "放弃" : "完成";
-  return unlocked.length ? { text: `${who} ${did}了${which(done)}，解锁了${which(unlocked)}`, open: open(unlocked) } : null;
+  if (!unlocked.length) return null;
+  const said = { who, tasks: which(done), unlocked: which(unlocked) };
+  const text = done.every((t) => t.dropped) ? tr("{{who}} 放弃了{{tasks}}，解锁了{{unlocked}}", said) : tr("{{who}} 完成了{{tasks}}，解锁了{{unlocked}}", said);
+  return { text, open: open(unlocked) };
 }
 
 /** `Claude Code 在“求职”中添加了 4 项` */
@@ -225,18 +228,18 @@ function describe(entry: LogEntry, board: Board): string {
     // One with a start to come stays out of 接下来 and looks never added: say when it shows.
     const later = created.filter((t) => board.notStarted(t));
     const [t] = later;
-    if (created.length === 1 && t) return `AI 整理完成，添加了“${t.title}”，${startLabel(t.start!, t.start_time, new Date())}`;
-    return `AI 整理完成，添加了 ${created.length} 项${later.length ? `，其中 ${later.length} 项未到开始时间` : ""}`;
+    if (created.length === 1 && t) return tr("AI 整理完成，添加了“{{title}}”，{{v1}}", { title: t.title, v1: startLabel(t.start!, t.start_time, new Date()) });
+    return tr("AI 整理完成，添加了 {{count}} 项{{v1}}", { count: created.length, v1: later.length ? tr("，其中 {{count}} 项未到开始时间", { count: later.length }) : "" });
   }
   if (created.length && created.length === tasks.length) {
     const folders = new Set(created.map((t) => t.folder_id));
     const [only] = folders;
-    const where = folders.size > 1 ? "" : `在“${only ? (board.folder(only)?.name ?? "文件夹") : board.folderName(null)}”中`;
-    return `${entry.actor} ${where}添加了 ${created.length} 项`;
+    const where = folders.size > 1 ? "" : tr("在“{{v1}}”中", { v1: only ? (board.folder(only)?.name ?? tr("文件夹", { context: "single" })) : board.folderName(null) });
+    return tr("{{actor}} {{where}}添加了 {{count}} 项", { actor: entry.actor, where, count: created.length });
   }
   const ended = tasks.filter((e) => e.before && e.after && e.before.done_at === null && e.after.done_at !== null);
   const [dropped, done] = [ended.filter((e) => e.after!.dropped), ended.filter((e) => !e.after!.dropped)];
-  if (done.length && done.length === tasks.length) return `${entry.actor} 完成了 ${done.length} 项`;
-  if (dropped.length && dropped.length === tasks.length) return `${entry.actor} 放弃了 ${dropped.length} 项`;
-  return `${entry.actor} 进行了 ${entry.effects.length} 处改动`;
+  if (done.length && done.length === tasks.length) return tr("{{actor}} 完成了 {{count}} 项", { actor: entry.actor, count: done.length });
+  if (dropped.length && dropped.length === tasks.length) return tr("{{actor}} 放弃了 {{count}} 项", { actor: entry.actor, count: dropped.length });
+  return tr("{{actor}} 进行了 {{count}} 处改动", { actor: entry.actor, count: entry.effects.length });
 }

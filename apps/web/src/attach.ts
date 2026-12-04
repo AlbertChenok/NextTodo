@@ -8,6 +8,7 @@ import type { Op } from "./api/types/Op";
 import type { ServerSettings } from "./api/types/ServerSettings";
 import type { TaskId } from "./api/types/TaskId";
 import type { Staged } from "./sync/drafts";
+import { UserError, tr } from "./i18n";
 
 /** What is shown as a picture, as a thumbnail and in the viewer; anything else, SVG too, is a file. */
 export const PICTURES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"]);
@@ -112,7 +113,7 @@ export interface Planned {
   shrink: boolean;
 }
 
-export const tooLarge = (name: string) => `“${name}”超过 20 MB，不能添加`;
+export const tooLarge = (name: string) => tr("“{{name}}”超过 20 MB，不能添加", { name });
 
 /** How large a file may be added: `max` bytes, but for a photo of type `shrunk`, which is made smaller
  * first and may come under it then. */
@@ -127,7 +128,7 @@ export function plan(files: File[], taken: string[], refuse: (text: string) => v
     const type = mediaType(file.type);
     const name = nameFor(file.name, type, [...taken, ...planned.map((p) => p.name)]);
     const shrink = type === shrunk;
-    if (!file.size) refuse(`“${name}”是空文件，不能添加`);
+    if (!file.size) refuse(tr("“{{name}}”是空文件，不能添加", { name }));
     else if (file.size > max && !shrink) refuse(tooLarge(name));
     else planned.push({ id: uuidv7(), name, type, file, shrink });
   }
@@ -138,7 +139,7 @@ export function plan(files: File[], taken: string[], refuse: (text: string) => v
  * is still too large. */
 export async function bytesOf(p: Planned): Promise<Blob> {
   const blob = p.shrink ? await shrink(p.file) : p.file;
-  if (blob.size > MAX_FILE_SIZE) throw new Error(tooLarge(p.name));
+  if (blob.size > MAX_FILE_SIZE) throw new UserError(tooLarge(p.name));
   return blob;
 }
 
@@ -157,10 +158,10 @@ export function unseen(files: Staged[], vision: boolean): Map<string, string> {
   // In the order the server takes them: by id, which is when each was added.
   for (const f of [...files].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     if (!isPicture(f.type)) continue;
-    if (!vision) why.set(f.id, "未打开“识别图片”");
-    else if (!SENT_PICTURES.has(f.type)) why.set(f.id, "仅支持 PNG、JPEG、WebP 和 GIF 图片");
-    else if (f.size > MAX_SENT_SIZE) why.set(f.id, "图片超过 5 MB");
-    else if (sent === MAX_SENT) why.set(f.id, "一次最多发 10 张图片");
+    if (!vision) why.set(f.id, tr("未打开“识别图片”"));
+    else if (!SENT_PICTURES.has(f.type)) why.set(f.id, tr("仅支持 PNG、JPEG、WebP 和 GIF 图片"));
+    else if (f.size > MAX_SENT_SIZE) why.set(f.id, tr("图片超过 5 MB"));
+    else if (sent === MAX_SENT) why.set(f.id, tr("一次最多发 10 张图片"));
     else sent++;
   }
   return why;

@@ -12,7 +12,7 @@ import type { TaskId } from "../api/types/TaskId";
 import type { TaskFields } from "../domain/apply";
 import type { Board } from "../domain/board";
 import { completionDateOps, completionTimeOps, lateness } from "../domain/calendar";
-import { day, dueAfterLabel, dueIn, formatDay, formatDue, formatMoment, isoDate, isoTime, remindersLabel, startBeforeLabel, startLabel, took } from "../domain/dates";
+import { day, dueAfterLabel, dueIn, formatDay, formatDue, formatEnded, formatMoment, isoDate, isoTime, remindersLabel, startBeforeLabel, startLabel, took, upperFirst } from "../domain/dates";
 import { reminderLabels } from "../domain/reminders";
 import { daysBefore, doneToday, repeatText, skippable, usual } from "../domain/repeat";
 import { draggingFiles, filesIn, reference } from "../attach";
@@ -36,16 +36,26 @@ import { AssigneePicker, Avatars, namesOf } from "./share";
 import { TagChips, TagPicker } from "./tags";
 import { startTipSeen } from "./start-tip";
 import { source, Title, DescriptionSection, DescriptionView } from "./detail-text";
+import { tr } from "../i18n";
 
-const STATUS = { ready: "可做", waiting: "等待中", done: "已完成", dropped: "已放弃" };
+const STATUS = { ready: tr("可做"), waiting: tr("等待中"), done: tr("已完成"), dropped: tr("已放弃") };
 
 type Panel = "folder" | "tags" | "assignees" | "start" | "due" | "pred" | "succ" | "completions" | "doneAt" | null;
 
 /** Who made a change, followed by a space before the Chinese. */
-const who = (board: Board, user: string, via: string | null) => {
-  const s = source(board, user, via);
-  return s ? `${s} ` : "";
-};
+/** `创建于 11月2日 10:29`, `Bob 创建于 …`: when, and by whom when not the user themselves. */
+function made(board: Board, user: string, via: string | null, at: number, now: Date) {
+  const who = source(board, user, via);
+  const when = formatMoment(at, now);
+  return who ? tr("{{who}} 创建于 {{when}}", { who, when }) : tr("创建于 {{when}}", { when });
+}
+
+/** `，修改于 …`, `，Bob 修改于 …`. */
+function edited(board: Board, user: string, via: string | null, at: number, now: Date) {
+  const who = source(board, user, via);
+  const when = formatMoment(at, now);
+  return who ? tr("，{{who}} 修改于 {{when}}", { who, when }) : tr("，修改于 {{when}}", { when });
+}
 
 /** `closing`: the desktop pane is sliding away with this task still in it. Its panels close at once,
  * so their focus trap does not hold on to focus that has moved on, such as to a quick add. */
@@ -76,7 +86,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
       if (!c.ok) return snack(c.error);
       if (!update({ description: c.value })) return;
     }
-    snack("已在描述中引用");
+    snack(tr("已在描述中引用"));
   };
   const addFiles = useAddFiles();
   const add = (files: File[]) => addFiles(id, files);
@@ -86,7 +96,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   if ((closing || viewing) && panel) setPanel(null);
   const attachments = useAttachments(id, refer, add, !viewing);
   const dropping = useFileDrop(id, viewing ? null : add);
-  if (!t) return <div className="detail-empty">该事项已删除</div>;
+  if (!t) return <div className="detail-empty">{tr("该事项已删除")}</div>;
   const status = board.status(t);
   const shared = board.sharedRoot(t.folder_id);
   const countdown = t.due && t.done_at === null ? dueIn(t.due, now) : null;
@@ -101,12 +111,12 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
   const lastDone = takesBack ? found : undefined;
   const undoLastDone = (m: MutationId) => {
     const r = commit([{ op: "undo", mutation: m }]);
-    if (r) snack({ text: "已撤销上一次完成", action: "撤销", onAction: () => undo(r.id) });
+    if (r) snack({ text: tr("已撤销上一次完成"), action: tr("撤销"), onAction: () => undo(r.id) });
   };
 
   return (
     <div className="detail" {...dropping.handlers}>
-      {dropping.on && <div className="drop-cover">松开添加附件</div>}
+      {dropping.on && <div className="drop-cover">{tr("松开添加附件")}</div>}
       <div className="d-head" data-drag>
         <Check status={status} color={color(t)} large pop={pop === t.id} onToggle={viewing ? undefined : () => actions.toggle(t)} />
         <div className="d-title-wrap">
@@ -114,13 +124,13 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           <div className="d-status">
             <span className={`pill ${status}`}>{STATUS[status]}</span>
             {/* What it waits for. */}
-            {status === "waiting" && board.waitingOn(t) > 0 && <span>还有 {board.waitingOn(t)} 项前置未完成</span>}
-            {status === "waiting" && board.notStarted(t) && <span>{startLabel(t.start!, t.start_time, now)}</span>}
+            {status === "waiting" && board.waitingOn(t) > 0 && <span>{tr("还有 {{count}} 项前置未完成", { count: board.waitingOn(t) })}</span>}
+            {status === "waiting" && board.notStarted(t) && <span>{upperFirst(startLabel(t.start!, t.start_time, now))}</span>}
             {t.number > 0 && <span className="tabular-nums">{board.label(t)}</span>}
           </div>
         </div>
         {onClose && (
-          <Tip label="关闭">
+          <Tip label={tr("关闭")}>
             <button className="icon-btn" onClick={onClose}>
               <Icon of={X} />
             </button>
@@ -131,7 +141,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
       <div className="group">
         <Prop
           icon={FolderIcon}
-          label="文件夹"
+          label={tr("文件夹", { context: "single" })}
           value={
             <>
               {t.folder_id && styled(board, t.folder_id) && <FolderGlyph board={board} id={t.folder_id} size={14} />}
@@ -142,7 +152,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           side={
             // On a phone, not while the folder is the page under the details.
             (wide || location !== folderUrl(t.folder_id)) && (
-              <Tip label="在文件夹中显示">
+              <Tip label={tr("在文件夹中显示")}>
                 <button className="prop-side" onClick={() => actions.reveal(t)}>
                   <Icon of={ArrowUpRight} size={18} />
                 </button>
@@ -152,15 +162,15 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
         />
         <Prop
           icon={TagIcon}
-          label="标签"
-          value={t.tags?.length ? <TagChips tags={t.tags} /> : viewing ? "无" : "添加标签"}
+          label={tr("标签")}
+          value={t.tags?.length ? <TagChips tags={t.tags} /> : viewing ? tr("无") : tr("添加标签")}
           cls={t.tags?.length ? "tag-chips" : "muted"}
           onClick={viewing ? undefined : () => setPanel("tags")}
         />
         {shared && (
           <Prop
             icon={Users}
-            label="负责人"
+            label={tr("负责人")}
             value={
               t.assignees.length > 1 ? (
                 <>
@@ -170,7 +180,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
               ) : t.assignees.length ? (
                 board.name(t.assignees[0])
               ) : (
-                "未指定（所有成员）"
+                tr("未指定（所有成员）")
               )
             }
             cls={t.assignees.length ? "" : "muted"}
@@ -179,41 +189,41 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
         )}
         <Prop
           icon={CalendarClock}
-          label="开始"
+          label={tr("开始")}
           value={
             !t.start
-              ? "未设置"
+              ? tr("未设置")
               : t.due?.repeat
                 ? startBeforeLabel(daysBefore(t.start, t.due.date), t.start_time)
-                : formatDue({ date: t.start, time: t.start_time }, now)
+                : upperFirst(formatDue({ date: t.start, time: t.start_time }, now))
           }
           cls={t.start ? "" : "muted"}
           onClick={viewing ? undefined : () => setPanel("start")}
         />
         <Prop
           icon={Calendar}
-          label="截止"
+          label={tr("截止")}
           value={
             t.due ? (
               <>
-                {formatDue(t.due, now)}
-                {t.due_after && <span className="muted">（{dueAfterLabel(t.due_after)}）</span>}
+                {upperFirst(formatDue(t.due, now))}
+                {t.due_after && <span className="muted">{tr("（{{v1}}）", { v1: dueAfterLabel(t.due_after) })}</span>}
                 {countdown && <span className={dueClass(t, now) === "overdue" ? "" : "muted"}> · {countdown}</span>}
               </>
             ) : t.due_after ? (
               dueAfterLabel(t.due_after)
             ) : (
-              "未设置"
+              tr("未设置")
             )
           }
           note={
             by &&
             (t.due ? (
               <span className="m-warn">
-                晚于后续“{by.title}”的截止（{formatDue(by.due, now)}）
+                {tr("晚于后续“{{title}}”的截止（{{v1}}）", { title: by.title, v1: formatDue(by.due, now) })}
               </span>
             ) : (
-              `后续“${by.title}”${formatDue(by.due, now)}${by.due.time ? " " : ""}截止`
+              by.due.time ? tr("后续“{{title}}”{{when}} 截止", { title: by.title, when: formatDue(by.due, now) }) : tr("后续“{{title}}”{{when}}截止", { title: by.title, when: formatDue(by.due, now) })
             ))
           }
           cls={t.due ? dueClass(t, now) : t.due_after ? "" : "muted"}
@@ -221,32 +231,32 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
         />
         {t.done_at === null &&
           (viewing ? (
-            <Prop icon={Bell} label="提醒" value={remindersLabel(reminderLabels(t, now))} cls={reminderLabels(t, now).length ? "" : "muted"} />
+            <Prop icon={Bell} label={tr("提醒")} value={remindersLabel(reminderLabels(t, now))} cls={reminderLabels(t, now).length ? "" : "muted"} />
           ) : (
             <ReminderRow task={t} now={now} update={update} />
           ))}
         {t.due?.repeat && (
           <Prop
             icon={Repeat}
-            label="重复"
+            label={tr("重复")}
             value={repeatText(t.due.repeat, usual(t.due), now)}
-            note={t.due.repeat.moved_from && `只改这一次，原为${formatDue({ date: t.due.repeat.moved_from }, now)}`}
+            note={t.due.repeat.moved_from && tr("只改这一次，原为{{v1}}", { v1: formatDue({ date: t.due.repeat.moved_from }, now) })}
             onClick={viewing ? undefined : () => setPanel("due")}
           />
         )}
         {(t.due?.repeat || t.completions) && (
           <Prop
             icon={CalendarCheck}
-            label="已完成"
+            label={tr("已完成")}
             value={completionsLabel(t, now)}
             cls={t.completions ? "" : "muted"}
             onClick={t.completions && !viewing ? () => setPanel("completions") : undefined}
           />
         )}
         {t.done_at !== null && (
-          <Prop icon={CalendarClock} label={t.dropped ? "放弃于" : "完成于"} value={endedMoment(t.done_at, now)} onClick={viewing ? undefined : () => setPanel("doneAt")} />
+          <Prop icon={CalendarClock} label={t.dropped ? tr("放弃于") : tr("完成于")} value={upperFirst(formatEnded(t.done_at, now))} onClick={viewing ? undefined : () => setPanel("doneAt")} />
         )}
-        {spent && <Prop icon={Timer} label="用时" value={spent} />}
+        {spent && <Prop icon={Timer} label={tr("用时")} value={spent} />}
       </div>
 
       {viewing ? (
@@ -265,54 +275,54 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
       {attachments.section}
 
       <Links
-        title="前置"
-        note="以下事项完成后，才能开始此项"
+        title={tr("前置")}
+        note={tr("以下事项完成后，才能开始此项")}
         board={board}
         list={board.before(t)}
         onOpen={(o) => select(o.id)}
-        edit={!viewing && { remove: (o) => actions.unlink(o.id, t.id), add: () => setPanel("pred"), label: "添加前置" }}
+        edit={!viewing && { remove: (o) => actions.unlink(o.id, t.id), add: () => setPanel("pred"), label: tr("添加前置") }}
       />
       <Links
-        title="后续"
-        note="此项完成后，才能开始以下事项"
+        title={tr("后续")}
+        note={tr("此项完成后，才能开始以下事项")}
         board={board}
         list={board.after(t)}
         onOpen={(o) => select(o.id)}
-        edit={!viewing && { remove: (o) => actions.unlink(t.id, o.id), add: () => setPanel("succ"), label: "添加后续" }}
+        edit={!viewing && { remove: (o) => actions.unlink(t.id, o.id), add: () => setPanel("succ"), label: tr("添加后续") }}
       />
 
       <p className="provenance">
         <Icon of={t.created_via ? KeyRound : User} size={14} />
-        {who(board, t.created_by, t.created_via)}创建于 {formatMoment(t.created_at, now)}
-        {t.updated_at !== t.created_at && `，${who(board, t.updated_by, t.updated_via)}修改于 ${formatMoment(t.updated_at, now)}`}
+        {made(board, t.created_by, t.created_via, t.created_at, now)}
+        {t.updated_at !== t.created_at && edited(board, t.updated_by, t.updated_via, t.updated_at, now)}
       </p>
       {!viewing && (
         <div className="group detail-actions">
           <button className="row end-repeat" onClick={() => actions.copy(t)}>
-            <div className="row-inner">复制一份</div>
+            <div className="row-inner">{tr("复制一份")}</div>
           </button>
           {lastDone && (
             <button className="row end-repeat" onClick={() => undoLastDone(lastDone)}>
-              <div className="row-inner">撤销上一次完成</div>
+              <div className="row-inner">{tr("撤销上一次完成")}</div>
             </button>
           )}
           {skippable(t, isoDate(now)) && (
             <button className="row end-repeat" onClick={() => actions.skip(t)}>
-              <div className="row-inner">跳过这一次</div>
+              <div className="row-inner">{tr("跳过这一次")}</div>
             </button>
           )}
           {t.due?.repeat && (
             <button className="row end-repeat" onClick={() => actions.endRepeat(t)}>
-              <div className="row-inner">结束重复并完成</div>
+              <div className="row-inner">{tr("结束重复并完成")}</div>
             </button>
           )}
           {t.done_at === null && (
             <button className="row end-repeat" onClick={() => actions.drop(t)}>
-              <div className="row-inner">放弃事项</div>
+              <div className="row-inner">{tr("放弃事项")}</div>
             </button>
           )}
           <button className="row danger" onClick={() => actions.remove(t)}>
-            <div className="row-inner">删除事项</div>
+            <div className="row-inner">{tr("删除事项")}</div>
           </button>
         </div>
       )}
@@ -372,23 +382,18 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
         <DoneAtEditor at={t.done_at} dropped={t.dropped} now={now} onClose={() => setPanel(null)} onSave={(done_at) => {
           if (done_at === t.done_at) return;
           const r = commit(completionTimeOps(board, t, done_at));
-          if (r) snack({ text: t.dropped ? "已改放弃时间" : "已改完成时间", action: "撤销", onAction: () => undo(r.id) });
+          if (r) snack({ text: t.dropped ? tr("已改放弃时间") : tr("已改完成时间"), action: tr("撤销"), onAction: () => undo(r.id) });
         }} />
       )}
       {panel === "completions" && t.completions && (
         <Completions records={board.completions(t.id)} count={t.completions.count} now={now} onClose={() => setPanel(null)} onSave={(c, done) => {
           if (c.done === done) return;
           const r = commit(completionDateOps(board, t, c, done));
-          if (r) snack({ text: "已改完成日期", action: "撤销", onAction: () => undo(r.id) });
+          if (r) snack({ text: tr("已改完成日期"), action: tr("撤销"), onAction: () => undo(r.id) });
         }} />
       )}
     </div>
   );
-}
-
-function endedMoment(at: number, now: Date): string {
-  const label = formatDay(at, now);
-  return label === "今天" || label === "昨天" ? `${label} ${isoTime(new Date(at))}` : formatMoment(at, now);
 }
 
 function DoneAtEditor({ at, dropped, now, onSave, onClose }: { at: number; dropped: boolean; now: Date; onSave(at: number): void; onClose(): void }) {
@@ -403,10 +408,10 @@ function DoneAtEditor({ at, dropped, now, onSave, onClose }: { at: number; dropp
     onClose();
   };
   return (
-    <Modal title={dropped ? "放弃时间" : "完成时间"} onClose={onClose} footer={
+    <Modal title={dropped ? tr("放弃时间") : tr("完成时间")} onClose={onClose} footer={
       <>
-        {error && <p className="form-error" role="alert">时间不能晚于现在</p>}
-        <button className="filled-btn" onClick={save}>保存</button>
+        {error && <p className="form-error" role="alert">{tr("时间不能晚于现在")}</p>}
+        <button className="filled-btn" onClick={save}>{tr("保存")}</button>
       </>
     }>
       <DatePicker value={date} max={today} onChange={(d) => {
@@ -432,7 +437,7 @@ function Completions({ records, count, now, onClose, onSave }: { records: Comple
   const [date, setDate] = useState("");
   if (editing) {
     return (
-      <Modal title="完成日期" onClose={() => setEditing(null)}>
+      <Modal title={tr("完成日期")} onClose={() => setEditing(null)}>
         <DatePicker value={date} max={isoDate(now)} onChange={setDate} onPicked={(picked) => {
           onSave(editing, picked);
           setEditing(null);
@@ -442,20 +447,20 @@ function Completions({ records, count, now, onClose, onSave }: { records: Comple
   }
   const unrecorded = count - records.length;
   return (
-    <Modal title="完成记录" onClose={onClose}>
+    <Modal title={tr("完成记录")} onClose={onClose}>
       <div className="group">
         {records.map((c) => (
           <button key={`${c.due} ${c.again}`} className="row prop" onClick={() => { setEditing(c); setDate(c.done); }}>
             <div className="row-inner controls">
-              <span className="row-name">{formatDay(day(c.done).getTime(), now)}</span>
+              <span className="row-name">{upperFirst(formatDay(day(c.done).getTime(), now))}</span>
               <span className="row-value">
-                截止{formatDue({ date: c.due }, now)} · {lateness(c)}
+                {tr("截止{{v1}} · {{v2}}", { v1: formatDue({ date: c.due }, now), v2: lateness(c) })}
               </span>
             </div>
           </button>
         ))}
       </div>
-      {unrecorded > 0 && <p className="group-note">更早的 {unrecorded} 次没有记录</p>}
+      {unrecorded > 0 && <p className="group-note">{tr("更早的 {{count}} 次没有记录", { count: unrecorded })}</p>}
     </Modal>
   );
 }
@@ -517,9 +522,9 @@ function Prop({
 
 /** `共 12 次，上次是昨天`, `共 12 次，今天已完成`. */
 function completionsLabel(t: Task, now: Date): string {
-  if (!t.completions) return "暂无完成记录";
+  if (!t.completions) return tr("暂无完成记录");
   const { count, last } = t.completions;
-  return `共 ${count} 次，${doneToday(t, isoDate(now)) ? "今天已完成" : `上次是${formatDay(day(last).getTime(), now)}`}`;
+  return tr("共 {{count}} 次，{{v1}}", { count, v1: doneToday(t, isoDate(now)) ? tr("今天已完成") : tr("上次是{{v1}}", { v1: formatDay(day(last).getTime(), now) }) });
 }
 
 /** Files dropped on the details are added to the task; while they are dragged over, `on`. One dropped
@@ -609,7 +614,7 @@ function Links({
                   <span className="dep-path">{board.place(o.folder_id)}</span>
                 </button>
                 {edit && (
-                  <Tip label="移除此依赖">
+                  <Tip label={tr("移除此依赖")}>
                     <button
                       className="icon-btn sm"
                       onClick={(e) => {

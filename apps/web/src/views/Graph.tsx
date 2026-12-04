@@ -24,7 +24,7 @@ import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useStat
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
-import { dueAfterLabel, dueLabel, startLabel } from "../domain/dates";
+import { dueAfterLabel, dueLabel, startLabel, upperFirst } from "../domain/dates";
 import { type Edge, lineage, scene } from "../domain/graph";
 import { useCountdown, useView } from "../session";
 import { useBack } from "../ui/back";
@@ -40,6 +40,7 @@ import { useMarking, useMarks } from "./marks";
 import { useSelection, useShowing } from "./nav";
 import { dueClass } from "./rows";
 import { Avatars } from "./share";
+import { tr } from "../i18n";
 
 const NODE_HEIGHT = 60;
 /** How far the first view may zoom out to show everything, while titles stay readable. */
@@ -176,7 +177,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
   };
   const unlink = async (before: TaskId, after: TaskId) => {
     const [a, b] = [board.task(before)!, board.task(after)!];
-    if (await confirm({ title: "删除此依赖？", body: `删除后，“${b.title}”无需再等待“${a.title}”完成。`, ok: "删除", danger: true })) actions.unlink(before, after);
+    if (await confirm({ title: tr("删除此依赖？"), body: tr("删除后，“{{title}}”无需再等待“{{title2}}”完成。", { title: b.title, title2: a.title }), ok: tr("删除"), danger: true })) actions.unlink(before, after);
   };
 
   // Sizes and handles given up front, so that the drawing doesn't wait for React Flow to measure
@@ -200,14 +201,14 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
       meta = (
         <span className="n-meta">
           <Icon of={CalendarClock} size={12} />
-          {startLabel(t.start!, t.start_time, now)}
+          {upperFirst(startLabel(t.start!, t.start_time, now))}
         </span>
       );
     } else if (!outside && t.due) {
       meta = (
         <span className={`n-meta ${dueClass(t, now)}`}>
           <Icon of={Clock} size={12} />
-          {dueLabel(t.due, now, countdown && status !== "done" && status !== "dropped")}
+          {upperFirst(dueLabel(t.due, now, countdown && status !== "done" && status !== "dropped"))}
         </span>
       );
     } else if (!outside && t.due_after) {
@@ -220,7 +221,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
     } else if (!outside && status === "waiting") {
       meta = (
         <span className="n-meta">
-          <Icon of={Inbound} size={12} />等 {board.waitingOn(t)} 项
+          <Icon of={Inbound} size={12} />{tr("等 {{count}} 项", { count: board.waitingOn(t) })}
         </span>
       );
     }
@@ -266,14 +267,14 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
       <div className="graph-area">
         {across && add}
         <div className="graph-tools">
-          {chip(done, setDone, "显示已完成")}
-          {board.subfolders(folder).length > 0 && chip(sub, setSub, "包含子文件夹")}
+          {chip(done, setDone, tr("显示已完成"))}
+          {board.subfolders(folder).length > 0 && chip(sub, setSub, tr("包含子文件夹"))}
           {across && !viewing && (
             <>
               <span className="spacer" />
               <button className={`chip${connect ? " on" : ""}`} onClick={toggleConnect}>
                 <Icon of={connect ? CheckIcon : Link} size={16} />
-                {connect ? "完成" : "连线"}
+                {connect ? tr("完成") : tr("连线")}
               </button>
             </>
           )}
@@ -281,7 +282,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
         <div className="graph-wrap" ref={wrap}>
           {connect && (
             <div className="connect-banner" role="status">
-              {from ? `请点选后续事项，它将排在“${from.title}”之后` : "请先点选前置事项"}
+              {from ? tr("请点选后续事项，它将排在“{{title}}”之后", { title: from.title }) : tr("请先点选前置事项")}
             </div>
           )}
           <svg className="graph-defs" aria-hidden>
@@ -295,7 +296,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
             </defs>
           </svg>
           {s.tasks.length === 0 ? (
-            <p className="empty">此文件夹中暂无待办事项。</p>
+            <p className="empty">{tr("此文件夹中暂无待办事项。")}</p>
           ) : (
           <ReactFlow
             nodes={nodes}
@@ -325,7 +326,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
         <div className="graph-bottom" ref={bottom}>
           <button className={`fab${connect ? " on" : ""}`} onClick={toggleConnect}>
             <Icon of={connect ? CheckIcon : Link} />
-            {connect ? "完成" : "连线"}
+            {connect ? tr("完成") : tr("连线")}
           </button>
           {add}
         </div>

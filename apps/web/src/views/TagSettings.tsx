@@ -16,6 +16,7 @@ import { Swatch, Switch } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { TagDot, useTagColor, useTags } from "./tags";
+import { tr } from "../i18n";
 
 /** More tags than this, the page can search them. */
 const SEARCHED = 12;
@@ -27,7 +28,7 @@ export function TagSettings() {
   const color = useTagColor();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Tag | null>(null);
-  if (!tags.length) return <p className="empty">还没有标签。添加事项时在标题里写“#早上”，或在详情里加上。</p>;
+  if (!tags.length) return <p className="empty">{tr("还没有标签。添加事项时在标题里写“#早上”，或在详情里加上。")}</p>;
   const typed = query.trim().replace(/^#/, "").toLowerCase();
   const shown = tags.filter((u) => u.name.toLowerCase().includes(typed)).sort((a, b) => byName(a.name, b.name));
   return (
@@ -35,7 +36,7 @@ export function TagSettings() {
       {tags.length > SEARCHED && (
         <label className="search">
           <Icon of={Search} size={18} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索标签" autoComplete="off" />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("搜索标签")} autoComplete="off" />
         </label>
       )}
       {shown.length > 0 ? (
@@ -47,7 +48,7 @@ export function TagSettings() {
                 <span className="folder-main">
                   <span>#{u.name}</span>
                 </span>
-                <span className="row-value">{u.open} 项</span>
+                <span className="row-value">{tr("{{count}} 项", { count: u.open })}</span>
                 <span className="chev">
                   <Icon of={ChevronRight} size={18} />
                 </span>
@@ -56,7 +57,7 @@ export function TagSettings() {
           ))}
         </div>
       ) : (
-        <p className="empty">没有名字包含“{query.trim()}”的标签。</p>
+        <p className="empty">{tr("没有名字包含“{{v1}}”的标签。", { v1: query.trim() })}</p>
       )}
       {open !== null && <TagSheet name={open} onRename={setOpen} onClose={() => setOpen(null)} />}
     </>
@@ -93,20 +94,20 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
   // Those only viewed keep it (docs/design/tags.md#颜色和日历标记).
   const kept = board.snapshot.tasks.filter((t) => t.tags?.includes(name) && !board.editable(t.folder_id)).length;
   const rename = async () => {
-    const to = await prompt({ title: "重命名标签", label: "名称", value: name, hint: "改成已有的标签时，两个合并成一个", ok: "保存", check: checkTag });
+    const to = await prompt({ title: tr("重命名标签"), label: tr("名称"), value: name, hint: tr("改成已有的标签时，两个合并成一个"), ok: tr("保存"), check: checkTag });
     if (to === null || to === name) return;
     const r = commit([{ op: "tag.rename", from: name, to }]);
     if (!r) return;
     retagFilter(board.me, name, to);
     onRename(to);
-    snack({ text: `已改名为“#${to}”`, action: "撤销", onAction: () => undo(r.id) });
+    snack({ text: tr("已改名为“#{{to}}”", { to }), action: tr("撤销"), onAction: () => undo(r.id) });
   };
   const remove = async () => {
-    if (!(await confirm({ title: `从所有事项上去掉“#${name}”？`, body: kept ? `只能看的文件夹里的 ${kept} 项不变。可撤销。` : "可撤销。", ok: "删除", danger: true }))) return;
+    if (!(await confirm({ title: tr("从所有事项上去掉“#{{name}}”？", { name }), body: kept ? tr("只能看的文件夹里的 {{count}} 项不变。可撤销。", { count: kept }) : tr("可撤销。"), ok: tr("删除"), danger: true }))) return;
     const r = commit([{ op: "tag.delete", name }]);
     if (!r) return;
     onClose();
-    snack({ text: `已删除“#${name}”`, action: "撤销", onAction: () => undo(r.id) });
+    snack({ text: tr("已删除“#{{name}}”", { name }), action: tr("撤销"), onAction: () => undo(r.id) });
   };
   const shownOwn = tuning ?? own;
   return (
@@ -114,7 +115,7 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
       <div className="group">
         <button className="row" onClick={() => void rename()}>
           <div className="row-inner">
-            <span className="row-name">名称</span>
+            <span className="row-name">{tr("名称")}</span>
             <span className="row-value long">{name}</span>
             <span className="chev">
               <Icon of={ChevronRight} size={18} />
@@ -122,15 +123,15 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
           </div>
         </button>
       </div>
-      {kept > 0 && <p className="group-note tag-kept">只能看的文件夹里的 {kept} 项不改</p>}
-      <h2 className="look-title">颜色</h2>
+      {kept > 0 && <p className="group-note tag-kept">{tr("只能看的文件夹里的 {{count}} 项不改", { count: kept })}</p>}
+      <h2 className="look-title">{tr("颜色")}</h2>
       <div className="color-choices">
-        <Swatch label="默认" chosen={!hex && !tuning} onChoose={() => choose(null)} />
+        <Swatch label={tr("默认")} chosen={!hex && !tuning} onChoose={() => choose(null)} />
         {FOLDER_COLORS.map(([key, label, c]) => (
           <Swatch key={key} label={label} color={c} on={roles(c).on} chosen={!tuning && style?.color === key} onChoose={() => choose(key)} />
         ))}
         <Swatch
-          label="自定义"
+          label={tr("自定义")}
           color={shownOwn ?? undefined}
           on={shownOwn ? roles(shownOwn).on : undefined}
           rainbow
@@ -145,11 +146,11 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
         </div>
       )}
       <div className="group tag-mark">
-        <Switch label="在月历上标出" sub="截止在那天的事项，标题写在日期下面" on={!!style?.mark} onChange={(on) => restyle(undefined, on)} />
+        <Switch label={tr("在月历上标出")} sub={tr("截止在那天的事项，标题写在日期下面")} on={!!style?.mark} onChange={(on) => restyle(undefined, on)} />
       </div>
       <div className="group tag-delete">
         <button className="row danger" onClick={() => void remove()}>
-          <div className="row-inner">删除标签</div>
+          <div className="row-inner">{tr("删除标签")}</div>
         </button>
       </div>
     </Modal>

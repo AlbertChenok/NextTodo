@@ -13,6 +13,7 @@ import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { isoDate, isoTime } from "./dates";
 import { nextDue, nextStart } from "./repeat";
+import { tr } from "../i18n";
 
 export type Status = "ready" | "waiting" | "done" | "dropped";
 
@@ -164,7 +165,7 @@ export class Board {
   /** Someone's display name; for someone this copy doesn't know, no longer sharing a folder with the
    * user or deleted, `已离开的成员` (docs/design.md#账号). */
   name(id: string): string {
-    return this.people.get(id)?.display_name ?? "已离开的成员";
+    return this.people.get(id)?.display_name ?? tr("已离开的成员");
   }
 
   private username(id: string): string {
@@ -469,13 +470,13 @@ export class Board {
   crumbs(f: FolderId | null): [FolderId | null, string][] {
     if (!f) return [[null, this.folderName(null)]];
     const share = this.share(f);
-    const theirs = share && share.owner !== this.me ? `${this.name(share.owner)} 的` : "";
+    const theirs = share && share.owner !== this.me ? tr("{{v1}} 的", { v1: this.name(share.owner) }) : "";
     return this.path(f).map((id, i) => [id, `${i ? "" : theirs}${this.folders.get(id)!.name}`]);
   }
 
   /** A folder's name, or `根目录`. */
   folderName(f: FolderId | null): string {
-    return f ? this.folders.get(f)!.name : "根目录";
+    return f ? this.folders.get(f)!.name : tr("根目录");
   }
 
   /** The folder at a path such as `/工作/网站改版` (the leading `/` is optional) or `@alice/装修`. */

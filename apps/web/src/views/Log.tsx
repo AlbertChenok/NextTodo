@@ -7,12 +7,13 @@ import { api } from "../api/http";
 import type { ChangedField } from "../api/types/ChangedField";
 import type { LogBatch } from "../api/types/LogBatch";
 import type { LogItem } from "../api/types/LogItem";
-import { formatDay, formatMoment, isoTime } from "../domain/dates";
+import { formatDay, formatMoment, isoTime, upperFirst } from "../domain/dates";
 import { useSession } from "../session";
 import { Seg } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { LookValue } from "./folder-look";
+import { tr } from "../i18n";
 
 const PAGE = 50;
 
@@ -69,7 +70,7 @@ export function LogPage() {
         );
         setFailed(null);
       },
-      (e: unknown) => at === asked.current && setFailed(forUser("读取改动记录", e)),
+      (e: unknown) => at === asked.current && setFailed(forUser(tr("读取改动记录"), e)),
     );
   }, [deleted, seq, tries]);
 
@@ -82,7 +83,7 @@ export function LogPage() {
           if (at !== asked.current) return;
           setShown((s) => s && { batches: [...s.batches, ...next], more: next.length === PAGE });
         },
-        (e: unknown) => at === asked.current && snack(forUser("读取改动记录", e)),
+        (e: unknown) => at === asked.current && snack(forUser(tr("读取改动记录"), e)),
       )
       .finally(() => setLoading(false));
   };
@@ -96,11 +97,11 @@ export function LogPage() {
         ({ data }) => {
           const changed = data.changes.length > 0;
           if (changed) setShown((s) => s && { ...s, batches: s.batches.map((b) => (b.batch === batch ? { ...b, undone: true } : b)) });
-          snack(changed ? "已撤销" : "没有变化");
+          snack(changed ? tr("已撤销") : tr("没有变化"));
           return changed;
         },
         (e: unknown) => {
-          snack(forUser("撤销", e));
+          snack(forUser(tr("撤销"), e));
           return false;
         },
       )
@@ -115,17 +116,17 @@ export function LogPage() {
 
   const days = new Map<string, LogBatch[]>();
   for (const b of batches ?? []) {
-    const day = formatDay(b.created_at, now);
+    const day = upperFirst(formatDay(b.created_at, now));
     days.set(day, [...(days.get(day) ?? []), b]);
   }
   return (
     <>
       <div style={{ marginInline: 16, marginBottom: 8 }}>
         <Seg<"all" | "deleted">
-          label="显示哪些"
+          label={tr("显示哪些")}
           items={[
-            ["all", "全部"],
-            ["deleted", "已删除"],
+            ["all", tr("全部")],
+            ["deleted", tr("已删除")],
           ]}
           value={deleted ? "deleted" : "all"}
           onChange={(v) => {
@@ -139,12 +140,12 @@ export function LogPage() {
           {failed}
           <br />
           <button className="text-btn" onClick={() => setTries((n) => n + 1)}>
-            重试
+            {tr("重试")}
           </button>
         </p>
       ) : (
         batches &&
-        !batches.length && <p className="empty">{deleted ? "90 天内暂无删除" : "90 天内暂无改动"}</p>
+        !batches.length && <p className="empty">{deleted ? tr("90 天内暂无删除") : tr("90 天内暂无改动")}</p>
       )}
       {[...days].map(([day, list]) => (
         <section key={day}>
@@ -157,14 +158,14 @@ export function LogPage() {
                     <span>{b.summary}</span>
                     <span className="folder-sub log-sub">
                       <span>{b.source}</span>
-                      <span>{` · ${isoTime(new Date(b.created_at))} · 批次 ${b.batch}`}</span>
+                      <span>{tr(" · {{v1}} · 批次 {{batch}}", { v1: isoTime(new Date(b.created_at)), batch: b.batch })}</span>
                     </span>
                   </button>
                   {b.undone ? (
-                    <span className="folder-sub">已撤销</span>
+                    <span className="folder-sub">{tr("已撤销")}</span>
                   ) : (
                     <button className="text-btn" disabled={undoing.has(b.batch)} onClick={() => void undo(b.batch)}>
-                      撤销
+                      {tr("撤销")}
                     </button>
                   )}
                 </div>
@@ -175,7 +176,7 @@ export function LogPage() {
       ))}
       {shown?.more && (
         <button className="text-btn log-more" disabled={loading} onClick={() => loadMore(shown.batches)}>
-          加载更多
+          {tr("加载更多")}
         </button>
       )}
       {open && (
@@ -209,7 +210,7 @@ function LogDetail({ listed, undoing, undo, onClose }: { listed: LogBatch; undoi
         setGone(!found.length);
         setFailed(null);
       },
-      (e: unknown) => live && setFailed(forUser("读取改动详情", e)),
+      (e: unknown) => live && setFailed(forUser(tr("读取改动详情"), e)),
     );
     return () => {
       live = false;
@@ -228,43 +229,43 @@ function LogDetail({ listed, undoing, undo, onClose }: { listed: LogBatch; undoi
   );
   return (
     <Modal
-      title="改动详情"
+      title={tr("改动详情")}
       onClose={onClose}
       footer={
         <button className="text-btn" disabled={b.undone || undoing || gone} onClick={() => void undo().then((changed) => changed && setFull((f) => f && { ...f, undone: true }))}>
-          {b.undone ? "已撤销" : "撤销"}
+          {b.undone ? tr("已撤销") : tr("撤销")}
         </button>
       }
     >
       <div className="group">
-        {fact("来源", b.source)}
-        {fact("时间", formatMoment(b.created_at, now))}
-        {fact("批次", String(b.batch))}
-        {full?.undoes != null && fact("撤销的批次", String(full.undoes))}
+        {fact(tr("来源"), b.source)}
+        {fact(tr("时间"), formatMoment(b.created_at, now))}
+        {fact(tr("批次"), String(b.batch))}
+        {full?.undoes != null && fact(tr("撤销的批次"), String(full.undoes))}
       </div>
-      <h2 className="group-title">改动</h2>
+      <h2 className="group-title">{tr("改动")}</h2>
       {items ? (
         items.length ? (
           items.map((item, i) => <Changed key={i} item={item} />)
         ) : (
           <div className="group">
             <div className="row prop">
-              <div className="row-inner">没有变化</div>
+              <div className="row-inner">{tr("没有变化")}</div>
             </div>
           </div>
         )
       ) : gone ? (
-        <p className="empty">这个批次已不在改动记录里</p>
+        <p className="empty">{tr("这个批次已不在改动记录里")}</p>
       ) : failed ? (
         <p className="empty">
           {failed}
           <br />
           <button className="text-btn" onClick={() => setTries((n) => n + 1)}>
-            重试
+            {tr("重试")}
           </button>
         </p>
       ) : (
-        <p className="empty">正在读取…</p>
+        <p className="empty">{tr("正在读取…")}</p>
       )}
     </Modal>
   );
@@ -281,7 +282,7 @@ function Changed({ item }: { item: LogItem }) {
       {item.fields.map((f) => (
         <div key={f.field} className="row prop">
           {f.field === "order" ? (
-            <div className="row-inner">调整了顺序</div>
+            <div className="row-inner">{tr("调整了顺序")}</div>
           ) : (
             <div className="row-inner log-field">
               <span className="log-name">{f.name}</span>
@@ -297,7 +298,7 @@ function Changed({ item }: { item: LogItem }) {
 
 function FieldValue({ field, value, was = false }: { field: ChangedField; value: string | null; was?: boolean }) {
   const className = `log-value${was ? " was" : ""}`;
-  if (value === null) return <span className={className}>无</span>;
+  if (value === null) return <span className={className}>{tr("无")}</span>;
   if (field === "color" || field === "icon") {
     return (
       <span className={className}>
@@ -332,7 +333,7 @@ function Clamped({ text, className }: { text: string; className: string }) {
       </span>
       {long && (
         <button type="button" className="text-btn log-open" onClick={() => setOpen(!open)}>
-          {open ? "收起" : "展开"}
+          {open ? tr("收起") : tr("展开")}
         </button>
       )}
     </>

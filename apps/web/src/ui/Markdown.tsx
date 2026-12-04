@@ -11,6 +11,7 @@ import { isPicture } from "../attach";
 import { Box } from "./controls";
 import { Icon } from "./icons";
 import { positions } from "./md-caret";
+import { tr } from "../i18n";
 
 const TASK = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/;
 
@@ -79,7 +80,7 @@ export function Description({
   onChange?: (source: string) => void;
   onAttachment(a: Attachment): void;
 }) {
-  if (!source.trim()) return <p className="muted">暂无描述</p>;
+  if (!source.trim()) return <p className="muted">{tr("暂无描述")}</p>;
   // Links open outside the app.
   const link: Components["a"] = ({ node, href, children, ...props }) =>
     href?.startsWith(REFERENCE) ? (

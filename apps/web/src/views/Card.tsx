@@ -13,6 +13,7 @@ import { useBack } from "../ui/back";
 import { forUser, useFeedback } from "../ui/feedback";
 import { useKeepFiles } from "./attachments";
 import { QuickAdd, type Sent, quickAddPlace } from "./quick-add";
+import { tr } from "../i18n";
 
 /** Closes the card once what another app shared is in the bar (`shared`), and what was made here is
  * safe, written on this device or confirmed by the server, and the widgets and reminders have it: the
@@ -78,7 +79,7 @@ export function Card() {
       if (kept.length) keepStaged(user, place, [...stagedFiles(user, place), ...kept]);
     };
     void take()
-      .catch((e: unknown) => snack(forUser("读取分享的内容", e)))
+      .catch((e: unknown) => snack(forUser(tr("读取分享的内容"), e)))
       .finally(() => {
         setTaken(true);
         taking.done();
@@ -93,7 +94,7 @@ export function Card() {
 
   // The card may be the device online with the AI settings when a job is added.
   useLocalRunner(store, session.user.id, (job, e) => {
-    snack(forUser("开始 AI 整理", e));
+    snack(forUser(tr("开始 AI 整理"), e));
     if (job === sent?.job) setUnstarted(true);
   });
 
@@ -108,7 +109,7 @@ export function Card() {
   const handing = job?.state === "waiting" && localAiConfig(session.user.id) !== null && !jobs.some((j) => j.state === "running");
   const reached = standing.every((s) => s === "confirmed") && !handing;
   const done = saving && (connection === "offline" || reached);
-  const toast = !saving ? undefined : !reached ? "已存在手机上，稍后添加" : sent.job === undefined ? `已添加到 ${board.place(sent.into)}` : "已交给 AI 添加";
+  const toast = !saving ? undefined : !reached ? tr("已存在手机上，稍后添加") : sent.job === undefined ? tr("已添加到 {{v1}}", { v1: board.place(sent.into) }) : tr("已交给 AI 添加");
   useEffect(() => {
     told.current = toast;
   }, [toast]);
@@ -125,7 +126,7 @@ export function Card() {
       }}
     >
       {saving ? (
-        <p className="card-note">正在保存…</p>
+        <p className="card-note">{tr("正在保存…")}</p>
       ) : (
         taken && (
           <QuickAdd
@@ -149,7 +150,7 @@ export function CardOut({ failed }: { failed?: string }) {
       <div className="card-out">
         {failed && <p>{failed}</p>}
         <button className="filled-btn" onClick={() => void NextTodo.openApp({ url: "nexttodo://home" })}>
-          {failed ? "打开 NextTodo" : "打开 NextTodo 登录"}
+          {failed ? tr("打开 NextTodo") : tr("打开 NextTodo 登录")}
         </button>
       </div>
     </CardPage>

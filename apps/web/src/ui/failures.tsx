@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { ApiError } from "../api/http";
 import { useCopy } from "./clipboard";
 import { saidToUser, useFeedback } from "./feedback";
+import { tr } from "../i18n";
 
 /** Tells the user of a failure, while `Failures` is shown. */
 let tell: ((e: unknown) => void) | null = null;
@@ -35,14 +36,14 @@ export function Failures() {
   const copy = useCopy();
   useEffect(() => {
     const told = (e: unknown) => {
-      if (e instanceof ApiError) return snack(`操作失败：${e.message}`);
+      if (e instanceof ApiError) return snack(tr("操作失败：{{message}}", { message: e.message }));
       const said = saidToUser(e);
       if (said) return snack(said);
       const details = detailsOf(e);
       const show = async () => {
-        if (await confirm({ title: "错误详情", body: "反馈问题时请附上以下内容。", detail: details, ok: "复制", cancel: "关闭" })) await copy(details, "错误详情");
+        if (await confirm({ title: tr("错误详情"), body: tr("反馈问题时请附上以下内容。"), detail: details, ok: tr("复制"), cancel: tr("关闭") })) await copy(details, tr("错误详情"));
       };
-      snack({ text: "页面出错，操作可能未完成", action: "错误详情", onAction: () => void show(), ms: 8000 });
+      snack({ text: tr("页面出错，操作可能未完成"), action: tr("错误详情"), onAction: () => void show(), ms: 8000 });
     };
     tell = told;
     for (const e of untold.splice(0)) told(e);

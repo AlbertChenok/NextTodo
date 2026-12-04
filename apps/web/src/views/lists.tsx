@@ -7,7 +7,7 @@ import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
 import { finds, searching } from "../domain/tags";
-import { dueKind, formatDay } from "../domain/dates";
+import { dueKind, formatDay, upperFirst } from "../domain/dates";
 import { usePrefs, useView } from "../session";
 import { narrows, readyIn, setNextFilter, useNextFilter } from "../next-filter";
 import { Fold } from "../ui/fold";
@@ -25,13 +25,14 @@ import { folderUrl, useFolderView, useSelection, useShowing } from "./nav";
 import { JobRows } from "./jobs";
 import { FolderRow, RailList, TaskRow } from "./rows";
 import { StartTip } from "./start-tip";
+import { tr } from "../i18n";
 
 const GROUPS: [DueGroup, string, string][] = [
-  ["overdue", "已逾期", "overdue"],
-  ["today", "今天", "today"],
-  ["week", "7 天内", ""],
-  ["later", "以后", ""],
-  ["none", "无截止时间", ""],
+  ["overdue", tr("已逾期"), "overdue"],
+  ["today", tr("今天"), "today"],
+  ["week", tr("7 天内"), ""],
+  ["later", tr("以后"), ""],
+  ["none", tr("无截止时间"), ""],
 ];
 
 /** Tasks that can be done now, grouped by when they are due. */
@@ -61,18 +62,18 @@ export function NextBody({ now }: { now: Date }) {
       <StartTip ready={ready} now={now} />
       {jobs.length > 0 && (
         <section>
-          <h2 className="group-title">AI 整理</h2>
+          <h2 className="group-title">{tr("AI 整理")}</h2>
           <div className="group">
             <JobRows jobs={jobs} board={board} path />
           </div>
         </section>
       )}
-      {!groups.size && !jobs.length && !narrows(filter) && <p className="empty">暂无可做的事项。可在文件夹中添加，或让 agent 拆分计划。</p>}
+      {!groups.size && !jobs.length && !narrows(filter) && <p className="empty">{tr("暂无可做的事项。可在文件夹中添加，或让 agent 拆分计划。")}</p>}
       {!groups.size && narrows(filter) && (
         <div className="empty">
-          <p>{filter.tags.length ? "现在没有符合筛选的能做的事" : "这些文件夹里现在没有能做的事"}</p>
+          <p>{filter.tags.length ? tr("现在没有符合筛选的能做的事") : tr("这些文件夹里现在没有能做的事")}</p>
           <button className="text-btn" onClick={() => setNextFilter(board.me, { folders: [null], tags: [] })}>
-            看全部
+            {tr("看全部")}
           </button>
         </div>
       )}
@@ -84,7 +85,7 @@ export function NextBody({ now }: { now: Date }) {
             <h2 className={`group-title ${cls}`}>
               <button className="fold-title" aria-expanded={open} onClick={() => setGroupClosed(board.me, g, open)}>
                 {label}
-                {!open && <span className="fold-count">{tasks.length} 项</span>}
+                {!open && <span className="fold-count">{tr("{{count}} 项", { count: tasks.length })}</span>}
                 <span className="chev">
                   <Icon of={ChevronDown} size={16} />
                 </span>
@@ -166,13 +167,13 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
     <>
       {(subs.length > 0 || folder === null) && (
         <>
-          <h2 className="group-title">文件夹</h2>
+          <h2 className="group-title">{tr("文件夹")}</h2>
           <FolderList folder={folder} folders={subs} />
         </>
       )}
       {theirs.length > 0 && (
         <>
-          <h2 className="group-title">共享给我</h2>
+          <h2 className="group-title">{tr("共享给我")}</h2>
           <div className="group">
             {theirs.map((f) => (
               <FolderRow key={f.id} folder={f} board={board} onOpen={() => navigate(folderUrl(f.id))} />
@@ -183,8 +184,8 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
       {open.length + done.length + jobs.length > 0 ? (
         <>
           <h2 className="group-title">
-            <span>事项</span>
-            <span>{open.filter((t) => board.status(t) === "ready").length} 项可做</span>
+            <span>{tr("事项")}</span>
+            <span>{tr("{{count}} 项可做", { count: open.filter((t) => board.status(t) === "ready").length })}</span>
           </h2>
           <div className="group">
             {jobs.length > 0 && <JobRows jobs={jobs} board={board} />}
@@ -192,7 +193,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
             {done.length > 0 && (
               <button className={`row done-toggle${doneOpen ? " open" : ""}`} onClick={() => setDoneOpen(!doneOpen)}>
                 <div className="row-inner">
-                  已完成 {done.length} 项
+                  {tr("已完成 {{count}} 项", { count: done.length })}
                   <span className="chev">
                     <Icon of={ChevronRight} size={18} />
                   </span>
@@ -207,7 +208,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
           </div>
         </>
       ) : (
-        subs.length === 0 && <p className="empty">暂无事项。可在下方输入，或让 agent 拆分计划。</p>
+        subs.length === 0 && <p className="empty">{tr("暂无事项。可在下方输入，或让 agent 拆分计划。")}</p>
       )}
     </>
   );
@@ -239,7 +240,7 @@ function FolderList({ folder, folders }: { folder: FolderId | null; folders: Fol
             <span className="folder-glyph">
               <Icon of={FolderPlus} size={22} />
             </span>
-            新建文件夹
+            {tr("新建文件夹")}
           </div>
         </button>
       )}
@@ -251,10 +252,10 @@ export function FolderViewSeg() {
   const [view, setView] = useFolderView();
   return (
     <Seg
-      label="视图"
+      label={tr("视图")}
       items={[
-        ["list", "列表", List],
-        ["graph", "关系图", Workflow],
+        ["list", tr("列表"), List],
+        ["graph", tr("关系图"), Workflow],
       ]}
       value={view}
       onChange={setView}
@@ -282,10 +283,10 @@ export function DoneBody({ now }: { now: Date }) {
   const done = board.snapshot.tasks.filter((t) => t.done_at !== null && board.mine(t)).sort((a, b) => b.done_at! - a.done_at!);
   useListed(done);
   for (const t of done) {
-    const day = formatDay(t.done_at!, now);
+    const day = upperFirst(formatDay(t.done_at!, now));
     days.set(day, [...(days.get(day) ?? []), t]);
   }
-  if (!days.size) return <p className="empty">暂无已完成的事项。</p>;
+  if (!days.size) return <p className="empty">{tr("暂无已完成的事项。")}</p>;
   return [...days].map(([day, tasks]) => (
     <section key={day}>
       <h2 className="group-title">{day}</h2>
@@ -306,10 +307,10 @@ export function SearchResults({ query, now }: { query: string; now: Date }) {
   const hits = board
     .sort(board.snapshot.tasks.filter((t) => finds(q, t)))
     .sort((a, b) => Number(a.done_at !== null) - Number(b.done_at !== null));
-  if (!hits.length) return <p className="empty">未找到符合“{query.trim()}”的事项。</p>;
+  if (!hits.length) return <p className="empty">{tr("未找到符合“{{v1}}”的事项。", { v1: query.trim() })}</p>;
   return (
     <>
-      <h2 className="group-title">{hits.length} 个结果</h2>
+      <h2 className="group-title">{tr("{{count}} 个结果", { count: hits.length })}</h2>
       <div className="group">
         {hits.map((t) => (
           <TaskRow key={t.id} task={t} board={board} now={now} path selected={selected === t.id} actions={actions} />

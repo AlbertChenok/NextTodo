@@ -23,8 +23,9 @@ import { useFolderView, useSelection } from "./nav";
 import { FolderPicker } from "./pickers";
 import { AssigneePicker, lost, sharers } from "./share";
 import { TagPicker } from "./tags";
+import { tr } from "../i18n";
 
-const them = (n: number) => (n === 1 ? "它" : "它们");
+const them = (n: number) => (n === 1 ? tr("它") : tr("它们"));
 
 
 /** A page batch operations are on: a folder's (`null` for the root), or what is done. */
@@ -147,13 +148,13 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   const [tagging, setTagging] = useState(false);
   const [tagged, setTagged] = useState(false);
   const board = () => store.getView().board;
-  const fits = (n: number) => n <= MAX_OPS || (snack(`每次最多处理 ${MAX_OPS} 项`), false);
+  const fits = (n: number) => n <= MAX_OPS || (snack(tr("每次最多处理 {{MAX_OPS}} 项", { MAX_OPS })), false);
   /** `tasks` as they are now that the dialog is answered, those still on the page: another device may
    * have changed them meanwhile. */
   const still = (tasks: Task[]) => tasks.flatMap((t) => board().task(t.id) ?? []).filter((t) => (place === "done" ? t.done_at !== null : t.folder_id === place));
   /** Says what was done, with the undo, and ends the batch. */
   const done = (r: { id: MutationId }, text: string) => {
-    snack({ text, action: "撤销", onAction: () => undo(r.id) });
+    snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
     end();
   };
 
@@ -163,11 +164,11 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     const waiting = todo.filter((t) => board().status(t) === "waiting").length;
     // Done the last time, a repeating task is done for good instead.
     const moving = todo.filter((t) => t.due?.repeat && !lastTime(t.due, isoDate(new Date()))).length;
-    const notes = [waiting && `其中 ${waiting} 项还在等待`, moving && `重复的 ${moving} 项将顺延到下一次`].filter(Boolean);
-    const body = notes.length ? `${notes.join("，")}。` : "可撤销。";
+    const notes = [waiting && tr("其中 {{count}} 项还在等待", { count: waiting }), moving && tr("重复的 {{count}} 项将顺延到下一次", { count: moving })].filter(Boolean);
+    const body = notes.length ? tr("{{v1}}。", { v1: notes.join(tr("，")) }) : tr("可撤销。");
     // The times seen: one done elsewhere while the dialog is open is not done again, nor the next.
     const seen = new Map(todo.map((t) => [t.id, occurrence(t)]));
-    if (!(await confirm({ title: `将 ${todo.length} 项标为完成？`, body, ok: "标为完成" }))) return;
+    if (!(await confirm({ title: tr("将 {{count}} 项标为完成？", { count: todo.length }), body, ok: tr("标为完成") }))) return;
     const going = still(todo).filter((t) => t.done_at === null);
     if (!going.length) return end();
     const readyBefore = new Set(board().next().map((t) => t.id));
@@ -183,7 +184,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
       return now.done_at !== null || now.completions?.count !== counts.get(t.id);
     });
     if (!took.length) {
-      snack("事项已在别处更改，未标为完成");
+      snack(tr("事项已在别处更改，未标为完成"));
       return end();
     }
     const unlocked = board()
@@ -193,17 +194,17 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     // As one completed alone: each stays a moment before folding away, and what they unlocked flashes.
     took.filter((t) => board().task(t.id)?.done_at !== null).forEach((t) => marking.completed(t.id, [], by.get(t.id)));
     marking.flash(unlocked);
-    done(r, unlocked.length ? `已完成 ${took.length} 项，解锁了 ${unlocked.length} 项` : `已完成 ${took.length} 项`);
+    done(r, unlocked.length ? tr("已完成 {{count}} 项，解锁了 {{length2}} 项", { count: took.length, length2: unlocked.length }) : tr("已完成 {{count}} 项", { count: took.length }));
   };
 
   const reopen = async () => {
     const todo = chosen.filter((t) => t.done_at !== null);
     if (!fits(todo.length)) return;
-    if (!(await confirm({ title: `重新打开 ${todo.length} 项？`, body: `${them(todo.length)}的后续可能因此变回等待中。`, ok: "重新打开" }))) return;
+    if (!(await confirm({ title: tr("重新打开 {{count}} 项？", { count: todo.length }), body: tr("{{v1}}的后续可能因此变回等待中。", { v1: them(todo.length) }), ok: tr("重新打开") }))) return;
     const going = still(todo).filter((t) => t.done_at !== null);
     if (!going.length) return end();
     const r = commit(going.map((t): Op => ({ op: "task.update", id: t.id, done: false })));
-    if (r) done(r, `已恢复 ${going.length} 项`);
+    if (r) done(r, tr("已恢复 {{count}} 项", { count: going.length }));
   };
 
   /** The links `tasks` lack to be one after another, in the order given. */
@@ -211,15 +212,15 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
 
   const chain = async () => {
     const lacking = links(chosen).length;
-    if (!lacking) return snack("它们已经按这个顺序连着了");
+    if (!lacking) return snack(tr("它们已经按这个顺序连着了"));
     if (!fits(lacking)) return;
-    if (!(await confirm({ title: `将 ${chosen.length} 项按顺序串起来？`, body: "从上到下，每一项都要等上一项完成。", ok: "串起来" }))) return;
+    if (!(await confirm({ title: tr("将 {{count}} 项按顺序串起来？", { count: chosen.length }), body: tr("从上到下，每一项都要等上一项完成。"), ok: tr("串起来") }))) return;
     const going = still(chosen);
     const ops = links(going);
     if (!ops.length) return end();
     if (!fits(ops.length)) return;
     const r = commit(ops);
-    if (r) done(r, `已将 ${going.length} 项串起来`);
+    if (r) done(r, tr("已将 {{count}} 项串起来", { count: going.length }));
   };
 
   const move = (folder: FolderId | null) => {
@@ -232,7 +233,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
       chosen.length,
     );
     const r = commit(chosen.map((t, i): Op => ({ op: "task.update", id: t.id, folder_id: folder, sort_key: keys[i] })));
-    if (r) done(r, `已将 ${chosen.length} 项移至“${board().folderName(folder)}”${lost(r.effects)}`);
+    if (r) done(r, tr("已将 {{count}} 项移至“{{v1}}”{{v2}}", { count: chosen.length, v1: board().folderName(folder), v2: lost(r.effects) }));
   };
 
   /** Makes `users` the assignees of each, in place of those it had. */
@@ -246,7 +247,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     });
     if (!ops.length) return end();
     const r = commit(ops);
-    if (r) done(r, `已设置 ${going.length} 项的负责人`);
+    if (r) done(r, tr("已设置 {{count}} 项的负责人", { count: going.length }));
   };
 
   /** Puts tag `name` on each, or takes it off each, at once: the panel stays open for more. */
@@ -256,32 +257,32 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     const r = going.length > 0 && commit(going.map((t): Op => ({ op: "task.update", id: t.id, ...(on ? { tag: [name] } : { untag: [name] }) })));
     if (!r) return false;
     setTagged(true);
-    snack({ text: on ? `已给 ${going.length} 项加上“#${name}”` : `已从 ${going.length} 项去掉“#${name}”`, action: "撤销", onAction: () => undo(r.id) });
+    snack({ text: on ? tr("已给 {{count}} 项加上“#{{name}}”", { count: going.length, name }) : tr("已从 {{count}} 项去掉“#{{name}}”", { count: going.length, name }), action: tr("撤销"), onAction: () => undo(r.id) });
     return true;
   };
 
   const remove = async () => {
     if (!fits(chosen.length)) return;
-    const body = `连着${them(chosen.length)}的依赖一并删除，可撤销。`;
-    if (!(await confirm({ title: `删除 ${chosen.length} 项？`, body, ok: "删除", danger: true }))) return;
+    const body = tr("连着{{v1}}的依赖一并删除，可撤销。", { v1: them(chosen.length) });
+    if (!(await confirm({ title: tr("删除 {{count}} 项？", { count: chosen.length }), body, ok: tr("删除"), danger: true }))) return;
     const going = still(chosen);
     if (!going.length) return end();
     const r = commit(going.map((t): Op => ({ op: "task.delete", id: t.id })));
-    if (r) done(r, `已删除 ${going.length} 项`);
+    if (r) done(r, tr("已删除 {{count}} 项", { count: going.length }));
   };
 
-  const reopening: BatchAction = { icon: RotateCcw, label: "重新打开", run: reopen };
-  const deleting: BatchAction = { icon: Trash2, label: "删除", danger: true, run: remove };
+  const reopening: BatchAction = { icon: RotateCcw, label: tr("重新打开"), run: reopen };
+  const deleting: BatchAction = { icon: Trash2, label: tr("删除"), danger: true, run: remove };
   if (place === "done") return { actions: [reopening, deleting], panel: null };
   const allDone = chosen.length > 0 && chosen.every((t) => t.done_at !== null);
   const shared = board().sharedRoot(place);
   return {
     actions: [
-      allDone ? reopening : { icon: CheckIcon, label: "完成", run: complete },
-      { icon: Link, label: "串起来", least: 2, run: chain },
-      { icon: FolderInput, label: "移动到", run: () => setMoving(true) },
-      { icon: TagIcon, label: "标签", run: () => setTagging(true) },
-      ...(shared ? [{ icon: Users, label: "负责人", run: () => setAssigning(true) }] : []),
+      allDone ? reopening : { icon: CheckIcon, label: tr("完成"), run: complete },
+      { icon: Link, label: tr("串起来"), least: 2, run: chain },
+      { icon: FolderInput, label: tr("移动到"), run: () => setMoving(true) },
+      { icon: TagIcon, label: tr("标签"), run: () => setTagging(true) },
+      ...(shared ? [{ icon: Users, label: tr("负责人"), run: () => setAssigning(true) }] : []),
       deleting,
     ],
     panel: (
@@ -303,21 +304,21 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
 }
 
 /** The title while choosing. */
-export const batchTitle = (n: number) => (n ? `已选 ${n} 项` : "选择事项");
+export const batchTitle = (n: number) => (n ? tr("已选 {{count}} 项", { count: n }) : tr("选择事项"));
 
 /** The phone's top bar while choosing: leave, how many are chosen, all or none. */
 export function BatchHead() {
   const batch = useBatch();
   return (
     <>
-      <Tip label="退出批量操作">
+      <Tip label={tr("退出批量操作")}>
         <button className="icon-btn" onClick={batch.end}>
           <Icon of={X} />
         </button>
       </Tip>
       <span className="batch-title">{batchTitle(batch.tasks.length)}</span>
       <button className="text-btn batch-all" onClick={batch.toggleAll}>
-        {batch.all ? "全不选" : "全选"}
+        {batch.all ? tr("全不选") : tr("全选")}
       </button>
     </>
   );
@@ -369,7 +370,7 @@ export function BatchTools() {
   return (
     <div className="head-actions">
       <button className="text-btn" onClick={toggleAll}>
-        {all ? "全不选" : "全选"}
+        {all ? tr("全不选") : tr("全选")}
       </button>
       {actions.map((a) => (
         <button key={a.label} className={`tonal-btn${a.danger ? " danger-text" : ""}`} disabled={tasks.length < (a.least ?? 1)} onClick={a.run}>
@@ -378,7 +379,7 @@ export function BatchTools() {
         </button>
       ))}
       <button className="text-btn" onClick={end}>
-        退出
+        {tr("退出", { context: "batch" })}
       </button>
       {panel}
     </div>

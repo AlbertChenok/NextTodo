@@ -5,7 +5,7 @@ import { Plus } from "lucide-react";
 import { type ComponentProps, type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { completionKey } from "../domain/apply";
 import { lateness } from "../domain/calendar";
-import { day, isoTime, weekdayOf } from "../domain/dates";
+import { day, isoTime, monthDay, weekdayLong, weekdayName, weekdayOf } from "../domain/dates";
 import { type Block, fit, firstLook, opensAt, slotOf, slotTime, weekBlocks } from "../domain/timegrid";
 import { useCalendarShows } from "../next-filter";
 import { useMarked } from "./tags";
@@ -20,6 +20,7 @@ import { useTaskColor } from "./folder-look";
 import { DayNote, daySpoken, useDayShown } from "./daynote";
 import { useSelection } from "./nav";
 import { Occurrence, type RowActions, TaskRow, useTaskMenu } from "./rows";
+import { tr } from "../i18n";
 
 /** How narrow a block may be beside others in its cell, and the room around each. */
 const MIN_BLOCK = 50;
@@ -42,7 +43,7 @@ const place = (slot: number, i: number, k: number): CSSProperties => ({
 /** `11月25日 周三` */
 const dayName = (date: string) => {
   const d = day(date);
-  return `${d.getMonth() + 1}月${d.getDate()}日 周${weekdayOf(d)}`;
+  return tr("{{date}} {{weekday}}", { date: monthDay(d), weekday: weekdayName(d) });
 };
 
 /** The week of `days`, `picked` among them; `at`, the half hour picked on it to add to. `onPick` picks a
@@ -117,17 +118,17 @@ export function TimeGrid({
               className="tg-day"
               aria-pressed={d === picked}
               aria-current={d === today ? "date" : undefined}
-              aria-label={`星期${weekdayOf(day(d))}，${Number(d.slice(5, 7))}月${Number(d.slice(8))}日${daySpoken(d, noted, marked.get(d))}`}
+              aria-label={tr("{{weekday}}，{{date}}{{notes}}", { weekday: weekdayLong(day(d)), date: monthDay(day(d)), notes: daySpoken(d, noted, marked.get(d)) })}
               onClick={() => onPick(d)}
             >
-              <small>{d === today ? "今" : weekdayOf(day(d))}</small>
+              <small>{d === today ? tr("今") : weekdayOf(day(d))}</small>
               <span className="cal-num">{Number(d.slice(8))}</span>
               <DayNote date={d} shown={noted} mark={marked.get(d)} />
             </button>
           ))}
         </div>
         <div className="tg-row tg-allday">
-          <span className="tg-gutter">全天</span>
+          <span className="tg-gutter">{tr("全天")}</span>
           {days.map((d) => {
             const list = week.get(d)!.filter((b) => !b.time);
             const more = list.length > fits;
@@ -136,7 +137,7 @@ export function TimeGrid({
                 {(more && !allDay ? list.slice(0, fits - 1) : list).map((b) => blockButton(b))}
                 {more && (
                   <button type="button" className="tg-label more" onClick={(e) => (e.stopPropagation(), setAllDay(!allDay))}>
-                    {allDay ? "收起" : `+${list.length - fits + 1}`}
+                    {allDay ? tr("收起") : `+${list.length - fits + 1}`}
                   </button>
                 )}
               </div>
@@ -173,7 +174,7 @@ export function TimeGrid({
               <div key={d} className={`tg-col${d === today ? " today" : ""}`} onClick={pick}>
                 {d === today && <div className="tg-now-today" style={{ top: `calc(${minutes} / 60 * var(--hour))` }} />}
                 {at && d === picked && (
-                  <button type="button" className="tg-new" aria-label="添加事项" style={place(slotOf(at), 0, 1)} onClick={(e) => (e.stopPropagation(), onWrite())}>
+                  <button type="button" className="tg-new" aria-label={tr("添加事项")} style={place(slotOf(at), 0, 1)} onClick={(e) => (e.stopPropagation(), onWrite())}>
                     <Icon of={Plus} size={16} />
                   </button>
                 )}
@@ -191,7 +192,7 @@ export function TimeGrid({
                             style={place(slot, k - 1, k)}
                             onClick={(e) => (e.stopPropagation(), setCell({ date: d, slot }))}
                           >
-                            <span>{shown.length ? `+${merged.length}` : `${merged.length} 项`}</span>
+                            <span>{shown.length ? `+${merged.length}` : tr("{{count}} 项", { count: merged.length })}</span>
                           </button>,
                         ]
                       : []),
@@ -208,9 +209,9 @@ export function TimeGrid({
           <div className="group">
             {inCell.map((b) =>
               b.later ? (
-                <Occurrence key={keyOf(b)} task={b.task} meta={`${b.time} · 以后的一次`} onOpen={() => fromPanel.open(b.task)} />
+                <Occurrence key={keyOf(b)} task={b.task} meta={tr("{{time}} · 以后的一次", { time: b.time })} onOpen={() => fromPanel.open(b.task)} />
               ) : b.record ? (
-                <Occurrence key={keyOf(b)} done task={b.task} meta={`${b.time} · 完成一次 · ${lateness(b.record)}`} onOpen={() => fromPanel.open(b.task)} />
+                <Occurrence key={keyOf(b)} done task={b.task} meta={tr("{{time}} · 完成一次 · {{v1}}", { time: b.time, v1: lateness(b.record) })} onOpen={() => fromPanel.open(b.task)} />
               ) : (
                 <TaskRow key={keyOf(b)} task={b.task} board={board} now={now} path theirs={b.theirs} dueTimeOnly selected={selected === b.task.id} actions={fromPanel} />
               ),

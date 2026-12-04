@@ -209,7 +209,8 @@ ESLint 拦下两种吞掉错误的写法：
 |---|---|
 | 安装依赖 | `pnpm install` |
 | 开发 | `pnpm dev` |
-| 检查和测试 | `pnpm check`（类型检查、ESLint、Vitest） |
+| 检查和测试 | `pnpm check`（类型检查、ESLint、英文译文齐不齐、Vitest） |
+| 提取要翻译的文案 | `pnpm i18n`（见[语言](design/languages.md#实现)） |
 | 构建 | `pnpm build` |
 | 重新生成类型 | `pnpm gen`（运行 Rust 的导出测试） |
 | 重新生成图标 | `node scripts/icons.js`（见[产品图标](ui.md#产品图标)） |

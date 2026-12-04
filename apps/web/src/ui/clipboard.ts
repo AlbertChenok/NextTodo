@@ -2,6 +2,7 @@
 
 import { useCallback } from "react";
 import { useFeedback } from "./feedback";
+import { UserError, tr } from "../i18n";
 
 /** Puts `text` on the clipboard. A page on plain HTTP has no clipboard API, which browsers give
  * secure pages only (docs/web.md#经-http-打开): there the browser's own copy command, which a click
@@ -15,7 +16,7 @@ export async function copyText(text: string) {
   document.addEventListener("copy", put);
   const copied = document.execCommand("copy");
   document.removeEventListener("copy", put);
-  if (!copied) throw new Error("浏览器不允许复制");
+  if (!copied) throw new UserError(tr("浏览器不允许复制"));
 }
 
 /** Copies `text`, a `what` such as “令牌”, and says whether it did. */
@@ -24,8 +25,8 @@ export function useCopy() {
   return useCallback(
     (text: string, what: string) =>
       copyText(text).then(
-        () => snack(`已复制${what}`),
-        () => snack(`无法复制${what}，请重试`),
+        () => snack(tr("已复制{{what}}", { what })),
+        () => snack(tr("无法复制{{what}}，请重试", { what })),
       ),
     [snack],
   );

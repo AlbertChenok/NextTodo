@@ -43,6 +43,7 @@ import { useMedia } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { useLeave } from "../ui/leave";
 import { ContextMenu, MenuButton, type MenuItem } from "../ui/menu";
+import { tr } from "../i18n";
 
 /** What a browser opens in a tab of its own rather than downloading: what runs no script there
  * (docs/web.md#附件). Text is opened as plain text. */
@@ -96,11 +97,11 @@ export async function saveFile(as: Pick<Attachment, "id" | "name" | "type">, fil
   if (phoneApp) {
     await writeAttachment(as, file);
     const { saved } = await NextTodo.saveAttachment({ id: as.id, name: as.name, type: as.type });
-    return saved && `已保存“${saved}”`;
+    return saved && tr("已保存“{{saved}}”", { saved });
   }
   if (app === "desktop") {
     const to = await desktop.saveAttachment(as, file);
-    return to ? `已保存到 ${to}` : undefined;
+    return to ? tr("已保存到 {{to}}", { to }) : undefined;
   }
   download(as.name, file);
 }
@@ -128,9 +129,9 @@ function useFileActions() {
           .blob(a)
           .then((b) => writeAttachment(a, b))
           .then(() => NextTodo.openAttachment({ id: a.id, name: a.name, type: a.type }))
-          .catch(failed("打开附件"));
+          .catch(failed(tr("打开附件")));
       }
-      if (app === "desktop") return void files.blob(a).then((b) => desktop.openAttachment(a, b)).catch(failed("打开附件"));
+      if (app === "desktop") return void files.blob(a).then((b) => desktop.openAttachment(a, b)).catch(failed(tr("打开附件")));
       const text = a.type.startsWith("text/");
       // The tab opens now, while the click still allows it; the file comes after.
       const tab = text || TABBED.has(a.type) ? window.open("", "_blank") : null;
@@ -144,7 +145,7 @@ function useFileActions() {
         },
         (e) => {
           tab?.close();
-          failed("打开附件")(e);
+          failed(tr("打开附件"))(e);
         },
       );
     },
@@ -152,11 +153,11 @@ function useFileActions() {
       files
         .blob(a)
         .then((b) => saveFile(a, b))
-        .then((said) => said && snack(said), failed(app ? "保存附件" : "下载附件"));
+        .then((said) => said && snack(said), failed(app ? tr("保存附件") : tr("下载附件")));
     },
     copy(a: Attachment) {
       // Written now, while the click or key still allows it, with the picture to come.
-      void navigator.clipboard.write([new ClipboardItem({ "image/png": files.blob(a).then(png) })]).then(() => snack("已拷贝图片"), failed("拷贝图片"));
+      void navigator.clipboard.write([new ClipboardItem({ "image/png": files.blob(a).then(png) })]).then(() => snack(tr("已拷贝图片")), failed(tr("拷贝图片")));
     },
   };
 }
@@ -182,14 +183,14 @@ function useAttachmentActions(refer: (a: Attachment) => void, editing: boolean) 
   const { prompt, snack } = useFeedback();
   const file = useFileActions();
   const rename = async (a: Attachment) => {
-    const name = await prompt({ title: "重命名附件", label: "名称", value: a.name, select: split(a.name)[0].length, ok: "保存", check: checkFileName });
+    const name = await prompt({ title: tr("重命名附件"), label: tr("名称"), value: a.name, select: split(a.name)[0].length, ok: tr("保存"), check: checkFileName });
     if (name !== null && name !== a.name) commit([{ op: "attachment.update", id: a.id, name }]);
   };
   /** `afterRemove`: what follows deleting it, once deleted. */
   const remove = (a: Attachment, afterRemove?: () => void) => {
     const r = commit([{ op: "attachment.delete", id: a.id }]);
     if (!r) return;
-    snack({ text: `已删除“${a.name}”`, action: "撤销", onAction: () => undo(r.id) });
+    snack({ text: tr("已删除“{{name}}”", { name: a.name }), action: tr("撤销"), onAction: () => undo(r.id) });
     afterRemove?.();
   };
   const menu = (a: Attachment, afterRemove?: () => void): MenuItem[] => {
@@ -197,15 +198,15 @@ function useAttachmentActions(refer: (a: Attachment) => void, editing: boolean) 
     return [
       ...(editing
         ? [
-            { icon: Quote, label: "在描述中引用", onSelect: () => refer(a) },
-            { icon: Pencil, label: "重命名", onSelect: () => void rename(a) },
+            { icon: Quote, label: tr("在描述中引用"), onSelect: () => refer(a) },
+            { icon: Pencil, label: tr("重命名"), onSelect: () => void rename(a) },
           ]
         : []),
-      ...(picture && copyable ? [{ icon: Copy, label: "拷贝图片", onSelect: () => file.copy(a) }] : []),
+      ...(picture && copyable ? [{ icon: Copy, label: tr("拷贝图片"), onSelect: () => file.copy(a) }] : []),
       // Any other file opens so as it is clicked.
-      ...(picture && app === "desktop" ? [{ icon: ExternalLink, label: "用默认应用打开", onSelect: () => file.open(a) }] : []),
-      { icon: Download, label: app ? "保存到…" : "下载", onSelect: () => file.save(a) },
-      ...(editing ? [{ icon: Trash2, label: "删除", danger: true, onSelect: () => remove(a, afterRemove) }] : []),
+      ...(picture && app === "desktop" ? [{ icon: ExternalLink, label: tr("用默认应用打开"), onSelect: () => file.open(a) }] : []),
+      { icon: Download, label: app ? tr("保存到…") : tr("下载"), onSelect: () => file.save(a) },
+      ...(editing ? [{ icon: Trash2, label: tr("删除"), danger: true, onSelect: () => remove(a, afterRemove) }] : []),
     ];
   };
   return { open: file.open, copy: file.copy, refer, remove, menu, editing };
@@ -225,7 +226,7 @@ export function useKeepFiles() {
         await files.keep(p.id, blob);
         kept.push({ id: p.id, name: p.name, type: p.type, size: blob.size });
       } catch (e) {
-        snack(forUser(`添加“${p.name}”`, e));
+        snack(forUser(tr("添加“{{name}}”", { name: p.name }), e));
       }
     }
     // Ended meanwhile: what was kept goes with the rest of the user's data.
@@ -288,9 +289,9 @@ export function ChooseFiles({ className, label, onAdd, children }: { className: 
           label={label}
           align="start"
           items={[
-            { icon: Camera, label: "拍照", onSelect: () => camera.current!.click() },
-            { icon: Images, label: "相册", onSelect: () => photos.current!.click() },
-            { icon: FolderOpen, label: "文件", onSelect: () => files.current!.click() },
+            { icon: Camera, label: tr("拍照"), onSelect: () => camera.current!.click() },
+            { icon: Images, label: tr("相册"), onSelect: () => photos.current!.click() },
+            { icon: FolderOpen, label: tr("文件"), onSelect: () => files.current!.click() },
           ]}
         >
           {children}
@@ -331,12 +332,12 @@ function Thumb({ a, waiting, actions, onOpen }: { a: Attachment; waiting: boolea
         </button>
         {actions.editing && (
           <span className="att-quick">
-            <Tip label="在描述中引用">
+            <Tip label={tr("在描述中引用")}>
               <button type="button" onClick={() => actions.refer(a)}>
                 <Icon of={Quote} size={16} />
               </button>
             </Tip>
-            <Tip label="删除">
+            <Tip label={tr("删除")}>
               <button type="button" onClick={() => actions.remove(a)}>
                 <Icon of={Trash2} size={16} />
               </button>
@@ -358,8 +359,8 @@ function FileRow({ a, waiting, menu, onOpen }: { a: Attachment; waiting: boolean
           <button type="button" className="att-name">
             {a.name}
           </button>
-          <span className="att-size">{waiting ? "等待上传" : sizeLabel(a.size)}</span>
-          <MenuButton label="附件操作" items={menu} className="icon-btn sm" />
+          <span className="att-size">{waiting ? tr("等待上传") : sizeLabel(a.size)}</span>
+          <MenuButton label={tr("附件操作")} items={menu} className="icon-btn sm" />
         </div>
       </div>
     </ContextMenu>
@@ -385,7 +386,7 @@ export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onA
       {(editing || list.length > 0) && (
         <>
           <div className="d-sec">
-            <h3>附件</h3>
+            <h3>{tr("附件")}</h3>
           </div>
           <div className="group attachments">
             {pictures.length > 0 && (
@@ -404,7 +405,7 @@ export function useAttachments(task: TaskId, refer: (a: Attachment) => void, onA
               <ChooseFiles className="row add-row" onAdd={onAdd}>
                 <div className="row-inner">
                   <Icon of={Plus} />
-                  添加附件
+                  {tr("添加附件")}
                 </div>
               </ChooseFiles>
             )}
@@ -589,7 +590,7 @@ function Viewer({ pictures, start, actions, onClose }: { pictures: Attachment[];
           onInteractOutside={(e) => (e.target as Element).closest(".snackbar") && e.preventDefault()}
         >
           <div className="viewer-bar" data-tauri-drag-region="deep">
-            <Tip label="关闭">
+            <Tip label={tr("关闭")}>
               <Dialog.Close className="icon-btn">
                 <Icon of={X} />
               </Dialog.Close>
@@ -629,10 +630,10 @@ function Viewer({ pictures, start, actions, onClose }: { pictures: Attachment[];
           </div>
           {wide && pictures.length > 1 && (
             <>
-              <button className="viewer-step prev" disabled={at === 0} onClick={() => go(-1)} aria-label="上一张">
+              <button className="viewer-step prev" disabled={at === 0} onClick={() => go(-1)} aria-label={tr("上一张")}>
                 <Icon of={ChevronLeft} size={28} />
               </button>
-              <button className="viewer-step next" disabled={at === pictures.length - 1} onClick={() => go(1)} aria-label="下一张">
+              <button className="viewer-step next" disabled={at === pictures.length - 1} onClick={() => go(1)} aria-label={tr("下一张")}>
                 <Icon of={ChevronRight} size={28} />
               </button>
             </>
@@ -649,8 +650,8 @@ function StagedFile({ f, unseen, onRemove }: { f: Staged; unseen?: string; onRem
   const picture = isPicture(f.type);
   const { snack } = useFeedback();
   const tapped = () => {
-    if (f.error) snack(`“${f.name}”上传失败：${f.error}`);
-    else if (unseen) snack(`AI 无法查看“${f.name}”：${unseen}，仅发送名称和类型`);
+    if (f.error) snack(tr("“{{name}}”上传失败：{{error}}", { name: f.name, error: f.error }));
+    else if (unseen) snack(tr("AI 无法查看“{{name}}”：{{unseen}}，仅发送名称和类型", { name: f.name, unseen }));
   };
   return (
     <div className={`staged${picture ? " picture" : ""}${f.error ? " refused" : ""}`} title={f.name}>
@@ -663,14 +664,14 @@ function StagedFile({ f, unseen, onRemove }: { f: Staged; unseen?: string; onRem
             <span>{f.name}</span>
           </>
         )}
-        {unseen && <span className="staged-unseen">AI 无法查看</span>}
+        {unseen && <span className="staged-unseen">{tr("AI 无法查看")}</span>}
       </button>
       {f.error && (
         <span className="staged-error">
           <Icon of={CircleAlert} size={14} />
         </span>
       )}
-      <Tip label="去掉">
+      <Tip label={tr("去掉")}>
         <button type="button" className="staged-remove" onMouseDown={(e) => e.preventDefault()} onClick={onRemove}>
           <Icon of={X} size={12} width={2.4} />
         </button>

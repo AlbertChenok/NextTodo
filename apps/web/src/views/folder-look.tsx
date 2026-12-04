@@ -63,51 +63,52 @@ import { ColorPicker } from "../ui/color-picker";
 import { Swatch } from "../ui/controls";
 import { Icon } from "../ui/icons";
 import { tint } from "../ui/tint";
+import { tr } from "../i18n";
 
 /** The user's own colour, if `color` is one. */
 const ownColor = (color: FolderColor | null) => (color?.startsWith("#") ? parseHex(color) : null);
 
 const ICONS: [FolderIcon, LucideIcon, string][] = [
-  ["briefcase", Briefcase, "公文包"],
-  ["graduation-cap", GraduationCap, "学士帽"],
-  ["book", BookOpen, "书"],
-  ["pen", PenLine, "笔"],
-  ["file", FileText, "文档"],
-  ["laptop", Laptop, "笔记本电脑"],
-  ["code", Code, "代码"],
-  ["flask", FlaskConical, "烧瓶"],
-  ["calculator", Calculator, "计算器"],
-  ["lightbulb", Lightbulb, "灯泡"],
-  ["target", Target, "靶心"],
-  ["house", House, "房子"],
-  ["cart", ShoppingCart, "购物车"],
-  ["utensils", Utensils, "餐具"],
-  ["coffee", Coffee, "咖啡"],
-  ["shirt", Shirt, "衣服"],
-  ["baby", Baby, "婴儿"],
-  ["paw", PawPrint, "爪印"],
-  ["heart", Heart, "心"],
-  ["gift", Gift, "礼物"],
-  ["dumbbell", Dumbbell, "哑铃"],
-  ["bike", Bike, "自行车"],
-  ["heart-pulse", HeartPulse, "心跳"],
-  ["pill", Pill, "药丸"],
-  ["wallet", Wallet, "钱包"],
-  ["piggy-bank", PiggyBank, "存钱罐"],
-  ["plane", Plane, "飞机"],
-  ["car", Car, "汽车"],
-  ["map-pin", MapPin, "地点"],
-  ["music", Music, "音乐"],
-  ["camera", Camera, "相机"],
-  ["palette", Palette, "调色板"],
-  ["gamepad", Gamepad2, "游戏手柄"],
-  ["star", Star, "星"],
-  ["flag", Flag, "旗"],
-  ["rocket", Rocket, "火箭"],
-  ["trophy", Trophy, "奖杯"],
-  ["wrench", Wrench, "扳手"],
-  ["leaf", Leaf, "叶子"],
-  ["users", Users, "人群"],
+  ["briefcase", Briefcase, tr("公文包")],
+  ["graduation-cap", GraduationCap, tr("学士帽")],
+  ["book", BookOpen, tr("书")],
+  ["pen", PenLine, tr("笔")],
+  ["file", FileText, tr("文档")],
+  ["laptop", Laptop, tr("笔记本电脑")],
+  ["code", Code, tr("代码")],
+  ["flask", FlaskConical, tr("烧瓶")],
+  ["calculator", Calculator, tr("计算器")],
+  ["lightbulb", Lightbulb, tr("灯泡")],
+  ["target", Target, tr("靶心")],
+  ["house", House, tr("房子")],
+  ["cart", ShoppingCart, tr("购物车")],
+  ["utensils", Utensils, tr("餐具")],
+  ["coffee", Coffee, tr("咖啡")],
+  ["shirt", Shirt, tr("衣服")],
+  ["baby", Baby, tr("婴儿")],
+  ["paw", PawPrint, tr("爪印")],
+  ["heart", Heart, tr("心")],
+  ["gift", Gift, tr("礼物")],
+  ["dumbbell", Dumbbell, tr("哑铃")],
+  ["bike", Bike, tr("自行车")],
+  ["heart-pulse", HeartPulse, tr("心跳")],
+  ["pill", Pill, tr("药丸")],
+  ["wallet", Wallet, tr("钱包")],
+  ["piggy-bank", PiggyBank, tr("存钱罐")],
+  ["plane", Plane, tr("飞机")],
+  ["car", Car, tr("汽车")],
+  ["map-pin", MapPin, tr("地点")],
+  ["music", Music, tr("音乐")],
+  ["camera", Camera, tr("相机")],
+  ["palette", Palette, tr("调色板")],
+  ["gamepad", Gamepad2, tr("游戏手柄")],
+  ["star", Star, tr("星")],
+  ["flag", Flag, tr("旗")],
+  ["rocket", Rocket, tr("火箭")],
+  ["trophy", Trophy, tr("奖杯")],
+  ["wrench", Wrench, tr("扳手")],
+  ["leaf", Leaf, tr("叶子")],
+  ["users", Users, tr("人群")],
 ];
 
 const GLYPHS = new Map(ICONS.map(([key, icon]) => [key, icon]));
@@ -195,7 +196,7 @@ export function FolderLookDialog({ board, folder: f, onClose }: { board: Board; 
     onClose();
     if (color === f.color && icon === f.icon) return;
     const r = commit([{ op: "folder.update", id: f.id, ...(color !== f.color && { color }), ...(icon !== f.icon && { icon }) }]);
-    if (r) snack({ text: `已改“${f.name}”的颜色和图标`, action: "撤销", onAction: () => undo(r.id) });
+    if (r) snack({ text: tr("已改“{{name}}”的颜色和图标", { name: f.name }), action: tr("撤销"), onAction: () => undo(r.id) });
   };
   const iconChoice = (value: FolderIcon | null, label: string, face: LucideIcon) => (
     <button key={String(value)} type="button" className="look-icon" aria-label={label} aria-pressed={value === icon} title={label} onClick={() => setIcon(value)}>
@@ -204,15 +205,15 @@ export function FolderLookDialog({ board, folder: f, onClose }: { board: Board; 
   );
   return (
     <Modal
-      title="颜色和图标"
+      title={tr("颜色和图标")}
       onClose={onClose}
       footer={
         <>
           <button type="button" className="text-btn" onClick={onClose}>
-            取消
+            {tr("取消")}
           </button>
           <button type="button" className="filled-btn" onClick={save}>
-            保存
+            {tr("保存")}
           </button>
         </>
       }
@@ -223,14 +224,14 @@ export function FolderLookDialog({ board, folder: f, onClose }: { board: Board; 
         </span>
         <span className="truncate">{f.name}</span>
       </div>
-      <h2 className="look-title">颜色</h2>
+      <h2 className="look-title">{tr("颜色")}</h2>
       <div className="color-choices">
-        <Swatch label="默认" chosen={!hex} onChoose={() => (setColor(null), setPicking(false))} />
+        <Swatch label={tr("默认")} chosen={!hex} onChoose={() => (setColor(null), setPicking(false))} />
         {FOLDER_COLORS.map(([key, name, hex]) => (
           <Swatch key={key} label={name} color={hex} on={roles(hex).on} chosen={color === key} onChoose={() => (setColor(key), setPicking(false))} />
         ))}
         <Swatch
-          label="自定义"
+          label={tr("自定义")}
           color={own ?? undefined}
           on={own ? roles(own).on : undefined}
           rainbow
@@ -245,9 +246,9 @@ export function FolderLookDialog({ board, folder: f, onClose }: { board: Board; 
           <ColorPicker value={own} onChange={setColor} />
         </div>
       )}
-      <h2 className="look-title">图标</h2>
+      <h2 className="look-title">{tr("图标")}</h2>
       <div className="look-icons">
-        {iconChoice(null, "默认", shared ? FolderUsers : FolderDefault)}
+        {iconChoice(null, tr("默认"), shared ? FolderUsers : FolderDefault)}
         {ICONS.map(([key, face, name]) => iconChoice(key, name, face))}
       </div>
     </Modal>

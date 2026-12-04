@@ -24,6 +24,7 @@ import { type Saver, forget, forgetCopy, forgetOthers, load, outbox, saver } fro
 import { type Connection, Socket } from "./sync/socket";
 import { type Saved, Store } from "./sync/store";
 import { forUser, useFeedback } from "./ui/feedback";
+import { tr } from "./i18n";
 
 const LOGIN = "nexttodo.login";
 
@@ -182,7 +183,7 @@ export class Session {
     if (phoneApp) this.unwatch = mobile.watch(this.store, user.id, failed);
     else if (app === "desktop" && !desktop.inPanel) {
       this.unwatch = desktop.watch(this.store, failed, () =>
-        void this.takeOver().catch((e: unknown) => this.listeners.told(forUser("接过桌面小组件没发出的改动", e))),
+        void this.takeOver().catch((e: unknown) => this.listeners.told(forUser(tr("接过桌面小组件没发出的改动"), e))),
       );
     }
   }
@@ -393,7 +394,7 @@ async function claim(user: User, copy: string): Promise<Session | Login> {
 async function fresh({ id, user }: Login, copy: string): Promise<Session> {
   const { seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs } = await download(user.id);
   return turn(async () => {
-    if (pendingSignOut() || cachedLogin()?.user.id !== user.id) throw new ApiError(401, "unauthenticated", "本机的登录状态已变更，请重新登录");
+    if (pendingSignOut() || cachedLogin()?.user.id !== user.id) throw new ApiError(401, "unauthenticated", tr("本机的登录状态已变更，请重新登录"));
     return new Session(user, id, copy, { ...Store.empty(), seq, base: { folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs } });
   });
 }
@@ -432,7 +433,7 @@ async function finishSignOut(out: Login) {
 async function download(user: string) {
   type Sent = Omit<SeqSnapshot, "attachments" | "completions" | "prefs"> & Partial<Pick<SeqSnapshot, "attachments" | "completions" | "prefs">>;
   const snapshot = await api<Sent>("GET", "/snapshot");
-  if (snapshot.user !== user) throw new ApiError(401, "unauthenticated", "本机已切换账号，请重新登录");
+  if (snapshot.user !== user) throw new ApiError(401, "unauthenticated", tr("本机已切换账号，请重新登录"));
   return { ...snapshot, attachments: snapshot.attachments ?? [], completions: snapshot.completions ?? [] };
 }
 
@@ -508,7 +509,7 @@ export function useSetPrefs() {
       session.store.commit([{ op: "prefs.set", ...fields }]);
       return true;
     }
-    snack(session.connection === "online" ? "服务器版本较旧，无法保存这项设置，请联系管理员升级服务器" : "联网后才能修改这项设置");
+    snack(session.connection === "online" ? tr("服务器版本较旧，无法保存这项设置，请联系管理员升级服务器") : tr("联网后才能修改这项设置"));
     return false;
   };
 }
@@ -517,7 +518,7 @@ export function useSetPrefs() {
 export function useUndo() {
   const commit = useCommit();
   const { snack } = useFeedback();
-  return (id: MutationId, said = "已撤销") => {
+  return (id: MutationId, said = tr("已撤销")) => {
     if (commit([{ op: "undo", mutation: id }])) snack(said);
   };
 }

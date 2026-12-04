@@ -28,6 +28,7 @@ import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
 import { AiNotes } from "./AiNotes";
 import { AiUsageGroup } from "./AiUsage";
+import { tr } from "../i18n";
 
 /** Kept on this device, or synced through the server or a drive. */
 type Place = "local" | "synced";
@@ -80,10 +81,10 @@ export function useAiSummary(): string {
   }, [here, user.id]);
   if (local) {
     const c = local.configs.find((c) => c.id === local.active)?.config;
-    return c?.api_key ? `${c.model} · 仅本机` : "未填写 API 密钥";
+    return c?.api_key ? tr("{{model}} · 仅本机", { model: c.model }) : tr("未填写 API 密钥");
   }
-  if (server) return `${server} · 已同步`;
-  return server === null ? "未配置" : "";
+  if (server) return tr("{{server}} · 已同步", { server });
+  return server === null ? tr("未配置") : "";
 }
 
 /** The model configs AI organizing can use: a row each, which a tap puts in use, and its › edits. */
@@ -115,7 +116,7 @@ export function AiPage() {
     })();
   }, []);
 
-  if (!providers) return error ? <p className="form-error">{error}</p> : <p className="empty">正在读取…</p>;
+  if (!providers) return error ? <p className="form-error">{error}</p> : <p className="empty">{tr("正在读取…")}</p>;
   const place: Place = local ? "local" : kept ? "synced" : chosen;
   // The configs wherever they are, and the one in use.
   const now = local ? { entries: local.configs.map(fromLocal), active: local.active } : kept && { entries: kept.configs.map(fromServer), active: kept.active };
@@ -160,24 +161,26 @@ export function AiPage() {
       throw e;
     });
   };
-  const where = toDrive ? "网盘" : "服务器";
+  const synced = toDrive ? tr("已同步到网盘") : tr("已同步到服务器");
   const move = (to: Place) =>
     run(async () => {
       if (to === place) return;
-      if (to === "synced" && !providers.sync) return setError("服务器没有设置 NEXTTODO_SECRET_KEY，配置只能保存在本机");
-      if (to === "synced" && toDrive && !(await confirm({ title: "同步到网盘？", body: "密钥会不加密地写进网盘，能读这个网盘文件夹的人都看得到。", ok: "同步" }))) return;
+      if (to === "synced" && !providers.sync) return setError(tr("服务器没有设置 NEXTTODO_SECRET_KEY，配置只能保存在本机"));
+      if (to === "synced" && toDrive && !(await confirm({ title: tr("同步到网盘？"), body: tr("密钥会不加密地写进网盘，能读这个网盘文件夹的人都看得到。"), ok: tr("同步") }))) return;
       if (!now) return setChosen(to);
       if (to === "synced") {
-        if (entries.some((e) => !e.api_key)) return setError("先填写每套配置的 API 密钥");
+        if (entries.some((e) => !e.api_key)) return setError(tr("先填写每套配置的 API 密钥"));
         const saved = await api<AiSettings>("PUT", "/ai/settings", { configs: entries.map(toInput), active: now.active } satisfies AiSettingsInput);
         setKept(saved);
         keepServerAiModel(user.id, serverInUse(saved)?.model ?? null);
         keepAiSettings(user.id, null);
         setLocal(null);
-        return snack(`已同步到${where}`);
+        return snack(synced);
       }
-      const body = `${where}上保存的 API 密钥无法取回，换成仅本机后要在这台设备上重新填写每套配置的密钥。`;
-      if (!(await confirm({ title: "换成仅本机？", body, ok: "换成仅本机" }))) return;
+      const body = toDrive
+        ? tr("网盘上保存的 API 密钥无法取回，换成仅本机后要在这台设备上重新填写每套配置的密钥。")
+        : tr("服务器上保存的 API 密钥无法取回，换成仅本机后要在这台设备上重新填写每套配置的密钥。");
+      if (!(await confirm({ title: tr("换成仅本机？"), body, ok: tr("换成仅本机") }))) return;
       await api("DELETE", "/ai/settings");
       const moved: LocalSettings = { configs: entries.map(toLocal), active: now.active };
       keepAiSettings(user.id, moved);
@@ -189,9 +192,9 @@ export function AiPage() {
   return (
     <>
       <p className="empty">
-        在添加框点 ✦ 切换到 AI 添加，由模型把一段话整理成事项。原文、文件夹名、其中未完成的事项和 AI 说明会发送给该服务商。<Help to="ai#key">如何获取 API 密钥</Help>
+        {tr("在添加框点 ✦ 切换到 AI 添加，由模型把一段话整理成事项。原文、文件夹名、其中未完成的事项和 AI 说明会发送给该服务商。")}<Help to="ai#key">{tr("如何获取 API 密钥")}</Help>
       </p>
-      <h2 className="group-title">模型配置</h2>
+      <h2 className="group-title">{tr("模型配置")}</h2>
       <div className="group">
         {entries.map((e) => (
           <div key={e.id} className="row">
@@ -206,12 +209,12 @@ export function AiPage() {
                   <span>{nameOf(e)}</span>
                   <span className="folder-sub">
                     {e.model}
-                    {keyless(e, place) && " · 需要填写 API 密钥"}
+                    {keyless(e, place) && tr(" · 需要填写 API 密钥")}
                   </span>
                 </span>
                 {e.id === now?.active && <Icon of={Check} size={20} />}
               </button>
-              <Tip label="编辑">
+              <Tip label={tr("编辑")}>
                 <button className="icon-btn chev" disabled={busy} onClick={() => setEditing(e)}>
                   <Icon of={ChevronRight} size={18} />
                 </button>
@@ -222,7 +225,7 @@ export function AiPage() {
         <button className="row add-row" disabled={busy} onClick={() => setEditing("new")}>
           <div className="row-inner">
             <Icon of={Plus} />
-            添加配置
+            {tr("添加配置")}
           </div>
         </button>
       </div>
@@ -231,16 +234,16 @@ export function AiPage() {
       {(!inLocalMode() || toDrive) && (
         <div className="field part">
           <span>
-            保存位置{" "}
+            {tr("保存位置")}{" "}
             <span className="hint">
-              {place === "local" ? (toDrive ? "只在这台设备上整理" : "这台设备联网时才会整理") : toDrive ? "密钥不加密，开着的任一台设备都会整理" : "提交后设备可离线，由服务器整理"}
+              {place === "local" ? (toDrive ? tr("只在这台设备上整理") : tr("这台设备联网时才会整理")) : toDrive ? tr("密钥不加密，开着的任一台设备都会整理") : tr("提交后设备可离线，由服务器整理")}
             </span>
           </span>
           <Seg<Place>
-            label="保存位置"
+            label={tr("保存位置")}
             items={[
-              ["local", "仅本机"],
-              ["synced", toDrive ? "同步到网盘" : "同步到服务器"],
+              ["local", tr("仅本机")],
+              ["synced", toDrive ? tr("同步到网盘") : tr("同步到服务器")],
             ]}
             value={place}
             onChange={move}
@@ -260,13 +263,13 @@ export function AiPage() {
             written(async () => {
               const list = entries.some((x) => x.id === e.id) ? entries.map((x) => (x.id === e.id ? e : x)) : [...entries, e];
               await keep(list, now?.active ?? e.id);
-              snack(place === "local" ? "已保存在本机" : `已同步到${where}`);
+              snack(place === "local" ? tr("已保存在本机") : synced);
             })
           }
           onDelete={async (e) => {
             const list = entries.filter((x) => x.id !== e.id);
-            const last = list.length === 0 ? "删除后没有可用的配置，等待中的请求要配置后才会整理。" : "";
-            if (!(await confirm({ title: `删除“${nameOf(e)}”？`, body: last, ok: "删除", danger: true }))) return false;
+            const last = list.length === 0 ? tr("删除后没有可用的配置，等待中的请求要配置后才会整理。") : "";
+            if (!(await confirm({ title: tr("删除“{{v1}}”？", { v1: nameOf(e) }), body: last, ok: tr("删除"), danger: true }))) return false;
             // In use, the first of those left takes its place.
             await written(() => keep(list, !now || now.active === e.id ? (list[0]?.id ?? e.id) : now.active));
             return true;
@@ -371,7 +374,7 @@ function ConfigEditor({
       const asked: AiModelsInput = { base_url: form.base_url, api_key: typed.api_key || undefined, id: form.id };
       const { models } = await api<AiModels>("POST", "/ai/models", asked, 30_000);
       setModels(models);
-      if (!models.length) setError("接口没有列出模型，请手动填写");
+      if (!models.length) setError(tr("接口没有列出模型，请手动填写"));
     });
   const save = () =>
     run("save", async () => {
@@ -380,9 +383,9 @@ function ConfigEditor({
       if (checked && !checked.ok) return setError(checked.error);
       if (place === "local") {
         // The server checks these when they are handed over, which may be much later.
-        if (!/^https?:\/\/\S+$/.test(form.base_url)) return setError("接口地址要以 http:// 或 https:// 开头，不含空格");
-        if (!form.model) return setError("请填写模型");
-        if (!typed.api_key) return setError("请填写 API 密钥");
+        if (!/^https?:\/\/\S+$/.test(form.base_url)) return setError(tr("接口地址要以 http:// 或 https:// 开头，不含空格"));
+        if (!form.model) return setError(tr("请填写模型"));
+        if (!typed.api_key) return setError(tr("请填写 API 密钥"));
       }
       await onSave({ ...typed, name: checked?.ok ? checked.value : nameFor(nameOf({ name: null, provider: form.provider }), others.map(nameOf)) });
       onClose();
@@ -392,62 +395,62 @@ function ConfigEditor({
       if (await onDelete(form)) onClose();
     });
   const keyHint =
-    place === "synced" && entry ? (entry.key_end ? `已保存，末 4 位 ${entry.key_end}；不修改请留空` : "无法解密已保存的密钥，请重新填写") : "只发给所选的服务商";
+    place === "synced" && entry ? (entry.key_end ? tr("已保存，末 4 位 {{key_end}}；不修改请留空", { key_end: entry.key_end }) : tr("无法解密已保存的密钥，请重新填写")) : tr("只发给所选的服务商");
   return (
     <Modal
-      title={entry ? "编辑配置" : "添加配置"}
+      title={entry ? tr("编辑配置") : tr("添加配置")}
       onClose={onClose}
       footer={
         <>
           {entry && (
             <button type="button" className="text-btn danger-text" onClick={remove} disabled={busy !== null}>
-              删除
+              {tr("删除")}
             </button>
           )}
           <button type="button" className="tonal-btn" onClick={test} disabled={busy !== null}>
-            测试
+            {tr("测试")}
           </button>
           <button type="button" className="filled-btn" onClick={save} disabled={busy !== null}>
-            保存
+            {tr("保存")}
           </button>
         </>
       }
     >
       <label className="field">
-        名字
+        {tr("名字")}
         <input value={form.name ?? ""} placeholder={nameOf({ name: null, provider: form.provider })} onChange={(e) => set({ name: e.target.value || null })} />
       </label>
       <div className="field">
-        服务商
-        <Select label="服务商" items={providers.providers.map((p): [string, string] => [p.id, p.name])} value={provider.id} onChange={pick} />
+        {tr("服务商")}
+        <Select label={tr("服务商")} items={providers.providers.map((p): [string, string] => [p.id, p.name])} value={provider.id} onChange={pick} />
       </div>
       <label className="field">
         <span>
-          接口地址 <span className="hint">OpenAI 兼容</span>
+          {tr("接口地址")} <span className="hint">{tr("OpenAI 兼容")}</span>
         </span>
         <input value={form.base_url} onChange={(e) => set({ base_url: e.target.value.trim() })} placeholder="https://api.example.com/v1" inputMode="url" />
       </label>
       <label className="field">
         <span>
-          API 密钥 <span className="hint">{keyHint}</span>
+          {tr("API 密钥")} <span className="hint">{keyHint}</span>
         </span>
         <Password autoComplete="off" value={form.api_key} onChange={(e) => set({ api_key: e.target.value })} />
       </label>
       <div className="field">
         <span>
-          模型{" "}
+          {tr("模型")}{" "}
           {/* Saying so where it was asked: the list comes under the field, a while later. */}
           <button type="button" className="hint link-btn" onClick={listModels} disabled={busy !== null}>
-            {busy === "models" ? "正在获取…" : "从接口获取列表"}
+            {busy === "models" ? tr("正在获取…") : tr("从接口获取列表")}
           </button>
         </span>
-        <Suggest label="模型" value={form.model} options={models} onChange={(model) => set({ model: model.trim() })} />
+        <Suggest label={tr("模型")} value={form.model} options={models} onChange={(model) => set({ model: model.trim() })} />
       </div>
       {provider.format === null && (
         <div className="field">
-          接口格式
+          {tr("接口格式")}
           <Seg<AiFormat>
-            label="接口格式"
+            label={tr("接口格式")}
             items={[
               ["chat", "Chat Completions"],
               ["responses", "Responses"],
@@ -459,13 +462,13 @@ function ConfigEditor({
       )}
       {provider.thinking !== "none" && (
         <div className="field">
-          思考程度
+          {tr("思考程度")}
           <Seg<AiThinking>
-            label="思考程度"
+            label={tr("思考程度")}
             items={[
-              ["off", "关闭"],
-              ["low", "低"],
-              ["high", "高"],
+              ["off", tr("关闭", { context: "off" })],
+              ["low", tr("低")],
+              ["high", tr("高")],
             ]}
             value={form.thinking}
             onChange={(thinking) => set({ thinking })}
@@ -474,8 +477,8 @@ function ConfigEditor({
       )}
       <label className="field field-switch">
         <span>
-          识别图片
-          <span className="hint">模型支持图片时打开，整理时一并发送附件中的图片</span>
+          {tr("识别图片")}
+          <span className="hint">{tr("模型支持图片时打开，整理时一并发送附件中的图片")}</span>
         </span>
         <Toggle.Root className="switch" checked={form.vision} onCheckedChange={(vision) => set({ vision })}>
           <Toggle.Thumb />
@@ -484,7 +487,7 @@ function ConfigEditor({
       {result && (
         <p className={result.ok ? "form-ok" : "form-error"}>
           {result.message}
-          {result.vision !== null && (result.vision ? "，模型可以识别图片，已打开识别图片" : "，模型无法识别图片，已关闭识别图片")}
+          {result.vision !== null && (result.vision ? tr("，模型可以识别图片，已打开识别图片") : tr("，模型无法识别图片，已关闭识别图片"))}
         </p>
       )}
       {error && <p className="form-error">{error}</p>}

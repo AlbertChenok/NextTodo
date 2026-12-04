@@ -9,6 +9,7 @@ import { type Shortcut, shortcut, trayClick } from "../desktop";
 import { Select, Switch } from "../ui/controls";
 import { Tip, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
+import { tr } from "../i18n";
 
 const windows = desktopOs === "Windows";
 
@@ -29,7 +30,7 @@ function StartAtLogin() {
   const { snack } = useFeedback();
   const [on, setOn] = useState<boolean | null>(null);
   useEffect(() => {
-    isEnabled().then(setOn, (e) => snack(forUser("读取开机自启设置", e)));
+    isEnabled().then(setOn, (e) => snack(forUser(tr("读取开机自启设置"), e)));
   }, [snack]);
   if (on === null) return null;
   const toggle = async (to: boolean) => {
@@ -37,10 +38,10 @@ function StartAtLogin() {
       await (to ? enable() : disable());
       setOn(await isEnabled());
     } catch (e) {
-      snack(forUser(`${to ? "开启" : "关闭"}开机自启`, e));
+      snack(forUser(to ? tr("开启开机自启") : tr("关闭开机自启"), e));
     }
   };
-  return <Switch label="登录时启动" sub={`登录电脑后自动启动，只显示在${desktopOs === "macOS" ? "菜单栏" : "系统托盘"}`} on={on} onChange={toggle} />;
+  return <Switch label={tr("登录时启动")} sub={desktopOs === "macOS" ? tr("登录电脑后自动启动，只显示在菜单栏") : tr("登录电脑后自动启动，只显示在系统托盘")} on={on} onChange={toggle} />;
 }
 
 /** What a click on the menu bar or tray icon opens (docs/desktop.md#点击图标). */
@@ -48,21 +49,21 @@ function TrayClick() {
   const { snack } = useFeedback();
   const [main, setMain] = useState<boolean | null>(null);
   useEffect(() => {
-    trayClick.get().then(setMain, (e) => (setMain(false), snack(forUser("读取点击图标的设置", e))));
+    trayClick.get().then(setMain, (e) => (setMain(false), snack(forUser(tr("读取点击图标的设置"), e))));
   }, [snack]);
   if (main === null) return null;
   const pick = (to: "panel" | "main") =>
     trayClick.set(to === "main").then(
       () => setMain(to === "main"),
-      (e) => snack(forUser("保存点击图标的设置", e)),
+      (e) => snack(forUser(tr("保存点击图标的设置"), e)),
     );
   return (
     <Select
       look="row"
-      label={windows ? "点击托盘图标" : "点击菜单栏图标"}
+      label={windows ? tr("点击托盘图标") : tr("点击菜单栏图标")}
       items={[
-        ["panel", "弹出小窗"],
-        ["main", "打开主窗口"],
+        ["panel", tr("弹出小窗")],
+        ["main", tr("打开主窗口")],
       ]}
       value={main ? "main" : "panel"}
       onChange={pick}
@@ -117,19 +118,19 @@ function PanelShortcut() {
   const [taking, setTaking] = useState<{ held: Modifier[]; bare: boolean } | null>(null);
   const box = useRef<HTMLButtonElement>(null);
   // One that can't be read shows as none, for a new one to take its place.
-  const load = useCallback(() => shortcut.get().then(setSaved, (e) => (setSaved(null), snack(forUser("读取小窗快捷键", e)))), [snack]);
+  const load = useCallback(() => shortcut.get().then(setSaved, (e) => (setSaved(null), snack(forUser(tr("读取小窗快捷键"), e)))), [snack]);
   useEffect(() => void load(), [load]);
   const on = taking !== null;
   // Stopped while taking one, so that pressing the same keys does not open the panel; started again
   // however that ends, the page going too.
   useEffect(() => {
     if (!on) return;
-    shortcut.pause(true).catch((e) => snack(forUser("停用小窗快捷键", e)));
+    shortcut.pause(true).catch((e) => snack(forUser(tr("停用小窗快捷键"), e)));
     const stop = () => setTaking(null);
     addEventListener("blur", stop);
     return () => {
       removeEventListener("blur", stop);
-      shortcut.pause(false).then(load, (e) => snack(forUser("恢复小窗快捷键", e)));
+      shortcut.pause(false).then(load, (e) => snack(forUser(tr("恢复小窗快捷键"), e)));
     };
   }, [on, load, snack]);
   if (saved === undefined) return null;
@@ -150,23 +151,23 @@ function PanelShortcut() {
       shortcut.set([...now, e.code].join("+")).then(
         // Out of the box: the Space of ⌃⌥Space, let go there, would click it and take one again.
         () => box.current?.blur(),
-        (e) => snack(forUser("设置小窗快捷键", e)),
+        (e) => snack(forUser(tr("设置小窗快捷键"), e)),
       );
   };
-  const clear = () => shortcut.set(null).then(load, (e) => snack(forUser("清除小窗快捷键", e)));
+  const clear = () => shortcut.set(null).then(load, (e) => snack(forUser(tr("清除小窗快捷键"), e)));
   const keys = saved?.keys.split("+");
   const sub = taking
     ? taking.bare
-      ? `要带上 ${windows ? "Ctrl、Alt 或 Win" : "⌘、⌃ 或 ⌥"}`
-      : "按 Esc 取消"
+      ? tr("要带上 {{v1}}", { v1: windows ? tr("Ctrl、Alt 或 Win") : tr("⌘、⌃ 或 ⌥") })
+      : tr("按 Esc 取消")
     : saved?.taken
-      ? "未生效，可能已被其他应用占用"
-      : "在任何应用里按下，弹出或收起小窗";
+      ? tr("未生效，可能已被其他应用占用")
+      : tr("在任何应用里按下，弹出或收起小窗");
   return (
     <div className="row">
       <div className="row-inner">
         <span className="folder-main">
-          <span>小窗快捷键</span>
+          <span>{tr("小窗快捷键")}</span>
           <span className="folder-sub full">{sub}</span>
         </span>
         <button
@@ -177,11 +178,11 @@ function PanelShortcut() {
           onKeyUp={(e) => taking && setTaking({ ...taking, held: held(e) })}
           onBlur={() => setTaking(null)}
         >
-          {taking ? (taking.held.length ? written(taking.held) : "请按下快捷键") : keys ? written(keys, keys.at(-1)) : "未设置"}
+          {taking ? (taking.held.length ? written(taking.held) : tr("请按下快捷键")) : keys ? written(keys, keys.at(-1)) : tr("未设置")}
         </button>
         {keys && (
           // Hidden rather than gone while taking one, so that the box stays where it was clicked.
-          <Tip label="清除快捷键">
+          <Tip label={tr("清除快捷键")}>
             <button className="icon-btn sm" onClick={clear} style={taking ? { visibility: "hidden" } : undefined}>
               <Icon of={X} size={16} />
             </button>

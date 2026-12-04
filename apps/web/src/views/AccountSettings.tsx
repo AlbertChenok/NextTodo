@@ -16,6 +16,7 @@ import { readBackup, sendImport, uploadBackup } from "../transfer";
 import { saveFile } from "./attachments";
 import { TokenRow, useTokens, used } from "./tokens";
 import { Action, Password } from "../ui/controls";
+import { tr } from "../i18n";
 
 export function Account({ onSignOut }: { onSignOut(): void }) {
   const session = useSession();
@@ -25,7 +26,7 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
   const [password, setPassword] = useState(false);
   const { prompt } = useFeedback();
   const rename = async () => {
-    const name = await prompt({ title: "修改显示名", label: "显示名", value: user.display_name, ok: "保存", check: checkDisplayName });
+    const name = await prompt({ title: tr("修改显示名"), label: tr("显示名"), value: user.display_name, ok: tr("保存"), check: checkDisplayName });
     if (name === null) return;
     try {
       const updated = await api<User>("PATCH", "/me", { display_name: name });
@@ -43,7 +44,7 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
       </span>
       <span className="folder-main">
         <span>{user.display_name}</span>
-        <span className="folder-sub">用户名 {user.username}</span>
+        <span className="folder-sub">{tr("用户名 {{username}}", { username: user.username })}</span>
       </span>
     </>
   );
@@ -67,7 +68,7 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
             </button>
             <button className="row" onClick={() => setPassword(true)}>
               <div className="row-inner">
-                <span>修改密码</span>
+                <span>{tr("修改密码")}</span>
                 <span className="chev" style={{ marginLeft: "auto" }}>
                   <Icon of={ChevronRight} size={18} />
                 </span>
@@ -76,17 +77,17 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
           </>
         )}
       </div>
-      {user.local && <p className="group-note">这台设备连接的是电脑上的 NextTodo，备份和恢复在那台电脑上进行。</p>}
-      <h2 className="group-title">已登录的设备</h2>
+      {user.local && <p className="group-note">{tr("这台设备连接的是电脑上的 NextTodo，备份和恢复在那台电脑上进行。")}</p>}
+      <h2 className="group-title">{tr("已登录的设备")}</h2>
       <div className="group">
         {sessions?.map((t) => (
-          <TokenRow key={t.id} icon={Monitor} title={t.name} sub={t.current ? "本机" : used(t, now)} action={t.current ? undefined : ["退出", () => revoke(t)]} />
+          <TokenRow key={t.id} icon={Monitor} title={t.name} sub={t.current ? tr("本机") : used(t, now)} action={t.current ? undefined : [tr("退出"), () => revoke(t)]} />
         ))}
       </div>
       {!user.local && <Backups />}
       <div className="group danger" style={{ marginTop: 24 }}>
         <button className="row" onClick={onSignOut}>
-          <div className="row-inner">退出登录</div>
+          <div className="row-inner">{tr("退出登录")}</div>
         </button>
       </div>
       {password && <PasswordDialog onClose={() => setPassword(false)} />}
@@ -110,7 +111,7 @@ function Backups() {
       const said = await saveFile({ id: uuidv7(), name, type: "application/x-tar" }, file);
       if (said) snack(said);
     } catch (e) {
-      snack(forUser("导出备份", e));
+      snack(forUser(tr("导出备份"), e));
     } finally {
       setExporting(false);
     }
@@ -120,37 +121,37 @@ function Backups() {
     const current = goingAsNow();
     try {
       const backup = await readBackup(file);
-      const body = "备份中的文件夹和事项将加入这个账号的根目录，原有数据不变，导入后可撤销。";
-      if (!(await confirm({ title: "导入备份？", body, ok: "导入" }))) return;
-      setImporting("正在上传");
-      uploaded = await uploadBackup(backup, (done, all) => setImporting(`已上传 ${done}/${all}`), current);
+      const body = tr("备份中的文件夹和事项将加入这个账号的根目录，原有数据不变，导入后可撤销。");
+      if (!(await confirm({ title: tr("导入备份？"), body, ok: tr("导入") }))) return;
+      setImporting(tr("正在上传"));
+      uploaded = await uploadBackup(backup, (done, all) => setImporting(tr("已上传 {{done}}/{{all}}", { done, all })), current);
     } catch (e) {
       setImporting(null);
-      return snack(forUser("导入备份", e));
+      return snack(forUser(tr("导入备份"), e));
     }
     await send(uploaded, current);
   };
   const send = async (uploaded: ImportBackup, current: () => boolean) => {
-    setImporting("正在导入");
+    setImporting(tr("正在导入"));
     try {
       const made = await sendImport(uploaded, current);
-      snack({ text: `已导入 ${made.tasks} 个事项、${made.folders} 个文件夹`, action: "撤销", onAction: () => undo(uploaded.id) });
+      snack({ text: tr("已导入 {{tasks}} 个事项、{{folders}} 个文件夹", { tasks: made.tasks, folders: made.folders }), action: tr("撤销"), onAction: () => undo(uploaded.id) });
     } catch (e) {
       // Unanswered, it may have gone in: sent again as the same change, it goes in once.
       const again = e instanceof ApiError && e.code === OFFLINE;
-      snack(again ? { text: forUser("导入备份", e), action: "重试", onAction: () => void send(uploaded, current) } : forUser("导入备份", e));
+      snack(again ? { text: forUser(tr("导入备份"), e), action: tr("重试"), onAction: () => void send(uploaded, current) } : forUser(tr("导入备份"), e));
     } finally {
       setImporting(null);
     }
   };
   return (
     <>
-      <h2 className="group-title">备份</h2>
+      <h2 className="group-title">{tr("备份")}</h2>
       <div className="group">
-        <Action label="导出备份" value={exporting ? "正在导出" : undefined} onClick={() => !exporting && void exportData()} />
-        <Action label="导入备份" value={importing ?? undefined} onClick={() => importing === null && pick.current!.click()} />
+        <Action label={tr("导出备份")} value={exporting ? tr("正在导出") : undefined} onClick={() => !exporting && void exportData()} />
+        <Action label={tr("导入备份")} value={importing ?? undefined} onClick={() => importing === null && pick.current!.click()} />
       </div>
-      <p className="group-note">备份可在本机模式中恢复，或导入其他账号；本机模式的备份也可导入这里。</p>
+      <p className="group-note">{tr("备份可在本机模式中恢复，或导入其他账号；本机模式的备份也可导入这里。")}</p>
       <input
         ref={pick}
         type="file"
@@ -173,11 +174,11 @@ function PasswordDialog({ onClose }: { onClose(): void }) {
   const { snack } = useFeedback();
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!old) return setError({ message: "请填写当前密码", field: "old_password" });
-    if (!fresh) return setError({ message: "请填写新密码", field: "new_password" });
+    if (!old) return setError({ message: tr("请填写当前密码"), field: "old_password" });
+    if (!fresh) return setError({ message: tr("请填写新密码"), field: "new_password" });
     try {
       await api("POST", "/auth/password", { old_password: old, new_password: fresh });
-      snack("密码已修改，其他设备需重新登录");
+      snack(tr("密码已修改，其他设备需重新登录"));
       onClose();
     } catch (e) {
       if (!(e instanceof ApiError)) throw e;
@@ -188,7 +189,7 @@ function PasswordDialog({ onClose }: { onClose(): void }) {
   const form = useId();
   return (
     <Modal
-      title="修改密码"
+      title={tr("修改密码")}
       onClose={onClose}
       footer={
         <>
@@ -198,17 +199,17 @@ function PasswordDialog({ onClose }: { onClose(): void }) {
             </p>
           )}
           <button type="button" className="text-btn" onClick={onClose}>
-            取消
+            {tr("取消")}
           </button>
           <button className="filled-btn" form={form}>
-            修改
+            {tr("修改")}
           </button>
         </>
       }
     >
       <form id={form} onSubmit={submit}>
         <label className={`field${wrong("old_password") ? " error" : ""}`}>
-          当前密码
+          {tr("当前密码")}
           <Password
             autoComplete="current-password"
             value={old}
@@ -218,7 +219,7 @@ function PasswordDialog({ onClose }: { onClose(): void }) {
         </label>
         <label className={`field${wrong("new_password") ? " error" : ""}`}>
           <span>
-            新密码 <span className="hint">至少 8 位</span>
+            {tr("新密码")} <span className="hint">{tr("至少 8 位")}</span>
           </span>
           <Password
             autoComplete="new-password"

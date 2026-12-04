@@ -1,6 +1,6 @@
 # NextTodo 总体设计
 
-这里写整体的设计和各处共用的规则；下面这些另有单独的一篇：[开始、截止和提醒](design/dates.md)、[重复、农历和放假](design/repeat.md)、[附件](design/attachments.md)、[标签](design/tags.md)、[共享](design/sharing.md)、[改动记录和撤销](design/history.md)、[App 更新](design/updates.md)、[日历订阅](design/ical.md)、[邮件提醒](design/email.md)。
+这里写整体的设计和各处共用的规则；下面这些另有单独的一篇：[开始、截止和提醒](design/dates.md)、[重复、农历和放假](design/repeat.md)、[附件](design/attachments.md)、[标签](design/tags.md)、[共享](design/sharing.md)、[改动记录和撤销](design/history.md)、[App 更新](design/updates.md)、[日历订阅](design/ical.md)、[邮件提醒](design/email.md)、[语言](design/languages.md)。
 
 ## 定位
 

@@ -16,6 +16,7 @@ import { allStaged, withdraw, withdrawn, withdrawnGone } from "./drafts";
 import { exclusive } from "./locks";
 import { all, db, outbox, unqueue } from "./persist";
 import type { Store } from "./store";
+import { tr } from "../i18n";
 
 /** What is known of a file kept. */
 interface FileInfo {
@@ -203,7 +204,7 @@ export class Files {
         if (next === "later") return this.later(true);
         const [m, add, file] = next;
         if (!file) {
-          await this.refused(m, add, "文件已不在这台设备上", "上传");
+          await this.refused(m, add, tr("文件已不在这台设备上"), tr("上传"));
           continue;
         }
         try {
@@ -216,7 +217,7 @@ export class Files {
           if (![400, 403, 404, 409, 413].includes(e.status)) return this.later();
           // A copy the server would not make says why itself: the attachment copied is gone, say.
           const copy = typeof file === "string";
-          await this.refused(m, add, copy ? e.message : refusal(e), copy ? "复制" : "上传");
+          await this.refused(m, add, copy ? e.message : refusal(e), copy ? tr("复制") : tr("上传"));
           continue;
         }
         await this.update(add.id, { uploaded: true });
@@ -281,7 +282,7 @@ export class Files {
    * text and files back to the add box it came from, else its files from the device
    * (docs/web.md#附件). Noted as withdrawn first, so that a tab closing halfway leaves the rest to the
    * next one uploading. */
-  private async refused(m: Mutation, add: Add, reason: string, failed: "上传" | "复制") {
+  private async refused(m: Mutation, add: Add, reason: string, failed: string) {
     const job = m.ops.find((op) => op.op === "ai_job.create");
     // First: a tab closing right after leaves no file behind, and the change, its file gone, goes the
     // next time.
@@ -295,7 +296,7 @@ export class Files {
         files: adds(m).map((a) => ({ id: a.id, name: a.name, type: a.type, size: a.size, ...(a.id === add.id && { error: reason }) })),
       },
     );
-    const told = `“${add.name}”${failed}失败：${reason}${job ? "，AI 整理的内容已放回输入框" : ""}`;
+    const told = tr("“{{name}}”{{failed}}失败：{{reason}}{{v1}}", { name: add.name, failed, reason, v1: job ? tr("，AI 整理的内容已放回输入框") : "" });
     await this.unqueue(m.id, told);
     this.hooks.told(told);
   }
@@ -380,4 +381,4 @@ export class Files {
 /** What to say of a file turned down: what a proxy in front of the server says of a large one is
  * not the server's words, and a server that has nowhere to upload to is from before attachments. */
 const refusal = (e: ApiError) =>
-  e.status === 413 ? "文件超过服务器允许的大小" : e.status === 404 ? "服务器的版本太旧，还不支持附件，请先升级服务器" : e.message;
+  e.status === 413 ? tr("文件超过服务器允许的大小") : e.status === 404 ? tr("服务器的版本太旧，还不支持附件，请先升级服务器") : e.message;

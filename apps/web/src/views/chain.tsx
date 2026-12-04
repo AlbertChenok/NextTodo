@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
-import { dueAfterLabel, dueLabel, startLabel } from "../domain/dates";
+import { dueAfterLabel, dueLabel, startLabel, upperFirst } from "../domain/dates";
 import { plainRail, type RailRow, railLayout } from "../domain/rail";
 import { useKept } from "../kept";
 import { useCountdown } from "../session";
@@ -13,6 +13,7 @@ import { useWide } from "../ui/hooks";
 import { tint } from "../ui/tint";
 import { useTaskColor } from "./folder-look";
 import { MAX_LANES, type RowActions, dueClass } from "./rows";
+import { tr } from "../i18n";
 
 /** How many are listed before “还有 N 项”. */
 const MOST = 8;
@@ -53,11 +54,11 @@ export function Chain({ task: t, board, now, selected, actions }: { task: Task; 
   const chained = new Set(after.map((a) => a.id));
   const unlocks = new Set(board.unlocks(t).map((a) => a.id));
   const note = (a: Task) => {
-    if (unlocks.has(a.id)) return <span className="chain-note m-unlock">完成后可做</span>;
+    if (unlocks.has(a.id)) return <span className="chain-note m-unlock">{tr("完成后可做")}</span>;
     const others = board.before(a).filter((p) => p.id !== t.id && !chained.has(p.id) && board.holdsUp(p));
-    if (others.length) return <span className="chain-note">另需{others.length === 1 ? `“${others[0].title}”` : ` ${others.length} 项`}</span>;
-    if (board.notStarted(a)) return <span className="chain-note">{startLabel(a.start!, a.start_time, now)}</span>;
-    if (a.due) return <span className={`chain-note ${dueClass(a, now)}`}>{dueLabel(a.due, now, countdown)}</span>;
+    if (others.length) return <span className="chain-note">{tr("另需{{tasks}}", { tasks: others.length === 1 ? tr("“{{title}}”", { title: others[0].title }) : tr(" {{count}} 项", { count: others.length }) })}</span>;
+    if (board.notStarted(a)) return <span className="chain-note">{upperFirst(startLabel(a.start!, a.start_time, now))}</span>;
+    if (a.due) return <span className={`chain-note ${dueClass(a, now)}`}>{upperFirst(dueLabel(a.due, now, countdown))}</span>;
     if (a.due_after) return <span className="chain-note">{dueAfterLabel(a.due_after)}</span>;
     return null;
   };
@@ -92,7 +93,7 @@ export function Chain({ task: t, board, now, selected, actions }: { task: Task; 
             list.querySelectorAll<HTMLElement>(".chain-item")[MOST].focus();
           }}
         >
-          还有 {after.length - shown.length} 项
+          {tr("还有 {{count}} 项", { count: after.length - shown.length })}
         </button>
       )}
     </div>

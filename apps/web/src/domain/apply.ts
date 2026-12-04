@@ -33,6 +33,7 @@ import { MAX_TAGS, renamedStyles } from "./tags";
 import { MAX_REMINDERS, startInOrder, timesInOrder } from "./dates";
 import { lunarDate } from "./lunar";
 import { movedOn, nextDue, nextStart, occurrence, plus, shifted } from "./repeat";
+import { UserError, tr } from "../i18n";
 
 /** What a `task.update` changes. */
 export type TaskFields = Omit<Extract<Op, { op: "task.update" }>, "op" | "id">;
@@ -174,7 +175,7 @@ function set(d: Data, e: Effect, side: "before" | "after") {
 }
 
 /** Why the server would turn the operations down, in its words. */
-export class Rejected extends Error {
+export class Rejected extends UserError {
   constructor(
     readonly code: string,
     message: string,
@@ -234,8 +235,8 @@ const edits = (space: Space, user: string) => sees(space, user) && !space.viewer
 /** The people `users` may be assigned to a task in `space`: some of those it is shared with. */
 function checkAssignees(space: Space, users: string[]) {
   if (!users.length) return;
-  if (!space.root) throw new Rejected("invalid", "只有共享的文件夹里的事项能设负责人");
-  if (!users.every((u) => edits(space, u))) throw new Rejected("invalid", "负责人须是这个文件夹的共享人或可编辑的成员");
+  if (!space.root) throw new Rejected("invalid", tr("只有共享的文件夹里的事项能设负责人"));
+  if (!users.every((u) => edits(space, u))) throw new Rejected("invalid", tr("负责人须是这个文件夹的共享人或可编辑的成员"));
 }
 
 class Applier {
@@ -250,7 +251,7 @@ class Applier {
     const now = this.cx.now;
     switch (op.op) {
       case "folder.create": {
-        if (this.d.folders.has(op.id)) throw new Rejected("conflict", "文件夹 ID 已存在");
+        if (this.d.folders.has(op.id)) throw new Rejected("conflict", tr("文件夹 ID 已存在"));
         const parent = op.parent_id ?? null;
         if (parent) this.folder(parent);
         const keys = [...this.d.folders.values()].filter((f) => f.parent_id === parent).map((f) => f.sort_key);
@@ -283,12 +284,12 @@ class Applier {
         this.deleteFolder(op.id);
         return;
       case "task.create": {
-        if (this.d.tasks.has(op.id)) throw new Rejected("conflict", "事项 ID 已存在");
+        if (this.d.tasks.has(op.id)) throw new Rejected("conflict", tr("事项 ID 已存在"));
         if (op.due && op.due_after) throw bothDue();
         if (op.done_at !== undefined) {
           checkDoneAt(op.done_at, now);
-          if (!op.done) throw new Rejected("invalid", "新建事项时，只有标为完成才能指定完成时间", "done_at");
-          if (op.due?.repeat) throw new Rejected("invalid", "重复的事项要修改完成记录里的日期", "done_at");
+          if (!op.done) throw new Rejected("invalid", tr("新建事项时，只有标为完成才能指定完成时间"), "done_at");
+          if (op.due?.repeat) throw new Rejected("invalid", tr("重复的事项要修改完成记录里的日期"), "done_at");
         }
         const folder = op.folder_id ?? null;
         if (folder) this.folder(folder);
@@ -360,9 +361,9 @@ class Applier {
         if (op.tag?.length || op.untag?.length) t.tags = listed(retag(t.tags ?? [], op.tag ?? [], op.untag ?? []));
         if (op.done_at !== undefined) {
           checkDoneAt(op.done_at, now);
-          if (t.due?.repeat) throw new Rejected("invalid", "重复的事项要修改完成记录里的日期", "done_at");
+          if (t.due?.repeat) throw new Rejected("invalid", tr("重复的事项要修改完成记录里的日期"), "done_at");
           if (op.done === false || (op.done !== true && t.done_at === null)) {
-            throw new Rejected("invalid", "只有已结束或标为完成的事项才能指定完成时间", "done_at");
+            throw new Rejected("invalid", tr("只有已结束或标为完成的事项才能指定完成时间"), "done_at");
           }
         }
         let record: Completion | undefined;
@@ -381,7 +382,7 @@ class Applier {
           // Done, a repeating task stays open, due next time; done the last time, it is done
           // (docs/design/repeat.md#重复).
           if (op.done && t.due && repeat) {
-            if (!op.today) throw new Rejected("invalid", "完成重复的事项需要给出今天的日期");
+            if (!op.today) throw new Rejected("invalid", tr("完成重复的事项需要给出今天的日期"));
             record = { task_id: t.id, due: t.due.date, done: op.today, again: this.nextAgain(t.id, t.due.date) };
             const date = nextDue(repeat, t.due.date, op.today);
             if (date) {
@@ -419,9 +420,9 @@ class Applier {
       case "completion.update": {
         const before = this.task(op.task_id);
         const old = this.d.completions.get(completionKey(op));
-        if (!old) throw new Rejected("not_found", "该完成记录不存在");
-        if (op.done < "1970-01-01") throw new Rejected("invalid", "完成日期不能早于 1970-01-01", "done");
-        if (op.done > this.cx.local.today) throw new Rejected("invalid", "完成日期不能晚于今天", "done");
+        if (!old) throw new Rejected("not_found", tr("该完成记录不存在"));
+        if (op.done < "1970-01-01") throw new Rejected("invalid", tr("完成日期不能早于 1970-01-01"), "done");
+        if (op.done > this.cx.local.today) throw new Rejected("invalid", tr("完成日期不能晚于今天"), "done");
         if (op.done === old.done) return;
         const others = [...this.d.completions.values()].filter((c) => c.task_id === op.task_id && c !== old);
         const latest = !others.some((c) => compareCompletion(c, old) > 0);
@@ -445,24 +446,24 @@ class Applier {
         return;
       }
       case "dep.add":
-        if (op.before === op.after) throw new Rejected("invalid", "事项不能依赖自己");
+        if (op.before === op.after) throw new Rejected("invalid", tr("事项不能依赖自己"));
         if (!this.together(op.before, op.after)) {
-          throw new Rejected("invalid", "只能连同一处的事项：私人的事项之间，或同一个共享的文件夹里的事项之间");
+          throw new Rejected("invalid", tr("只能连同一处的事项：私人的事项之间，或同一个共享的文件夹里的事项之间"));
         }
-        if (this.d.deps.has(depKey(op.before, op.after))) throw new Rejected("conflict", "该依赖已存在");
+        if (this.d.deps.has(depKey(op.before, op.after))) throw new Rejected("conflict", tr("该依赖已存在"));
         this.createDependency({ before: op.before, after: op.after, created_at: now });
         return;
       case "dep.remove": {
         const dep = this.d.deps.get(depKey(op.before, op.after));
-        if (!dep) throw new Rejected("not_found", "该依赖不存在");
+        if (!dep) throw new Rejected("not_found", tr("该依赖不存在"));
         this.deleteDependency(dep);
         return;
       }
       case "attachment.add": {
         // Whether its file is there, and is the user's, only the server knows.
-        if (this.d.attachments.has(op.id)) throw new Rejected("conflict", "附件 ID 已存在");
+        if (this.d.attachments.has(op.id)) throw new Rejected("conflict", tr("附件 ID 已存在"));
         if ((op.task_id === undefined) === (op.job_id === undefined)) {
-          throw new Rejected("invalid", "附件要属于一个事项或一条 AI 整理请求：task_id 和 job_id 给且只给一个");
+          throw new Rejected("invalid", tr("附件要属于一个事项或一条 AI 整理请求：task_id 和 job_id 给且只给一个"));
         }
         const a: Attachment = {
           id: op.id,
@@ -488,7 +489,7 @@ class Applier {
         this.deleteAttachment(this.attachment(op.id));
         return;
       case "ai_job.create": {
-        if (this.d.jobs.has(op.id)) throw new Rejected("conflict", "请求 ID 已存在");
+        if (this.d.jobs.has(op.id)) throw new Rejected("conflict", tr("请求 ID 已存在"));
         const folder = op.folder_id ?? null;
         if (folder) this.folder(folder);
         this.createJob({
@@ -511,8 +512,8 @@ class Applier {
       }
       case "ai_job.retry": {
         const before = this.job(op.id);
-        if (before.state === "running") throw new Rejected("conflict", "正在整理，稍后再改");
-        if (before.state === "waiting") throw new Rejected("conflict", "这条请求已在等待整理");
+        if (before.state === "running") throw new Rejected("conflict", tr("正在整理，稍后再改"));
+        if (before.state === "waiting") throw new Rejected("conflict", tr("这条请求已在等待整理"));
         const { reminders: _, to_tidy: _toTidy, ...kept } = before;
         const j: AiJob = { ...kept, state: "waiting", error: null, suggestions: null, ...(op.reminders && { reminders: op.reminders }) };
         if (op.text !== undefined) j.text = op.text;
@@ -525,17 +526,17 @@ class Applier {
       }
       case "ai_job.delete": {
         const j = this.job(op.id);
-        if (op.if_updated_at !== undefined && op.if_updated_at !== j.updated_at) throw new Rejected("conflict", "整理结果已更新");
+        if (op.if_updated_at !== undefined && op.if_updated_at !== j.updated_at) throw new Rejected("conflict", tr("整理结果已更新"));
         this.deleteJob(j);
         return;
       }
       case "share.add":
       case "share.remove":
       case "share.role":
-        throw new Rejected("offline", "添加、移除成员和改权限需要联网");
+        throw new Rejected("offline", tr("添加、移除成员和改权限需要联网"));
       case "prefs.set": {
         const was = this.d.prefs;
-        if (!was) throw new Rejected("invalid", "服务器还不能保存这项设置");
+        if (!was) throw new Rejected("invalid", tr("服务器还不能保存这项设置"));
         // In the order the server writes them, for `same`.
         const to = <T,>(was: T | undefined, now: T | null | undefined) => (now === undefined || (op.if_unset && was !== undefined) ? was : (now ?? undefined));
         const prefs = {
@@ -607,7 +608,7 @@ class Applier {
   private space(f: FolderId | null): Space {
     const root = this.root(f);
     const share = root ? this.d.shares.get(root)! : undefined;
-    if (share?.viewers.includes(this.cx.me)) throw new Rejected("forbidden", "只能查看这个共享的文件夹，不能修改");
+    if (share?.viewers.includes(this.cx.me)) throw new Rejected("forbidden", tr("只能查看这个共享的文件夹，不能修改"));
     return { owner: share?.owner ?? this.cx.me, root, members: share?.members ?? [], viewers: share?.viewers ?? [] };
   }
 
@@ -625,27 +626,27 @@ class Applier {
 
   private folder(id: FolderId): Folder {
     const f = this.d.folders.get(id);
-    if (!f) throw new Rejected("not_found", "文件夹不存在");
+    if (!f) throw new Rejected("not_found", tr("文件夹不存在"));
     this.space(id);
     return f;
   }
 
   private task(id: TaskId): Task {
     const t = this.d.tasks.get(id);
-    if (!t) throw new Rejected("not_found", "事项不存在");
+    if (!t) throw new Rejected("not_found", tr("事项不存在"));
     this.space(t.folder_id);
     return t;
   }
 
   private job(id: AiJobId): AiJob {
     const j = this.d.jobs.get(id);
-    if (!j) throw new Rejected("not_found", "AI 整理请求不存在");
+    if (!j) throw new Rejected("not_found", tr("AI 整理请求不存在"));
     return j;
   }
 
   private attachment(id: AttachmentId): Attachment {
     const a = this.d.attachments.get(id);
-    if (!a) throw new Rejected("not_found", "附件不存在");
+    if (!a) throw new Rejected("not_found", tr("附件不存在"));
     return a;
   }
 
@@ -679,7 +680,7 @@ class Applier {
 
   /** Job `j` back as it was, gone since, in its folder if that is still there. */
   private jobBack(j: AiJob) {
-    if (j.folder_id !== null && !this.d.folders.has(j.folder_id)) throw new Rejected("not_found", "AI 整理请求原所在的文件夹已删除");
+    if (j.folder_id !== null && !this.d.folders.has(j.folder_id)) throw new Rejected("not_found", tr("AI 整理请求原所在的文件夹已删除"));
     this.space(j.folder_id);
     this.createJob(was(j, this.cx.now));
   }
@@ -743,7 +744,7 @@ class Applier {
       // Folders others share are at the top of no tree of the user's.
       const elsewhere = this.d.shares.get(o.id)?.owner !== undefined && this.d.shares.get(o.id)!.owner !== this.cx.me;
       if (o.id !== f.id && o.parent_id === f.parent_id && o.name === f.name && !elsewhere) {
-        throw new Rejected("conflict", `同一层级已有名为“${f.name}”的文件夹`);
+        throw new Rejected("conflict", tr("同一层级已有名为“{{name}}”的文件夹", { name: f.name }));
       }
     }
   }
@@ -760,18 +761,18 @@ class Applier {
     if (same(before, after)) return;
     const from = this.space(before.id);
     const shared = from.root === before.id;
-    if (shared && from.owner !== this.cx.me) throw new Rejected("forbidden", "只有共享人能改名、移动或删除共享的文件夹");
+    if (shared && from.owner !== this.cx.me) throw new Rejected("forbidden", tr("只有共享人能改名、移动或删除共享的文件夹"));
     let to = from;
     if (after.parent_id !== before.parent_id && after.parent_id !== null) {
       this.folder(after.parent_id);
       for (let cur: FolderId | null = after.parent_id; cur !== null; cur = this.d.folders.get(cur)!.parent_id) {
-        if (cur === after.id) throw new Rejected("folder_cycle", "文件夹不能移入自身或其子文件夹");
+        if (cur === after.id) throw new Rejected("folder_cycle", tr("文件夹不能移入自身或其子文件夹"));
       }
     }
     if (after.parent_id !== before.parent_id) {
       const there = this.space(after.parent_id);
       if (there.root && this.subtree(before.id).some((f) => this.d.shares.has(f.id))) {
-        throw new Rejected("invalid", "共享的文件夹不能放进另一个共享的文件夹");
+        throw new Rejected("invalid", tr("共享的文件夹不能放进另一个共享的文件夹"));
       }
       // A shared folder takes its space along.
       if (!shared) to = there;
@@ -810,7 +811,7 @@ class Applier {
     this.space(id);
     const share = this.d.shares.get(id);
     if (share) {
-      if (share.owner !== this.cx.me) throw new Rejected("forbidden", "只有共享人能改名、移动或删除共享的文件夹");
+      if (share.owner !== this.cx.me) throw new Rejected("forbidden", tr("只有共享人能改名、移动或删除共享的文件夹"));
       for (const t of this.subtreeTasks(id)) if (t.assignees.length) this.push({ kind: "task", before: t, after: { ...t, assignees: [] } });
       this.push({ kind: "share", before: share, after: null });
     } else if (!this.root(id)) {
@@ -876,7 +877,7 @@ class Applier {
     const path = this.chain(dep.after, dep.before);
     if (path) {
       const titles = [dep.before, ...path].map((id) => `“${this.task(id).title}”`).join(" → ");
-      throw new Rejected("cycle", `添加该依赖将形成循环：${titles}`);
+      throw new Rejected("cycle", tr("添加该依赖将形成循环：{{titles}}", { titles }));
     }
     this.push({ kind: "dependency", before: null, after: dep });
   }
@@ -977,7 +978,7 @@ class Applier {
    * something back into a folder or onto a task that is gone fails. */
   private undo(id: MutationId) {
     const effects = this.cx.effectsOf(id);
-    if (!effects) throw new Rejected("not_found", "要撤销的改动不存在或已过期");
+    if (!effects) throw new Rejected("not_found", tr("要撤销的改动不存在或已过期"));
     const now = this.cx.now;
     // A folder it made goes empty, in turn, freeing its name for one it deleted. Holding what was put
     // in it since, it waits for the end: what it made goes in turn before, what else stays, and the
@@ -1013,10 +1014,10 @@ class Applier {
         } else if (!e.after) {
           const f = e.before;
           // Its ID taken again by one it made, which still holds what was put in it since.
-          if (made.includes(f.id)) throw new Rejected("conflict", `文件夹“${f.name}”无法恢复：之后又往取代它的文件夹里放了东西，请先移走`);
+          if (made.includes(f.id)) throw new Rejected("conflict", tr("文件夹“{{name}}”无法恢复：之后又往取代它的文件夹里放了东西，请先移走", { name: f.name }));
           if (this.d.folders.has(f.id)) continue;
           if (f.parent_id !== null && !this.d.folders.has(f.parent_id)) {
-            throw new Rejected("not_found", `文件夹“${f.name}”原所在的文件夹已删除`);
+            throw new Rejected("not_found", tr("文件夹“{{name}}”原所在的文件夹已删除", { name: f.name }));
           }
           this.createFolder({ ...f, updated_at: now });
         } else {
@@ -1030,7 +1031,7 @@ class Applier {
           const t = e.before;
           if (this.d.tasks.has(t.id)) continue;
           if (t.folder_id !== null && !this.d.folders.has(t.folder_id)) {
-            throw new Rejected("not_found", `“${t.title}”原所在的文件夹已删除`);
+            throw new Rejected("not_found", tr("“{{title}}”原所在的文件夹已删除", { title: t.title }));
           }
           counted.add(t.id);
           this.createTask({ ...t, updated_at: now, updated_by: this.cx.me, updated_via: null });
@@ -1045,7 +1046,7 @@ class Applier {
             (moved || !same(before.completions, after.completions)) &&
             (!same(cur.completions, after.completions) || !stillLast(before.completions, after.completions, this.completionsSince(id, cur.id, effects.slice(i + 1))))
           ) {
-            throw new Rejected("conflict", `“${cur.title}”在这之后又完成或撤销过，请先撤销后来的那次`);
+            throw new Rejected("conflict", tr("“{{title}}”在这之后又完成或撤销过，请先撤销后来的那次", { title: cur.title }));
           }
           if (cur) {
             const restored = restore(cur, e.before, e.after, fields);
@@ -1078,7 +1079,7 @@ class Applier {
           if (this.d.attachments.has(a.id)) continue;
           // Whether its file is still kept, only the server knows.
           if (a.task_id !== null ? !this.d.tasks.has(a.task_id) : !this.d.jobs.has(a.job_id!)) {
-            throw new Rejected("not_found", `附件“${a.name}”所属的事项已删除`);
+            throw new Rejected("not_found", tr("附件“{{name}}”所属的事项已删除", { name: a.name }));
           }
           this.createAttachment(a);
         } else {
@@ -1104,7 +1105,7 @@ class Applier {
         // Starting, failing and retrying are the job's own course, not undone.
       } else if (e.kind === "share") {
         const { folder_id, owner } = (e.before ?? e.after)!;
-        if (owner !== this.cx.me) throw new Rejected("forbidden", "只有共享人能添加、移除成员或改权限");
+        if (owner !== this.cx.me) throw new Rejected("forbidden", tr("只有共享人能添加、移除成员或改权限"));
         if (!this.d.folders.has(folder_id)) continue;
         // Those it added go, those it took off come back as they were, and those whose role it changed
         // have it back, as far as nothing has done so since.
@@ -1142,7 +1143,7 @@ class Applier {
           const replaced = completionReplacement(effects[i - 1], e);
           if (replaced) skip = i - 1;
           if (cur) {
-            if (replaced && cur.done !== added.done) throw new Rejected("conflict", "该完成记录后来又修改过，请先撤销后来的改动");
+            if (replaced && cur.done !== added.done) throw new Rejected("conflict", tr("该完成记录后来又修改过，请先撤销后来的改动"));
             this.deleteCompletion(cur);
             if (replaced) this.recordCompletion(replaced);
           }
@@ -1153,7 +1154,7 @@ class Applier {
       } else if (!e.after) {
         const dep = e.before;
         if (!this.d.tasks.has(dep.before) || !this.d.tasks.has(dep.after)) {
-          throw new Rejected("not_found", "要恢复的依赖所关联的事项已删除");
+          throw new Rejected("not_found", tr("要恢复的依赖所关联的事项已删除"));
         }
         // Moved apart since, they can't be linked again.
         if (!this.d.deps.has(depKey(dep.before, dep.after)) && this.together(dep.before, dep.after)) this.createDependency(dep);
@@ -1250,16 +1251,16 @@ function restoreDue(cur: Due | null, before: Due | null, after: Due | null): Due
 /** A due date it can repeat from: not after the last day it repeats on, and in the lunar calendar's
  * table for a repeat by it. */
 function checkRepeat(title: string, due: Due | null) {
-  if (due?.repeat?.until && due.repeat.until < due.date) throw new Rejected("invalid", `“${title}”的重复到不能早于截止日期`);
-  if (due?.repeat?.lunar && !lunarDate(due.date)) throw new Rejected("invalid", `“${title}”的按农历重复的截止日期应在 1900-01-31 到 2101-01-28 之间`);
+  if (due?.repeat?.until && due.repeat.until < due.date) throw new Rejected("invalid", tr("“{{title}}”的重复到不能早于截止日期", { title }));
+  if (due?.repeat?.lunar && !lunarDate(due.date)) throw new Rejected("invalid", tr("“{{title}}”的按农历重复的截止日期应在 1900-01-31 到 2101-01-28 之间", { title }));
 }
 
 function checkDoneAt(at: number, now: number) {
-  if (at < 0) throw new Rejected("invalid", "完成时间不能早于 1970-01-01", "done_at");
-  if (at > now) throw new Rejected("invalid", "完成时间不能晚于现在", "done_at");
+  if (at < 0) throw new Rejected("invalid", tr("完成时间不能早于 1970-01-01"), "done_at");
+  if (at > now) throw new Rejected("invalid", tr("完成时间不能晚于现在"), "done_at");
 }
 
-const bothDue = () => new Rejected("invalid", "due 和 due_after 只能给一个：截止日期，或者前置完成后几天内");
+const bothDue = () => new Rejected("invalid", tr("due 和 due_after 只能给一个：截止日期，或者前置完成后几天内"));
 
 /** `t` with the due date its `due_after` gives it, when it has that: none while its prerequisites are
  * not all done, then counting from the day they were, or its start if later (docs/design/dates.md#前置完成后的截止). */
@@ -1273,7 +1274,7 @@ export function dueAfter(t: Task): Task {
 
 /** Reminders by a start at `time` as given, as the server keeps them. */
 function byStart(time: string | undefined, given: Remind[]): Remind[] | undefined {
-  if (time === undefined && given.some((r) => "before" in r)) throw new Rejected("invalid", "提前多久的提醒需要具体的开始时间");
+  if (time === undefined && given.some((r) => "before" in r)) throw new Rejected("invalid", tr("提前多久的提醒需要具体的开始时间"));
   return listed(startInOrder(given));
 }
 
@@ -1286,23 +1287,23 @@ const listed = <T>(l: T[]) => (l.length ? l : undefined);
 
 /** What the server rejects too, so that a change it would refuse isn't applied here meanwhile. */
 function checkTask(t: Task) {
-  if (t.done_at !== null && t.due?.repeat) throw new Rejected("invalid", `“${t.title}”已${t.dropped ? "放弃" : "完成"}，不能设置重复，请先重新打开`);
+  if (t.done_at !== null && t.due?.repeat) throw new Rejected("invalid", (t.dropped ? tr("“{{title}}”已放弃，不能设置重复，请先重新打开", { title: t.title }) : tr("“{{title}}”已完成，不能设置重复，请先重新打开", { title: t.title })));
   checkRepeat(t.title, t.due);
   const reminders = ((t.due_after ?? t.due)?.reminders?.length ?? 0) + (t.start_reminders?.length ?? 0) + (t.remind_at?.length ?? 0);
-  if (reminders > MAX_REMINDERS) throw new Rejected("invalid", `“${t.title}”的提醒最多 ${MAX_REMINDERS} 个`);
-  if ((t.tags?.length ?? 0) > MAX_TAGS) throw new Rejected("invalid", `“${t.title}”的标签最多 ${MAX_TAGS} 个`, "tags");
+  if (reminders > MAX_REMINDERS) throw new Rejected("invalid", tr("“{{title}}”的提醒最多 {{MAX_REMINDERS}} 个", { title: t.title, MAX_REMINDERS }));
+  if ((t.tags?.length ?? 0) > MAX_TAGS) throw new Rejected("invalid", tr("“{{title}}”的标签最多 {{MAX_TAGS}} 个", { title: t.title, MAX_TAGS }), "tags");
   if (!t.start) {
-    if (t.start_time) throw new Rejected("invalid", "设置开始时刻须先有开始日期");
-    if (t.start_reminders) throw new Rejected("invalid", "按开始时间算的提醒需要开始时间");
+    if (t.start_time) throw new Rejected("invalid", tr("设置开始时刻须先有开始日期"));
+    if (t.start_reminders) throw new Rejected("invalid", tr("按开始时间算的提醒需要开始时间"));
     return;
   }
   // Due the day they are done, it may come to be due the day it starts (docs/design/dates.md#前置完成后的截止).
   if (t.due_after?.days === 0 && t.due_after.time && t.start_time && t.start_time > t.due_after.time) {
-    throw new Rejected("invalid", `“${t.title}”的开始时间不能晚于截止时间`);
+    throw new Rejected("invalid", tr("“{{title}}”的开始时间不能晚于截止时间", { title: t.title }));
   }
-  if (t.due && t.start > t.due.date) throw new Rejected("invalid", `“${t.title}”的开始日期不能晚于截止日期`);
+  if (t.due && t.start > t.due.date) throw new Rejected("invalid", tr("“{{title}}”的开始日期不能晚于截止日期", { title: t.title }));
   if (t.due?.time && t.start_time && t.start === t.due.date && t.start_time > t.due.time) {
-    throw new Rejected("invalid", `“${t.title}”的开始时间不能晚于截止时间`);
+    throw new Rejected("invalid", tr("“{{title}}”的开始时间不能晚于截止时间", { title: t.title }));
   }
 }
 

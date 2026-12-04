@@ -14,6 +14,7 @@ import { tint } from "../ui/tint";
 import { Crumbs } from "./crumbs";
 import { FolderGlyph, useTaskColor } from "./folder-look";
 import { FolderName } from "./share";
+import { tr } from "../i18n";
 
 /** Picks a folder or the root, checking `current`: to add to, the one picked so far; to move to, where
  * what is moved is now, which cannot be picked, nor can where `exclude`, a folder moved, may not go; for
@@ -56,11 +57,11 @@ export function FolderPicker({
   const tree = board.folderTree().filter((f) => board.editable(f));
   const theirs = tree.filter((f) => board.ownerOf(f) !== board.me);
   return (
-    <Modal title={{ add: "添加到", move: "移动到", note: "选择文件夹" }[mode]} onClose={onClose}>
+    <Modal title={{ add: tr("添加到"), move: tr("移动到"), note: tr("选择文件夹") }[mode]} onClose={onClose}>
       <div className="group picker">{tree.filter((f) => board.ownerOf(f) === board.me).map(row)}</div>
       {theirs.length > 0 && (
         <>
-          <h2 className="group-title">共享给我</h2>
+          <h2 className="group-title">{tr("共享给我")}</h2>
           <div className="group picker">{theirs.map(row)}</div>
         </>
       )}
@@ -117,7 +118,7 @@ export function FolderCheckRows({ chosen, onChange }: { chosen: (FolderId | null
       <div className="group picker">{tree.filter((f) => board.ownerOf(f) === board.me).map(row)}</div>
       {theirs.length > 0 && (
         <>
-          <h2 className="group-title">共享给我</h2>
+          <h2 className="group-title">{tr("共享给我")}</h2>
           <div className="group picker">{theirs.map(row)}</div>
         </>
       )}
@@ -166,7 +167,7 @@ export function TaskPicker({
   const choices = board.snapshot.tasks.filter(choice);
   const row = (t: Task, path: boolean) => {
     const loop = dir === "pred" ? board.chain(task.id, t.id) : board.chain(t.id, task.id);
-    const note = loop ? "添加后将形成循环" : path && board.place(t.folder_id);
+    const note = loop ? tr("添加后将形成循环") : path && board.place(t.folder_id);
     const status = board.status(t);
     return (
       <button key={t.id} className={`row dep ${status}`} disabled={!!loop} onClick={() => (onPick(t), onClose())}>
@@ -199,8 +200,8 @@ export function TaskPicker({
                 <div className="row-inner">
                   <Icon of={Plus} />
                   <span className="dep-main">
-                    <span className="dep-title">新建“{title.value}”</span>
-                    <span className="dep-path">放在{board.place(at)}</span>
+                    <span className="dep-title">{tr("新建“{{value}}”", { value: title.value })}</span>
+                    <span className="dep-path">{tr("放在{{v1}}", { v1: board.place(at) })}</span>
                   </span>
                 </div>
               </button>
@@ -208,7 +209,7 @@ export function TaskPicker({
             {found.map((t) => row(t, true))}
           </div>
         )}
-        {!found.length && <p className="empty">未找到包含“{query.trim()}”的事项。</p>}
+        {!found.length && <p className="empty">{tr("未找到包含“{{v1}}”的事项。", { v1: query.trim() })}</p>}
       </>
     );
   } else {
@@ -233,7 +234,7 @@ export function TaskPicker({
                 <span className="chev">
                   <Icon of={ChevronLeft} size={18} />
                 </span>
-                <span className="folder-main">上一级</span>
+                <span className="folder-main">{tr("上一级")}</span>
               </div>
             </button>
           )}
@@ -243,7 +244,7 @@ export function TaskPicker({
                 <FolderGlyph board={board} id={f.id} size={22} />
                 <span className="folder-main">
                   <span>{f.name}</span>
-                  <span className="folder-sub">{n} 项可选</span>
+                  <span className="folder-sub">{tr("{{count}} 项可选", { count: n })}</span>
                 </span>
                 <span className="chev">
                   <Icon of={ChevronRight} size={18} />
@@ -253,16 +254,16 @@ export function TaskPicker({
           ))}
           {here.map((t) => row(t, false))}
         </div>
-        {subs.length + here.length === 0 && <p className="empty">{at === top ? "暂无可选的事项。" : "这里没有可选的事项。"}可在上方输入标题新建。</p>}
+        {subs.length + here.length === 0 && <p className="empty">{tr("{{v1}}可在上方输入标题新建。", { v1: at === top ? tr("暂无可选的事项。") : tr("这里没有可选的事项。") })}</p>}
       </div>
     );
   }
   return (
-    <Modal title={dir === "pred" ? "添加前置" : "添加后续"} onClose={onClose}>
+    <Modal title={dir === "pred" ? tr("添加前置") : tr("添加后续")} onClose={onClose}>
       <label className="search" ref={field}>
         <Icon of={Search} size={18} />
         {/* Back from the results, the folder's page shows again without sliding in. */}
-        <input value={query} onChange={(e) => (setQuery(e.target.value), setNav({ folder: at }))} placeholder="搜索或新建" autoComplete="off" />
+        <input value={query} onChange={(e) => (setQuery(e.target.value), setNav({ folder: at }))} placeholder={tr("搜索或新建")} autoComplete="off" />
       </label>
       {list}
     </Modal>

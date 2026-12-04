@@ -15,6 +15,7 @@ import { isoDate } from "./domain/dates";
 import { Session } from "./session";
 import { forgetSynced, unsent, unsentOfOthers } from "./sync/persist";
 import type { Store } from "./sync/store";
+import { UserError, sentences, tr } from "./i18n";
 
 /** The epoch of the database the local user's data on this device came from. Kept on leaving local
  * mode, as the data is, for coming back. Should it be lost, the data is downloaded again. */
@@ -193,7 +194,7 @@ function sent(store: Store): Promise<boolean> {
 /** Asks where to save a backup and writes it there: where it went, or null when the user cancelled.
  * The changes made here are in it. */
 export async function backup(store: Store): Promise<string | null> {
-  if (!(await sent(store))) throw new Error("备份失败：还有改动尚未保存，请稍后重试");
+  if (!(await sent(store))) throw new UserError(tr("备份失败：还有改动尚未保存，请稍后重试"));
   return shell.backup(`NextTodo-备份-${isoDate(new Date())}.tar`);
 }
 
@@ -216,14 +217,14 @@ export async function syncThrough(config: DriveConfig, confirm: (body: string) =
   } catch (e) {
     if (!(e instanceof ApiError && e.code === "has_data")) throw e;
   }
-  const body = [
-    "这个文件夹里已有先开启同步的设备传上去的数据，以它为准：开启后这台设备上的数据全部换成它，不合并。",
-    "现在的数据会留在数据目录的旧数据文件夹里。",
-    app === "desktop" ? "agent 用的令牌要重新生成。" : "",
-    "NextTodo 会重新启动。",
-  ].join("");
+  const body = sentences([
+    tr("这个文件夹里已有先开启同步的设备传上去的数据，以它为准：开启后这台设备上的数据全部换成它，不合并。"),
+    tr("现在的数据会留在数据目录的旧数据文件夹里。"),
+    app === "desktop" ? tr("agent 用的令牌要重新生成。") : "",
+    tr("NextTodo 会重新启动。"),
+  ]);
   if (!(await confirm(body))) return false;
-  if (!(await sent(session.store))) throw new Error("开启失败：还有改动尚未保存，请稍后重试");
+  if (!(await sent(session.store))) throw new UserError(tr("开启失败：还有改动尚未保存，请稍后重试"));
   await api<void>("PUT", "/local/sync", { config, replace: true } satisfies DriveTurnOn, SETTING_MS);
   // The drive's data replaces this at the next start, as a restore's does.
   try {
@@ -253,13 +254,13 @@ export async function stopSyncing(confirm: (body: string) => Promise<boolean>): 
  * restarts the app. From the settings, `session` is the one open: its changes are sent first, or
  * else lost. Nothing changes when the user cancels. */
 export async function restore(confirm: (body: string) => Promise<boolean>, session?: Session) {
-  if (session && !(await sent(session.store))) throw new Error("恢复失败：还有改动尚未保存，请稍后重试");
+  if (session && !(await sent(session.store))) throw new UserError(tr("恢复失败：还有改动尚未保存，请稍后重试"));
   if (!(await shell.prepareRestore())) return;
   const lost = session ? session.store.getView().pending : await unsent();
-  const body = [
-    lost ? `尚未发出的 ${lost} 项改动将丢弃，无法找回。` : "",
-    `现在的数据会留在数据目录的旧数据文件夹里；从现在到 NextTodo 重新启动之间，${app === "android" ? "小组件和 " : app === "desktop" ? "agent 和 " : ""}AI 整理写入的改动也只在那里。`,
-  ].join("");
+  const body = sentences([
+    lost ? tr("尚未发出的 {{count}} 项改动将丢弃，无法找回。", { count: lost }) : "",
+    tr("现在的数据会留在数据目录的旧数据文件夹里；从现在到 NextTodo 重新启动之间，{{v1}}AI 整理写入的改动也只在那里。", { v1: app === "android" ? tr("小组件和 ") : app === "desktop" ? tr("agent 和 ") : "" }),
+  ]);
   if (!(await confirm(body))) return;
   // Should it fail, nothing has changed, and the session carries on.
   await shell.commitRestore();

@@ -13,23 +13,25 @@ import { Seg, Select } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
+import { language, tr } from "../i18n";
 
 const KINDS: [AiUsageKind, string][] = [
-  ["organize", "AI 添加"],
-  ["tidy", "AI 整理事项"],
-  ["test", "测试"],
+  ["organize", tr("AI 添加")],
+  ["tidy", tr("AI 整理事项")],
+  ["test", tr("测试")],
 ];
 const kindName = (k: AiUsageKind) => KINDS.find(([v]) => v === k)![1];
 
-/** A count of tokens as read in Chinese: `9500`, `31.2 万`, `1.5 亿`. */
+/** A count of tokens as read in Chinese, `9500`, `31.2 万`, `1.5 亿`; in English, `9.5K`, `1.5B`. */
 function tokens(n: number | null): string {
   if (n === null) return "—";
+  if (language === "en") return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
   if (n < 10_000) return String(n);
   const [unit, of] = n < 100_000_000 ? [10_000, "万"] : [100_000_000, "亿"];
   return `${(n / unit).toFixed(1).replace(/\.0$/, "")} ${of}`;
 }
 
-const secs = (ms: number) => `${(ms / 1000).toFixed(1)} 秒`;
+const secs = (ms: number) => tr("{{v1}} 秒", { v1: (ms / 1000).toFixed(1) });
 
 type Days = "7" | "30" | "90";
 /** Which calls: of the last few days; of a kind and a model, or all. */
@@ -54,7 +56,7 @@ export function AiUsageGroup({ here, idle }: { here: boolean; idle: boolean }) {
     let live = true;
     usage({ days: "30", kind: "", model: "" }).then(
       (u) => live && setTotal(u.total),
-      (e) => live && snack(forUser("读取用量", e)),
+      (e) => live && snack(forUser(tr("读取用量"), e)),
     );
     return () => {
       live = false;
@@ -63,15 +65,15 @@ export function AiUsageGroup({ here, idle }: { here: boolean; idle: boolean }) {
   return (
     <>
       <div className="field part">
-        <h2>用量</h2>
-        {here && <p className="hint full">只列这台设备上的调用。</p>}
+        <h2>{tr("用量")}</h2>
+        {here && <p className="hint full">{tr("只列这台设备上的调用。")}</p>}
       </div>
       <div className="group settings">
         <button className="row" onClick={() => setOpen(true)}>
           <div className="row-inner">
             <span className="folder-main">
-              <span>调用记录</span>
-              {total && <span className="folder-sub">{total.calls ? `近 30 天 ${total.calls} 次 · 输入 ${tokens(total.input_tokens)} · 输出 ${tokens(total.output_tokens)}` : "近 30 天暂无调用"}</span>}
+              <span>{tr("调用记录")}</span>
+              {total && <span className="folder-sub">{total.calls ? tr("近 30 天 {{count}} 次 · 输入 {{v1}} · 输出 {{v2}}", { count: total.calls, v1: tokens(total.input_tokens), v2: tokens(total.output_tokens) }) : tr("近 30 天暂无调用")}</span>}
             </span>
             <span className="chev">
               <Icon of={ChevronRight} size={18} />
@@ -106,7 +108,7 @@ function Calls({ onClose }: { onClose(): void }) {
         if (!now.live) return;
         // Not the last filter's calls under this one.
         setShown(null);
-        snack(forUser("读取调用记录", e));
+        snack(forUser(tr("读取调用记录"), e));
       },
     );
     return () => void (now.live = false);
@@ -117,7 +119,7 @@ function Calls({ onClose }: { onClose(): void }) {
     usage(filter, from.calls.at(-1)!.id)
       .then(
         (u) => now.live && setShown({ of: filter, usage: { ...u, calls: [...from.calls, ...u.calls] } }),
-        (e) => now.live && snack(forUser("读取调用记录", e)),
+        (e) => now.live && snack(forUser(tr("读取调用记录"), e)),
       )
       .finally(() => now.live && setLoading(false));
   };
@@ -130,26 +132,26 @@ function Calls({ onClose }: { onClose(): void }) {
   const models = [...new Set([...(u?.models ?? []), ...(filter.model ? [filter.model] : [])])].sort();
   const t = u?.total;
   return (
-    <Modal title="调用记录" onClose={onClose} wide>
+    <Modal title={tr("调用记录")} onClose={onClose} wide>
       <div className="usage-filter">
         <Seg<Days>
-          label="时间"
+          label={tr("时间")}
           items={[
-            ["7", "近 7 天"],
-            ["30", "近 30 天"],
-            ["90", "近 90 天"],
+            ["7", tr("近 7 天")],
+            ["30", tr("近 30 天")],
+            ["90", tr("近 90 天")],
           ]}
           value={filter.days}
           onChange={(days) => set({ days })}
         />
       </div>
       <div className="group">
-        <Select<AiUsageKind | ""> look="row" label="种类" items={[["", "全部"], ...KINDS]} value={filter.kind} onChange={(kind) => set({ kind })} />
-        <Select look="row" label="模型" items={[["", "全部"], ...models.map((m): [string, string] => [m, m])]} value={filter.model} onChange={(model) => set({ model })} />
+        <Select<AiUsageKind | ""> look="row" label={tr("种类")} items={[["", tr("全部")], ...KINDS]} value={filter.kind} onChange={(kind) => set({ kind })} />
+        <Select look="row" label={tr("模型")} items={[["", tr("全部")], ...models.map((m): [string, string] => [m, m])]} value={filter.model} onChange={(model) => set({ model })} />
       </div>
       {t && (
         <p className="usage-total">
-          {t.calls ? `${t.calls} 次${t.failed ? `（失败 ${t.failed}）` : ""} · 输入 ${tokens(t.input_tokens)} · 输出 ${tokens(t.output_tokens)}` : "暂无调用"}
+          {t.calls ? tr("{{count}} 次{{v1}} · 输入 {{v2}} · 输出 {{v3}}", { count: t.calls, v1: t.failed ? tr("（失败 {{failed}}）", { failed: t.failed }) : "", v2: tokens(t.input_tokens), v3: tokens(t.output_tokens) }) : tr("暂无调用")}
         </p>
       )}
       {u && u.calls.length > 0 && (
@@ -163,7 +165,7 @@ function Calls({ onClose }: { onClose(): void }) {
                   </span>
                   <span className="folder-sub">
                     {formatMoment(c.at, now)}
-                    {c.error !== null && <span className="failed"> · 失败</span>}
+                    {c.error !== null && <span className="failed"> {tr("· 失败")}</span>}
                   </span>
                 </span>
                 <span className="row-value usage-numbers">
@@ -180,7 +182,7 @@ function Calls({ onClose }: { onClose(): void }) {
       )}
       {u?.more && (
         <button className="text-btn log-more" disabled={loading || shown?.of !== filter} onClick={() => more(u)}>
-          加载更多
+          {tr("加载更多")}
         </button>
       )}
     </Modal>
@@ -188,21 +190,21 @@ function Calls({ onClose }: { onClose(): void }) {
 }
 
 function CallDetail({ call: c }: { call: AiCall }) {
-  const of = (n: number | null, part: number | null, which: string) => (n === null ? "—" : `${n}${part ? `（${which} ${part}）` : ""}`);
+  const of = (n: number | null, part: number | null, which: string) => (n === null ? "—" : `${n}${part ? tr("（{{which}} {{part}}）", { which, part }) : ""}`);
   const rows: [string, string][] = [
-    ["结果", c.error === null ? "成功" : `失败：${c.error}`],
-    ["输入 token", of(c.input_tokens, c.cached_tokens, "命中缓存")],
-    ["输出 token", of(c.output_tokens, c.reasoning_tokens, "思考")],
-    ["首字用时", c.first_ms === null ? "—" : secs(c.first_ms)],
-    ["总用时", secs(c.total_ms)],
-    ["输出速度", c.tps === null ? "—" : `${c.tps} TPS`],
+    [tr("结果"), c.error === null ? tr("成功") : tr("失败：{{error}}", { error: c.error })],
+    [tr("输入 token"), of(c.input_tokens, c.cached_tokens, tr("命中缓存"))],
+    [tr("输出 token"), of(c.output_tokens, c.reasoning_tokens, tr("思考"))],
+    [tr("首字用时"), c.first_ms === null ? "—" : secs(c.first_ms)],
+    [tr("总用时"), secs(c.total_ms)],
+    [tr("输出速度"), c.tps === null ? "—" : `${c.tps} TPS`],
   ];
   return (
     <dl className="usage-detail">
       {rows.map(([name, value]) => (
         <div key={name}>
           <dt>{name}</dt>
-          <dd className={name === "结果" && c.error !== null ? "failed" : undefined}>{value}</dd>
+          <dd className={name === tr("结果") && c.error !== null ? "failed" : undefined}>{value}</dd>
         </div>
       ))}
     </dl>

@@ -11,6 +11,7 @@ import { Password, Seg } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
 import { Help, QQ_GROUP } from "../ui/help";
 import { Icon } from "../ui/icons";
+import { tr } from "../i18n";
 
 /** `onSignIn` signs in with `request`, which asks the server and says who signed in; `onLocal` hears
  * of the session opened in local mode. */
@@ -57,7 +58,7 @@ export function Login({
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const empty = asked.find(([key]) => !form[key]);
-    if (empty) return setError({ message: `请填写${empty[1]}`, field: empty[0] });
+    if (empty) return setError({ message: tr("请填写{{v1}}", { v1: empty[1] }), field: empty[0] });
     void signIn(mode, form);
   };
   const signIn = async (mode: Mode, form: Form) => {
@@ -120,7 +121,7 @@ export function Login({
       return signIn("pair", scanned);
     }
     setForm({ ...form, server: servers[0] ?? "", code });
-    setError({ message: "无法连接这台电脑，请确认手机和电脑在同一网络", field: "server" });
+    setError({ message: tr("无法连接这台电脑，请确认手机和电脑在同一网络"), field: "server" });
     setBusy(false);
   };
 
@@ -129,11 +130,11 @@ export function Login({
     setError(null);
     try {
       const session = await local.enter((unsent) =>
-        confirm({ title: "在本机使用？", body: `这台设备上有 ${unsent} 项改动尚未发到服务器，在本机使用后将丢失。`, ok: "仍然使用", danger: true }),
+        confirm({ title: tr("在本机使用？"), body: tr("这台设备上有 {{count}} 项改动尚未发到服务器，在本机使用后将丢失。", { count: unsent }), ok: tr("仍然使用"), danger: true }),
       );
       if (session) return onLocal(session);
     } catch (e) {
-      setError({ message: forUser("进入本机模式", e) });
+      setError({ message: forUser(tr("进入本机模式"), e) });
     }
     setBusy(false);
   };
@@ -156,11 +157,11 @@ export function Login({
       <div key="choosing" className="login" data-tauri-drag-region="deep">
         <div className="login-card">
           <Brand />
-          <Way icon={MonitorSmartphone} title="在本机使用" sub="无须服务器和账号，可借网盘在多台设备间同步" disabled={busy} onClick={enterLocal} />
-          <Way icon={Cloud} title="连接服务器" sub="连接自行部署的服务端，实时同步，可共享文件夹" disabled={busy} onClick={() => setChoosing(false)} />
+          <Way icon={MonitorSmartphone} title={tr("在本机使用")} sub={tr("无须服务器和账号，可借网盘在多台设备间同步")} disabled={busy} onClick={enterLocal} />
+          <Way icon={Cloud} title={tr("连接服务器")} sub={tr("连接自行部署的服务端，实时同步，可共享文件夹")} disabled={busy} onClick={() => setChoosing(false)} />
           {error && <p className="form-error">{error.message}</p>}
           <p className="help-line">
-            <Help to="#modes">了解两种用法</Help>
+            <Help to="#modes">{tr("了解两种用法")}</Help>
           </p>
         </div>
       </div>
@@ -170,13 +171,13 @@ export function Login({
       <form className="login-card" onSubmit={submit}>
         <Brand />
         {mode === "setup" ? (
-          <p className="login-setup">服务器还没有账号，先创建管理员。</p>
+          <p className="login-setup">{tr("服务器还没有账号，先创建管理员。")}</p>
         ) : paired ? (
-          <p className="login-setup">这是一台电脑上的 NextTodo，用它显示的配对码连接。</p>
+          <p className="login-setup">{tr("这是一台电脑上的 NextTodo，用它显示的配对码连接。")}</p>
         ) : (
           <Seg
-            label="方式"
-            items={native ? [["login", "登录"], ["register", "邀请码注册"], ["pair", "配对码"]] : [["login", "登录"], ["register", "邀请码注册"]]}
+            label={tr("方式")}
+            items={native ? [["login", tr("登录")], ["register", tr("邀请码注册")], ["pair", tr("配对码")]] : [["login", tr("登录")], ["register", tr("邀请码注册")]]}
             value={mode}
             onChange={(m) => (setMode(m), setError(null))}
           />
@@ -185,45 +186,45 @@ export function Login({
         {native &&
           field(
             "server",
-            "服务器地址",
+            tr("服务器地址"),
             // Not changed while it answers: what it says is of this address.
             { autoComplete: "url", autoCapitalize: "none", inputMode: "url", placeholder: "todo.example.com", readOnly: busy },
-            mode === "pair" ? undefined : <Help to="server">如何部署</Help>,
+            mode === "pair" ? undefined : <Help to="server">{tr("如何部署")}</Help>,
           )}
-        {mode === "register" && field("invite", "邀请码", { autoComplete: "off" })}
+        {mode === "register" && field("invite", tr("邀请码"), { autoComplete: "off" })}
         {mode === "setup" && field(
             "code",
-            "设置码",
+            tr("设置码"),
             { autoComplete: "off", autoCapitalize: "characters", spellCheck: false },
             <>
-              在服务端的日志里，<Help to="server#account">如何查看</Help>
+              {tr("在服务端的日志里，")}<Help to="server#account">{tr("如何查看")}</Help>
             </>,
           )}
-        {mode === "pair" && field("code", "配对码", { autoComplete: "off", autoCapitalize: "characters", spellCheck: false }, "在电脑的“设置 → 本机模式 → 添加设备”中")}
-        {mode !== "pair" && field("username", "用户名", { autoComplete: "username", autoCapitalize: "none" }, mode === "login" ? undefined : "字母、数字和下划线，3–32 位")}
-        {mode !== "login" && mode !== "pair" && field("display_name", "显示名", { autoComplete: "nickname" }, "向他人显示的名称")}
-        {mode !== "pair" && field("password", "密码", { type: "password", autoComplete: mode === "login" ? "current-password" : "new-password" }, mode === "login" ? undefined : "至少 8 位")}
+        {mode === "pair" && field("code", tr("配对码"), { autoComplete: "off", autoCapitalize: "characters", spellCheck: false }, tr("在电脑的“设置 → 本机模式 → 添加设备”中"))}
+        {mode !== "pair" && field("username", tr("用户名"), { autoComplete: "username", autoCapitalize: "none" }, mode === "login" ? undefined : tr("字母、数字和下划线，3–32 位"))}
+        {mode !== "login" && mode !== "pair" && field("display_name", tr("显示名"), { autoComplete: "nickname" }, tr("向他人显示的名称"))}
+        {mode !== "pair" && field("password", tr("密码"), { type: "password", autoComplete: mode === "login" ? "current-password" : "new-password" }, mode === "login" ? undefined : tr("至少 8 位"))}
         {error && (
           <p className="form-error" role="alert">
             {error.message}
           </p>
         )}
         <button className="filled-btn" disabled={busy}>
-          {mode === "setup" ? "创建并登录" : ACT[mode]}
+          {mode === "setup" ? tr("创建并登录") : ACT[mode]}
         </button>
         {/* The phones' apps have a QR scanner. */}
         {phoneApp && mode !== "setup" && (
           <button type="button" className="tonal-btn" disabled={busy} onClick={() => void scan()}>
             <Icon of={ScanQrCode} size={20} />
-            扫码连接
+            {tr("扫码连接")}
           </button>
         )}
         {native && (
           <div className="login-local">
             <button type="button" className="text-btn" disabled={busy} onClick={enterLocal}>
-              在本机使用
+              {tr("在本机使用")}
             </button>
-            <p>无须服务器，可借网盘同步</p>
+            <p>{tr("无须服务器，可借网盘同步")}</p>
           </div>
         )}
       </form>
@@ -234,7 +235,7 @@ export function Login({
 type Mode = "login" | "register" | "setup" | "pair";
 type Form = { server: string; invite: string; code: string; username: string; display_name: string; password: string };
 
-const ACT = { login: "登录", register: "注册", setup: "创建管理员", pair: "连接" };
+const ACT = { login: tr("登录"), register: tr("注册"), setup: tr("创建管理员"), pair: tr("连接") };
 
 /** What a desktop's QR code to pair with holds, its code and addresses after (`pairing_code` in
  * apps/desktop/src-tauri/src/lan.rs). */
@@ -247,7 +248,7 @@ const REACH_MS = 4000;
  * doesn't say which; a proxy whose NextTodo is down says 502–504. */
 function apiError(e: ApiError): { message: string; field?: string } {
   if (native && e.code === FOREIGN && (e.status < 502 || e.status > 504))
-    return { message: `该地址没有正常回应登录（HTTP ${e.status}），请检查服务器地址。借网盘同步无须登录，请选择下方的“在本机使用”`, field: "server" };
+    return { message: tr("该地址没有正常回应登录（HTTP {{status}}），请检查服务器地址。借网盘同步无须登录，请选择下方的“在本机使用”", { status: e.status }), field: "server" };
   return { message: e.message, field: e.field };
 }
 
@@ -269,7 +270,7 @@ function Brand() {
     <div className="login-brand">
       <img className="brand-mark" src="/icon.svg" alt="" />
       <h1>NextTodo</h1>
-      <p>理清先后，专注当下</p>
+      <p>{tr("理清先后，专注当下")}</p>
     </div>
   );
 }
@@ -287,10 +288,10 @@ export function StartFailedPage({ message, retry, settings, onRetry }: { message
       .catch((e) => setFailed(forUser(what, e)))
       .finally(() => setBusy(false));
   };
-  const restore = () => local.restore((body) => confirm({ title: "用备份替换这台设备上的全部数据？", body, ok: "恢复", danger: true }));
+  const restore = () => local.restore((body) => confirm({ title: tr("用备份替换这台设备上的全部数据？"), body, ok: tr("恢复"), danger: true }));
   const again = (className: string) => (
-    <button className={className} disabled={busy} onClick={act("启动本机模式", onRetry)}>
-      重试
+    <button className={className} disabled={busy} onClick={act(tr("启动本机模式"), onRetry)}>
+      {tr("重试")}
     </button>
   );
   return (
@@ -300,24 +301,24 @@ export function StartFailedPage({ message, retry, settings, onRetry }: { message
         <p className="form-error">{message}</p>
         {failed && <p className="form-error">{failed}</p>}
         {settings ? (
-          <button className="filled-btn" disabled={busy} onClick={act("打开系统设置", () => NextTodo.openAppSettings())}>
-            前往设置
+          <button className="filled-btn" disabled={busy} onClick={act(tr("打开系统设置"), () => NextTodo.openAppSettings())}>
+            {tr("前往设置")}
           </button>
         ) : (
           retry && again("filled-btn")
         )}
         <div className="login-local">
           {settings && retry && again("text-btn")}
-          <button className="text-btn" disabled={busy} onClick={act("恢复备份", restore)}>
-            恢复备份
+          <button className="text-btn" disabled={busy} onClick={act(tr("恢复备份"), restore)}>
+            {tr("恢复备份")}
           </button>
-          <button className="text-btn" disabled={busy} onClick={act("改用服务器", () => local.leave())}>
-            改用服务器
+          <button className="text-btn" disabled={busy} onClick={act(tr("改用服务器"), () => local.leave())}>
+            {tr("改用服务器")}
           </button>
         </div>
         <p className="help-line">
           <a className="help" href={QQ_GROUP.url} target="_blank" rel="noreferrer">
-            到 QQ 群反馈问题
+            {tr("到 QQ 群反馈问题")}
           </a>
         </p>
       </div>

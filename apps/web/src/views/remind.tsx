@@ -32,6 +32,7 @@ import { reminderLabels } from "../domain/reminders";
 import { MultiSelect, Seg, Stepper } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
 import { Calendar, Controls, TimeRow } from "./due";
+import { tr } from "../i18n";
 
 /** A task's reminders of each kind, as they are kept (`inOrder`, `startInOrder`, `timesInOrder`). */
 interface Picked {
@@ -43,7 +44,8 @@ interface Picked {
 /** A reminder added, by what it goes by: the due date, the start, or a time of its own. */
 type Added = { by: "due" | "start"; r: Remind } | { by: "at"; r: RemindAt };
 
-const AHEAD = (["minute", "hour", "day"] as const).map((u): [RemindUnit, string] => [u, REMIND_UNITS[u].name]);
+/** The units of a reminder `n` of them ahead. */
+const aheadUnits = (n: number) => (["minute", "hour", "day"] as const).map((u): [RemindUnit, string] => [u, REMIND_UNITS[u].name(n)]);
 const remindKey = (r: Remind) => ("before" in r ? `${r.before}` : `${r.days} ${r.time}`);
 const atKey = (r: RemindAt) => `at ${r.date} ${r.time}`;
 const without = <T extends { reminders?: Remind[] }>({ reminders: _, ...rest }: T) => rest;
@@ -58,14 +60,14 @@ export function ReminderRow({ task: t, now, update }: { task: Task; now: Date; u
   const offered = (time: string | undefined, its: Remind[]) => inOrder([...(time ? REMINDERS.map((before) => ({ before })) : DAY_REMINDERS), ...its], time).reverse();
   const due = (timing ? offered(timing.time, have.due) : []).map((r) => ({ value: `due ${remindKey(r)}`, text: remindLabel(r), r }));
   const start = (t.start ? offered(t.start_time, have.start) : []).map((r) => ({ value: `start ${remindKey(r)}`, text: startRemindLabel(r), r }));
-  const at = have.at.map((r) => ({ value: atKey(r), text: remindAtLabel(r, now), r, ...(remindAtTime(r) < now && { note: "已过" }) }));
+  const at = have.at.map((r) => ({ value: atKey(r), text: remindAtLabel(r, now), r, ...(remindAtTime(r) < now && { note: tr("已过") }) }));
   const groups = [
-    ...(timing ? [{ label: "截止", options: due }] : []),
-    ...(t.start ? [{ label: "开始", options: start }] : []),
-    ...(at.length ? [{ label: "指定时间", options: at }] : []),
+    ...(timing ? [{ label: tr("截止"), options: due }] : []),
+    ...(t.start ? [{ label: tr("开始"), options: start }] : []),
+    ...(at.length ? [{ label: tr("指定时间"), options: at }] : []),
   ];
   const save = (to: Picked) => {
-    if (to.due.length + to.start.length + to.at.length > MAX_REMINDERS) return snack(`提醒最多 ${MAX_REMINDERS} 个`);
+    if (to.due.length + to.start.length + to.at.length > MAX_REMINDERS) return snack(tr("提醒最多 {{MAX_REMINDERS}} 个", { MAX_REMINDERS }));
     const changed = <T,>(a: T[], b: T[]) => JSON.stringify(a) !== JSON.stringify(b);
     const fields: TaskFields = {};
     if (changed(to.due, have.due)) {
@@ -92,14 +94,14 @@ export function ReminderRow({ task: t, now, update }: { task: Task; now: Date; u
   return (
     <>
       <MultiSelect
-        label="提醒"
+        label={tr("提醒")}
         icon={Bell}
         text={remindersLabel(reminderLabels(t, now))}
         groups={groups}
         value={[...have.due.map((r) => `due ${remindKey(r)}`), ...have.start.map((r) => `start ${remindKey(r)}`), ...have.at.map(atKey)]}
         onChange={pick}
-        none="不提醒"
-        more={["自定义…", () => setAdding(true)]}
+        none={tr("不提醒")}
+        more={[tr("自定义…"), () => setAdding(true)]}
       />
       {adding && (
         <CustomReminder
@@ -113,7 +115,7 @@ export function ReminderRow({ task: t, now, update }: { task: Task; now: Date; u
   );
 }
 
-const NAMES = { due: "截止时间", start: "开始时间", at: "指定时间" };
+const NAMES = { due: tr("截止时间"), start: tr("开始时间"), at: tr("指定时间") };
 
 /** “自定义提醒”: one reminder by what the task has of `kinds`, with a time or not, or at a time of its own. */
 function CustomReminder({
@@ -144,34 +146,34 @@ function CustomReminder({
   };
   return (
     <Modal
-      title="自定义提醒"
+      title={tr("自定义提醒")}
       onClose={onClose}
       footer={
         <>
           {by === "at" && past === `${date} ${time}` && (
             <p className="form-error" role="alert">
-              这个时间已经过了
+              {tr("这个时间已经过了")}
             </p>
           )}
           <button className="text-btn" onClick={onClose}>
-            取消
+            {tr("取消")}
           </button>
           <button className="filled-btn" onClick={add}>
-            添加
+            {tr("添加")}
           </button>
         </>
       }
     >
       {kinds.length > 0 && (
         <div className="due-mode">
-          <Seg<Added["by"]> label="按什么时间" items={[...kinds.map((k): [Added["by"], string] => [k.by, NAMES[k.by]]), ["at", NAMES.at]]} value={by} onChange={setBy} />
+          <Seg<Added["by"]> label={tr("按什么时间")} items={[...kinds.map((k): [Added["by"], string] => [k.by, NAMES[k.by]]), ["at", NAMES.at]]} value={by} onChange={setBy} />
         </div>
       )}
       {by === "at" ? (
         <>
           <Calendar value={date} min={isoDate(now)} onChange={setDate} />
           <div className="group settings">
-            <TimeRow label="几点" value={time} onChange={setTime} />
+            <TimeRow label={tr("几点")} value={time} onChange={setTime} />
           </div>
         </>
       ) : (
@@ -179,10 +181,10 @@ function CustomReminder({
           {timed && (
             <div className="due-mode">
               <Seg<"ahead" | "day">
-                label="提醒方式"
+                label={tr("提醒方式")}
                 items={[
-                  ["ahead", "提前多久"],
-                  ["day", "按日子"],
+                  ["ahead", tr("提前多久")],
+                  ["day", tr("按日子")],
                 ]}
                 value={byDay ? "day" : "ahead"}
                 onChange={(k) => setByDay(k === "day")}
@@ -200,12 +202,12 @@ function CustomReminder({
 export function useRemindBefore(): [ReactNode, RemindBefore] {
   const [ahead, setAhead] = useState<[number, RemindUnit]>([10, "minute"]);
   const rows = (
-    <Controls name="提前">
-      <Stepper label="提前多少" min={1} value={ahead[0]} max={MAX_REMIND / REMIND_UNITS[ahead[1]].minutes} onChange={(n) => setAhead([n, ahead[1]])} />
+    <Controls name={tr("提前")}>
+      <Stepper label={tr("提前多少")} min={1} value={ahead[0]} max={MAX_REMIND / REMIND_UNITS[ahead[1]].minutes} onChange={(n) => setAhead([n, ahead[1]])} />
       <Seg<RemindUnit>
-        label="提前的单位"
+        label={tr("提前的单位")}
         small
-        items={AHEAD}
+        items={aheadUnits(ahead[0])}
         value={ahead[1]}
         onChange={(u) => setAhead([Math.min(ahead[0], MAX_REMIND / REMIND_UNITS[u].minutes), u])}
       />
@@ -219,10 +221,10 @@ export function useRemindOn(): [ReactNode, RemindOn] {
   const [onDay, setOnDay] = useState<[number, string]>([1, "09:00"]);
   const rows = (
     <>
-      <Controls name="提前几天">
-        <Stepper label="提前几天" min={0} value={onDay[0]} max={MAX_REMIND_DAYS} onChange={(n) => setOnDay([n, onDay[1]])} />
+      <Controls name={tr("提前几天")}>
+        <Stepper label={tr("提前几天")} min={0} value={onDay[0]} max={MAX_REMIND_DAYS} onChange={(n) => setOnDay([n, onDay[1]])} />
       </Controls>
-      <TimeRow label="几点" value={onDay[1]} onChange={(t) => setOnDay([onDay[0], t])} />
+      <TimeRow label={tr("几点")} value={onDay[1]} onChange={(t) => setOnDay([onDay[0], t])} />
     </>
   );
   return [rows, { days: onDay[0], time: onDay[1] }];

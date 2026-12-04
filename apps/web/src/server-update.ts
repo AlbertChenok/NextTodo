@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 import { api, app, fetchServer, serverUrl } from "./api/http";
 import type { UpgradeStatus } from "./api/types/UpgradeStatus";
 import { check } from "./updates";
+import { tr } from "./i18n";
 
 /** The latest release, which GitHub's API gives pages from any origin. */
 const LATEST = "https://api.github.com/repos/JunieXD/NextTodo/releases/latest";
@@ -136,7 +137,7 @@ async function poll(of: string) {
           if (app) await check({ local: false, now: true });
           else setTimeout(() => location.reload(), 2000);
         } else if (server !== null) {
-          setUpgrading({ of, state: "failed", version: before.version, message: `升级到 ${before.version} 失败：新版本未能启用，服务器仍是 ${server}，原因见服务器的日志（docker compose logs）` });
+          setUpgrading({ of, state: "failed", version: before.version, message: tr("升级到 {{version}} 失败：新版本未能启用，服务器仍是 {{server}}，原因见服务器的日志（docker compose logs）", { version: before.version, server }) });
         } else setUpgrading({ of, ...status });
       } catch {
         if (!ours()) break;

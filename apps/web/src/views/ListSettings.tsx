@@ -11,6 +11,7 @@ import { useEnterSends } from "../ui/keys";
 import { fixedAddTo, pickAddTo, unpickAddTo, useAddTo } from "./add-to";
 import { FolderPicker } from "./pickers";
 import { type SwipeAction, useSwipeAction } from "./rows";
+import { tr } from "../i18n";
 
 /** How the lists keep what is done, where quick add puts a task, what swiping a task does where there is
  * touch, and which keys send AI organizing's text. */
@@ -20,19 +21,19 @@ export function Lists() {
   const touch = useMedia("(any-pointer: coarse)");
   return (
     <>
-      <h2 className="group-title">已完成的事项</h2>
+      <h2 className="group-title">{tr("已完成的事项")}</h2>
       <div className="group settings">
         <div className="row">
           <div className="row-inner">
             <span className="folder-main">
-              <span>保留最近完成的</span>
-              <span className="folder-sub full">在文件夹里划掉后留在原处，更早的收进“已完成”</span>
+              <span>{tr("保留最近完成的")}</span>
+              <span className="folder-sub full">{tr("在文件夹里划掉后留在原处，更早的收进“已完成”")}</span>
             </span>
-            <Stepper label="保留最近完成的事项数" value={keepDone} min={0} max={20} onChange={(n) => setPrefs({ keep_done: n })} />
+            <Stepper label={tr("保留最近完成的事项数")} value={keepDone} min={0} max={20} onChange={(n) => setPrefs({ keep_done: n })} />
           </div>
         </div>
       </div>
-      <h2 className="group-title">快速添加</h2>
+      <h2 className="group-title">{tr("快速添加")}</h2>
       <AddTo />
       {touch && <Swipes />}
       {!phoneApp && <SendKeys />}
@@ -44,12 +45,12 @@ export function Lists() {
 function Swipes() {
   return (
     <>
-      <h2 className="group-title">滑动事项</h2>
+      <h2 className="group-title">{tr("滑动事项")}</h2>
       <div className="group">
-        <SwipeRow side="left" name="左滑" />
-        <SwipeRow side="right" name="右滑" />
+        <SwipeRow side="left" name={tr("左滑")} />
+        <SwipeRow side="right" name={tr("右滑")} />
       </div>
-      <p className="group-note">在列表里左右滑过事项时做什么，默认都不用，免得误触。</p>
+      <p className="group-note">{tr("在列表里左右滑过事项时做什么，默认都不用，免得误触。")}</p>
     </>
   );
 }
@@ -63,11 +64,11 @@ function SwipeRow({ side, name }: { side: "left" | "right"; name: string }) {
         <span className="row-value">
           <Seg<SwipeAction | "none">
             small
-            label={`${name}事项`}
+            label={tr("{{name}}事项", { name })}
             items={[
-              ["none", "不用"],
-              ["done", "完成"],
-              ["delete", "删除"],
+              ["none", tr("不用")],
+              ["done", tr("完成")],
+              ["delete", tr("删除")],
             ]}
             value={action ?? "none"}
             onChange={(to) => setAction(to === "none" ? null : to)}
@@ -84,15 +85,15 @@ function SendKeys() {
   const mod = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘ + Enter" : "Ctrl + Enter";
   return (
     <>
-      <h2 className="group-title">AI 整理</h2>
+      <h2 className="group-title">{tr("AI 整理")}</h2>
       <div className="group">
         <div className="row">
           <div className="row-inner controls">
-            发送键
+            {tr("发送键")}
             <span className="row-value">
               <Seg<"mod" | "enter">
                 small
-                label="AI 整理的发送键"
+                label={tr("AI 整理的发送键")}
                 items={[
                   ["mod", mod],
                   ["enter", "Enter"],
@@ -104,13 +105,13 @@ function SendKeys() {
           </div>
         </div>
       </div>
-      <p className="group-note">{enterSends ? "Enter 发送，Shift + Enter 换行" : `Enter 换行，${mod} 发送`}</p>
+      <p className="group-note">{enterSends ? tr("Enter 发送，Shift + Enter 换行") : tr("Enter 换行，{{mod}} 发送", { mod })}</p>
     </>
   );
 }
 
 /** What a fixed folder for quick add shows as once deleted or no longer shared. */
-const GONE = "已不在";
+const GONE = tr("已不在");
 
 /** Which folder quick add puts a task in, outside a folder (docs/ui.md#其他). Fixing one picks it
  * first: without a pick, it stays as it was. */
@@ -136,14 +137,14 @@ function AddTo() {
       <div className="group">
         <div className="row">
           <div className="row-inner controls">
-            添加到
+            {tr("添加到")}
             <span className="row-value">
               <Seg<"last" | "fixed">
                 small
-                label="快速添加到"
+                label={tr("快速添加到")}
                 items={[
-                  ["last", "上次选的"],
-                  ["fixed", "固定的"],
+                  ["last", tr("上次选的")],
+                  ["fixed", tr("固定的")],
                 ]}
                 value={fixed === undefined ? "last" : "fixed"}
                 onChange={(to) => (to === "last" ? unfix() : setPicking(true))}
@@ -151,14 +152,14 @@ function AddTo() {
             </span>
           </div>
         </div>
-        {fixed !== undefined && <Action label="文件夹" value={gone ? GONE : board.folderName(fixed)} onClick={() => setPicking(true)} />}
+        {fixed !== undefined && <Action label={tr("文件夹", { context: "single" })} value={gone ? GONE : board.folderName(fixed)} onClick={() => setPicking(true)} />}
       </div>
       <p className="group-note">
         {fixed === undefined
-          ? "“接下来”和日历的快速添加栏使用上次选择的文件夹。"
+          ? tr("“接下来”和日历的快速添加栏使用上次选择的文件夹。")
           : gone
-            ? "该文件夹已删除或不再共享，恢复前改用默认位置，也可另选一个。"
-            : "“接下来”和日历的快速添加栏总是使用该文件夹，在栏中临时选择的只用一次。"}
+            ? tr("该文件夹已删除或不再共享，恢复前改用默认位置，也可另选一个。")
+            : tr("“接下来”和日历的快速添加栏总是使用该文件夹，在栏中临时选择的只用一次。")}
       </p>
       {picking && <FolderPicker mode="add" current={fixed} onPick={fix} onClose={() => setPicking(false)} />}
     </>

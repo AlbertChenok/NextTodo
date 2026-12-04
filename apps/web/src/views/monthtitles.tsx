@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useView } from "../session";
 import { inPanel, openMain } from "../desktop";
 import { cmp } from "../domain/board";
+import { day, monthDay } from "../domain/dates";
 import { fit, weekBlocks } from "../domain/timegrid";
 import { useCalendarShows } from "../next-filter";
 import { useMarked } from "./tags";
@@ -14,6 +15,7 @@ import { DayNote, daySpoken, useDayShown } from "./daynote";
 import { useTaskActions } from "./actions";
 import { useTaskColor } from "./folder-look";
 import { DayBlock, keyOf } from "./timegrid";
+import { tr } from "../i18n";
 
 /** A title's line, `.tg-label`'s with the gap above it. */
 const TITLE_LINE = 20;
@@ -94,7 +96,7 @@ export function MonthTitles({
               tabIndex={d === picked ? 0 : -1}
               aria-pressed={d === picked}
               aria-current={d === today ? "date" : undefined}
-              aria-label={`${Number(d.slice(5, 7))}月${Number(d.slice(8))}日${daySpoken(d, noted, marked.get(d))}，${list.length} 项`}
+              aria-label={tr("{{date}}{{notes}}，{{count}} 项", { date: monthDay(day(d)), notes: daySpoken(d, noted, marked.get(d)), count: list.length })}
               onKeyDown={(e) => onMove(e, d)}
             >
               <span className="cal-num">{Number(d.slice(8))}</span>

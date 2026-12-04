@@ -6,26 +6,27 @@ import type { ColorPreset } from "../api/types/ColorPreset";
 import type { FolderId } from "../api/types/FolderId";
 import type { Board } from "./board";
 import { type Hex, hexOfArgb, parseHex } from "./color";
+import { tr } from "../i18n";
 
 /** Where a colour of one's own starts from, when the folder has none to start from. */
 export const BLUE: Hex = "#2071f3";
 
 /** In the order the dialog lists them. */
 export const FOLDER_COLORS: [ColorPreset, string, Hex][] = [
-  ["red", "红", "#f52027"],
-  ["orange", "橙", "#fb7c05"],
-  ["amber", "琥珀", "#f1a201"],
-  ["yellow", "黄", "#e5d513"],
-  ["lime", "草绿", "#96d507"],
-  ["green", "绿", "#05b047"],
-  ["teal", "青绿", "#0eb09e"],
-  ["cyan", "青", "#03b5e4"],
-  ["blue", "蓝", BLUE],
-  ["indigo", "靛蓝", "#5e44e6"],
-  ["purple", "紫", "#a23de4"],
-  ["pink", "粉", "#f43d99"],
-  ["brown", "棕", "#8c5c3a"],
-  ["gray", "灰", "#868686"],
+  ["red", tr("红"), "#f52027"],
+  ["orange", tr("橙"), "#fb7c05"],
+  ["amber", tr("琥珀"), "#f1a201"],
+  ["yellow", tr("黄"), "#e5d513"],
+  ["lime", tr("草绿"), "#96d507"],
+  ["green", tr("绿"), "#05b047"],
+  ["teal", tr("青绿"), "#0eb09e"],
+  ["cyan", tr("青"), "#03b5e4"],
+  ["blue", tr("蓝"), BLUE],
+  ["indigo", tr("靛蓝"), "#5e44e6"],
+  ["purple", tr("紫"), "#a23de4"],
+  ["pink", tr("粉"), "#f43d99"],
+  ["brown", tr("棕"), "#8c5c3a"],
+  ["gray", tr("灰"), "#868686"],
 ];
 
 const PRESET_HEX = new Map<string, Hex>(FOLDER_COLORS.map(([key, , hex]) => [key, hex]));

@@ -4,6 +4,7 @@
 // still on the device.
 
 import { useSyncExternalStore } from "react";
+import { UserError, tr } from "./i18n";
 
 /** Minutes without input before it locks: the choices, as the settings name them. */
 export const IDLE = ["1", "5", "15", "30"] as const;
@@ -110,7 +111,7 @@ export function turnOff() {
  * another lock, with another salt. */
 function update(l: PrivacyLock, part: Partial<PrivacyLock>) {
   const now = stored();
-  if (now?.salt !== l.salt || (Object.keys(part) as (keyof PrivacyLock)[]).some((k) => now[k] !== l[k])) throw new Error("隐私锁已在别的窗口修改，请重新操作");
+  if (now?.salt !== l.salt || (Object.keys(part) as (keyof PrivacyLock)[]).some((k) => now[k] !== l[k])) throw new UserError(tr("隐私锁已在别的窗口修改，请重新操作"));
   save({ ...now, ...part });
 }
 

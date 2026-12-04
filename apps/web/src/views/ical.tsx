@@ -10,6 +10,7 @@ import { Copyable } from "../ui/controls";
 import { Modal, useFailure } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { TokenRow, useTokens } from "./tokens";
+import { tr } from "../i18n";
 
 /** Where Apple's Calendar takes a `webcal:` link: iPads' Safari says it is a Mac. */
 const apple = app === "ios" || (app === "desktop" ? desktopOs === "macOS" : /iPhone|iPad|Mac OS/.test(navigator.userAgent));
@@ -28,17 +29,17 @@ export function CalendarLinks({ base = serverUrl() || location.origin }: { base?
     <>
       {error && <p className="form-error">{error}</p>}
       <h2 className="group-title">
-        <span>日历订阅</span>
-        <span>在其他日历 App 里查看截止日期</span>
+        <span>{tr("日历订阅")}</span>
+        <span>{tr("在其他日历 App 里查看截止日期")}</span>
       </h2>
       <div className="group">
         {tokens?.map((t) => (
-          <TokenRow key={t.id} icon={CalendarSync} title={t.name} sub={t.last_used_at ? `${ago(t.last_used_at, now)}读取` : "未读取"} action={["停用", () => revoke(t)]} />
+          <TokenRow key={t.id} icon={CalendarSync} title={t.name} sub={t.last_used_at ? tr("{{v1}}读取", { v1: ago(t.last_used_at, now) }) : tr("未读取")} action={[tr("停用"), () => revoke(t)]} />
         ))}
         <button className="row add-row" onClick={() => setDialog("new")}>
           <div className="row-inner">
             <Icon of={Plus} />
-            生成订阅链接
+            {tr("生成订阅链接")}
           </div>
         </button>
       </div>
@@ -65,16 +66,16 @@ function NewLink({ onCreated, onClose }: { onCreated(c: CreatedToken): void; onC
   const form = useId();
   return (
     <Modal
-      title="生成订阅链接"
+      title={tr("生成订阅链接")}
       onClose={onClose}
       footer={
         <>
           {error && <p className="form-error">{error}</p>}
           <button type="button" className="text-btn" onClick={onClose}>
-            取消
+            {tr("取消")}
           </button>
           <button className="filled-btn" form={form}>
-            生成
+            {tr("生成")}
           </button>
         </>
       }
@@ -82,12 +83,12 @@ function NewLink({ onCreated, onClose }: { onCreated(c: CreatedToken): void; onC
       <form id={form} onSubmit={submit}>
         <label className="field">
           <span>
-            名称 <span className="hint">用于区分，如 iPhone、Google 日历</span>
+            {tr("名称")} <span className="hint">{tr("用于区分，如 iPhone、Google 日历")}</span>
           </span>
           <input autoFocus value={name} onChange={(e) => (setName(e.target.value), setError(""))} />
         </label>
       </form>
-      <p className="group-note">Google 日历和 Outlook 经其服务器读取链接，事项标题会经过其服务器，更新可能延迟数小时。</p>
+      <p className="group-note">{tr("Google 日历和 Outlook 经其服务器读取链接，事项标题会经过其服务器，更新可能延迟数小时。")}</p>
     </Modal>
   );
 }
@@ -97,25 +98,25 @@ function NewLink({ onCreated, onClose }: { onCreated(c: CreatedToken): void; onC
 function LinkCreated({ name, url, onDone }: { name: string; url: string; onDone(): void }) {
   return (
     <Modal
-      title="订阅链接已生成"
+      title={tr("订阅链接已生成")}
       onClose={onDone}
       onBack={onDone}
       footer={
         <>
           {apple && (
             <a className="text-btn" href={url.replace(/^https?:/, "webcal:")} target={app === "desktop" ? "_blank" : undefined} rel="noreferrer">
-              在日历 App 里订阅
+              {tr("在日历 App 里订阅")}
             </a>
           )}
           <button className="filled-btn" onClick={onDone}>
-            完成
+            {tr("完成")}
           </button>
         </>
       }
     >
-      <p className="empty">“{name}”的链接只显示这一次。拿到链接的人都能看到这些事项，请勿分享。</p>
-      <Copyable label="链接" text={url} />
-      <p className="group-note">Google 日历：网页版“其他日历”中选“通过网址添加”。Outlook：“添加日历”中选“从 Internet 订阅”。</p>
+      <p className="empty">{tr("“{{name}}”的链接只显示这一次。拿到链接的人都能看到这些事项，请勿分享。", { name })}</p>
+      <Copyable label={tr("链接")} text={url} />
+      <p className="group-note">{tr("Google 日历：网页版“其他日历”中选“通过网址添加”。Outlook：“添加日历”中选“从 Internet 订阅”。")}</p>
     </Modal>
   );
 }

@@ -18,10 +18,12 @@ import { limitBrowserMenu } from "./ui/menu";
 import { restorePage } from "./views/Panel";
 import "./index.css";
 import { applyTheme } from "./theme";
+import { applyLanguage } from "./i18n";
 import { paintWidget } from "./widget";
 import { applyZoom } from "./zoom";
 
 listenForFailures();
+applyLanguage();
 applyTheme();
 limitBrowserMenu();
 refuseStrayDrops();

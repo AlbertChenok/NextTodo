@@ -8,6 +8,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { app, desktopOs, phoneApp, serverUrl } from "./api/http";
 import { NextTodo } from "./mobile";
+import { tr } from "./i18n";
 
 /** What waits for the user: an APK to install, a version downloaded that a restart runs, or one to
  * update to in SideStore. */
@@ -108,8 +109,8 @@ export async function check({ local: signedInLocal, now = false }: { local: bool
  * app have moved elsewhere meanwhile. A server gives it relative to its address. */
 async function checkApk(of: string) {
   const url = manifest(of, "android.json");
-  const res = await fetch(url).catch((e) => Promise.reject(new Failed("offline", `${url}：${e}`)));
-  if (!res.ok) throw new Failed("unavailable", `${url}：${res.status}`);
+  const res = await fetch(url).catch((e) => Promise.reject(new Failed("offline", tr("{{url}}：{{e}}", { url, e }))));
+  if (!res.ok) throw new Failed("unavailable", tr("{{url}}：{{status}}", { url, status: res.status }));
   const apk: { native: number; versionName: string; url: string } = await res.json();
   const installed = await NextTodo.appInfo();
   const offered = of === GITHUB ? newer(apk.versionName, installed.version) : apk.native > installed.native;
@@ -120,8 +121,8 @@ async function checkApk(of: string) {
 /** Tells of the version SideStore's source on GitHub lists when it is newer: its only one. */
 async function checkSideStore() {
   const url = `${GITHUB}/sidestore.json`;
-  const res = await fetch(url).catch((e) => Promise.reject(new Failed("offline", `${url}：${e}`)));
-  if (!res.ok) throw new Failed("unavailable", `${url}：${res.status}`);
+  const res = await fetch(url).catch((e) => Promise.reject(new Failed("offline", tr("{{url}}：{{e}}", { url, e }))));
+  if (!res.ok) throw new Failed("unavailable", tr("{{url}}：{{status}}", { url, status: res.status }));
   const listed: { apps: { versions: { version: string; buildVersion: string }[] }[] } = await res.json();
   const [{ version, buildVersion }] = listed.apps[0].versions;
   set(Number(buildVersion) > (await NextTodo.appInfo()).native ? { kind: "sidestore", version } : null);
@@ -153,11 +154,11 @@ function failureOf(e: unknown): Failure {
 /** What the user is told of `f`, which made `doing` fail. */
 export function failureText(doing: string, f: Failure) {
   const why = {
-    offline: `无法连接${source() === GITHUB ? " GitHub" : "服务器"}，请检查网络后重试`,
-    unavailable: "暂时无法获取新版本，请稍后重试",
-    install: "新版本无法安装，请从官网下载最新版本",
+    offline: source() === GITHUB ? tr("无法连接 GitHub，请检查网络后重试") : tr("无法连接服务器，请检查网络后重试"),
+    unavailable: tr("暂时无法获取新版本，请稍后重试"),
+    install: tr("新版本无法安装，请从官网下载最新版本"),
   };
-  return `${doing}失败：${why[f]}`;
+  return tr("{{doing}}失败：{{v1}}", { doing, v1: why[f] });
 }
 
 /** Whether version `a` (`0.1.150`) is newer than `b`. */
@@ -181,16 +182,16 @@ export function started() {
 
 /** Downloads the APK at `url` and opens the system installer, saying what happens meanwhile. */
 export async function install(url: string, snack: (s: string) => void) {
-  snack("正在下载新版本…");
+  snack(tr("正在下载新版本…"));
   try {
     // The app may not install apps yet: the page that allows it has opened.
-    if (!(await NextTodo.installApp({ url })).started) snack("请允许 NextTodo 安装应用，然后重试");
+    if (!(await NextTodo.installApp({ url })).started) snack(tr("请允许 NextTodo 安装应用，然后重试"));
   } catch (e) {
     console.warn("下载新版本失败", e);
-    snack(failureText("下载新版本", failureOf(e)));
+    snack(failureText(tr("下载新版本"), failureOf(e)));
   }
 }
 
 /** Starts the desktop app again, to run the version downloaded; says so when that fails. */
 export const restart = (snack: (s: string) => void) =>
-  invoke("restart").catch((e) => (console.warn("重启失败", e), snack(failureText("重启", failureOf(e)))));
+  invoke("restart").catch((e) => (console.warn("重启失败", e), snack(failureText(tr("重启"), failureOf(e)))));

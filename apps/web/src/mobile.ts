@@ -29,6 +29,7 @@ import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
 import { type NextFilter, nextFilter, onNextFilter, passes, readyIn } from "./next-filter";
 import { markedRegionOf, prefsOf, weekStartOf } from "./prefs";
+import { tr } from "./i18n";
 
 /** A calendar on the device the app may write to; `synced` unless it is on this device alone. */
 export interface DeviceCalendar {
@@ -195,7 +196,7 @@ export async function takeShared(): Promise<{ text: string; files: File[]; error
         if (!r.ok) throw new Error(`${r.status}`);
         fetched.push(new File([await r.blob()], f.name, { type: f.type }));
       } catch (e) {
-        errors.push(forUser(`读取“${f.name}”`, e));
+        errors.push(forUser(tr("读取“{{name}}”", { name: f.name }), e));
       }
     }
   }
@@ -373,7 +374,7 @@ const deviceDigests = (board: Board, { on, time }: Digest, hide: boolean) => ({
 const calendarEvents = (board: Board, folders: (FolderId | null)[]) =>
   board.snapshot.tasks.flatMap((t) =>
     t.done_at === null && t.due && board.mine(t) && folders.some((f) => board.inSubtree(t.folder_id, f))
-      ? [{ task: t.id, title: t.title, due: t.due, description: t.folder_id ? `${board.place(t.folder_id)}\n来自 NextTodo` : "来自 NextTodo" }]
+      ? [{ task: t.id, title: t.title, due: t.due, description: t.folder_id ? tr("{{v1}}\n来自 NextTodo", { v1: board.place(t.folder_id) }) : tr("来自 NextTodo") }]
       : [],
   );
 

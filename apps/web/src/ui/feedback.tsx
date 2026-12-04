@@ -10,23 +10,26 @@ import { useBack } from "./back";
 import { Icon } from "./icons";
 import { composing } from "./keys";
 import { useLeave } from "./leave";
+import { UserError, tr } from "../i18n";
 
 export const RootContext = createContext<HTMLElement | null>(null);
 
 /** What to tell the user of `e`, which made `what` fail, as docs/ui.md#文案 has it: that `what` failed,
- * then the server's reason; a message of the app's native part or of this page, written for the user
- * in Chinese as all such are, says it all. Others go to the console, where they help: to the user
+ * then the server's reason; a message written for the user, by the app's native part or this page,
+ * says it all. Others go to the console, where they help: to the user
  * they mean little. */
 export function forUser(what: string, e: unknown): string {
-  if (e instanceof ApiError) return `${what}失败：${e.message}`;
+  if (e instanceof ApiError) return tr("{{what}}失败：{{message}}", { what, message: e.message });
   const said = saidToUser(e);
   if (said) return said;
   console.warn(what, e);
-  return `${what}失败，请稍后重试`;
+  return tr("{{what}}失败，请稍后重试", { what });
 }
 
-/** The message of `e` if it was written for the user, in Chinese. */
+/** The message of `e` if it was written for the user: one of this page's, or one of the app's native part,
+ * which writes them in Chinese. */
 export function saidToUser(e: unknown): string | null {
+  if (e instanceof UserError) return e.message;
   const message = typeof e === "string" ? e : (e as { message?: unknown } | null)?.message;
   return typeof message === "string" && /[\u4e00-\u9fff]/.test(message) ? message : null;
 }
@@ -116,7 +119,7 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
         setSnack({ ...(typeof s === "string" ? { text: s } : s), key: Date.now() });
       },
       committed() {
-        setSnack((s) => (s?.action === "撤销" ? null : s));
+        setSnack((s) => (s?.action === tr("撤销") ? null : s));
       },
       // A dialog asked for while another is open takes its place, which is answered as cancelled.
       confirm: (c) =>
@@ -194,7 +197,7 @@ function Snackbar({ text, action, ms, onAction, onClose }: { text: string; actio
     <div ref={el} className="snackbar enter" role="status">
       <span>{text}</span>
       {action && <button onClick={onAction}>{action}</button>}
-      <Tip label="关闭">
+      <Tip label={tr("关闭")}>
         <button className="snack-close" onClick={onClose}>
           <Icon of={X} size={18} />
         </button>
@@ -310,11 +313,11 @@ function DialogFrame({ title, close, children }: { title: string; close(): void;
   );
 }
 
-function ConfirmDialog({ title, body, detail, ok, cancel = "取消", danger, close }: Confirm & { close(ok: boolean): void }) {
+function ConfirmDialog({ title, body, detail, ok, cancel = tr("取消"), danger, close }: Confirm & { close(ok: boolean): void }) {
   return (
     <DialogFrame title={title} close={() => close(false)}>
       <p>{body}</p>
-      {detail !== undefined && <pre className="dialog-detail">{detail || "（空）"}</pre>}
+      {detail !== undefined && <pre className="dialog-detail">{detail || tr("（空）")}</pre>}
       <div className="dialog-actions">
         <button className="text-btn" onClick={() => close(false)}>
           {cancel}
@@ -339,7 +342,7 @@ function ChooseDialog({ title, body, options, close }: Choose & { close(chosen: 
           </button>
         ))}
         <button className="text-btn" onClick={() => close(null)}>
-          取消
+          {tr("取消")}
         </button>
       </div>
     </DialogFrame>
@@ -372,7 +375,7 @@ function PromptDialog({ title, label, value = "", placeholder, select, hint, ok,
         </label>
         <div className="dialog-actions">
           <button type="button" className="text-btn" onClick={() => close(null)}>
-            取消
+            {tr("取消")}
           </button>
           <button className="text-btn">{ok}</button>
         </div>
@@ -444,7 +447,7 @@ export function Modal({
             <Dialog.Title asChild>
               <h3>{title}</h3>
             </Dialog.Title>
-            <Tip label="关闭">
+            <Tip label={tr("关闭")}>
               <Dialog.Close className="icon-btn">
                 <Icon of={X} />
               </Dialog.Close>

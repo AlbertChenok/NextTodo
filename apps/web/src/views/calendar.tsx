@@ -7,7 +7,7 @@ import { createPortal, flushSync } from "react-dom";
 import { useLocation, useSearchParams } from "wouter";
 import { completionKey } from "../domain/apply";
 import { type DoneOn, type DueOn, agenda, doneByDay, droppedByDay, dueBetween, heat, lateness, overdue } from "../domain/calendar";
-import { day, dueKind, formatToday, intoWeek, isoDate, monthGrid, weekdayOf, weekdays, weeksOf } from "../domain/dates";
+import { day, dueKind, formatToday, intoWeek, isoDate, monthDay, monthGrid, monthName, monthTitle, weekdayName, weekdays, weeksOf, yearTitle } from "../domain/dates";
 import type { Task } from "../api/types/Task";
 import { useKept } from "../kept";
 import { useCalendarShows } from "../next-filter";
@@ -29,6 +29,7 @@ import { ARROWS } from "./due";
 import { useSelection } from "./nav";
 import { Occurrence, TaskRow } from "./rows";
 import { TimeGrid } from "./timegrid";
+import { tr } from "../i18n";
 
 const VIEWS = ["month", "week", "year", "time"] as const;
 export type CalendarView = (typeof VIEWS)[number];
@@ -55,13 +56,13 @@ export function useCalendarView(key = VIEW_KEY): [CalendarView, (v: CalendarView
 
 function useViews(): [CalendarView, string][] {
   const grid = useTimeGridOn();
-  return [["month", "月"], ["week", "周"], ["year", "年"], ...(grid ? [["time", "时间轴"] satisfies [CalendarView, string]] : [])];
+  return [["month", tr("月")], ["week", tr("周", { context: "view" })], ["year", tr("年")], ...(grid ? [["time", tr("时间轴")] satisfies [CalendarView, string]] : [])];
 }
 
 /** On a computer, the views side by side. */
 export function CalendarViewSeg() {
   const [view, setView] = useCalendarView();
-  return <Seg<CalendarView> label="日历的视图" items={useViews()} value={view} onChange={setView} />;
+  return <Seg<CalendarView> label={tr("日历的视图")} items={useViews()} value={view} onChange={setView} />;
 }
 
 /** The day picked in the calendar and, in the time grid, the half hour on it picked to add to: gone once
@@ -209,30 +210,30 @@ export function CalendarBody({
   const Month = headed ? "h1" : "span";
   const bar = (
     <div className="cal-bar">
-      <Month aria-live="polite">{view === "year" ? `${shown.getFullYear()}年` : `${shown.getFullYear()}年${shown.getMonth() + 1}月`}</Month>
+      <Month aria-live="polite">{view === "year" ? yearTitle(shown.getFullYear()) : monthTitle(shown.getFullYear(), shown.getMonth())}</Month>
       <div className="cal-tools">
         <button type="button" className="text-btn" disabled={current} onClick={() => setPicked(today)}>
-          今天
+          {tr("今天")}
         </button>
         {headed && <FilterButton bare={!wide} small />}
         {view === "month" && !compact && (
-          <Tip label="显示标题">
+          <Tip label={tr("显示标题")}>
             <button type="button" className="icon-btn sm" aria-pressed={titled} onClick={() => setTitled(!titled)}>
               <Icon of={LetterText} size={18} />
             </button>
           </Tip>
         )}
-        <Tip label={view === "year" ? "上一年" : view === "month" ? "上个月" : "上一周"}>
+        <Tip label={view === "year" ? tr("上一年") : view === "month" ? tr("上个月") : tr("上一周")}>
           <button type="button" className="icon-btn sm turn" onClick={() => step(-1, -grid.current!.offsetWidth / 4)}>
             <Icon of={ChevronLeft} size={18} />
           </button>
         </Tip>
-        <Tip label={view === "year" ? "下一年" : view === "month" ? "下个月" : "下一周"}>
+        <Tip label={view === "year" ? tr("下一年") : view === "month" ? tr("下个月") : tr("下一周")}>
           <button type="button" className="icon-btn sm turn" onClick={() => step(1, grid.current!.offsetWidth / 4)}>
             <Icon of={ChevronRight} size={18} />
           </button>
         </Tip>
-        {hero && <Select look="text" label="日历的视图" items={views} value={view} onChange={onView} />}
+        {hero && <Select look="text" label={tr("日历的视图")} items={views} value={view} onChange={onView} />}
       </div>
     </div>
   );
@@ -296,7 +297,7 @@ export function CalendarBody({
                       tabIndex={iso === picked ? 0 : -1}
                       aria-pressed={iso === picked}
                       aria-current={iso === today ? "date" : undefined}
-                      aria-label={`${d.getMonth() + 1}月${d.getDate()}日${daySpoken(iso, noted, marked.get(iso))}，${dots.length} 项截止${n ? `，完成 ${n} 项` : ""}`}
+                      aria-label={tr("{{date}}{{notes}}，{{count}} 项截止{{done}}", { date: monthDay(d), notes: daySpoken(iso, noted, marked.get(iso)), count: dots.length, done: n ? tr("，完成 {{count}} 项", { count: n }) : "" })}
                       onClick={() => setPicked(iso)}
                       onKeyDown={(e) => move(e, d)}
                     >
@@ -345,19 +346,19 @@ export function AgendaBody({ now }: { now: Date }) {
     else if (date <= last) groups.set(date, [...(groups.get(date) ?? []), { task, later: false }]);
   }
   const shown = [...groups].filter(([, due]) => due.length > 0).sort(([a], [b]) => a.localeCompare(b));
-  if (!late.length && !shown.length) return <p className="empty">这 7 天没有截止的事项</p>;
+  if (!late.length && !shown.length) return <p className="empty">{tr("这 7 天没有截止的事项")}</p>;
   const row = (task: Task) => <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} dueTimeOnly leaving={task.done_at !== null && leaving.has(task.id)} selected={false} actions={actions} />;
   return (
     <>
       {late.length > 0 && (
         <section>
-          <h2 className="group-title overdue">已逾期</h2>
+          <h2 className="group-title overdue">{tr("已逾期")}</h2>
           <div className="group">{board.byDue(late).map(row)}</div>
         </section>
       )}
       {shown.map(([date, due]) => {
         const d = day(date);
-        const heading = date === board.now.today ? "今天" : date === tomorrow ? "明天" : `周${weekdayOf(d)} ${d.getMonth() + 1}月${d.getDate()}日`;
+        const heading = date === board.now.today ? tr("今天") : date === tomorrow ? tr("明天") : tr("{{weekday}} {{date}}", { weekday: weekdayName(d), date: monthDay(d) });
         const order = new Map(board.sort(due.map(({ task }) => task)).map((task, i) => [task.id, i]));
         const time = (o: DueOn) => o.task.due?.time ?? "24:00";
         due.sort((a, b) => time(a).localeCompare(time(b)) || order.get(a.task.id)! - order.get(b.task.id)!);
@@ -366,7 +367,7 @@ export function AgendaBody({ now }: { now: Date }) {
             <h2 className="group-title">{heading}</h2>
             <div className="group">
               {due.map(({ task, later }) =>
-                later ? <Occurrence key={`later ${task.id}`} task={task} meta="以后的一次" time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task),
+                later ? <Occurrence key={`later ${task.id}`} task={task} meta={tr("以后的一次")} time={task.due?.time} onOpen={() => actions.open(task)} /> : row(task),
               )}
             </div>
           </section>
@@ -395,7 +396,7 @@ function Year(p: {
         const length = new Date(year, m + 1, 0).getDate();
         return (
           <section key={m} className="cal-mini">
-            <h3>{m + 1}月</h3>
+            <h3>{monthName(m)}</h3>
             <div style={{ "--skip": intoWeek(first, start) }}>
               {Array.from({ length }, (_, i) => {
                 const iso = isoDate(new Date(year, m, i + 1));
@@ -408,8 +409,8 @@ function Year(p: {
                     className={n ? `heat-${heat(n)}` : undefined}
                     tabIndex={iso === picked ? 0 : -1}
                     aria-current={iso === today ? "date" : undefined}
-                    aria-label={`${m + 1}月${i + 1}日${n ? `，完成 ${n} 项` : ""}`}
-                    title={`${m + 1}月${i + 1}日${n ? ` · 完成 ${n} 项` : ""}`}
+                    aria-label={`${monthDay(new Date(year, m, i + 1))}${n ? tr("，完成 {{count}} 项", { count: n }) : ""}`}
+                    title={`${monthDay(new Date(year, m, i + 1))}${n ? tr(" · 完成 {{count}} 项", { count: n }) : ""}`}
                     onClick={() => onPick(iso)}
                     onKeyDown={(e) => onMove(e, new Date(year, m, i + 1))}
                   />
@@ -436,10 +437,10 @@ function DayList({ date, now, overdue, due, dropped, done }: { date: string; now
         {formatToday(day(date))}
         <DayNotes date={date} shown={shown} />
       </h2>
-      {!overdue.length && !due.length && !dropped.length && !done.length && <p className="empty">这天没有事项</p>}
+      {!overdue.length && !due.length && !dropped.length && !done.length && <p className="empty">{tr("这天没有事项")}</p>}
       {overdue.length > 0 && (
         <>
-          <h3 className="group-title overdue">已逾期</h3>
+          <h3 className="group-title overdue">{tr("已逾期")}</h3>
           <div className="group">
             {overdue.map((task) => (
               <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
@@ -449,11 +450,11 @@ function DayList({ date, now, overdue, due, dropped, done }: { date: string; now
       )}
       {due.length + dropped.length > 0 && (
         <>
-          <h3 className="group-title">截止</h3>
+          <h3 className="group-title">{tr("截止")}</h3>
           <div className="group">
             {due.map(({ task, later }) =>
               later ? (
-                <Occurrence key={`later ${task.id}`} task={task} meta="以后的一次" onOpen={() => actions.open(task)} />
+                <Occurrence key={`later ${task.id}`} task={task} meta={tr("以后的一次")} onOpen={() => actions.open(task)} />
               ) : (
                 <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
               ),
@@ -466,11 +467,11 @@ function DayList({ date, now, overdue, due, dropped, done }: { date: string; now
       )}
       {done.length > 0 && (
         <>
-          <h3 className="group-title">完成</h3>
+          <h3 className="group-title">{tr("完成")}</h3>
           <div className="group">
             {done.map(({ task, record }) =>
               record ? (
-                <Occurrence key={`record ${completionKey(record)}`} done task={task} meta={`完成一次 · ${lateness(record)}`} onOpen={() => actions.open(task)} />
+                <Occurrence key={`record ${completionKey(record)}`} done task={task} meta={tr("完成一次 · {{v1}}", { v1: lateness(record) })} onOpen={() => actions.open(task)} />
               ) : (
                 <TaskRow key={task.id} task={task} board={board} now={now} path theirs={!board.mine(task)} selected={selected === task.id} actions={actions} />
               ),
