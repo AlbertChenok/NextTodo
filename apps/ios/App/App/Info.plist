@@ -30,9 +30,9 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>拍照后加为事项的附件，或扫码连接电脑</string>
+	<string>Take photos to attach to tasks, or scan a QR code to connect to a computer</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>连接局域网里的 NextTodo 服务器或 AI 模型</string>
+	<string>Connect to a NextTodo server or an AI model on the local network</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

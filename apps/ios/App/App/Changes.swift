@@ -70,7 +70,7 @@ enum Changes {
         let day = DateFormatter()
         day.locale = Locale(identifier: "en_US_POSIX")
         day.dateFormat = "yyyy-MM-dd"
-        let change = Change(id: Server.uuid7(), task: task, today: day.string(from: Date()), occurrence: occurrence, what: "完成“\(title)”", user: user)
+        let change = Change(id: Server.uuid7(), task: task, today: day.string(from: Date()), occurrence: occurrence, what: tr("completing", title), user: user)
         kept.append(change)
         // Once kept, before it may be sent: a list handed over behind it leaves that time out.
         Reminders.queue.sync { Reminders.completing(id: change.id, task: task, occurrence: occurrence) }

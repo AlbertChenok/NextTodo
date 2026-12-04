@@ -24,6 +24,9 @@
 		7C31A3067EE2AB1C78AA0EF5 /* ScanViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = D415FF8CDA3DBAA6ED92ED80 /* ScanViewController.swift */; };
 		687E84DDC5268C8A1AED7316 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 792A07963EE22D7A336BEFE5 /* MainViewController.swift */; };
 		9B78001300769A0233733ADA /* NextTodoPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC194B19CF61D2196583B273 /* NextTodoPlugin.swift */; };
+		B0047483B43B820D44D5EBA5 /* Language.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A4F1860BE414FC314A6146F /* Language.swift */; };
+		ED3CECD6F19F51296DBD3A85 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C1CA01D45682EBCACA0B5420 /* Localizable.xcstrings */; };
+		08DCFE316B2831C795A61A21 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = BC159544441AB47A78E6330C /* InfoPlist.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -47,6 +50,9 @@
 		792A07963EE22D7A336BEFE5 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
 		DC194B19CF61D2196583B273 /* NextTodoPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextTodoPlugin.swift; sourceTree = "<group>"; };
 		2B0FA645BFB85416968807A9 /* NextTodo-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NextTodo-Bridging-Header.h; sourceTree = "<group>"; };
+		2A4F1860BE414FC314A6146F /* Language.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Language.swift; sourceTree = "<group>"; };
+		C1CA01D45682EBCACA0B5420 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		BC159544441AB47A78E6330C /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -90,6 +96,9 @@
 				D415FF8CDA3DBAA6ED92ED80 /* ScanViewController.swift */,
 				792A07963EE22D7A336BEFE5 /* MainViewController.swift */,
 				DC194B19CF61D2196583B273 /* NextTodoPlugin.swift */,
+				2A4F1860BE414FC314A6146F /* Language.swift */,
+				C1CA01D45682EBCACA0B5420 /* Localizable.xcstrings */,
+				BC159544441AB47A78E6330C /* InfoPlist.xcstrings */,
 				2B0FA645BFB85416968807A9 /* NextTodo-Bridging-Header.h */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
@@ -150,6 +159,7 @@
 			knownRegions = (
 				en,
 				Base,
+				"zh-Hans",
 			);
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
@@ -174,6 +184,8 @@
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
+				ED3CECD6F19F51296DBD3A85 /* Localizable.xcstrings in Resources */,
+				08DCFE316B2831C795A61A21 /* InfoPlist.xcstrings in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -213,6 +225,7 @@
 				7C31A3067EE2AB1C78AA0EF5 /* ScanViewController.swift in Sources */,
 				687E84DDC5268C8A1AED7316 /* MainViewController.swift in Sources */,
 				9B78001300769A0233733ADA /* NextTodoPlugin.swift in Sources */,
+				B0047483B43B820D44D5EBA5 /* Language.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

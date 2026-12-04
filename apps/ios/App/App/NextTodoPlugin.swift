@@ -3,16 +3,16 @@ import QuickLook
 import UIKit
 import UniformTypeIdentifiers
 
-/// What to tell the user of `e`, which made `what` fail.
+/// What to tell the user of `e`, which made `what` fail, in the app's language.
 func forUser(_ what: String, _ e: Error) -> String {
     switch e {
     case let e as Failure: return e.message
     case let e as Local.StartFailed: return e.message
-    case let e as HttpError: return "\(what)失败：\(e.message)"
-    case is URLError: return "\(what)失败：无法连接，请检查网络后重试"
+    case let e as HttpError: return tr("failed_because", what, e.message)
+    case is URLError: return tr("failed_offline", what)
     default:
         NSLog("%@: %@", what, String(describing: e))
-        return "\(what)失败，请稍后重试"
+        return tr("failed_retry", what)
     }
 }
 
@@ -25,7 +25,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     public let pluginMethods: [CAPPluginMethod] = [
         "setReminders", "clearReminders", "reminderSettings", "allowNotifications", "signIn", "takeChanges", "forgetChanges",
         "openAppSettings", "appInfo", "openLocal", "startLocal", "setLocalMode", "restart", "backupLocal", "prepareRestore",
-        "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "appIcon", "setAppIcon",
+        "commitRestore", "writeAttachment", "openAttachment", "saveAttachment", "scanQr", "appIcon", "setAppIcon", "setLanguage",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise)! }
 
     /// In the temporary directory, the attachments' files written to be opened or saved.
@@ -57,14 +57,14 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     /// Hands over the reminders, as JSON in the shape `apps/web/src/mobile.ts` gives
     /// (docs/ios.md#提醒). The first time there are some, asks for notifications.
     @objc func setReminders(_ call: CAPPluginCall) {
-        work(call, "设置提醒", on: Reminders.queue) {
+        work(call, tr("setting_reminders"), on: Reminders.queue) {
             try Reminders.set(call.getString("reminders")!, digest: call.getString("digest")!, seq: Int64(call.getInt("seq")!))
             return [:]
         }
     }
 
     @objc func clearReminders(_ call: CAPPluginCall) {
-        work(call, "清除提醒", on: Reminders.queue) {
+        work(call, tr("clearing_reminders"), on: Reminders.queue) {
             Reminders.clear()
             return [:]
         }
@@ -72,19 +72,19 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
 
     /// Whether notifications are allowed; on iOS they come on time, without a card.
     @objc func reminderSettings(_ call: CAPPluginCall) {
-        work(call, "读取通知设置", on: Reminders.queue) {
+        work(call, tr("reading_notification_settings"), on: Reminders.queue) {
             let status = Reminders.settings().authorizationStatus
             return ["notify": status != .denied && status != .notDetermined, "exact": true, "card": false, "overlay": false]
         }
     }
 
     @objc func allowNotifications(_ call: CAPPluginCall) {
-        work(call, "请求通知权限", on: Reminders.queue) { ["notify": Reminders.allow()] }
+        work(call, tr("asking_notifications"), on: Reminders.queue) { ["notify": Reminders.allow()] }
     }
 
     /// Signing in as `user`, before the token is written: the changes made natively for anyone else go.
     @objc func signIn(_ call: CAPPluginCall) {
-        work(call, "删除提醒里其他账号的改动", on: Changes.queue) {
+        work(call, tr("deleting_others_changes"), on: Changes.queue) {
             Changes.signIn(user: call.getString("user")!)
             return [:]
         }
@@ -93,12 +93,12 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     /// The changes made natively for `user` and not sent yet, as JSON `[{id, ops}]`, which the page
     /// takes in; anyone else's go (docs/ios.md#原生发出的改动).
     @objc func takeChanges(_ call: CAPPluginCall) {
-        work(call, "读取提醒里的改动", on: Changes.queue) { ["changes": Changes.takeOver(user: call.getString("user")!)] }
+        work(call, tr("reading_changes"), on: Changes.queue) { ["changes": Changes.takeOver(user: call.getString("user")!)] }
     }
 
     /// Signed out: the changes made natively and not sent yet go.
     @objc func forgetChanges(_ call: CAPPluginCall) {
-        work(call, "删除提醒里的改动", on: Changes.queue) {
+        work(call, tr("deleting_changes"), on: Changes.queue) {
             Changes.forget()
             return [:]
         }
@@ -128,19 +128,26 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
             } catch let e as Local.StartFailed {
                 call.reject(e.message, e.locked ? "locked" : nil)
             } catch {
-                call.reject(forUser("打开本机模式", error))
+                call.reject(forUser(tr("opening_local"), error))
             }
         }
     }
 
+    /// The web app's language, `language` as its `Language` has it, which the notifications and the app's
+    /// own screens speak too (docs/design/languages.md#用哪种).
+    @objc func setLanguage(_ call: CAPPluginCall) {
+        if Language.set(call.getString("language")!) { Reminders.register() }
+        call.resolve()
+    }
+
     /// Starts local mode's server here, to enter it: the local user, whose data it has.
     @objc func startLocal(_ call: CAPPluginCall) {
-        work(call, "启动本机模式", on: Local.queue) { ["user": try Local.start()["user"]!] }
+        work(call, tr("starting_local"), on: Local.queue) { ["user": try Local.start()["user"]!] }
     }
 
     /// Enters local mode, or leaves it, from the page's next load: see `restart`.
     @objc func setLocalMode(_ call: CAPPluginCall) {
-        work(call, "切换本机模式", on: Local.queue) {
+        work(call, tr("switching_local"), on: Local.queue) {
             Local.set(on: call.getBool("on")!)
             return [:]
         }
@@ -182,7 +189,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
         DispatchQueue.main.async {
             guard UIApplication.shared.alternateIconName != name else { return call.resolve() }
             UIApplication.shared.setAlternateIconName(name) { error in
-                if let error { call.reject(forUser("更换图标", error)) } else { call.resolve() }
+                if let error { call.reject(forUser(tr("changing_icon"), error)) } else { call.resolve() }
             }
         }
     }
@@ -197,7 +204,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 try Local.backup(to: file)
             } catch {
-                return call.reject(forUser("备份", error))
+                return call.reject(forUser(tr("backing_up"), error))
             }
             self.pick(UIDocumentPickerViewController(forExporting: [file], asCopy: true)) { saved in
                 try? FileManager.default.removeItem(at: dir)
@@ -211,7 +218,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     @objc func prepareRestore(_ call: CAPPluginCall) {
         pick(UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)) { file in
             guard let file else { return call.resolve(["picked": false]) }
-            self.work(call, "读取备份", on: Local.queue) {
+            self.work(call, tr("reading_backup"), on: Local.queue) {
                 defer { try? FileManager.default.removeItem(at: file) }
                 try Local.prepare(from: file)
                 return ["picked": true]
@@ -221,7 +228,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
 
     /// The user's go-ahead: the backup prepared replaces the data as the page loads next.
     @objc func commitRestore(_ call: CAPPluginCall) {
-        work(call, "恢复", on: Local.queue) {
+        work(call, tr("restoring"), on: Local.queue) {
             try Local.commit()
             return [:]
         }
@@ -238,7 +245,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
     /// no whole file (docs/android.md#附件). Beside the file until the `last`, which puts it in place
     /// whole.
     @objc func writeAttachment(_ call: CAPPluginCall) {
-        work(call, "读取附件", on: files) {
+        work(call, tr("reading_attachment"), on: files) {
             let file = try self.attachment(call)
             let part = file.deletingLastPathComponent().appendingPathExtension("part")
             let data = Data(base64Encoded: call.getString("data")!)!
@@ -258,7 +265,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
 
     /// Shows the file written in the system's preview, from where it can be shared to other apps too.
     @objc func openAttachment(_ call: CAPPluginCall) {
-        work(call, "打开附件", on: files) {
+        work(call, tr("opening_attachment"), on: files) {
             let file = try self.attachment(call)
             DispatchQueue.main.async {
                 self.previewing = file
@@ -280,7 +287,7 @@ public class NextTodoPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelega
                     call.resolve(saved.map { ["saved": $0.lastPathComponent] } ?? [:])
                 }
             } catch {
-                call.reject(forUser("保存附件", error))
+                call.reject(forUser(tr("saving_attachment"), error))
             }
         }
     }

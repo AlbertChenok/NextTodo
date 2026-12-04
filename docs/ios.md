@@ -11,7 +11,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 | `crates/ios` | 本机模式的服务端，编译成静态库链接进 App，见[本机模式](#本机模式) |
 
 - 最低支持 iOS 16.4：页面跑在系统的 WKWebView 里，内核随 iOS 更新，16.4 正是网页端的[最低要求](web.md#浏览器)（Safari 16.4）。能装 iOS 16 的是 iPhone 8 及以后的机型。
-- 网页端用 `Capacitor.getPlatform()` 区分 Android 和 iOS（`api/http.ts` 的 `app`，两个都算的是 `phoneApp`）。两个 App 共用插件 `NextTodo` 的接口（`apps/web/src/mobile.ts`），iOS 只实现用得上的方法：提醒、原生发出的改动、本机模式、备份恢复、附件、版本和打开系统设置。小组件、写进系统日历、弹窗提醒、精确闹钟、网页热更新、安装 APK 和弹出键盘是 Android 专有的，网页端在 iOS 上不调用。
+- 网页端用 `Capacitor.getPlatform()` 区分 Android 和 iOS（`api/http.ts` 的 `app`，两个都算的是 `phoneApp`）。两个 App 共用插件 `NextTodo` 的接口（`apps/web/src/mobile.ts`），iOS 只实现用得上的方法：界面语言、提醒、原生发出的改动、本机模式、备份恢复、附件、版本和打开系统设置。小组件、写进系统日历、弹窗提醒、精确闹钟、网页热更新、安装 APK 和弹出键盘是 Android 专有的，网页端在 iOS 上不调用。
 
 ## 连接服务器
 

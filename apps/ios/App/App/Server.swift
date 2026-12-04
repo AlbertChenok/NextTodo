@@ -28,11 +28,13 @@ enum Server {
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // What the server writes for the user, in the app's language should the account follow the system's.
+        request.setValue(Language.code, forHTTPHeaderField: "Accept-Language")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["id": id, "ops": ops])
         let (data, response) = try send(request)
         guard (200..<300).contains(response.statusCode) else {
             let message = (try? JSONDecoder().decode(Refusal.self, from: data))?.message
-            throw HttpError(status: response.statusCode, message: message ?? "服务器错误（\(response.statusCode)），请稍后重试")
+            throw HttpError(status: response.statusCode, message: message ?? tr("server_error", response.statusCode))
         }
         // Not as the server answers, as from a proxy in between: kept, to send again.
         return try JSONDecoder().decode(Applied.self, from: data).seq

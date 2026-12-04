@@ -24,7 +24,7 @@ import { applyZoom } from "./zoom";
 
 listenForFailures();
 applyLanguage();
-if (app === "android") void mobile.NextTodo.setLanguage({ language });
+if (phoneApp) void mobile.NextTodo.setLanguage({ language });
 applyTheme();
 limitBrowserMenu();
 refuseStrayDrops();

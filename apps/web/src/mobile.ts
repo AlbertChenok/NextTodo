@@ -104,7 +104,7 @@ interface NextTodoPlugin {
   /** Has the widgets write due dates as the days left, or not: “倒数日” (docs/ui.md#事项行). */
   updateCountdown(o: { on: boolean }): Promise<void>;
   /** Has the widgets, the notifications and the native screens speak `language`, this page's
-   * (docs/design/languages.md#用哪种). On Android. */
+   * (docs/design/languages.md#用哪种). */
   setLanguage(o: { language: Language }): Promise<void>;
   /** How the widgets look, which they keep. */
   widgetLook(): Promise<WidgetLook>;

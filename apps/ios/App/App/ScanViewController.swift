@@ -45,7 +45,7 @@ final class ScanViewController: UIViewController, AVCaptureMetadataOutputObjects
         square.lineWidth = 2
         view.layer.addSublayer(dim)
         view.layer.addSublayer(square)
-        hint.text = "扫描电脑上“添加设备”显示的二维码"
+        hint.text = tr("scan_hint")
         hint.textColor = .white
         hint.font = .systemFont(ofSize: 15)
         hint.textAlignment = .center
@@ -55,10 +55,10 @@ final class ScanViewController: UIViewController, AVCaptureMetadataOutputObjects
         let close = UIButton(type: .system)
         close.setImage(UIImage(systemName: "xmark"), for: .normal)
         close.tintColor = .white
-        close.accessibilityLabel = "关闭"
+        close.accessibilityLabel = tr("close")
         close.addAction(UIAction { [weak self] _ in self?.finish(nil) }, for: .primaryActionTriggered)
         let title = UILabel()
-        title.text = "扫码连接"
+        title.text = tr("scan_title")
         title.textColor = .white
         title.font = .systemFont(ofSize: 18, weight: .medium)
         let bar = UIStackView(arrangedSubviews: [close, title])
@@ -155,20 +155,20 @@ final class ScanViewController: UIViewController, AVCaptureMetadataOutputObjects
         [dim, square].forEach { $0.isHidden = true }
         hint.isHidden = true
         let title = UILabel()
-        title.text = "无法使用相机"
+        title.text = tr("camera_unavailable")
         title.textColor = .white
         title.font = .systemFont(ofSize: 17, weight: .medium)
         failure.addArrangedSubview(title)
         failure.isHidden = false
         guard denied else { return }
         let detail = UILabel()
-        detail.text = "请在系统设置中允许 NextTodo 使用相机"
+        detail.text = tr("camera_allow")
         detail.textColor = UIColor.white.withAlphaComponent(0.7)
         detail.font = .systemFont(ofSize: 14)
         detail.textAlignment = .center
         detail.numberOfLines = 0
         var look = UIButton.Configuration.filled()
-        look.title = "打开设置"
+        look.title = tr("open_settings")
         look.cornerStyle = .capsule
         // The app's colour in its dark theme, as the page has it by default (apps/web/src/styles/base.css).
         look.baseBackgroundColor = UIColor(red: 0x8B / 255, green: 0xD6 / 255, blue: 0xB6 / 255, alpha: 1)

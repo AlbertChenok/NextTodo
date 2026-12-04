@@ -15,7 +15,7 @@
 | 部分 | 包括 | 用哪种语言 |
 |---|---|---|
 | 网页端，App 和桌面 App 的界面 | 全部文字；日期、星期、月份；复制时加的“副本”、附件的默认名、备份的文件名 | 上面的设置 |
-| Android 小组件和通知，桌面 App 的托盘、原生部分的错误 | 全部 | 同界面 |
+| Android 小组件和通知，iOS 的通知，桌面 App 的托盘、原生部分的错误 | 全部 | 同界面 |
 | 服务端 | 返回的错误；它起的名字（agent 复制时的“副本”、导出备份的文件名）；提醒邮件；日历订阅里的文字；命令行和 agent 工具拿到的列表、日程等结果 | 账号设了语言就用它；跟随系统的，有请求时用请求带的语言（App 带上界面的语言），没有请求的（邮件、订阅）用最近一次连上的设备的语言 |
 | 命令行 | 帮助、提示和它自己的错误 | 系统的 `LC_ALL`、`LC_MESSAGES`、`LANG`；请求带上它，服务端回来的文字按上一行 |
 | AI 整理 | 它写的修改理由 | 账号的语言，提示词里告诉模型；新建事项的标题照用户写的原文 |
@@ -58,6 +58,7 @@
 - 写给用户看的错误用 `UserError` 抛出（或服务端的 `ApiError`），由统一的地方原样告诉用户；别的错误只说“{操作}失败，请稍后重试”。
 - 新加或改了文案后在 `apps/web` 运行 `pnpm i18n`：把新的中文写进各语言的文件（先照抄中文），列出还没翻译的。`pnpm check`（`check.sh` 也跑）在译文缺了代码里的文案、留着用不到的、或者还有中文时不通过。
 - Android 的原生部分用字符串资源：`values` 是英文（系统语言没有译文时用它），`values-zh` 是中文，单复数用 `plurals`，Android lint 查各语言的条目齐全。网页每次启动用 `setLanguage` 把界面的语言告诉原生部分，小组件、通知和原生的页面都照它说，原生发的请求也带上它（`Accept-Language`）；还没告诉过时按网页的规则取系统的。启动器里小组件的名字、说明和固定的预览图（`drawable-nodpi` 是英文的，`drawable-zh-nodpi` 是中文的），快捷方式和快速设置的名字由系统读，跟系统的语言。
+- iOS 的原生部分用 String Catalog：`Localizable.xcstrings`（英文是源语言，另有 `zh-Hans`），按网页告诉的语言取对应的 `.lproj`（`Language.swift` 的 `tr`），没告诉过时同 Android；系统读的权限说明在 `InfoPlist.xcstrings`，跟系统的语言。
 - 原生部分写给用户的错误用 `UserError`（本机模式的 Rust 库也抛它），网页端把原生插件的失败都当作写给用户的（`NativeError`）。桌面 App 的原生部分是 Rust，和服务端一样。
 - 服务端和命令行用 [rust-i18n](https://github.com/longbridge/rust-i18n)，同样中文原文作键，译文在 `crates/*/locales/`；服务端每个请求的语言放在任务局部变量里，文字生成时就按它写。
 - 不加哈希：键就是原文。
@@ -66,6 +67,6 @@
 
 1. Rust 的语言枚举（账号设置里的 `Language`）加一项，`pnpm gen` 生成类型；`apps/web/src/i18n.ts` 的 `NAMES` 写上它自己的名字（漏了类型检查会报错）。
 2. `apps/web/i18next.config.ts` 的 `locales` 加上它，运行 `pnpm i18n` 生成 `src/locales/<语言>.json`，译完；`pnpm check` 会列出还留着中文的（看有没有汉字：日文这类也用汉字的语言，要给 `scripts/untranslated.js` 另想办法）。
-3. Android 加 `values-<语言>/strings.xml`（`language` 一条写语言代码），App 用这种语言时用 `.demo/widget-previews.sh` 截 `drawable-<语言>-nodpi` 的小组件预览图；Rust 加 `locales/` 里的译文。
+3. Android 加 `values-<语言>/strings.xml`（`language` 一条写语言代码），App 用这种语言时用 `.demo/widget-previews.sh` 截 `drawable-<语言>-nodpi` 的小组件预览图；iOS 的两份 `.xcstrings` 加这种语言（工程的 `knownRegions` 也加上）；Rust 加 `locales/` 里的译文。
 4. `regions.py` 取这种语言的假期名。
 5. 官网、README 和更新日志不用加。

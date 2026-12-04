@@ -39,8 +39,8 @@ enum Reminders {
     /// Of a daily digest, which has no actions: tapping it opens 接下来.
     private static let DIGEST = "digest"
 
-    /// How long a reminder can be put off by: the presets of Android's.
-    static let SNOOZES = [(15, "15 分钟后提醒"), (60, "1 小时后提醒"), (180, "3 小时后提醒")]
+    /// How long a reminder can be put off by, in minutes: the presets of Android's.
+    static let SNOOZES = [15, 60, 180]
 
     /// A reminder as `apps/web/src/mobile.ts` gives it: `at` in ms; `occurrence`, the time it is of
     /// should the task repeat, the same for a task's reminders of one time; `completable`, whether it can
@@ -128,11 +128,12 @@ enum Reminders {
         set { UserDefaults.standard.set(try! JSONEncoder().encode(newValue), forKey: SNOOZED) }
     }
 
-    /// The actions on a reminder, as the app starts: before the system hands it one.
+    /// The actions on a reminder, in the app's language: as the app starts, before the system hands it
+    /// one, and as the language changes, which those shown take too.
     static func register() {
-        let later = SNOOZES.map { UNNotificationAction(identifier: "snooze-\($0.0)", title: $0.1, options: []) }
+        let later = SNOOZES.map { UNNotificationAction(identifier: "snooze-\($0)", title: $0 < 60 ? tr("snooze_minutes", $0) : tr("snooze_hours", $0 / 60), options: []) }
         center.setNotificationCategories([
-            UNNotificationCategory(identifier: DONE, actions: [UNNotificationAction(identifier: "done", title: "完成", options: [])] + later, intentIdentifiers: []),
+            UNNotificationCategory(identifier: DONE, actions: [UNNotificationAction(identifier: "done", title: tr("complete"), options: [])] + later, intentIdentifiers: []),
             UNNotificationCategory(identifier: WAITING, actions: later, intentIdentifiers: []),
         ])
     }
@@ -266,7 +267,7 @@ enum Reminders {
     /// Says a change made here was turned down: which, and why. Tapping it opens the app.
     static func refused(id: String, what: String, message: String) {
         let content = UNMutableNotificationContent()
-        content.title = "\(what)失败"
+        content.title = tr("failed_title", what)
         content.body = message
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
@@ -299,8 +300,8 @@ enum Reminders {
     /// `d`, as `digestText` in apps/web/src/domain/reminders.ts says it; `hide`, without the titles.
     private static func request(_ d: Digest, hide: Bool, now: Int64) -> UNNotificationRequest {
         let content = UNMutableNotificationContent()
-        content.title = "今天还有 \(d.tasks.count) 项未完成"
-        content.body = hide ? "" : d.tasks.map(\.title).joined(separator: "、")
+        content.title = tr("digest_title", d.tasks.count)
+        content.body = hide ? "" : d.tasks.map(\.title).joined(separator: tr("list_separator"))
         content.sound = .default
         content.categoryIdentifier = DIGEST
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: Double(d.at - now) / 1000, repeats: false)
@@ -377,7 +378,7 @@ final class NotificationActions: NSObject, UNUserNotificationCenterDelegate {
                 }
                 Changes.queue.async {
                     if case let .refused(message)? = Changes.complete(task: task, title: request.content.title, occurrence: Reminders.occurrence(of: request.content)) {
-                        Reminders.queue.sync { Reminders.refused(id: Server.uuid7(), what: "完成“\(request.content.title)”", message: message) }
+                        Reminders.queue.sync { Reminders.refused(id: Server.uuid7(), what: tr("completing", request.content.title), message: message) }
                     }
                     DispatchQueue.main.async(execute: done)
                 }
