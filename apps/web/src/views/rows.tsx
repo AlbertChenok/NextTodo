@@ -285,6 +285,7 @@ export function Occurrence({
             {!!task.tags?.length && <TagsMeta tags={task.tags} />}
           </span>
         </button>
+        {task.assignees.length > 0 && <Avatars board={board} ids={task.assignees} size={22} max={3} />}
         {time && <span className="agenda-time">{time}</span>}
       </div>
     </div>
