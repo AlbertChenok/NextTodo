@@ -70,7 +70,7 @@ export function NotificationSettings() {
       <h2 className="group-title">{tr("通知")}</h2>
       <div className="group">
         {notify}
-        <Row title={tr("铃声和振动")} sub={state.notify && state.quiet ? tr("系统调低了“提醒”这类通知，到点可能不响或不弹出") : tr("在系统设置中选择")} action={[tr("打开设置"), () => NextTodo.openReminderSound()]} />
+        <Row title={tr("铃声和振动")} sub={state.notify && state.quiet ? tr("“提醒”这类通知已调低或静音，到点可能不响或不弹出") : tr("在系统设置中选择")} action={[tr("打开设置"), () => NextTodo.openReminderSound()]} />
         <Row title={tr("准时提醒")} sub={state.exact ? tr("已允许") : tr("未允许时提醒可能延迟几分钟")} action={state.exact ? undefined : [tr("前往设置"), () => NextTodo.openExactAlarmSettings()]} />
         <Switch label={tr("弹窗提醒")} sub={tr("到时在屏幕底部弹出卡片，直到手动关闭")} on={state.card} onChange={card} />
         {state.card && !state.overlay && <Row title={tr("显示在其他应用上层")} sub={tr("未允许时弹窗提醒改用顶部横幅")} action={[tr("前往设置"), () => NextTodo.openOverlaySettings()]} />}

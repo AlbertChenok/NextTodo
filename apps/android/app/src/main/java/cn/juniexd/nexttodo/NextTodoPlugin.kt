@@ -117,10 +117,11 @@ class NextTodoPlugin : Plugin() {
     }
 
     /** Whether the channel reminders go through is turned down, by the user or by the system as the app came:
-     * no banner or no sound (docs/android/reminders.md#通知). */
+     * no banner, or neither sound nor vibration (docs/android/reminders.md#通知). */
     private fun quiet(): Boolean {
         val manager = context.getSystemService(NotificationManager::class.java)
-        fun below(channel: String, importance: Int) = manager.getNotificationChannel(channel)!!.importance < importance
+        fun below(channel: String, importance: Int) =
+            manager.getNotificationChannel(channel)!!.let { it.importance < importance || it.sound == null && !it.shouldVibrate() }
         return below(Channels.DUE, NotificationManager.IMPORTANCE_HIGH) || Reminders.cardOn(context) && below(Channels.DUE_QUIET, NotificationManager.IMPORTANCE_DEFAULT)
     }
 

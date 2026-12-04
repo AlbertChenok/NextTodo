@@ -108,7 +108,7 @@ Next lists only what you can do now. For the next few days, see the [calendar](.
 
 ### On Android, notifications come on time but silently, without popping up at the top of the screen {#silent}
 
-Many Android phones make a newly installed app's notifications silent, or without banners, by default. Open the app's "Settings → Reminders", tap "Open settings" on the "Sound and vibration" row, and turn on sound, vibration and banners (called floating notifications on some phones) in the system settings. When the system has turned these notifications down, the row says "The system has turned down “Reminders” notifications; they may not sound or pop up on time". On Xiaomi, Redmi and other phones running HyperOS, also allow autostart and set the battery saver to "No restrictions", see [Android](./install#android).
+Many Android phones make a newly installed app's notifications silent, or without banners, by default. Open the app's "Settings → Reminders", tap "Open settings" on the "Sound and vibration" row, and turn on sound, vibration and banners (called floating notifications on some phones) in the system settings. When these notifications are turned down or silenced, the row says "“Reminders” notifications are turned down or silenced; they may not sound or pop up on time". On Xiaomi, Redmi and other phones running HyperOS, also allow autostart and set the battery saver to "No restrictions", see [Android](./install#android).
 
 <img src="../../../../docs/images/en/guide-reminders.webp" width="270" alt="Settings → Reminders, with Open settings on the right of the Sound and vibration row">
 
