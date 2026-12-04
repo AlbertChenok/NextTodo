@@ -61,6 +61,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -330,6 +332,10 @@ private fun ReminderCard(
     var done by remember { mutableStateOf(false) }
     val ready = r.ready(now)
     val titleColor by animateColorAsState(if (done) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface, label = "title")
+    val completing = {
+        done = true
+        complete()
+    }
     LaunchedEffect(done) {
         if (!done) return@LaunchedEffect
         delay(LINGER_MS)
@@ -346,8 +352,12 @@ private fun ReminderCard(
                 Crossfade(snoozing, label = "lead") { s ->
                     if (s) {
                         IconButton({ snoozing = false }) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
+                    } else if (ready) {
+                        // As in the app's lists, the circle ticks it off.
+                        val label = stringResource(R.string.complete)
+                        IconButton(completing, Modifier.semantics { contentDescription = label }, enabled = !done) { Check(true, done, Modifier) }
                     } else {
-                        Check(ready, done, Modifier.padding(12.dp))
+                        Check(false, done, Modifier.padding(12.dp))
                     }
                 }
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(onClick = open).padding(horizontal = 4.dp, vertical = 10.dp)) {
@@ -378,13 +388,7 @@ private fun ReminderCard(
                     Spacer(Modifier.weight(1f))
                     FilledTonalButton({ snoozing = true }, enabled = !done) { Text(stringResource(R.string.snooze)) }
                     if (ready) {
-                        Button(
-                            {
-                                done = true
-                                complete()
-                            },
-                            enabled = !done,
-                        ) { Text(stringResource(R.string.complete)) }
+                        Button(completing, enabled = !done) { Text(stringResource(R.string.complete)) }
                     } else {
                         Button(open) { Text(stringResource(R.string.open)) }
                     }
