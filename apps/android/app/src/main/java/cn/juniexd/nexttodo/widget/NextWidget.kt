@@ -141,7 +141,7 @@ private fun Content(context: Context, shown: Shown) {
     val now = shown.now
     val look = shown.look
     val tiny = LocalSize.current.width < TINY_BELOW
-    val compact = tiny || LocalSize.current.height < COMPACT_BELOW || LocalColors.current.byFolder
+    val compact = tiny || LocalSize.current.height < COMPACT_BELOW || LocalColors.current.byFolder(shown.items.map { it.folder })
     val narrow = LocalSize.current.width < NARROW_BELOW
     Card {
         Header(context, look, context.getString(R.string.next_widget_name), open(context, "nexttodo://home"), actionRunCallback<RefreshAction>(), actionStartActivity(Intent(context, QuickAddActivity::class.java)))

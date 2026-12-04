@@ -143,8 +143,9 @@ internal class Colors(private val look: Look, private val palettes: Palettes, pr
 
     private val own = look.text.takeIf { it != "auto" }?.let(::color)
 
-    /** Whether tasks are in their folders' colours, which then tell where they are. */
-    val byFolder = palettes.light.folders.isNotEmpty()
+    /** Whether tasks in the folders at `paths` are in their folders' colours, which then tell where they
+     * are: each has one, but those in the top level, which have no folder to tell. */
+    fun byFolder(paths: List<String>) = palettes.light.folders.isNotEmpty() && paths.all { it == "/" || it in palettes.light.folders }
 
     private fun Palette.tint(path: String?) = path?.let(folders::get)
 

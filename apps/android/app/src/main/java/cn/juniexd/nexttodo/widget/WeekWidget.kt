@@ -104,13 +104,15 @@ private fun WeekContent(context: Context, week: Week, picked: LocalDate?) {
         // Today's list starts with what is overdue, in a group of its own, as the agenda's does.
         val overdue = if (day == today) week.overdue else emptyList()
         val entries = overdue + week.due[day].orEmpty()
-        val compact = LocalSize.current.height < COMPACT_BELOW || LocalColors.current.byFolder
         if (entries.isEmpty()) {
             DayTitle(context, day, today, look.scale)
             Note(context.getString(if (day.isBefore(today)) R.string.nothing_open_on_day else R.string.nothing_due_on_day), calendar)
             return@Card
         }
         val shown = entries.take(Agenda.MOST)
+        // The grey circle of what waits, or of a later time, tells no folder.
+        val told = shown.all { it.folder == "/" || it.ready && !it.later } && LocalColors.current.byFolder(shown.map { it.folder })
+        val compact = LocalSize.current.height < COMPACT_BELOW || told
         val late = shown.take(overdue.size)
         val due = shown.drop(overdue.size)
         // Under the list, all the rest of the widget, as in the “接下来” widget.
