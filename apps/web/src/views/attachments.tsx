@@ -637,12 +637,15 @@ function Viewer({ pictures, start, actions, onClose }: { pictures: Attachment[];
 
 /** A file staged in an add box: a picture's thumbnail or the file's name, with × to take it out; one
  * the server turned down is marked, and says why when tapped. */
-function StagedFile({ f, unseen, onRemove }: { f: Staged; unseen?: string; onRemove(): void }) {
+function StagedFile({ f, unseen, toVision, onRemove }: { f: Staged; unseen?: string; toVision?: () => void; onRemove(): void }) {
   const picture = isPicture(f.type);
   const { snack } = useFeedback();
   const tapped = () => {
     if (f.error) snack(tr("“{{name}}”上传失败：{{error}}", { name: f.name, error: f.error }));
-    else if (unseen) snack(tr("AI 无法查看“{{name}}”：{{unseen}}，仅发送名称和类型", { name: f.name, unseen }));
+    else if (unseen) {
+      const text = tr("AI 无法查看“{{name}}”：{{unseen}}，仅发送名称和类型", { name: f.name, unseen });
+      snack(toVision ? { text, action: tr("设置"), onAction: toVision } : text);
+    }
   };
   return (
     <div className={`staged${picture ? " picture" : ""}${f.error ? " refused" : ""}`} title={f.name}>
@@ -677,13 +680,15 @@ function StagedPicture({ f }: { f: Staged }) {
 }
 
 /** The files staged in an add box, above where its text is typed; scrolling sideways when they do not
- * fit. Those AI organizing does not show the model, `unseen`, say so. */
-export function StagedFiles({ files, unseen, onRemove }: { files: Staged[]; unseen?: Map<string, string>; onRemove(f: Staged): void }) {
+ * fit. Those AI organizing does not show the model, `unseen`, say so; with `toVision`, which opens where
+ * the model is set to see pictures, when that is why. */
+export function StagedFiles(props: { files: Staged[]; unseen?: Map<string, string>; toVision?: () => void; onRemove(f: Staged): void }) {
+  const { files, unseen, toVision, onRemove } = props;
   if (!files.length) return null;
   return (
     <div className="staged-list">
       {files.map((f) => (
-        <StagedFile key={f.id} f={f} unseen={unseen?.get(f.id)} onRemove={() => onRemove(f)} />
+        <StagedFile key={f.id} f={f} unseen={unseen?.get(f.id)} toVision={toVision} onRemove={() => onRemove(f)} />
       ))}
     </div>
   );

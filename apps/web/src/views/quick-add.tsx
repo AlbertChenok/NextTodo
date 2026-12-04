@@ -172,6 +172,7 @@ export function QuickAdd({
   const online = useConnection() === "online";
   const vision = useAiVision(user.id, online && ai && staged.some((f) => isPicture(f.type)));
   const hidden = ai && vision !== undefined ? unseen(staged, vision) : undefined;
+  const toVision = ai && vision === false ? () => navigate(settingsUrl("ai")) : undefined;
   // Pictures the model sees say it all: AI organizing needs no text with them (docs/ai.md#附件).
   const empty = blank(title) && !(ai && vision !== undefined && seesAny(staged, vision));
   // Until one is picked or fixed, in “接下来” and what shares its filter the first folder it lists, so
@@ -421,7 +422,7 @@ export function QuickAdd({
       >
         {dropping && <div className="drop-cover">{tr("松开添加附件")}</div>}
         <div className="qa-field">
-          <StagedFiles files={staged} unseen={hidden} onRemove={unstage} />
+          <StagedFiles files={staged} unseen={hidden} toVision={toVision} onRemove={unstage} />
           {/* A title pasted on many lines is joined into one. */}
           {completion.around(
             <textarea
@@ -471,6 +472,7 @@ export function QuickAdd({
           text={title}
           staged={staged}
           unseen={hidden}
+          toVision={toVision}
           files={files}
           onEdit={edit}
           onUnstage={unstage}
@@ -494,6 +496,7 @@ function Editor(props: {
   text: string;
   staged: Staged[];
   unseen?: Map<string, string>;
+  toVision?: () => void;
   /** What pasting files does. */
   files: { onPaste(e: React.ClipboardEvent): void };
   onEdit(text: string): void;
@@ -545,7 +548,7 @@ function Editor(props: {
                 </Dialog.Close>
               </Tip>
             </div>
-            <StagedFiles files={props.staged} unseen={props.unseen} onRemove={props.onUnstage} />
+            <StagedFiles files={props.staged} unseen={props.unseen} toVision={props.toVision} onRemove={props.onUnstage} />
             <textarea
               ref={area}
               value={props.text}
