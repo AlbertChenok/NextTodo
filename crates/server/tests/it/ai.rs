@@ -316,7 +316,7 @@ async fn a_model_that_sees_pictures_is_shown_the_jobs_and_puts_its_attachments_u
         ops.push(json!({ "op": "attachment.add", "id": a, "name": name, "type": media_type, "size": 3, "job_id": job }));
         ids.push(a);
     }
-    fake.answer(Ok(r#"{"tasks": [{"title": "交报销", "attachments": ["2", "7"]}, {"title": "寄发票", "attachments": [1, "2"]}]}"#));
+    fake.answer(Ok(r#"{"tasks": [{"title": "交报销", "attachments": ["2"]}, {"title": "寄发票", "attachments": [1, "2"]}]}"#));
     assert_eq!(t.mutate(&s, json!(ops)).await.status, StatusCode::OK);
 
     let snap = until(&t, &s, |s| s["ai_jobs"].as_array().unwrap().is_empty()).await;

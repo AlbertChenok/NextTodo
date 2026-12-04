@@ -421,7 +421,7 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Organized, String> {
         values.retain(|k, f| k == "title" || !(f.is_null() || f.as_str().is_some_and(|s| s.trim().is_empty())));
         let done = values.remove("done").map(from_value).transpose().map_err(invalid)?;
         super::check_completion_mark(&done).map_err(invalid)?;
-        let attachments = attachments(values.remove("attachments"), &shown_attachments);
+        let attachments = attachments(values.remove("attachments"), &shown_attachments)?;
         let t: PlanTask = from_value(fields).map_err(invalid)?;
         if t.folder.is_some() {
             return Err(tr!("模型返回的结果指定了文件夹"));
@@ -444,14 +444,22 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Organized, String> {
     Ok(Organized { tasks: parsed, edits })
 }
 
-/// The refs in a task's `attachments`, which models write as strings or numbers; nothing else is one.
-fn attachments(attachments: Option<Value>, shown: &HashMap<String, AttachmentId>) -> Vec<AttachmentId> {
-    let Some(Value::Array(refs)) = attachments else { return Vec::new() };
+/// The attachments a task's `attachments` lists by ref, as strings or numbers, or names alone. One it
+/// can't tell, which may be one to keep, fails it: with pictures not listed deleted, guessing would lose them.
+fn attachments(attachments: Option<Value>, shown: &HashMap<String, AttachmentId>) -> Result<Vec<AttachmentId>, String> {
+    let refs = match attachments {
+        None => Vec::new(),
+        Some(Value::Array(refs)) => refs,
+        Some(one) => vec![one],
+    };
     refs.into_iter()
-        .filter_map(|r| match r {
-            Value::String(s) => shown.get(s.trim()).copied(),
-            Value::Number(n) => shown.get(&n.to_string()).copied(),
-            _ => None,
+        .map(|r| {
+            let r = match r {
+                Value::String(s) => s.trim().to_owned(),
+                Value::Number(n) => n.to_string(),
+                _ => return Err(tr!("模型返回的附件编号不是文字或数字")),
+            };
+            shown.get(&r).copied().ok_or_else(|| tr!("结果引用了不存在的附件 {{r}}", r = r))
         })
         .collect()
 }
@@ -535,7 +543,7 @@ mod tests {
     fn attachments_go_under_the_first_task_listing_them_else_the_first() {
         let attachments = std::array::from_fn::<_, 4, _>(|_| AttachmentId(uuid::Uuid::now_v7()));
         let shown = Shown { tasks: HashMap::new(), attachments: attachments[..3].to_vec(), pictures: Vec::new(), kept: AiPictures::Keep };
-        let answer = r#"{"tasks": [{"title": "a", "attachments": ["3", 9]}, {"title": "b", "done": "2026-11-07", "attachments": [2, " 3", {}]}, {"title": "c", "attachments": "1"}]}"#;
+        let answer = r#"{"tasks": [{"title": "a", "attachments": ["3"]}, {"title": "b", "done": "2026-11-07", "attachments": [2, " 3"]}, {"title": "c", "attachments": "1"}]}"#;
         let answer = parse(answer, &shown).unwrap().tasks;
         let snap = nexttodo_core::board::Snapshot::default();
         let now = 1_794_096_000_000;
@@ -544,13 +552,28 @@ mod tests {
         let [
             Op::TaskCreate { id: first, done: false, .. },
             Op::TaskCreate { id: second, done: true, done_at: Some(at), .. },
-            Op::TaskCreate { done: false, .. },
+            Op::TaskCreate { id: third, done: false, .. },
         ] = plan.ops.as_slice()
         else {
             panic!("{:?}", plan.ops)
         };
-        assert_eq!(attachments.map(|a| plan.holder(a, &shown)), [*first, *second, *first, *first].map(Some));
+        assert_eq!(attachments.map(|a| plan.holder(a, &shown)), [*third, *second, *first, *first].map(Some));
         assert_eq!(*at, now - 86_400_000);
+    }
+
+    #[test]
+    fn attachments_it_cannot_tell_fail_it() {
+        let shown = Shown {
+            tasks: HashMap::new(),
+            attachments: vec![AttachmentId(uuid::Uuid::now_v7())],
+            pictures: Vec::new(),
+            kept: AiPictures::Auto,
+        };
+        let err = |attachments| parse(&format!(r#"{{"tasks": [{{"title": "a", "attachments": {attachments}}}]}}"#), &shown).err();
+        assert_eq!(err(r#"["1", 9]"#).unwrap(), "结果引用了不存在的附件 9");
+        assert_eq!(err(r#""图片 1.png""#).unwrap(), "结果引用了不存在的附件 图片 1.png");
+        assert_eq!(err(r#"[{"ref": "1"}]"#).unwrap(), "模型返回的附件编号不是文字或数字");
+        assert_eq!(err("[]"), None);
     }
 
     #[test]
