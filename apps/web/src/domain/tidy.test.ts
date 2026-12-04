@@ -6,7 +6,7 @@ import type { Suggestion } from "../api/types/Suggestion";
 import type { Task } from "../api/types/Task";
 import { apply, fromSnapshot, toSnapshot } from "./apply";
 import { Board } from "./board";
-import { groups, ops } from "./tidy";
+import { groups, ops, type Part } from "./tidy";
 
 /** The user whose data it is. */
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
@@ -45,15 +45,15 @@ function tidy(
   tasks: Task[],
   deps: [number, number][],
   suggestions: Suggestion[],
-  keep: (key: string) => boolean = () => true,
+  keep: (key: string, p: Part) => boolean = () => true,
   folders: Folder[] = [],
   at: number | null = null,
 ) {
   const job: AiJob = { id: id(99), folder_id: at === null ? null : id(at), kind: "tidy", text: "整理", local_time: "2026-11-09 10:00 星期一", state: "ready", error: null, suggestions, created_at: askedAt, updated_at: askedAt };
   const dependencies = deps.map(([b, a]) => ({ before: id(b), after: id(a), created_at: 0 }));
   const board = new Board({ folders, tasks, dependencies, completions: [], attachments: [], ai_jobs: [job], shares: [], people: [], prefs: {} }, { today: "2026-11-12" }, ME);
-  const shown = groups(job, board, (_, p) => keep(p.key));
-  const taken = shown.flatMap((g) => g.parts.filter((p) => keep(p.key)));
+  const shown = groups(job, board, (_, p) => keep(p.key, p));
+  const taken = shown.flatMap((g) => g.parts.filter((p) => keep(p.key, p)));
   const d = fromSnapshot(board.snapshot);
   const picked = ops(taken, job, board);
   apply(d, picked, cx);
@@ -436,6 +436,45 @@ test("a task inside a folder of the one tidied is told where it was, moved since
   ]);
   expect(shown.map((g) => g.parts[0].now)).toEqual([undefined, "整理后已移到“学习”", undefined]);
   expect([1, 3].map((n) => after.task(id(n))!.folder_id)).toEqual([null, null]);
+});
+
+test("a task to delete moved, done, given up or done a time of its repeat since is not deleted unasked", () => {
+  const ended = askedAt - 1000;
+  const due = { date: "2026-11-08", repeat: { every: 1, unit: "day", from: "done" } } as const;
+  const { shown, after } = tidy(
+    [
+      task(1, "旧资料", { folder_id: id(61) }),
+      task(2, "旧票据", { done_at: askedAt + 1 }),
+      task(3, "旧收据", { done_at: ended + 5000 }),
+      task(4, "旧方案", { done_at: ended, dropped: true }),
+      task(5, "打卡", { due, completions: { count: 1, last: "2026-11-07" } }),
+      task(6, "旧草稿"),
+    ],
+    [],
+    [
+      { delete: id(1), reason: "", was: { ...was("旧资料"), folder_id: id(60) } },
+      { delete: id(2), reason: "", was: was("旧票据") },
+      { delete: id(3), reason: "", was: { ...was("旧收据"), done_at: ended } },
+      { delete: id(4), reason: "", was: { ...was("旧方案"), done_at: ended } },
+      { delete: id(5), reason: "", was: { ...was("打卡"), due, occurrence: { due: due.date, completions: 0 } } },
+      { delete: id(6), reason: "", was: was("旧草稿") },
+    ],
+    (_, p) => !p.now,
+    [folder(60, "临时"), folder(61, "保留")],
+  );
+  expect(shown.filter((g) => g.parts[0].now).map((g) => g.heading)).toEqual(["#1 旧资料", "#2 旧票据", "#3 旧收据", "#4 旧方案", "#5 打卡"]);
+  expect([1, 2, 3, 4, 5, 6].map((n) => !!after.task(id(n)))).toEqual([true, true, true, true, true, false]);
+});
+
+test("a repeating task done that time since is not done again", () => {
+  const due = { date: "2026-11-08", repeat: { every: 1, unit: "day", from: "done" } } as const;
+  const { shown, after } = tidy(
+    [task(1, "打卡", { due, completions: { count: 1, last: "2026-11-07" } })],
+    [],
+    [{ task: id(1), done: true, after: [], reason: "", was: { ...was("打卡"), due, occurrence: { due: due.date, completions: 0 } } }],
+  );
+  expect(shown).toEqual([]);
+  expect(after.task(id(1))!.completions).toEqual({ count: 1, last: "2026-11-07" });
 });
 
 test("a folder deleted since takes its tasks' suggestions; one moved out first is not told where it was", () => {

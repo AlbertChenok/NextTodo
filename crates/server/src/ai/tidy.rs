@@ -708,6 +708,7 @@ impl Reading<'_> {
             start_time: t.start_time.clone(),
             due: t.due.clone(),
             done_at: t.done_at,
+            dropped: t.dropped,
             occurrence: t.occurrence(),
             due_after: t.due_after.clone(),
             start_reminders: t.start_reminders.clone(),

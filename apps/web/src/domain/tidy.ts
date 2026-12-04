@@ -8,17 +8,19 @@ import type { FolderColor } from "../api/types/FolderColor";
 import type { FolderIcon } from "../api/types/FolderIcon";
 import type { FolderId } from "../api/types/FolderId";
 import type { NewTask } from "../api/types/NewTask";
+import type { Occurrence } from "../api/types/Occurrence";
 import type { Op } from "../api/types/Op";
 import type { Remind } from "../api/types/Remind";
 import type { RemindAt } from "../api/types/RemindAt";
 import type { Suggestion } from "../api/types/Suggestion";
 import type { Tag } from "../api/types/Tag";
+import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { dueAfter, type TaskFields } from "./apply";
 import { Board } from "./board";
 import { dueAfterLabel, formatDue, formatMoment, isoDate, remindAtLabel, remindLabel, startRemindLabel } from "./dates";
 import { arrange } from "./reorder";
-import { daysBefore, lastTime, repeatText, usual } from "./repeat";
+import { daysBefore, lastTime, occurrence, repeatText, usual } from "./repeat";
 import { tr } from "../i18n";
 
 /** What taking a part does. */
@@ -57,6 +59,12 @@ const sameDue = (a: Due | null, b: Due | null) =>
 
 /** The same start date and time, none being as many as unset. */
 type Starting = { start?: string | null; start_time?: string | null };
+/** Due the time of its repeat it was, done no more times since; as if so when not told, as by
+ * suggestions from before that was kept. */
+const sameTime = (t: Task, was: Occurrence | undefined) => {
+  const now = occurrence(t);
+  return !was || (now?.due === was.due && now?.completions === was.completions);
+};
 const sameStart = (a: Starting, b: Starting) => (a.start ?? null) === (b.start ?? null) && (a.start_time ?? null) === (b.start_time ?? null);
 
 const sameAfter = (a: DueAfter | undefined, b: DueAfter | undefined) =>
@@ -147,7 +155,12 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
   const place = wasIn ? board.place(wasIn.id) : undefined;
   if ("delete" in s) {
     if (!t) return null;
+    // Moved, done or given up since, it may be meant to stay.
     const changed =
+      t.folder_id !== was ||
+      t.done_at !== (s.was.done_at ?? null) ||
+      t.dropped !== !!s.was.dropped ||
+      !sameTime(t, s.was.occurrence) ||
       t.title !== s.was.title ||
       t.description !== s.was.description ||
       !sameStart(t, s.was) ||
@@ -156,7 +169,7 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
       !sameList(t.start_reminders, s.was.start_reminders) ||
       !sameList(t.remind_at, s.was.remind_at) ||
       !sameList(t.tags, s.was.tags);
-    const current = JSON.stringify([t.title, t.description, t.start, t.start_time, t.due, t.due_after, t.start_reminders, t.remind_at, t.tags]);
+    const current = JSON.stringify([t.folder_id, t.done_at, t.dropped, t.completions, t.title, t.description, t.start, t.start_time, t.due, t.due_after, t.start_reminders, t.remind_at, t.tags]);
     const part: Part = { key: "delete", label: tr("删除"), text: tr("删除这个事项"), act: { remove: id }, ...(changed && { now: tr("整理后改过这个事项"), current }) };
     return { key: id, heading: heading!, place, reason: s.reason, parts: [part] };
   }
@@ -236,7 +249,8 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
   }
   const done = typeof s.done === "boolean" ? s.done : date && t.done_at === null ? true : undefined;
   const done_at = date ? completionAt(j, date) : undefined;
-  if ((done !== undefined && done !== (t.done_at !== null)) || (done_at !== undefined && done_at !== t.done_at)) {
+  // A repeating one done that time since, or due another, would be done the next.
+  if (!(done && !sameTime(t, s.was.occurrence)) && ((done !== undefined && done !== (t.done_at !== null)) || (done_at !== undefined && done_at !== t.done_at))) {
     const due = s.due === undefined ? t.due : s.due;
     const moves = due?.repeat && !lastTime(due, date ?? isoDate(now));
     const at = date && formatDue({ date }, now);
@@ -244,7 +258,7 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
     const text = at ? tr("{{action}}（{{at}}）", { action, at }) : action;
     const current = t.done_at !== null && s.was.done_at !== undefined && s.was.done_at !== t.done_at
       ? { now: tr("整理后已改为：{{v1}}", { v1: formatMoment(t.done_at, now) }), current: String(t.done_at) } : {};
-    const fields = { done, done_at, today: date, occurrence: date ? s.was.occurrence : undefined };
+    const fields = { done, done_at, today: date, occurrence: done ? s.was.occurrence : undefined };
     parts.push({ key: "done", label: tr("状态"), text, act: { update: id, fields }, ...current });
   }
   if (s.folder !== undefined && (s.folder === null || board.folder(s.folder)) && t.folder_id !== s.folder) {

@@ -210,6 +210,10 @@ pub struct Was {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub done_at: Option<i64>,
+    /// Given up rather than done; suggestions from before it was kept lack it, as if not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub dropped: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub occurrence: Option<Occurrence>,
