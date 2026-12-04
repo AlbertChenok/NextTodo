@@ -132,12 +132,17 @@ fn notify(app: &AppHandle, r: &Reminder) -> windows::core::Result<()> {
     notifier.Show(&ToastNotification::CreateToastNotification(&toast)?)
 }
 
-/// Whether Windows shows the app's notifications.
+/// Whether Windows shows the app's notifications. It has no setting for the app until the app has shown
+/// one, and says the setting is not found: they are on then, as for any app new to it.
 #[cfg(windows)]
 fn notifying(app: &AppHandle) -> windows::core::Result<bool> {
     use windows::UI::Notifications::{NotificationSetting, ToastNotificationManager};
+    use windows::Win32::Foundation::ERROR_NOT_FOUND;
     let notifier = ToastNotificationManager::CreateToastNotifierWithId(&windows::core::HSTRING::from(&app.config().identifier))?;
-    Ok(notifier.Setting()? == NotificationSetting::Enabled)
+    match notifier.Setting() {
+        Err(e) if e.code() == ERROR_NOT_FOUND.to_hresult() => Ok(true),
+        setting => Ok(setting? == NotificationSetting::Enabled),
+    }
 }
 
 /// Started at login on Windows, where a new tray icon goes behind “^”: says so, once, for the app not
