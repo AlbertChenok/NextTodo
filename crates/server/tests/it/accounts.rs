@@ -116,6 +116,42 @@ async fn an_account_deleted_takes_all_that_is_theirs_and_those_sharing_with_them
 }
 
 #[tokio::test]
+async fn what_someone_deleted_had_attached_comes_back_with_an_undo_after_they_leave() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let bob = t.user(&alice, "bob").await;
+    let bob_id = t.me(&bob).await;
+    let (house, tiles, paint) = (id(), id(), id());
+    let ops = json!([
+        { "op": "folder.create", "id": house, "name": "装修" },
+        { "op": "task.create", "id": tiles, "title": "买瓷砖", "folder_id": house },
+        { "op": "task.create", "id": paint, "title": "买涂料", "folder_id": house },
+    ]);
+    assert_eq!(t.mutate(&alice, ops).await.status, StatusCode::OK);
+    assert_eq!(t.mutate(&alice, json!([{ "op": "share.add", "folder_id": house, "username": "bob" }])).await.status, StatusCode::OK);
+    let sample = t.attach(&bob, &tiles, "样品.txt", b"tiles").await;
+    let card = t.attach(&bob, &paint, "色卡.txt", b"paint").await;
+    // Alice takes one of Bob's attachments off, and deletes the other task with its attachment.
+    let (detached, deleted) = (id(), id());
+    let r = t
+        .call("POST", "/mutations", Some(&alice), Some(json!({ "id": detached, "ops": [{ "op": "attachment.delete", "id": sample }] })))
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let r = t.call("POST", "/mutations", Some(&alice), Some(json!({ "id": deleted, "ops": [{ "op": "task.delete", "id": paint }] }))).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+
+    assert_eq!(t.call("DELETE", &format!("/admin/users/{bob_id}"), Some(&alice), None).await.status, StatusCode::NO_CONTENT);
+
+    // Alice's changes undo as they would have: Bob's files stayed, now Alice's.
+    for m in [detached, deleted] {
+        let r = t.mutate(&alice, json!([{ "op": "undo", "mutation": m }])).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    }
+    assert_eq!(t.download(&alice, &sample).await.2, b"tiles");
+    assert_eq!(t.download(&alice, &card).await.2, b"paint");
+}
+
+#[tokio::test]
 async fn taking_back_his_removal_from_a_folder_leaves_someone_deleted_out() {
     let t = TestApp::new();
     let alice = t.admin().await;

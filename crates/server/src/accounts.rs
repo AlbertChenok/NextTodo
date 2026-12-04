@@ -58,10 +58,10 @@ pub fn describe(a: &Account, now: i64) -> String {
 }
 
 /// Deletes account `user` with all that is theirs. What they attached to others' tasks stays with those
-/// tasks' owners; a folder they were the last member of is no longer shared, its tasks assigned to
-/// no one; the invite they came with goes, not to be used again. The changes they made go too, some
-/// perhaps not yet on others' devices, so everyone's copies download everything again. Returns
-/// whom to tell: everyone, and they, signed out.
+/// tasks' owners, and what others took off with those who can undo it; a folder they were the last
+/// member of is no longer shared, its tasks assigned to no one; the invite they came with goes, not to
+/// be used again. The changes they made go too, some perhaps not yet on others' devices, so everyone's
+/// copies download everything again. Returns whom to tell: everyone, and they, signed out.
 pub fn delete(c: &mut Connection, user: &str, now: i64) -> Result<Vec<String>, ApiError> {
     // Writing from the start: the `delete-user` command runs beside the server.
     let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -75,6 +75,17 @@ pub fn delete(c: &mut Connection, user: &str, now: i64) -> Result<Vec<String>, A
     tx.execute(
         "UPDATE files SET owner_id = (SELECT t.owner_id FROM attachments a JOIN tasks t ON t.id = a.task_id WHERE a.id = files.id)
          WHERE owner_id = ?1 AND id IN (SELECT a.id FROM attachments a JOIN tasks t ON t.id = a.task_id WHERE t.owner_id != ?1)",
+        [user],
+    )?;
+    // And those others took off, which their changes put back when undone: theirs, the last to. The
+    // log is read once, `owner_id` being that of the row with `max(m.seq)` (SQLite's bare columns).
+    tx.execute(
+        "UPDATE files SET owner_id = taken.owner_id
+         FROM (SELECT json_extract(e.value, '$.before.id') AS id, m.owner_id, max(m.seq)
+               FROM mutations m, json_each(m.effects) e
+               WHERE m.owner_id != ?1 AND json_extract(e.value, '$.kind') = 'attachment' AND json_extract(e.value, '$.after') IS NULL
+               GROUP BY 1) AS taken
+         WHERE files.id = taken.id AND files.owner_id = ?1 AND files.id NOT IN (SELECT id FROM attachments)",
         [user],
     )?;
     tx.execute(
