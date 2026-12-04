@@ -118,6 +118,9 @@
 .menu-item.danger-text { color: var(--error); }
 /* A menu to choose from: the current one ticked, the rest scrolled to past its room. */
 .menu.choose { max-height: min(400px, var(--radix-select-content-available-height)); }
+/* A long one, as a repeat in English, wraps rather than stretch the menu off a phone's screen. */
+.menu.choose:not(.multi) { max-width: var(--radix-select-content-available-width); }
+.menu.choose:not(.multi) .menu-item { height: auto; min-height: 44px; padding-block: 10px; }
 .menu.choose.multi { max-height: min(400px, var(--radix-dropdown-menu-content-available-height)); display: flex; flex-direction: column; }
 .menu.multi .menu-scroll { min-height: 0; overflow-y: auto; }
 .menu-item.noted { color: var(--on-surface-variant); }
@@ -132,6 +135,7 @@
   .menu-item { height: 32px; gap: 10px; padding: 0 10px; border-radius: 8px; font-size: 14px; }
   .menu-item svg { width: 16px; height: 16px; }
   .menu.suggest .menu-item { height: 32px; line-height: 32px; }
+  .menu.choose:not(.multi) .menu-item { min-height: 32px; padding-block: 6px; }
 }
 
 /* The square box of a checklist item. */
