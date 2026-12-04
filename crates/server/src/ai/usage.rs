@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{Query, State};
+use nexttodo_core::tr;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, ValueRef};
 use rusqlite::{Connection, ToSql, params};
 use schemars::JsonSchema;
@@ -167,7 +168,7 @@ impl UsageArgs {
 pub fn usage(c: &Connection, user: &str, now: i64, a: &UsageArgs) -> Result<UsageView, ApiError> {
     let days = i64::from(a.days());
     if !(1..=KEPT_DAYS).contains(&days) {
-        return Err(ApiError::invalid(format!("天数要在 1 到 {KEPT_DAYS} 之间"), Some("days".into())));
+        return Err(ApiError::invalid(tr!("天数要在 1 到 {{KEPT_DAYS}} 之间", KEPT_DAYS = KEPT_DAYS), Some("days".into())));
     }
     let since = now - days * DAY_MS;
     let which = "user_id = ?1 AND at >= ?2 AND (?3 IS NULL OR kind = ?3) AND (?4 IS NULL OR model = ?4)";

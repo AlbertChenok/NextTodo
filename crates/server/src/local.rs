@@ -136,7 +136,7 @@ impl Local {
             next.run(req)
         }));
         let serving = started.serve(router);
-        tokio::spawn(async move {
+        crate::spawn(async move {
             if let Err(e) = serving.await {
                 tracing::error!("local server stopped: {e}");
             }
@@ -151,7 +151,7 @@ impl Local {
     pub async fn answers(&self) -> bool {
         let probe = auth::random_string(22);
         let (url, sent) = (format!("{}/api/v1/me", self.url), probe.clone());
-        let asked = tokio::task::spawn_blocking(move || {
+        let asked = crate::spawn_blocking(move || {
             let config = ureq::Agent::config_builder().proxy(None).timeout_global(Some(Duration::from_secs(2))).http_status_as_error(false);
             ureq::Agent::from(config.build()).get(url).header(PROBE, sent).call().map(drop)
         })
@@ -164,7 +164,7 @@ impl Local {
     /// it could take the database's place.
     pub async fn backup(&self, to: PathBuf) -> anyhow::Result<()> {
         let (dir, files) = (self.dir.clone(), self.state.files.clone());
-        tokio::task::spawn_blocking(move || {
+        crate::spawn_blocking(move || {
             if to.parent().said(|| tr!("备份文件的路径无效"))?.canonicalize()?.starts_with(dir.canonicalize()?) {
                 anyhow::bail!(Said::new(tr!("备份不能放在 NextTodo 的数据目录里")));
             }
@@ -258,7 +258,7 @@ pub(crate) fn local_user(c: &mut Connection, now: i64) -> Result<String, ApiErro
             tx.execute("DELETE FROM tokens WHERE user_id = ?1 AND kind = ?2", params![id, TokenKind::Session])?;
             id.clone()
         }
-        _ => return Err(ApiError::conflict("数据库里有多个用户，不能在本机使用")),
+        _ => return Err(ApiError::conflict(tr!("数据库里有多个用户，不能在本机使用"))),
     };
     // No password verifies against an empty hash: no one signs in, and nothing needs a password.
     tx.execute(
@@ -281,7 +281,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("nexttodo-lock-{}", uuid::Uuid::now_v7()));
         let held = lock(&path, Duration::ZERO).await.unwrap();
         assert!(matches!(lock(&path, Duration::from_millis(50)).await, Err(StartError::Locked)));
-        let waiting = tokio::spawn({
+        let waiting = crate::spawn({
             let path = path.clone();
             async move { lock(&path, Duration::from_secs(10)).await }
         });

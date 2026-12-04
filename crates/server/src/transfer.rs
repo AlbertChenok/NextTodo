@@ -17,6 +17,7 @@ use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, Date, Dependency, Description, Effect, Folder, FolderId, Holder,
     JobState, MutationId, NoteText, Task, TaskId,
 };
+use nexttodo_core::tr;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use tower::ServiceExt;
@@ -40,11 +41,11 @@ pub struct ExportQuery {
 /// The user's own data as a backup (docs/local/backup.md#导出).
 pub async fn export(State(st): State<AppState>, auth: Auth, Query(q): Query<ExportQuery>) -> Result<Response, ApiError> {
     if st.local.is_some() {
-        return Err(ApiError::not_found("接口不存在"));
+        return Err(ApiError::not_found(tr!("接口不存在")));
     }
     let (data, tar) = (st.files.scratch()?, st.files.scratch()?);
     let path = data.path().to_owned();
-    tokio::task::spawn_blocking(move || db::migrate(&mut Connection::open(path)?)).await.expect("migrating panicked").map_err(failed)?;
+    crate::spawn_blocking(move || db::migrate(&mut Connection::open(path)?)).await.expect("migrating panicked").map_err(failed)?;
     let path = data.path().to_owned();
     let username = st
         .db
@@ -56,7 +57,7 @@ pub async fn export(State(st): State<AppState>, auth: Auth, Query(q): Query<Expo
         })
         .await?;
     let (files, to) = (st.files.clone(), tar.path().to_owned());
-    tokio::task::spawn_blocking(move || backup::tar(data.path(), &files, &to)).await.expect("packing panicked").map_err(failed)?;
+    crate::spawn_blocking(move || backup::tar(data.path(), &files, &to)).await.expect("packing panicked").map_err(failed)?;
     let Ok(res) = ServeFile::new(tar.path()).oneshot(Request::new(Body::empty())).await;
     // The file goes once it is sent, or the download is given up.
     let mut res = res.map(move |b| {
@@ -130,7 +131,7 @@ pub struct Imported {
 pub async fn import(State(st): State<AppState>, auth: Auth, Json(req): Json<ImportBackup>) -> Result<Json<Imported>, ApiError> {
     auth.require_write()?;
     if st.local.is_some() {
-        return Err(ApiError::not_found("接口不存在"));
+        return Err(ApiError::not_found(tr!("接口不存在")));
     }
     let ImportBackup { id, database, files } = req;
     let asked = auth.clone();
@@ -146,9 +147,9 @@ pub async fn import(State(st): State<AppState>, auth: Auth, Json(req): Json<Impo
     if let Some(made) = made {
         return Ok(Json(made));
     }
-    let size = upload.ok_or_else(|| ApiError::invalid("备份的数据库没有上传", Some("database".into())))?.size;
+    let size = upload.ok_or_else(|| ApiError::invalid(tr!("备份的数据库没有上传"), Some("database".into())))?.size;
     let stored = st.files.clone();
-    let import = tokio::task::spawn_blocking(move || {
+    let import = crate::spawn_blocking(move || {
         // Read on a copy: a file stays as it was uploaded.
         let copy = stored.copy(database, size)?;
         let (data, notes) = read(copy.path())?;
@@ -185,12 +186,12 @@ fn read(path: &Path) -> Result<(Snapshot, HashMap<Option<FolderId>, NoteText>), 
     match db::ours(&c) {
         Ok(true) => {}
         Ok(false) => return Err(not_ours()),
-        Err(e) if e.is::<db::Newer>() => return Err(ApiError::invalid("备份来自更新版本的 NextTodo，请先更新服务端", None)),
+        Err(e) if e.is::<db::Newer>() => return Err(ApiError::invalid(tr!("备份来自更新版本的 NextTodo，请先更新服务端"), None)),
         Err(e) => return Err(failed(e)),
     }
     let users: Vec<String> = c.prepare("SELECT id FROM users")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
     let [user] = users.as_slice() else {
-        return Err(ApiError::invalid(if users.is_empty() { "备份里没有数据" } else { "备份里有多个用户，不能导入" }, None));
+        return Err(ApiError::invalid(if users.is_empty() { tr!("备份里没有数据") } else { tr!("备份里有多个用户，不能导入") }, None));
     };
     c.pragma_update(None, "foreign_keys", true)?;
     db::migrate(&mut c).map_err(failed)?;
@@ -264,7 +265,7 @@ fn remap(
                 id: job_ids[&j.id],
                 folder_id: j.folder_id.map(|f| folder_ids[&f]),
                 state: JobState::Failed,
-                error: Some("导入的请求，重试后整理".into()),
+                error: Some(tr!("导入的请求，重试后整理")),
                 suggestions: None,
                 to_tidy: false,
                 ..j

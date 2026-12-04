@@ -6,6 +6,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use chacha20poly1305::aead::{Aead, Generate, KeyInit, Payload};
 use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
+use nexttodo_core::tr;
 
 const NONCE: usize = 24;
 
@@ -14,8 +15,8 @@ pub struct SecretKey(XChaCha20Poly1305);
 impl SecretKey {
     /// From 32 bytes in base64, as `openssl rand -base64 32` gives them.
     pub fn from_base64(s: &str) -> anyhow::Result<SecretKey> {
-        let bytes = STANDARD.decode(s.trim()).map_err(|_| anyhow::anyhow!("NEXTTODO_SECRET_KEY 不是 base64"))?;
-        let key = Key::try_from(bytes.as_slice()).map_err(|_| anyhow::anyhow!("NEXTTODO_SECRET_KEY 要是 32 字节"))?;
+        let bytes = STANDARD.decode(s.trim()).map_err(|_| anyhow::anyhow!(tr!("NEXTTODO_SECRET_KEY 不是 base64")))?;
+        let key = Key::try_from(bytes.as_slice()).map_err(|_| anyhow::anyhow!(tr!("NEXTTODO_SECRET_KEY 要是 32 字节")))?;
         Ok(SecretKey(XChaCha20Poly1305::new(&key)))
     }
 

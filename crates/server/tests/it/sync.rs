@@ -15,7 +15,7 @@ async fn serve(t: &TestApp) -> SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let app = t.app.clone();
-    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    nexttodo_server::spawn(async move { axum::serve(listener, app).await.unwrap() });
     addr
 }
 
@@ -122,6 +122,22 @@ async fn bad_mutations_are_rejected_and_bad_connections_closed() {
     rude.send(json!({ "type": "mutate", "mutation": {} })).await;
     assert_eq!(rude.recv().await.unwrap()["type"], "error");
     assert_eq!(rude.recv().await, None);
+}
+
+#[tokio::test]
+async fn a_connection_answers_in_the_language_it_asks_for() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let me = t.me(&s).await;
+    let addr = serve(&t).await;
+    // As a page asks, which can't set the headers.
+    let mut req = format!("ws://{addr}/api/v1/sync?language=en").into_client_request().unwrap();
+    req.headers_mut().insert("Cookie", format!("nt_session={s}").parse().unwrap());
+    req.headers_mut().insert("Origin", format!("http://{addr}").parse().unwrap());
+    let mut c = Client(tokio_tungstenite::connect_async(req).await.unwrap().0);
+    c.hello(&me, None, 0).await;
+    c.send(json!({ "type": "mutate", "mutation": { "id": id(), "ops": [{ "op": "task.create", "id": id(), "title": " " }] } })).await;
+    assert_eq!(c.recv().await.unwrap()["message"], "Title can't be empty");
 }
 
 #[tokio::test]

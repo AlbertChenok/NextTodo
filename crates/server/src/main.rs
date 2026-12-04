@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use clap::{Parser, Subcommand};
 
+use nexttodo_core::{i18n, tr};
 use nexttodo_server::ai::{Ai, llm::Http, secret::SecretKey};
 use nexttodo_server::files::{self, Files};
 use nexttodo_server::mail::{self, Mail};
@@ -69,6 +70,7 @@ async fn main() -> anyhow::Result<()> {
         // no colour codes in container logs
         .with_ansi(std::io::stdout().is_terminal())
         .init();
+    i18n::speak(i18n::system());
     let cli = Cli::parse();
     std::fs::create_dir_all(&cli.data)?;
     // From the environment alone, not an argument, which anyone on the machine could read.
@@ -123,7 +125,7 @@ async fn main() -> anyhow::Result<()> {
             };
             let mails = state.mails();
             if mails {
-                tokio::spawn(mail::run(state.clone()));
+                nexttodo_server::spawn(mail::run(state.clone()));
             }
             let router = match &web {
                 Some(dir) => with_web(app(state), dir),
@@ -158,8 +160,8 @@ async fn main() -> anyhow::Result<()> {
         Command::Restore { snapshot } => {
             let _lock = lock(&cli.data, true)?;
             match db::restore(&db, &snapshot, Clock::system().now())? {
-                Some(kept) => println!("已恢复，被替换的数据在 {}", kept.display()),
-                None => println!("已恢复"),
+                Some(kept) => println!("{}", tr!("已恢复，被替换的数据在 {{path}}", path = kept.display())),
+                None => println!("{}", tr!("已恢复")),
             }
             Ok(())
         }
@@ -169,7 +171,7 @@ async fn main() -> anyhow::Result<()> {
             let password = read_password()?;
             let display_name = display_name.unwrap_or_else(|| username.clone());
             auth::create_admin(&state, username, display_name, password).await?;
-            println!("已创建管理员");
+            println!("{}", tr!("已创建管理员"));
             Ok(())
         }
         Command::ResetPassword { username } => {
@@ -178,7 +180,7 @@ async fn main() -> anyhow::Result<()> {
             // Asked for once the user is found, not after typing it twice for a misspelt name.
             let user = auth::user_named(&state, username).await?;
             auth::reset_password(&state, user, read_password()?).await?;
-            println!("已重设密码，这个账号已登录的设备要重新登录");
+            println!("{}", tr!("已重设密码，这个账号已登录的设备要重新登录"));
             Ok(())
         }
         Command::Users => {
@@ -194,18 +196,24 @@ async fn main() -> anyhow::Result<()> {
             let _lock = lock(&cli.data, false)?;
             let state = AppState::new(Db::open(&db)?, Clock::system(), Files::new(cli.data.join(files::DIR)));
             let user = auth::user_named(&state, username.clone()).await?;
-            print!("将删除账号 {username}，连同事项、文件夹、附件和共享给别人的文件夹，不能撤销。确认请再输入一次用户名：");
+            print!(
+                "{}",
+                tr!(
+                    "将删除账号 {{username}}，连同事项、文件夹、附件和共享给别人的文件夹，不能撤销。确认请再输入一次用户名：",
+                    username = username
+                )
+            );
             std::io::stdout().flush()?;
             let mut again = String::new();
             if std::io::stdin().read_line(&mut again)? == 0 {
-                anyhow::bail!("未读到用户名：在终端里用 docker exec 运行时须加 -it");
+                anyhow::bail!(tr!("未读到用户名：在终端里用 docker exec 运行时须加 -it"));
             }
             if again.trim() != username {
-                anyhow::bail!("用户名不一致，没有删除");
+                anyhow::bail!(tr!("用户名不一致，没有删除"));
             }
             let now = state.clock.now();
             state.db.call(move |c| accounts::delete(c, &user, now).map(drop)).await?;
-            println!("已删除账号 {username}");
+            println!("{}", tr!("已删除账号 {{username}}", username = username));
             Ok(())
         }
     }
@@ -217,8 +225,8 @@ fn lock(data: &Path, alone: bool) -> anyhow::Result<File> {
     let file = OpenOptions::new().create(true).truncate(false).write(true).open(data.join("lock"))?;
     match if alone { file.try_lock() } else { file.try_lock_shared() } {
         Ok(()) => Ok(file),
-        Err(TryLockError::WouldBlock) if alone => anyhow::bail!("服务端还在运行，先停掉它"),
-        Err(TryLockError::WouldBlock) => anyhow::bail!("正在恢复数据库"),
+        Err(TryLockError::WouldBlock) if alone => anyhow::bail!(tr!("服务端还在运行，先停掉它")),
+        Err(TryLockError::WouldBlock) => anyhow::bail!(tr!("正在恢复数据库")),
         Err(TryLockError::Error(e)) => Err(e.into()),
     }
 }
@@ -228,13 +236,13 @@ fn read_password() -> anyhow::Result<String> {
     if !std::io::stdin().is_terminal() {
         let mut line = String::new();
         if std::io::stdin().read_line(&mut line)? == 0 {
-            anyhow::bail!("未读到密码：在终端里用 docker exec 运行时须加 -it");
+            anyhow::bail!(tr!("未读到密码：在终端里用 docker exec 运行时须加 -it"));
         }
         return Ok(line.trim_end_matches(['\r', '\n']).to_owned());
     }
-    let password = rpassword::prompt_password("密码：")?;
-    if rpassword::prompt_password("再输一次：")? != password {
-        anyhow::bail!("两次输入的密码不一样");
+    let password = rpassword::prompt_password(tr!("密码："))?;
+    if rpassword::prompt_password(tr!("再输一次："))? != password {
+        anyhow::bail!(tr!("两次输入的密码不一样"));
     }
     Ok(password)
 }

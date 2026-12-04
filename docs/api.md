@@ -214,7 +214,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 ## 错误
 
-非 2xx 响应的格式是 `{code, message, details?}`，`message` 是给用户看的中文说明。
+非 2xx 响应的格式是 `{code, message, details?}`，`message` 是给用户看的说明，按[账号的语言](design/languages.md#用哪种)写：账号设了语言用它；跟随系统的用请求头 `Accept-Language` 里的第一种（没有它的译文用英文），请求没带的用最近一次连上的设备的语言。登录前只看请求头，没带时是中文。
 
 | 状态 | code | 情况 |
 |---|---|---|
@@ -239,7 +239,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 ## 同步协议
 
-`GET /sync` 升级为 WebSocket，消息都是 JSON。消息是小的增量，不压缩；完整数据走 `/snapshot`。客户端的用法见[网页端](web.md#同步)。
+`GET /sync` 升级为 WebSocket，消息都是 JSON。网页不能给 WebSocket 加请求头，界面的语言写在查询参数里：`/sync?language=en`。消息是小的增量，不压缩；完整数据走 `/snapshot`。客户端的用法见[网页端](web.md#同步)。
 
 | 方向 | 消息 | 说明 |
 |---|---|---|

@@ -8,10 +8,10 @@ macro_rules! id_type {
         pub struct $name(pub Uuid);
 
         impl TryFrom<Uuid> for $name {
-            type Error = &'static str;
+            type Error = String;
 
             fn try_from(id: Uuid) -> Result<Self, Self::Error> {
-                if id.get_version_num() == 7 && id.get_variant() == uuid::Variant::RFC4122 { Ok(Self(id)) } else { Err("ID 必须是 UUIDv7") }
+                if id.get_version_num() == 7 && id.get_variant() == uuid::Variant::RFC4122 { Ok(Self(id)) } else { Err($crate::tr!("ID 必须是 UUIDv7")) }
             }
         }
 

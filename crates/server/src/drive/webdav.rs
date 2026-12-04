@@ -4,6 +4,7 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
+use nexttodo_core::tr;
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use ureq::http::{Request, Response};
@@ -46,7 +47,7 @@ impl WebDav {
         for (name, value) in headers {
             req = req.header(*name, *value);
         }
-        let req = req.body(body).map_err(|e| Failed::Unsent(format!("请求无效：{e}")))?;
+        let req = req.body(body).map_err(|e| Failed::Unsent(tr!("请求无效：{{e}}", e = e)))?;
         self.agent.run(req).map_err(transport)
     }
 }
@@ -120,7 +121,7 @@ fn listed(xml: &[u8]) -> Result<Vec<String>, Failed> {
 }
 
 fn hrefs(xml: &[u8]) -> Result<Vec<String>, Failed> {
-    let unreadable = |e: quick_xml::Error| Failed::Unknown(format!("网盘的回复无法读取：{e}"));
+    let unreadable = |e: quick_xml::Error| Failed::Unknown(tr!("网盘的回复无法读取：{{e}}", e = e));
     let mut reader = Reader::from_reader(xml);
     let (mut buf, mut found, mut href) = (Vec::new(), Vec::new(), None::<String>);
     loop {

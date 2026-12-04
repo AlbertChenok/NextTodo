@@ -7,6 +7,7 @@ use std::time::Duration;
 use axum::extract::State;
 use axum::http::StatusCode;
 use nexttodo_core::model::{AiConfigId, AiConfigName};
+use nexttodo_core::tr;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, ValueRef};
 use rusqlite::{Connection, OptionalExtension, ToSql, params};
 use serde::{Deserialize, Serialize};
@@ -223,7 +224,9 @@ impl Kept {
     }
 }
 
-pub(super) const UNOPENED: &str = "服务器解不开保存的 API 密钥，请在设置里重新填写";
+pub(super) fn unopened() -> String {
+    tr!("服务器解不开保存的 API 密钥，请在设置里重新填写")
+}
 
 #[derive(Serialize, TS)]
 #[ts(export, rename = "AiProviders")]
@@ -312,10 +315,10 @@ impl SettingsInput {
     fn check(&self) -> Result<(), ApiError> {
         let ids: HashSet<_> = self.configs.iter().map(|c| c.id).collect();
         if self.configs.len() > MAX_CONFIGS {
-            return Err(ApiError::invalid(format!("模型配置最多 {MAX_CONFIGS} 套"), None));
+            return Err(ApiError::invalid(tr!("模型配置最多 {{MAX_CONFIGS}} 套", MAX_CONFIGS = MAX_CONFIGS), None));
         }
         if ids.len() < self.configs.len() || !ids.contains(&self.active) {
-            return Err(ApiError::invalid("模型配置的列表有误：每套的 id 不同，正在用的那套在其中", None));
+            return Err(ApiError::invalid(tr!("模型配置的列表有误：每套的 id 不同，正在用的那套在其中"), None));
         }
         Ok(())
     }
@@ -384,11 +387,11 @@ pub(super) fn checked(c: Config) -> Result<Config, ApiError> {
 /// The key kept for config `id`.
 fn kept_key(kept: &[Kept], secret: Option<&SecretKey>, owner: &str, id: Option<AiConfigId>) -> Result<String, ApiError> {
     let k = kept.iter().find(|k| Some(k.id) == id).ok_or_else(no_key)?;
-    k.key(secret, owner).ok_or_else(|| ApiError::conflict(UNOPENED))
+    k.key(secret, owner).ok_or_else(|| ApiError::conflict(unopened()))
 }
 
 fn no_key() -> ApiError {
-    ApiError::invalid("请填写 API 密钥", Some("api_key".into()))
+    ApiError::invalid(tr!("请填写 API 密钥"), Some("api_key".into()))
 }
 
 /// The key `given`, or the one kept on the server for config `id` when none is.
@@ -425,9 +428,9 @@ pub async fn put_settings(
     if st.ai.secret.is_none() {
         let (Some(_), Route::Drive(drive)) = (&st.local, st.drive.route().await) else {
             return Err(ApiError::conflict(if st.local.is_some() {
-                "没有借网盘同步，AI 整理的配置只能保存在本机"
+                tr!("没有借网盘同步，AI 整理的配置只能保存在本机")
             } else {
-                "服务器没有设置 NEXTTODO_SECRET_KEY，AI 整理的配置只能保存在本机"
+                tr!("服务器没有设置 NEXTTODO_SECRET_KEY，AI 整理的配置只能保存在本机")
             }));
         };
         // Checked, the keys that are kept taken, as they are put in place: this device may not have
@@ -443,7 +446,7 @@ pub async fn put_settings(
         let synced = Synced::All { configs, active, at: now };
         drive.ai_settings(auth.into(), Some(synced), Some(tokio::time::Instant::now() + drive::WAIT)).await?;
         let put = st.db.call(move |c| Ok(listed(kept_all(c, &owner)?, None, &owner))).await?;
-        return put.map(Json).ok_or_else(|| ApiError::conflict("配置刚在另一台设备上被清除"));
+        return put.map(Json).ok_or_else(|| ApiError::conflict(tr!("配置刚在另一台设备上被清除")));
     }
     let (ai, hub, owner) = (st.ai.clone(), st.hub.clone(), auth.user_id);
     st.db
@@ -516,7 +519,7 @@ pub async fn test(State(st): State<AppState>, auth: Auth, Json(mut input): Json<
     let api_key = key(&st, auth.user_id.clone(), Some(input.id), input.api_key.take()).await?;
     let config = checked(input.named(api_key).config)?;
     let (api, model, at) = (st.ai.api.clone(), config.model.clone(), st.clock.now());
-    let ((answer, took), seen) = tokio::task::spawn_blocking(move || {
+    let ((answer, took), seen) = crate::spawn_blocking(move || {
         let answer = timed(|| api.chat(&config, &organize::test_prompt(), true, TEST_TIMEOUT));
         let seen = answer.0.is_ok().then(|| timed(|| api.chat(&config, &organize::vision_prompt(), true, TEST_TIMEOUT)));
         (answer, seen)
@@ -527,11 +530,13 @@ pub async fn test(State(st): State<AppState>, auth: Auth, Json(mut input): Json<
     let vision = seen.as_ref().map(|(seen, _)| seen.as_ref().is_ok_and(|r| organize::sees_red(&r.text)));
     let result = match &answer {
         Ok(r) if serde_json::from_str::<serde_json::Value>(organize::unwrap(&r.text)).is_ok() => {
-            TestResult { ok: true, message: format!("连接成功，用时 {:.1} 秒", took.as_secs_f32()), vision }
+            TestResult {
+                ok: true, message: tr!("连接成功，用时 {{seconds}} 秒", seconds = format!("{:.1}", took.as_secs_f32())), vision
+            }
         }
-        Ok(_) => TestResult {
-            ok: false, message: "连接成功，但模型没有按要求只输出 JSON，整理时可能失败".into(), vision
-        },
+        Ok(_) => {
+            TestResult { ok: false, message: tr!("连接成功，但模型没有按要求只输出 JSON，整理时可能失败"), vision }
+        }
         Err(f) => TestResult { ok: false, message: f.message.clone(), vision },
     };
     let test = |at, model, answer: &Result<Reply, Failure>, took, error| {
@@ -580,7 +585,7 @@ pub async fn models(State(st): State<AppState>, auth: Auth, Json(input): Json<Mo
     let api_key = key(&st, auth.user_id, input.id, input.api_key).await?;
     Endpoint { base_url: &input.base_url, api_key: &api_key }.check().map_err(|m| ApiError::invalid(m, None))?;
     let api = st.ai.api.clone();
-    let listed = tokio::task::spawn_blocking(move || api.models(Endpoint { base_url: &input.base_url, api_key: &api_key }))
+    let listed = crate::spawn_blocking(move || api.models(Endpoint { base_url: &input.base_url, api_key: &api_key }))
         .await
         .expect("models task panicked");
     listed.map(|models| Json(Models { models })).map_err(|f| ApiError::upstream(f.message))

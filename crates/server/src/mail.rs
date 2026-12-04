@@ -13,8 +13,10 @@ use lettre::message::{Mailbox, header::ContentType};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::{Address, AsyncFileTransport, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 use nexttodo_core::board::{Board, Now};
+use nexttodo_core::i18n;
 use nexttodo_core::model::{Date, TaskId, Time};
 use nexttodo_core::reminders::{self, Zone};
+use nexttodo_core::tr;
 use rusqlite::{Connection, params};
 use serde::Deserialize;
 use ts_rs::TS;
@@ -77,7 +79,8 @@ impl Mail {
             std::fs::create_dir_all(&dir)?;
             (Transport::Dir(AsyncFileTransport::new(dir)), var("NEXTTODO_MAIL_FROM").unwrap_or_else(|| "nexttodo@localhost".into()))
         } else if let Some(host) = var("NEXTTODO_SMTP_HOST") {
-            let port = var("NEXTTODO_SMTP_PORT").map(|p| p.parse::<u16>()).transpose().context("NEXTTODO_SMTP_PORT 须为端口号")?;
+            let port =
+                var("NEXTTODO_SMTP_PORT").map(|p| p.parse::<u16>()).transpose().with_context(|| tr!("NEXTTODO_SMTP_PORT 须为端口号"))?;
             let smtp = match port {
                 None | Some(465) => AsyncSmtpTransport::<Tokio1Executor>::relay(&host)?,
                 Some(port) => AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&host)?.port(port),
@@ -86,15 +89,16 @@ impl Mail {
             let smtp = match (&username, var("NEXTTODO_SMTP_PASSWORD")) {
                 (Some(username), Some(password)) => smtp.credentials(Credentials::new(username.clone(), password)),
                 (None, None) => smtp,
-                _ => bail!("NEXTTODO_SMTP_USERNAME 和 NEXTTODO_SMTP_PASSWORD 须同时设置"),
+                _ => bail!(tr!("NEXTTODO_SMTP_USERNAME 和 NEXTTODO_SMTP_PASSWORD 须同时设置")),
             };
-            let from =
-                var("NEXTTODO_MAIL_FROM").or(username).context("缺少发件地址：请设置 NEXTTODO_MAIL_FROM 或 NEXTTODO_SMTP_USERNAME")?;
+            let from = var("NEXTTODO_MAIL_FROM")
+                .or(username)
+                .with_context(|| tr!("缺少发件地址：请设置 NEXTTODO_MAIL_FROM 或 NEXTTODO_SMTP_USERNAME"))?;
             (Transport::Smtp(smtp.timeout(Some(Duration::from_secs(20))).build()), from)
         } else {
             return Ok(None);
         };
-        let from = from.parse().with_context(|| format!("发件地址 {from} 格式错误"))?;
+        let from = from.parse().with_context(|| tr!("发件地址 {{from}} 格式错误", from = from))?;
         Ok(Some(Mail { from: Mailbox::new(Some("NextTodo".into()), from), transport, asked: Mutex::default(), unknown: Mutex::default() }))
     }
 
@@ -126,7 +130,7 @@ impl AppState {
 }
 
 fn mail(st: &AppState) -> Result<&Mail, ApiError> {
-    st.mail.as_deref().ok_or_else(|| ApiError::not_found("服务器未配置发信邮箱"))
+    st.mail.as_deref().ok_or_else(|| ApiError::not_found(tr!("服务器未配置发信邮箱")))
 }
 
 #[derive(Deserialize, TS)]
@@ -140,25 +144,25 @@ pub struct EmailAddress {
 pub async fn send_code(State(st): State<AppState>, auth: Auth, Json(req): Json<EmailAddress>) -> Result<StatusCode, ApiError> {
     auth.require_device()?;
     let mail = mail(&st)?;
-    let address: Address = req.address.trim().parse().map_err(|_| ApiError::invalid("邮箱地址格式错误", Some("address".into())))?;
+    let address: Address = req.address.trim().parse().map_err(|_| ApiError::invalid(tr!("邮箱地址格式错误"), Some("address".into())))?;
     let now = st.clock.now();
     {
         let mut asked = mail.asked.lock().expect("not poisoned");
         let sent = &mut asked.entry(auth.user_id.clone()).or_default().sent;
         sent.retain(|&at| at > now - DAY);
         if sent.last().is_some_and(|&at| at > now - MINUTE) {
-            return Err(ApiError::too_many("发送过于频繁，请 1 分钟后重试"));
+            return Err(ApiError::too_many(tr!("发送过于频繁，请 1 分钟后重试")));
         }
         if sent.len() >= CODES_A_DAY {
-            return Err(ApiError::too_many("今天发送验证码的次数已达上限，请明天重试"));
+            return Err(ApiError::too_many(tr!("今天发送验证码的次数已达上限，请明天重试")));
         }
         sent.push(now);
     }
     let digits = format!("{:06}", rand::random_range(0..1_000_000));
-    let body = format!("验证码：{digits}\n\n10 分钟内有效。如非本人在 NextTodo 中验证邮箱，请忽略此邮件。");
-    if let Err(why) = mail.send(address.clone(), "NextTodo 验证码", body).await {
+    let body = tr!("验证码：{{digits}}\n\n10 分钟内有效。如非本人在 NextTodo 中验证邮箱，请忽略此邮件。", digits = digits);
+    if let Err(why) = mail.send(address.clone(), &tr!("NextTodo 验证码"), body).await {
         tracing::warn!(user = auth.user_id, why, "verification code not sent");
-        return Err(ApiError::upstream("无法发送验证码，请检查邮箱地址，或联系管理员检查发信邮箱"));
+        return Err(ApiError::upstream(tr!("无法发送验证码，请检查邮箱地址，或联系管理员检查发信邮箱")));
     }
     let code = Code { address, digits, until: now + CODE_HOLDS, tries: 0 };
     mail.asked.lock().expect("not poisoned").entry(auth.user_id).or_default().code = Some(code);
@@ -179,18 +183,18 @@ pub async fn verify(State(st): State<AppState>, auth: Auth, Json(req): Json<Emai
     let now = st.clock.now();
     let address = {
         let mut asked = mail.asked.lock().expect("not poisoned");
-        let wrong = |message: &str| ApiError::invalid(message, Some("code".into()));
+        let wrong = |message: String| ApiError::invalid(message, Some("code".into()));
         let asked = asked.entry(auth.user_id.clone()).or_default();
         let Some(code) = asked.code.as_mut().filter(|c| c.until > now) else {
-            return Err(wrong("验证码已过期，请重新发送"));
+            return Err(wrong(tr!("验证码已过期，请重新发送")));
         };
         if code.digits != req.code.trim() {
             code.tries += 1;
             if code.tries < CODE_TRIES {
-                return Err(wrong("验证码错误"));
+                return Err(wrong(tr!("验证码错误")));
             }
             asked.code = None;
-            return Err(wrong("验证码错误次数过多，请重新发送"));
+            return Err(wrong(tr!("验证码错误次数过多，请重新发送")));
         }
         asked.code.take().expect("checked").address
     };
@@ -235,8 +239,7 @@ pub async fn send_due(st: &AppState) {
         let Ok(due) = st.db.call(move |c| due(c, &id, &zone, now)).await else { continue };
         let address: Address = address.parse().expect("an address verified");
         for r in due {
-            let body = format!("{}{}可在 NextTodo 的“设置 → 提醒”中关闭邮件提醒。", r.body, if r.body.is_empty() { "" } else { "\n\n" });
-            if let Err(why) = mail.send(address.clone(), &r.title, body).await {
+            if let Err(why) = mail.send(address.clone(), &r.title, r.body).await {
                 tracing::warn!(user, why, "email reminder not sent");
                 break;
             }
@@ -272,7 +275,7 @@ struct Due {
 }
 
 /// The reminders of `user` that have come by `now`, not too late, and not sent yet, as many as the day
-/// has room for.
+/// has room for; their bodies in the user's language.
 fn due(c: &Connection, user: &str, zone: &Local, now: i64) -> Result<Vec<Due>, ApiError> {
     let snap = store::snapshot(c, user)?;
     let board = Board::new(&snap, Now::utc(now), user);
@@ -282,11 +285,19 @@ fn due(c: &Connection, user: &str, zone: &Local, now: i64) -> Result<Vec<Due>, A
         .collect::<rusqlite::Result<_>>()?;
     let today: u32 =
         c.query_row("SELECT count(*) FROM email_sent WHERE user_id = ?1 AND sent_at > ?2", params![user, now - DAY], |r| r.get(0))?;
-    let due: Vec<Due> = reminders::reminders(&board, zone)
-        .into_iter()
-        .filter(|r| r.at > now - LATE && r.at <= now && !sent.contains(&(r.task.id, r.at)))
-        .map(|r| Due { task: r.task.id, at: r.at, title: r.task.title.as_str().to_owned(), body: r.body })
-        .collect();
+    let due: Vec<Due> = i18n::answering_blocking(store::language(c, user)?, || {
+        let off = tr!("可在 NextTodo 的“设置 → 提醒”中关闭邮件提醒。");
+        reminders::reminders(&board, zone)
+            .into_iter()
+            .filter(|r| r.at > now - LATE && r.at <= now && !sent.contains(&(r.task.id, r.at)))
+            .map(|r| Due {
+                task: r.task.id,
+                at: r.at,
+                title: r.task.title.as_str().to_owned(),
+                body: if r.body.is_empty() { off.clone() } else { format!("{}\n\n{off}", r.body) },
+            })
+            .collect()
+    });
     let room = REMINDERS_A_DAY.saturating_sub(today as usize);
     if due.len() > room {
         tracing::warn!(user, "over the email reminders a day");

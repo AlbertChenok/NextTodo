@@ -19,6 +19,7 @@ pub use self::entity::*;
 pub use self::prefs::*;
 pub use self::repeat::*;
 pub use crate::sort_key::SortKey;
+use crate::tr;
 use serde::{Deserialize, Deserializer, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
@@ -55,7 +56,7 @@ impl TryFrom<String> for FolderColor {
         }
         ColorPreset::ALL.iter().find(|p| p.as_str() == s).map(|&p| Self::Preset(p)).ok_or_else(|| {
             let names: Vec<_> = ColorPreset::ALL.iter().map(|p| p.as_str()).collect();
-            format!("颜色要是 {} 之一，或者 # 加六位十六进制数，如 #3478f6", names.join("、"))
+            tr!("颜色要是 {{names}} 之一，或者 # 加六位十六进制数，如 #3478f6", names = names.join(&tr!("、")))
         })
     }
 }
@@ -97,20 +98,20 @@ text_enum!(
     }
 );
 
-/// Trims and checks a single-line value.
-pub fn line(s: String, what: &str, max: usize) -> Result<String, String> {
+/// Trims and checks a single-line value, `what`, named only when it is wrong.
+pub fn line(s: String, what: impl Fn() -> String, max: usize) -> Result<String, String> {
     let s = s.trim().to_owned();
     if s.is_empty() {
-        return Err(format!("{what}不能为空"));
+        return Err(tr!("{{what}}不能为空", what = what()));
     }
     if s.contains(['\n', '\r']) {
-        return Err(format!("{what}不能换行"));
+        return Err(tr!("{{what}}不能换行", what = what()));
     }
     if s.chars().any(char::is_control) {
-        return Err(format!("{what}不能包含控制字符"));
+        return Err(tr!("{{what}}不能包含控制字符", what = what()));
     }
     if s.chars().count() > max {
-        return Err(format!("{what}不能超过 {max} 个字"));
+        return Err(tr!("{{what}}不能超过 {{max}} 个字", what = what(), max = max));
     }
     Ok(s)
 }
@@ -127,14 +128,14 @@ text_type!(
     /// Folder name. Without `/`, so that paths name folders.
     Name,
     |s| {
-        let s = line(s, "名称", MAX_NAME)?;
-        if s.contains('/') { Err("文件夹名称不能包含 /".into()) } else { Ok(s) }
+        let s = line(s, || tr!("名称"), MAX_NAME)?;
+        if s.contains('/') { Err(tr!("文件夹名称不能包含 /")) } else { Ok(s) }
     }
 );
 text_type!(
     /// Task title.
     Title,
-    |s| line(s, "标题", 200)
+    |s| line(s, || tr!("标题"), 200)
 );
 text_type!(
     /// A tag on tasks (docs/design/tags.md): without blanks and punctuation, so that `#早上` written in
@@ -143,11 +144,11 @@ text_type!(
     Tag,
     |s| {
         let s = s.trim();
-        let s = line(s.strip_prefix('#').unwrap_or(s).to_owned(), "标签", 20)?;
+        let s = line(s.strip_prefix('#').unwrap_or(s).to_owned(), || tr!("标签"), 20)?;
         if s.chars().any(crate::tags::ends_tag) {
-            Err("标签不能包含空格和标点".into())
+            Err(tr!("标签不能包含空格和标点"))
         } else if s.chars().all(|c| c.is_ascii_digit()) {
-            Err("标签不能全是数字".into())
+            Err(tr!("标签不能全是数字"))
         } else {
             Ok(s)
         }
@@ -161,9 +162,9 @@ text_type!(
     /// Task description in Markdown; may be empty.
     Description,
     |s| if s.chars().count() > 20_000 {
-        Err("描述不能超过 20000 个字".into())
+        Err(tr!("描述不能超过 20000 个字"))
     } else if s.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t')) {
-        Err("描述不能包含控制字符".into())
+        Err(tr!("描述不能包含控制字符"))
     } else {
         Ok(s)
     }
@@ -173,9 +174,9 @@ text_type!(
     /// (docs/ai.md#附件). For a tidying, what to look for, which it needs.
     JobText,
     |s| if s.chars().count() > 10_000 {
-        Err("内容不能超过 10000 个字".into())
+        Err(tr!("内容不能超过 10000 个字"))
     } else if s.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t')) {
-        Err("内容不能包含控制字符".into())
+        Err(tr!("内容不能包含控制字符"))
     } else {
         Ok(s)
     }
@@ -187,9 +188,9 @@ text_type!(
     |s| {
         let s = s.trim().to_owned();
         if s.chars().count() > 2000 {
-            Err("说明不能超过 2000 个字".into())
+            Err(tr!("说明不能超过 2000 个字"))
         } else if s.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t')) {
-            Err("说明不能包含控制字符".into())
+            Err(tr!("说明不能包含控制字符"))
         } else {
             Ok(s)
         }
@@ -199,7 +200,7 @@ text_type!(
     /// The user's local time as written by their device, such as `2026-11-04 16:30 星期三`: what
     /// "tomorrow" means in a text submitted for AI to organize.
     LocalTime,
-    |s| line(s, "本地时间", 40)
+    |s| line(s, || tr!("本地时间"), 40)
 );
 text_type!(
     /// A calendar date `YYYY-MM-DD` in the user's local time.
@@ -212,7 +213,7 @@ text_type!(
             (true, Some(y), Some(m), Some(d)) => (1..=12).contains(&m) && (1..=days_in_month(y, m)).contains(&d),
             _ => false,
         };
-        if valid { Ok(s) } else { Err(format!("日期“{s}”格式错误，应为 YYYY-MM-DD")) }
+        if valid { Ok(s) } else { Err(tr!("日期“{{s}}”格式错误，应为 YYYY-MM-DD", s = s)) }
     }
 );
 text_type!(
@@ -223,7 +224,7 @@ text_type!(
             |r: std::ops::Range<usize>| s.get(r).filter(|p| p.bytes().all(|c| c.is_ascii_digit())).and_then(|p| p.parse::<u32>().ok());
         match (s.len() == 5 && s.get(2..3) == Some(":"), digits(0..2), digits(3..5)) {
             (true, Some(h), Some(m)) if h < 24 && m < 60 => Ok(s),
-            _ => Err(format!("时间“{s}”格式错误，应为 HH:MM")),
+            _ => Err(tr!("时间“{{s}}”格式错误，应为 HH:MM", s = s)),
         }
     }
 );

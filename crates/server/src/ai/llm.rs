@@ -5,6 +5,7 @@ use std::io::{BufRead, BufReader, ErrorKind};
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
+use nexttodo_core::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
@@ -161,13 +162,13 @@ impl Config {
 
     /// As `check`, but for the key: one kept as it is, checked when it was given.
     pub fn check_but_key(&self) -> Result<&'static Provider, String> {
-        let p = PROVIDERS.iter().find(|p| p.id == self.provider).ok_or("未知的服务商")?;
+        let p = PROVIDERS.iter().find(|p| p.id == self.provider).ok_or_else(|| tr!("未知的服务商"))?;
         check_url(&self.base_url)?;
         if !word(&self.model, 100) {
-            return Err("模型名称不能为空，不含空格，最多 100 个字符".into());
+            return Err(tr!("模型名称不能为空，不含空格，最多 100 个字符"));
         }
         if p.format.is_some_and(|f| f != self.format) {
-            return Err("预设的服务商不能改接口格式".into());
+            return Err(tr!("预设的服务商不能改接口格式"));
         }
         Ok(p)
     }
@@ -197,14 +198,14 @@ impl Endpoint<'_> {
 
 fn check_url(base_url: &str) -> Result<(), String> {
     if !(base_url.starts_with("https://") || base_url.starts_with("http://")) || !word(base_url, 300) {
-        return Err("接口地址要以 http:// 或 https:// 开头，不含空格".into());
+        return Err(tr!("接口地址要以 http:// 或 https:// 开头，不含空格"));
     }
     Ok(())
 }
 
 fn check_key(api_key: &str) -> Result<(), String> {
     if !word(api_key, 500) {
-        return Err("API 密钥不能为空，不含空格".into());
+        return Err(tr!("API 密钥不能为空，不含空格"));
     }
     Ok(())
 }
@@ -415,8 +416,13 @@ fn public(ip: IpAddr) -> bool {
     }
 }
 
-const NOT_PUBLIC: &str = "接口地址不是公网地址，服务器不会访问；内网里的模型要服务器管理员放行";
-const NOT_HTTPS: &str = "服务器只访问 https:// 的接口地址；内网里的模型要服务器管理员放行";
+fn not_public() -> String {
+    tr!("接口地址不是公网地址，服务器不会访问；内网里的模型要服务器管理员放行")
+}
+
+fn not_https() -> String {
+    tr!("服务器只访问 https:// 的接口地址；内网里的模型要服务器管理员放行")
+}
 
 /// Resolves names as usual and, told to, keeps only public addresses, whatever a name resolves to.
 /// The connection goes to the addresses kept, so a name resolving differently later changes nothing.
@@ -433,7 +439,7 @@ impl Resolver for Addresses {
             kept.push(*addr);
         }
         if kept.is_empty() {
-            return Err(ureq::Error::Io(std::io::Error::new(ErrorKind::PermissionDenied, NOT_PUBLIC)));
+            return Err(ureq::Error::Io(std::io::Error::new(ErrorKind::PermissionDenied, not_public())));
         }
         Ok(kept)
     }
@@ -455,15 +461,15 @@ fn agent(timeout: Duration, public_only: bool) -> ureq::Agent {
 /// they help: to the user they mean little.
 fn transport(e: ureq::Error) -> Failure {
     Failure::new(match e {
-        ureq::Error::Timeout(_) => "接口超时，请稍后重试",
-        ureq::Error::BodyExceedsLimit(_) => "接口的回复过长",
-        ureq::Error::Io(e) if e.kind() == ErrorKind::PermissionDenied => NOT_PUBLIC,
-        ureq::Error::RequireHttpsOnly(_) => NOT_HTTPS,
-        ureq::Error::HostNotFound => "无法解析接口地址的域名，请检查接口地址",
-        ureq::Error::Tls(_) | ureq::Error::Rustls(_) => "接口的 HTTPS 证书无效，请检查接口地址",
+        ureq::Error::Timeout(_) => tr!("接口超时，请稍后重试"),
+        ureq::Error::BodyExceedsLimit(_) => tr!("接口的回复过长"),
+        ureq::Error::Io(e) if e.kind() == ErrorKind::PermissionDenied => not_public(),
+        ureq::Error::RequireHttpsOnly(_) => not_https(),
+        ureq::Error::HostNotFound => tr!("无法解析接口地址的域名，请检查接口地址"),
+        ureq::Error::Tls(_) | ureq::Error::Rustls(_) => tr!("接口的 HTTPS 证书无效，请检查接口地址"),
         e => {
-            tracing::warn!("无法连接模型接口：{e}");
-            "无法连接接口，请检查接口地址和网络"
+            tracing::warn!("can't reach the model's API: {e}");
+            tr!("无法连接接口，请检查接口地址和网络")
         }
     })
 }
@@ -479,16 +485,16 @@ fn api_message(v: &Value) -> &str {
 
 /// What an error status of an API most likely means, for the user: its own message follows, which
 /// says more, but often in English, and in its terms.
-fn meaning(status: u16) -> Option<&'static str> {
+fn meaning(status: u16) -> Option<String> {
     Some(match status {
         // Not followed: the address is another than the provider's own.
-        300..=399 => "接口地址有误，请按服务商的文档填写",
-        401 => "API 密钥无效",
-        402 => "账户余额不足",
-        403 => "API 密钥没有权限",
-        404 => "接口地址或模型名称有误",
-        429 => "请求过于频繁或额度已用完，请稍后重试",
-        500..=599 => "服务商暂时不可用，请稍后重试",
+        300..=399 => tr!("接口地址有误，请按服务商的文档填写"),
+        401 => tr!("API 密钥无效"),
+        402 => tr!("账户余额不足"),
+        403 => tr!("API 密钥没有权限"),
+        404 => tr!("接口地址或模型名称有误"),
+        429 => tr!("请求过于频繁或额度已用完，请稍后重试"),
+        500..=599 => tr!("服务商暂时不可用，请稍后重试"),
         _ => return None,
     })
 }
@@ -497,10 +503,13 @@ fn meaning(status: u16) -> Option<&'static str> {
 fn refused(status: u16, body: &str) -> Failure {
     let v: Value = serde_json::from_str(body).unwrap_or_default();
     let said = match api_message(&v) {
-        "" => format!("接口返回 {status}"),
-        message => format!("接口返回 {status}：{message}"),
+        "" => tr!("接口返回 {{status}}", status = status),
+        message => tr!("接口返回 {{status}}：{{message}}", status = status, message = message),
     };
-    Failure { status: Some(status), ..Failure::new(meaning(status).map_or_else(|| said.clone(), |m| format!("{m}（{said}）"))) }
+    Failure {
+        status: Some(status),
+        ..Failure::new(meaning(status).map_or_else(|| said.clone(), |m| tr!("{{meaning}}（{{said}}）", meaning = m, said = said)))
+    }
 }
 
 impl Http {
@@ -535,7 +544,7 @@ impl Http {
         let reader = body.into_with_config().limit(MAX_STREAM).reader();
         let reply = if streamed { read_stream(BufReader::new(reader), c.format, began)? } else { read_whole(reader)? };
         if reply.text.len() > MAX_ANSWER {
-            return Err(Failure { spent: reply.spent, ..Failure::new("模型的回复过长") });
+            return Err(Failure { spent: reply.spent, ..Failure::new(tr!("模型的回复过长")) });
         }
         Ok(reply)
     }
@@ -547,7 +556,7 @@ impl Http {
             .call()
             .map_err(transport)?;
         let text = Self::accepted(res)?.with_config().limit(MAX_ERROR * 16).read_to_string().map_err(transport)?;
-        let v: Value = serde_json::from_str(&text).map_err(|_| Failure::new("接口返回的模型列表无法识别"))?;
+        let v: Value = serde_json::from_str(&text).map_err(|_| Failure::new(tr!("接口返回的模型列表无法识别")))?;
         let mut ids: Vec<String> = v["data"].as_array().into_iter().flatten().filter_map(|m| m["id"].as_str().map(str::to_owned)).collect();
         ids.sort();
         Ok(ids)
@@ -565,15 +574,15 @@ impl Api for Http {
 }
 
 fn unreadable() -> Failure {
-    Failure::new("接口返回的内容无法识别")
+    Failure::new(tr!("接口返回的内容无法识别"))
 }
 
 /// A Responses answer that stopped before it was done, and why.
 fn incomplete(response: &Value) -> Failure {
     Failure::new(match response["incomplete_details"]["reason"].as_str() {
-        Some("content_filter") => "回复被服务商的内容审核拦下",
-        Some("max_output_tokens") => "模型的回复过长",
-        _ => "模型没有写完回复",
+        Some("content_filter") => tr!("回复被服务商的内容审核拦下"),
+        Some("max_output_tokens") => tr!("模型的回复过长"),
+        _ => tr!("模型没有写完回复"),
     })
 }
 
@@ -592,7 +601,7 @@ fn read_stream(reader: impl BufRead, format: Format, began: Instant) -> Result<R
 fn read_events(reader: impl BufRead, format: Format, began: Instant, spent: &mut Spent) -> Result<String, Failure> {
     let mut answer = String::new();
     for line in reader.lines() {
-        let line = line.map_err(|e| Failure::new(format!("读取接口回复时出错：{e}")))?;
+        let line = line.map_err(|e| Failure::new(tr!("读取接口回复时出错：{{error}}", error = e)))?;
         let Some(data) = line.strip_prefix("data:").map(str::trim) else { continue };
         if data == "[DONE]" {
             break;
@@ -601,12 +610,12 @@ fn read_events(reader: impl BufRead, format: Format, began: Instant, spent: &mut
         // The Chat format's, or the Responses format's, at its end however it ends.
         spent.usage = Usage::of(&v["usage"]).or_else(|| Usage::of(&v["response"]["usage"])).or(spent.usage);
         if !v["error"].is_null() {
-            return Err(Failure::new(format!("接口报错：{}", api_message(&v))));
+            return Err(Failure::new(tr!("接口报错：{{message}}", message = api_message(&v))));
         }
         // The Responses format's ends and the text as it comes, else the Chat format's.
         match v["type"].as_str() {
-            Some("error") => return Err(Failure::new(format!("接口报错：{}", api_message(&v)))),
-            Some("response.failed") => return Err(Failure::new(format!("接口报错：{}", api_message(&v["response"])))),
+            Some("error") => return Err(Failure::new(tr!("接口报错：{{message}}", message = api_message(&v)))),
+            Some("response.failed") => return Err(Failure::new(tr!("接口报错：{{message}}", message = api_message(&v["response"])))),
             Some("response.incomplete") => return Err(incomplete(&v["response"])),
             Some("response.completed") => return Ok(answer),
             _ => {}
@@ -623,20 +632,20 @@ fn read_events(reader: impl BufRead, format: Format, began: Instant, spent: &mut
         if let Some(piece) = piece {
             answer.push_str(piece);
             if answer.len() > MAX_ANSWER {
-                return Err(Failure::new("模型的回复过长"));
+                return Err(Failure::new(tr!("模型的回复过长")));
             }
         }
     }
     match format {
         Format::Chat => Ok(answer),
-        Format::Responses => Err(Failure::new("接口的回复不完整")),
+        Format::Responses => Err(Failure::new(tr!("接口的回复不完整"))),
     }
 }
 
 /// The answer of an API that does not stream.
 fn read_whole(mut reader: impl std::io::Read) -> Result<Reply, Failure> {
     let mut text = String::new();
-    reader.read_to_string(&mut text).map_err(|e| Failure::new(format!("读取接口回复时出错：{e}")))?;
+    reader.read_to_string(&mut text).map_err(|e| Failure::new(tr!("读取接口回复时出错：{{error}}", error = e)))?;
     let v: Value = serde_json::from_str(&text).map_err(|_| unreadable())?;
     let spent = Spent { usage: Usage::of(&v["usage"]), first: None };
     match whole_text(&v) {
@@ -650,7 +659,7 @@ fn whole_text(v: &Value) -> Result<String, Failure> {
     if let Some(output) = v["output"].as_array() {
         // The Responses format: the text of its messages, once it is done.
         match v["status"].as_str() {
-            Some("failed") => return Err(Failure::new(format!("接口报错：{}", api_message(v)))),
+            Some("failed") => return Err(Failure::new(tr!("接口报错：{{message}}", message = api_message(v)))),
             Some("incomplete") => return Err(incomplete(v)),
             _ => {}
         }
@@ -820,7 +829,7 @@ mod tests {
         }
         for url in ["https://127.0.0.1:9/v1", "https://localhost:9/v1", "https://[::1]:9/v1"] {
             let e = Endpoint { base_url: url, api_key: "k" };
-            assert_eq!(Http { public_only: true }.models(e).unwrap_err().message, NOT_PUBLIC, "{url}");
+            assert_eq!(Http { public_only: true }.models(e).unwrap_err().message, not_public(), "{url}");
             // In local mode it is called: nothing listens there.
             assert!(Http { public_only: false }.models(e).unwrap_err().message.starts_with("无法连接接口"), "{url}");
         }
@@ -832,7 +841,7 @@ mod tests {
         let model = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/v1", model.local_addr().unwrap());
         let e = Endpoint { base_url: &url, api_key: "k" };
-        assert_eq!(Http { public_only: true }.models(e).unwrap_err().message, NOT_HTTPS);
+        assert_eq!(Http { public_only: true }.models(e).unwrap_err().message, not_https());
         std::thread::spawn(move || {
             let (mut s, _) = model.accept().unwrap();
             let _ = s.read(&mut [0; 4096]);

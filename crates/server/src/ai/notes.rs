@@ -6,6 +6,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use nexttodo_core::board::Board;
 use nexttodo_core::model::{FolderId, NoteText};
+use nexttodo_core::tr;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -75,7 +76,7 @@ pub(crate) fn set_note(c: &Connection, user: &str, folder: Option<FolderId>, tex
     if let Some(f) = folder
         && !store::snapshot(c, user)?.folders.iter().any(|seen| seen.id == f)
     {
-        return Err(ApiError::not_found("文件夹不存在"));
+        return Err(ApiError::not_found(tr!("文件夹不存在")));
     }
     Ok(store::set_ai_note(c, user, folder, text, now)?)
 }

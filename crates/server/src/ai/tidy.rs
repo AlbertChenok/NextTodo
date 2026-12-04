@@ -11,6 +11,7 @@ use nexttodo_core::model::{
     MAX_TAGS, NewTask, Period, Reorder, Repeat, RepeatFrom, Restyle, Suggestion, Tag, Task, TaskDeletion, TaskEdit, TaskId, Title, Was,
 };
 use nexttodo_core::ops::MAX_OPS;
+use nexttodo_core::tr;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -478,10 +479,10 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
         super::check_completion_mark(&s.done).map_err(|e| e.describe())?;
         if let Some(numbers) = s.order {
             if s.number.is_some() || s.name.is_some() {
-                return Err("调整顺序的建议不能同时写 number 或 ref".into());
+                return Err(tr!("调整顺序的建议不能同时写 number 或 ref"));
             }
             if order.replace((numbers, s.reason)).is_some() {
-                return Err("结果里调整顺序的建议不止一条".into());
+                return Err(tr!("结果里调整顺序的建议不止一条"));
             }
             continue;
         }
@@ -490,7 +491,7 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
             continue;
         }
         if matches!(&s.done, Some(CompletionMark::Date(date)) if date > &shown.now.today) {
-            return Err("完成日期不能晚于今天".into());
+            return Err(tr!("完成日期不能晚于今天"));
         }
         out.push(match s.number {
             None => Suggestion::Create(r.create(s, id.expect("new tasks have ids"))?),
@@ -505,21 +506,21 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Vec<Suggestion>, String> {
     }
     // Taking all of it is one change, which deletes the job too.
     if op_count(&out) + 1 > MAX_OPS {
-        return Err("建议的修改太多，一次应用不了，请缩小范围后重试".into());
+        return Err(tr!("建议的修改太多，一次应用不了，请缩小范围后重试"));
     }
     Ok(out)
 }
 
 /// The suggestions in the model's `answer`.
 fn suggested(answer: &str) -> Result<Vec<Suggested>, String> {
-    let mut v: Value = serde_json::from_str(unwrap(answer)).map_err(|_| "模型返回的不是合法的 JSON".to_owned())?;
+    let mut v: Value = serde_json::from_str(unwrap(answer)).map_err(|_| tr!("模型返回的不是合法的 JSON"))?;
     // An empty field is one the model has nothing for, as in organizing.
     for s in v["suggestions"].as_array_mut().into_iter().flatten() {
         if let Some(fields) = s.as_object_mut() {
             fields.retain(|k, f| k == "reason" || !(f.is_null() || f.as_str().is_some_and(|s| s.trim().is_empty())));
         }
     }
-    let Answer { suggestions } = from_value(v).map_err(|e| format!("模型返回的结果不符合格式：{}", e.describe()))?;
+    let Answer { suggestions } = from_value(v).map_err(|e| tr!("模型返回的结果不符合格式：{{problem}}", problem = e.describe()))?;
     Ok(suggestions)
 }
 
@@ -530,7 +531,7 @@ fn merged(all: Vec<Suggested>, board: &Board) -> Result<Vec<Suggested>, String> 
     for mut s in all {
         // Before it is merged into another, which would hide what does not go with a folder's look.
         if s.styles() && (s.order.is_some() || s.number.is_some() || s.name.is_some() || s.of_task()) {
-            return Err("修改文件夹颜色和图标的建议只能写 folder、color、icon、clear 和 reason".into());
+            return Err(tr!("修改文件夹颜色和图标的建议只能写 folder、color、icon、clear 和 reason"));
         }
         // A setting one suggestion both sets and clears is cleared.
         s.unset(&s.clear.clone());
@@ -557,10 +558,10 @@ fn refs(suggestions: &[Suggested], ids: &[Option<TaskId>]) -> Result<HashMap<Str
     for (s, id) in suggestions.iter().zip(ids) {
         let (Some(id), Some(name)) = (id, &s.name) else { continue };
         if task_ref(name).is_some() {
-            return Err(format!("新事项的 ref“{name}”会被当成事项编号"));
+            return Err(tr!("新事项的 ref“{{name}}”会被当成事项编号", name = name));
         }
         if refs.insert(name.clone(), *id).is_some() {
-            return Err(format!("结果里有多个新事项的 ref 都是“{name}”"));
+            return Err(tr!("结果里有多个新事项的 ref 都是“{{name}}”", name = name));
         }
     }
     Ok(refs)
@@ -625,7 +626,7 @@ struct Reading<'a> {
 impl Reading<'_> {
     /// Shown task number `n`, and how it was shown.
     fn task(&self, n: i64) -> Result<(&Task, Seen), String> {
-        let seen = *self.shown.tasks.get(&n).ok_or_else(|| format!("结果引用了不在这个文件夹里的事项 #{n}"))?;
+        let seen = *self.shown.tasks.get(&n).ok_or_else(|| tr!("结果引用了不在这个文件夹里的事项 #{{number}}", number = n))?;
         Ok((self.board.task_by_number(self.owner, n).expect("shown tasks are in the snapshot"), seen))
     }
 
@@ -634,35 +635,35 @@ impl Reading<'_> {
             PlanRef::Number(n) => Ok(self.task(*n)?.0.id),
             PlanRef::Name(s) => match task_ref(s) {
                 Some((None, n)) => Ok(self.task(n)?.0.id),
-                Some((Some(_), _)) => Err(format!("“{s}”不是这个文件夹里的事项")),
-                None => self.refs.get(s).copied().ok_or_else(|| format!("结果里没有 ref 为“{s}”的新事项")),
+                Some((Some(_), _)) => Err(tr!("“{{s}}”不是这个文件夹里的事项", s = s)),
+                None => self.refs.get(s).copied().ok_or_else(|| tr!("结果里没有 ref 为“{{name}}”的新事项", name = s)),
             },
         }
     }
 
     /// The task new suggestion `s` makes, as `id`.
     fn create(&self, s: Suggested, id: TaskId) -> Result<NewTask, String> {
-        let title = s.title.ok_or("新事项缺少标题")?;
+        let title = s.title.ok_or_else(|| tr!("新事项缺少标题"))?;
         if s.delete || s.folder.is_some() || !s.clear.is_empty() || !s.unlink.is_empty() || !s.drop_tags.is_empty() {
-            return Err(format!(
-                "新事项“{}”只能写 title、description、start、due、remind、repeat、repeat_from、repeat_until、tags、requires、required_by 和 done",
-                title.as_str()
+            return Err(tr!(
+                "新事项“{{title}}”只能写 title、description、start、due、remind、repeat、repeat_from、repeat_until、tags、requires、required_by 和 done",
+                title = title.as_str()
             ));
         }
         let remind = s.remind.or_else(|| self.shown.default_reminders(s.due.as_ref())).unwrap_or_default();
         let repeat = RepeatGiven { rule: s.repeat, from: s.repeat_from, until: s.repeat_until, region: self.shown.snap.prefs.region() };
-        let failed = |e: ApiError| format!("新事项“{}”：{}", title.as_str(), e.describe());
+        let failed = |e: ApiError| tr!("新事项“{{title}}”：{{problem}}", title = title.as_str(), problem = e.describe());
         let start = s.start.map(|s| when(s, &self.shown.now, None, "start")).transpose().map_err(failed)?;
         let starts = start.as_ref().map(|(date, time)| (date, time.as_ref()));
         let (start_reminders, remind_at) = others(remind.start, remind.at, starts, &self.shown.now).map_err(failed)?;
         let (due, _) = new_due(s.due, None, remind.due, repeat, starts.map(|(date, _)| date), &self.shown.now).map_err(failed)?;
         let done = s.done.filter(|d| *d != CompletionMark::State(false));
         if done.is_some() && due.as_ref().is_some_and(|d| d.repeat.is_some()) {
-            return Err(format!("新事项“{}”不能同时标为完成和设置重复", title.as_str()));
+            return Err(tr!("新事项“{{title}}”不能同时标为完成和设置重复", title = title.as_str()));
         }
         let tags = distinct_tags(s.tags);
         if tags.len() > MAX_TAGS {
-            return Err(format!("新事项“{}”的标签最多 {MAX_TAGS} 个", title.as_str()));
+            return Err(tr!("新事项“{{title}}”的标签最多 {{max}} 个", title = title.as_str(), max = MAX_TAGS));
         }
         let after = distinct(s.after.iter().map(|r| self.resolve(r)))?;
         let before = distinct(s.before.iter().map(|r| self.resolve(r)))?;
@@ -686,10 +687,10 @@ impl Reading<'_> {
     /// What suggestion `s` for task number `n` does: deletes it, or changes it.
     fn change(&self, s: Suggested, n: i64) -> Result<Suggestion, String> {
         if s.name.is_some() {
-            return Err(format!("修改事项 #{n} 的建议不能写 ref"));
+            return Err(tr!("修改事项 #{{n}} 的建议不能写 ref", n = n));
         }
         if !s.before.is_empty() {
-            return Err(format!("修改事项 #{n} 的建议不能写 required_by，后续要写在后续事项自己的 requires 里"));
+            return Err(tr!("修改事项 #{{n}} 的建议不能写 required_by，后续要写在后续事项自己的 requires 里", n = n));
         }
         let (t, state) = self.task(n)?;
         let was = Was {
@@ -717,7 +718,7 @@ impl Reading<'_> {
             .filter(|_| described)
             .map(|d| with_references(&t.description, d))
             .transpose()
-            .map_err(|e| format!("事项 #{n}：{e}"))?;
+            .map_err(|e| tr!("事项 #{{number}}：{{problem}}", number = n, problem = e))?;
         let current = t.due.as_ref().and_then(|d| d.repeat.as_ref());
         // A last day cleared where there is none changes nothing.
         let clears = s.clear.iter().any(|&c| c != Setting::RepeatUntil || current.is_some_and(|r| r.until.is_some()));
@@ -783,7 +784,8 @@ impl Reading<'_> {
                 untag: Vec::new(),
                 done_at: None,
             };
-            let edit = edit_fields(self.board, t, args).map_err(|e| format!("事项 #{n}：{}", e.describe()))?;
+            let edit =
+                edit_fields(self.board, t, args).map_err(|e| tr!("事项 #{{number}}：{{problem}}", number = n, problem = e.describe()))?;
             if given { edit } else { Edit { start_reminders: None, remind_at: None, ..edit } }
         } else {
             Edit {
@@ -805,7 +807,7 @@ impl Reading<'_> {
             None => None,
             Some((_, Some(f))) if f == t.folder_id => None,
             Some((_, Some(f))) if self.board.in_subtree(f, self.shown.folder) => Some(f),
-            Some((p, _)) => return Err(format!("建议把 #{n} 移到 {p}，但它不是这个文件夹，也不在这个文件夹里")),
+            Some((p, _)) => return Err(tr!("建议把 #{{n}} 移到 {{p}}，但它不是这个文件夹，也不在这个文件夹里", n = n, p = p)),
         };
         let after: Vec<TaskId> =
             distinct(s.after.iter().map(|r| self.resolve(r)))?.into_iter().filter(|&b| !self.edges.contains(&(b, t.id))).collect();
@@ -817,7 +819,7 @@ impl Reading<'_> {
         let tag: Vec<Tag> = distinct_tags(s.tags).into_iter().filter(|g| !t.tags.contains(g)).collect();
         let untag: Vec<Tag> = distinct_tags(s.drop_tags).into_iter().filter(|g| t.tags.contains(g)).collect();
         if t.tags.len() + tag.len() - untag.len() > MAX_TAGS {
-            return Err(format!("事项 #{n} 的标签最多 {MAX_TAGS} 个"));
+            return Err(tr!("事项 #{{n}} 的标签最多 {{MAX_TAGS}} 个", n = n, MAX_TAGS = MAX_TAGS));
         }
         // The start it has already is no change.
         let start =
@@ -843,7 +845,7 @@ impl Reading<'_> {
             was,
         };
         if state == Seen::Done && edit.done != Some(CompletionMark::State(false)) && changes(&edit) {
-            return Err(format!("事项 #{n} 已完成，要先重新打开才能修改"));
+            return Err(tr!("事项 #{{n}} 已完成，要先重新打开才能修改", n = n));
         }
         Ok(Suggestion::Edit(Box::new(edit)))
     }
@@ -877,7 +879,7 @@ impl Reading<'_> {
                 continue;
             }
             if find_path(&edges, a, b).is_some() {
-                return Err(format!("建议把 {} 设为 {} 的前置，但这样依赖会成环", name(b), name(a)));
+                return Err(tr!("建议把 {{before}} 设为 {{after}} 的前置，但这样依赖会成环", before = name(b), after = name(a)));
             }
             edges.push((b, a));
         }
@@ -890,13 +892,17 @@ impl Reading<'_> {
         for n in numbers {
             let (t, state) = self.task(n)?;
             if state == Seen::Done {
-                return Err(format!("调整顺序只能排未完成的事项，#{n} 已完成"));
+                return Err(tr!("调整顺序只能排未完成的事项，#{{n}} 已完成", n = n));
             }
             if t.folder_id != self.shown.folder {
-                return Err(format!("调整顺序只能排这个文件夹自己的事项，#{n} 在 {}", self.board.path(t.folder_id)));
+                return Err(tr!(
+                    "调整顺序只能排这个文件夹自己的事项，#{{number}} 在 {{folder}}",
+                    number = n,
+                    folder = self.board.path(t.folder_id)
+                ));
             }
             if ids.contains(&t.id) {
-                return Err(format!("调整顺序里事项 #{n} 出现了不止一次"));
+                return Err(tr!("调整顺序里事项 #{{n}} 出现了不止一次", n = n));
             }
             if !deleted.contains(&t.id) {
                 ids.push(t.id);
@@ -911,11 +917,11 @@ impl Reading<'_> {
 /// already. None for the root, which has none, and one not [`stylable`]: not in `looks`, but models
 /// restyle them when asked to, and the rest still holds.
 fn restyle(board: &Board, shown: &Shown, s: Suggested) -> Result<Option<Restyle>, String> {
-    let path = s.folder.as_deref().ok_or("修改颜色和图标的建议缺少 folder")?;
+    let path = s.folder.as_deref().ok_or_else(|| tr!("修改颜色和图标的建议缺少 folder"))?;
     let f = match board.find_folder(path) {
         Some(None) => return Ok(None),
         Some(Some(id)) if board.in_subtree(Some(id), shown.folder) => board.folder(id).expect("found by path"),
-        _ => return Err(format!("建议修改 {path} 的颜色和图标，但它不是这个文件夹或其中的子文件夹")),
+        _ => return Err(tr!("建议修改 {{path}} 的颜色和图标，但它不是这个文件夹或其中的子文件夹", path = path)),
     };
     if !stylable(board, shown.folder, f) {
         return Ok(None);

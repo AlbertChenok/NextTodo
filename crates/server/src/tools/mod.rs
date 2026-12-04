@@ -18,6 +18,7 @@ use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use nexttodo_core::board::{Board, Now};
 use nexttodo_core::model::{Date, FolderId, MutationId, Person, Task, Time};
+use nexttodo_core::tr;
 use rmcp::handler::server::common::schema_for_type;
 use rmcp::model::JsonObject;
 use rusqlite::Connection;
@@ -104,7 +105,7 @@ macro_rules! tools {
                     let args: $args = from_value(args)?;
                     Ok(tools!(@call $kind, $run, args))
                 })*
-                _ => Err(ApiError::not_found(format!("不存在名为 {name} 的工具"))),
+                _ => Err(ApiError::not_found(tr!("不存在名为 {{name}} 的工具", name = name))),
             }
         }
     };
@@ -189,7 +190,7 @@ fn take_local(args: &mut Value) -> Result<Option<Now>, ApiError> {
     match given {
         Local { today: Some(today), time } => Ok(Some(Now { today, time })),
         Local { today: None, time: None } => Ok(None),
-        Local { today: None, time: Some(_) } => Err(ApiError::invalid("给了 time 也要给 today", Some("today".into()))),
+        Local { today: None, time: Some(_) } => Err(ApiError::invalid(tr!("给了 time 也要给 today"), Some("today".into()))),
     }
 }
 
@@ -204,7 +205,7 @@ fn change_id(request_id: Option<Value>, header: Option<MutationId>) -> Result<Op
     let RequestId { request_id } = from_value(json!({ "request_id": request_id }))?;
     match (header, request_id) {
         (Some(header), Some(id)) if header != id => {
-            Err(ApiError::invalid("Idempotency-Key 和 request_id 不一致", Some("request_id".into())))
+            Err(ApiError::invalid(tr!("Idempotency-Key 和 request_id 不一致"), Some("request_id".into())))
         }
         (header, id) => Ok(header.or(id)),
     }
@@ -212,7 +213,7 @@ fn change_id(request_id: Option<Value>, header: Option<MutationId>) -> Result<Op
 
 /// The folder at a path; `None` is the root.
 fn find_folder(b: &Board, path: &str) -> Result<Option<FolderId>, ApiError> {
-    b.find_folder(path).ok_or_else(|| ApiError::not_found(format!("未找到文件夹 /{}", path.trim().trim_matches('/'))))
+    b.find_folder(path).ok_or_else(|| ApiError::not_found(tr!("未找到文件夹 /{{path}}", path = path.trim().trim_matches('/'))))
 }
 
 fn find_task<'a>(b: &Board<'a>, r: &TaskRef) -> Result<&'a Task, ApiError> {
@@ -220,12 +221,13 @@ fn find_task<'a>(b: &Board<'a>, r: &TaskRef) -> Result<&'a Task, ApiError> {
         Some(name) => person(b, name)?.id.as_str(),
         None => b.me(),
     };
-    b.task_by_number(owner, r.number).ok_or_else(|| ApiError::not_found(format!("不存在事项 {r}")))
+    b.task_by_number(owner, r.number).ok_or_else(|| ApiError::not_found(tr!("不存在事项 {{r}}", r = r)))
 }
 
 /// Someone in the user's shared folders by username.
 fn person<'a>(b: &Board<'a>, username: &str) -> Result<&'a Person, ApiError> {
-    b.person_named(username.trim()).ok_or_else(|| ApiError::not_found(format!("没有共享文件夹的成员“{}”", username.trim())))
+    b.person_named(username.trim())
+        .ok_or_else(|| ApiError::not_found(tr!("没有共享文件夹的成员“{{username}}”", username = username.trim())))
 }
 
 /// Runs a tool. `id`, the `Idempotency-Key` sent with it, makes a write idempotent, as `request_id` in
@@ -273,7 +275,8 @@ pub async fn call(st: &AppState, auth: Auth, name: &str, mut args: Value, id: Op
 
 /// Syncs now, when syncing through a drive, and says whether what is read after is the latest.
 async fn sync(st: &AppState) -> Result<Output, ApiError> {
-    let stopped = || ApiError::unavailable(st.drive.stopped().map_or_else(|| "同步已停止".into(), |why| format!("同步已停止：{why}")));
+    let stopped =
+        || ApiError::unavailable(st.drive.stopped().map_or_else(|| tr!("同步已停止"), |why| tr!("同步已停止：{{why}}", why = why)));
     let Some(drive) = st.drive.current().await else {
         if st.drive.stopped().is_some() {
             return Err(stopped());
@@ -283,7 +286,7 @@ async fn sync(st: &AppState) -> Result<Output, ApiError> {
     let done = match drive.sync(drive::WAIT).await {
         Synced::Done => true,
         Synced::Pending => false,
-        Synced::HeldUp(problem) => return Err(ApiError::unavailable(format!("同步受阻：{problem}"))),
+        Synced::HeldUp(problem) => return Err(ApiError::unavailable(tr!("同步受阻：{{problem}}", problem = problem))),
         Synced::Stopped => return Err(stopped()),
     };
     let text = if done { "已同步。" } else { "仍在同步，读到的可能不是最新的。" };
@@ -308,7 +311,7 @@ pub async fn call_tool(
                 .ok()
                 .and_then(|s| s.parse::<uuid::Uuid>().ok())
                 .and_then(|id| MutationId::try_from(id).ok())
-                .ok_or_else(|| ApiError::invalid("Idempotency-Key 必须是 UUIDv7", Some("Idempotency-Key".into())))
+                .ok_or_else(|| ApiError::invalid(tr!("Idempotency-Key 必须是 UUIDv7"), Some("Idempotency-Key".into())))
         })
         .transpose()?;
     call(&st, auth, &name, args, id).await.map(Json)

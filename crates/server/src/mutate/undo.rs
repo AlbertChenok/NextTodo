@@ -6,6 +6,7 @@ use nexttodo_core::model::{
     AiJob, Attachment, AttachmentId, Change, Completions, Due, Effect, Folder, FolderId, Holder, JobState, Link, MutationId, Repeat, Role,
     Share, Tag, Task, TaskId, Updated,
 };
+use nexttodo_core::tr;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::error::ApiError;
@@ -92,7 +93,7 @@ macro_rules! restore {
 /// Job `j` as it was before what is undone: what was being organized, failed, as what came of it was
 /// thrown away or is undone now; its suggestions to look at, not to be taken again.
 fn was(j: AiJob, now: i64) -> AiJob {
-    let j = if j.state == JobState::Running { AiJob { state: JobState::Failed, error: Some("已撤销".into()), ..j } } else { j };
+    let j = if j.state == JobState::Running { AiJob { state: JobState::Failed, error: Some(tr!("已撤销")), ..j } } else { j };
     AiJob { apply: false, updated_at: now, ..j }
 }
 
@@ -135,7 +136,7 @@ impl Cx<'_> {
             )
             .optional()?;
         let Some((seq, all, own, ops)) = row else {
-            return Err(ApiError::not_found("要撤销的改动不存在或已过期"));
+            return Err(ApiError::not_found(tr!("要撤销的改动不存在或已过期")));
         };
         // Settings changed as such are not undone (docs/ui/settings.md#跟着账号的设置); what renaming or
         // deleting a tag changed in them is, and so is that undone again.
@@ -149,7 +150,7 @@ impl Cx<'_> {
             Change::Created(s) | Change::Deleted(s) | Change::Updated { before: s, .. } => s.owner.clone(),
         };
         if all.iter().any(|e| matches!(e, Effect::Share(c) if owner(c) != self.user)) {
-            return Err(ApiError::forbidden("只有共享人能添加、移除成员或改权限"));
+            return Err(ApiError::forbidden(tr!("只有共享人能添加、移除成员或改权限")));
         }
         let of_job = |a: &Attachment| matches!(a.holder, Holder::Job(_));
         let jobs: BTreeSet<AttachmentId> = all
@@ -173,7 +174,7 @@ impl Cx<'_> {
                 .collect()
         };
         if shared(&all) != shared(&seen) {
-            return Err(ApiError::forbidden("这个批次里有无权查看的改动，无法撤销"));
+            return Err(ApiError::forbidden(tr!("这个批次里有无权查看的改动，无法撤销")));
         }
         // For the tasks carried back with a folder, the numbers they had: while undoing this only.
         for e in &seen {
@@ -219,15 +220,15 @@ impl Cx<'_> {
                 Effect::Folder(Change::Deleted(f)) => {
                     // Its ID taken again by one it made, which still holds what was put in it since.
                     if made.contains(&f.id) {
-                        return Err(ApiError::conflict(format!(
-                            "文件夹“{}”无法恢复：之后又往取代它的文件夹里放了东西，请先移走",
-                            f.name.as_str()
+                        return Err(ApiError::conflict(tr!(
+                            "文件夹“{{name}}”无法恢复：之后又往取代它的文件夹里放了东西，请先移走",
+                            name = f.name.as_str()
                         )));
                     }
                     if store::load_folder(self.c, f.id)?.is_none() {
                         let owner = self
                             .owner_in(f.parent_id)
-                            .map_err(|_| ApiError::not_found(format!("文件夹“{}”原所在的文件夹已删除", f.name.as_str())))?;
+                            .map_err(|_| ApiError::not_found(tr!("文件夹“{{name}}”原所在的文件夹已删除", name = f.name.as_str())))?;
                         self.create_folder(Folder { updated_at: self.now, ..f }, &owner)?;
                     }
                 }
@@ -246,7 +247,7 @@ impl Cx<'_> {
                     if store::load_task(self.c, t.id)?.is_none() {
                         let owner = self
                             .owner_in(t.folder_id)
-                            .map_err(|_| ApiError::not_found(format!("“{}”原所在的文件夹已删除", t.title.as_str())))?;
+                            .map_err(|_| ApiError::not_found(tr!("“{{title}}”原所在的文件夹已删除", title = t.title.as_str())))?;
                         let number = self.number(&owner, t.id, Some(t.number))?;
                         let restored =
                             Task { number, updated_at: self.now, updated_by: self.user.to_owned(), updated_via: self.via.clone(), ..*t };
@@ -262,7 +263,10 @@ impl Cx<'_> {
                             && (cur.completions != a.completions
                                 || !still_last(&b.completions, &a.completions, self.completions_since(seq, b.id, &seen[i + 1..])?))
                         {
-                            return Err(ApiError::conflict(format!("“{}”在这之后又完成或撤销过，请先撤销后来的那次", cur.title.as_str())));
+                            return Err(ApiError::conflict(tr!(
+                                "“{{title}}”在这之后又完成或撤销过，请先撤销后来的那次",
+                                title = cur.title.as_str()
+                            )));
                         }
                         let mut restored = restore!(
                             cur,
@@ -310,7 +314,7 @@ impl Cx<'_> {
                 }
                 Effect::Dependency(Link::Removed(d)) => {
                     let (Some((b, b_owner)), Some((a, a_owner))) = (self.visible_task(d.before)?, self.visible_task(d.after)?) else {
-                        return Err(ApiError::not_found("要恢复的依赖所关联的事项已删除"));
+                        return Err(ApiError::not_found(tr!("要恢复的依赖所关联的事项已删除")));
                     };
                     let space = self.space(&b_owner, b.folder_id)?;
                     // Moved apart since, they can't be linked again.
@@ -329,7 +333,7 @@ impl Cx<'_> {
                     {
                         let space = self.space(&owner, t.folder_id)?;
                         if replaced.is_some() && cur != r {
-                            return Err(ApiError::conflict("该完成记录后来又修改过，请先撤销后来的改动"));
+                            return Err(ApiError::conflict(tr!("该完成记录后来又修改过，请先撤销后来的改动")));
                         }
                         self.delete_completion(cur, &space)?;
                         if let Some(old) = replaced {
@@ -354,11 +358,11 @@ impl Cx<'_> {
                     if store::load_attachment(self.c, a.id)?.is_none() {
                         // Whoever uploaded it: what it belongs to says who sees it.
                         if store::load_file(self.c, a.id)?.is_none() {
-                            return Err(ApiError::not_found(format!("附件“{}”的文件已不在服务器上", a.name.as_str())));
+                            return Err(ApiError::not_found(tr!("附件“{{name}}”的文件已不在服务器上", name = a.name.as_str())));
                         }
                         let side = self
                             .holder_side(a.holder)
-                            .map_err(|_| ApiError::not_found(format!("附件“{}”所属的事项已删除", a.name.as_str())))?;
+                            .map_err(|_| ApiError::not_found(tr!("附件“{{name}}”所属的事项已删除", name = a.name.as_str())))?;
                         self.create_attachment(a, side)?;
                     }
                 }
@@ -456,7 +460,7 @@ impl Cx<'_> {
         if let Some(f) = j.folder_id
             && self.visible_folder(f)?.is_none()
         {
-            return Err(ApiError::not_found("AI 整理请求原所在的文件夹已删除"));
+            return Err(ApiError::not_found(tr!("AI 整理请求原所在的文件夹已删除")));
         }
         self.create_job(was(j, self.now))
     }

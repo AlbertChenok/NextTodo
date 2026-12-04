@@ -126,9 +126,7 @@ impl Db {
         let conn = self.0.clone();
         // A panic inside `f` leaves no open transaction behind (it rolls back on drop), so the
         // connection stays usable even though the mutex is poisoned.
-        tokio::task::spawn_blocking(move || f(&mut conn.lock().unwrap_or_else(PoisonError::into_inner)))
-            .await
-            .expect("database task panicked")
+        crate::spawn_blocking(move || f(&mut conn.lock().unwrap_or_else(PoisonError::into_inner))).await.expect("database task panicked")
     }
 }
 

@@ -1,6 +1,7 @@
 //! Order keys compatible with the `fractional-indexing` JS library (base 62). Keys compare as plain
 //! strings, and a new key can always be made between two others without touching them.
 
+use crate::tr;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -35,7 +36,7 @@ impl TryFrom<String> for SortKey {
             && integer_len(b[0]) <= b.len()
             && s != SMALLEST_INTEGER
             && !s[integer_len(b[0])..].ends_with('0');
-        if valid { Ok(SortKey(s)) } else { Err(format!("顺序键“{s}”格式错误")) }
+        if valid { Ok(SortKey(s)) } else { Err(tr!("顺序键“{{s}}”格式错误", s = s)) }
     }
 }
 

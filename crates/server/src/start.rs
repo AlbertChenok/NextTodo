@@ -54,8 +54,8 @@ pub async fn start<T: Send + 'static>(
 impl Started {
     /// Starts the daily snapshots and the AI queue, and serves `router`.
     pub fn serve(self, router: Router) -> axum::serve::Serve<TcpListener, Router, Router> {
-        tokio::spawn(daily(self.state.clone(), self.db, self.snapshots));
-        tokio::spawn(ai::run_queue(self.state));
+        crate::spawn(daily(self.state.clone(), self.db, self.snapshots));
+        crate::spawn(ai::run_queue(self.state));
         axum::serve(self.listener, router)
     }
 }
@@ -75,7 +75,7 @@ async fn daily(state: AppState, db: PathBuf, snapshots: PathBuf) {
         match state.drive.route().await {
             Route::Drive(drive) => {
                 // Cleared on every device at once, through the drive (docs/local/drive.md#附件).
-                tokio::spawn(drive.purge(attachments::unused_before(now)));
+                crate::spawn(drive.purge(attachments::unused_before(now)));
                 if let Ok(swept) = state.db.call(move |c| attachments::sweep(c, &files)).await {
                     tracing::info!(swept, "swept files");
                 }
@@ -87,8 +87,7 @@ async fn daily(state: AppState, db: PathBuf, snapshots: PathBuf) {
             }
         }
         let (db, snapshots, now) = (db.clone(), snapshots.clone(), state.clock.now());
-        match tokio::task::spawn_blocking(move || db::snapshot(&db, &snapshots, now, SNAPSHOTS_KEPT)).await.expect("snapshot task panicked")
-        {
+        match crate::spawn_blocking(move || db::snapshot(&db, &snapshots, now, SNAPSHOTS_KEPT)).await.expect("snapshot task panicked") {
             Ok(path) => tracing::info!(path = %path.display(), "snapshot written"),
             Err(e) => tracing::error!("snapshot failed: {e:#}"),
         }

@@ -9,6 +9,7 @@ use crate::model::{
     FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime, MediaType, MutationId, Name, Occurrence, Remind, RemindAt, Role,
     SortKey, Tag, TagStyles, TaskId, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable,
 };
+use crate::tr;
 
 pub const MAX_OPS: usize = 1000;
 
@@ -45,9 +46,9 @@ impl TryFrom<MutationFields> for Mutation {
 
     fn try_from(f: MutationFields) -> Result<Self, String> {
         match f.ops.len() {
-            0 => Err("改动至少包含一个操作".into()),
-            n if n > MAX_OPS => Err(format!("每个改动最多 {MAX_OPS} 个操作")),
-            _ if f.time.is_some() && f.today.is_none() => Err("给了 time 也要给 today".into()),
+            0 => Err(tr!("改动至少包含一个操作")),
+            n if n > MAX_OPS => Err(tr!("每个改动最多 {{MAX_OPS}} 个操作", MAX_OPS = MAX_OPS)),
+            _ if f.time.is_some() && f.today.is_none() => Err(tr!("给了 time 也要给 today")),
             _ => Ok(Mutation { id: f.id, ops: f.ops, today: f.today, time: f.time }),
         }
     }

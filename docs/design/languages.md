@@ -61,7 +61,7 @@
 - iOS 的原生部分用 String Catalog：`Localizable.xcstrings`（英文是源语言，另有 `zh-Hans`），按网页告诉的语言取对应的 `.lproj`（`Language.swift` 的 `tr`），没告诉过时同 Android；系统读的权限说明在 `InfoPlist.xcstrings`，跟系统的语言。
 - 原生部分写给用户的错误用 `UserError`（本机模式的 Rust 库也抛它），网页端把原生部分的失败都当作写给用户的（`NativeError`，手机插件和桌面 App 的命令都是）。
 - Rust（服务端、命令行、桌面 App 和手机本机模式的原生部分）共用 `nexttodo_core::i18n`，和网页端同一种写法：中文原文作键，写 `tr!("还有 {{count}} 项", count = n)`，`count` 写在第一个（`pnpm check` 查）；译文在 `crates/core/locales/<语言>.json`，格式同网页端，单复数的规则取自 ICU4X 的 `icu_plurals`。不用 rust-i18n：它不分单复数，还把键里的“.”当成层级。
-- Rust 的文字按当前的语言写：服务端每个请求的语言放在任务局部变量里；别处用进程的语言：桌面 App 由页面告诉，记在配置目录的 `language` 文件里，下次启动在页面告诉它之前先用；手机本机模式的库由原生部分告诉（Android 每次调用前，iOS 启动时和换语言时）；命令行取系统的。
+- Rust 的文字按当前的语言写：服务端每个请求的语言放在任务局部变量里，先是请求要的（`Accept-Language`，网页端的请求都带上界面的语言，WebSocket 写成 `?language=`），认证后换成账号的（`auth::language_of`）；请求里派生的任务和阻塞线程用 `crate::spawn`、`crate::spawn_blocking` 带上它（clippy 禁用 tokio 自己的这两个），MCP 的每次调用在 rmcp 另起的任务里，单独设成账号的。没有请求的后台工作（排队的 AI 整理、重启时中断的整理、提醒邮件）按各自用户的语言写（`store::language`）。别处用进程的语言：桌面 App 由页面告诉，记在配置目录的 `language` 文件里，下次启动在页面告诉它之前先用；手机本机模式的库由原生部分告诉（Android 每次调用前，iOS 启动时和换语言时）；命令行取系统的。
 - Rust 里写给用户的错误放进 `Said`（`said()` 给错误加一层写给用户的话），`for_user` 只把这些和文件、数据库常见失败的意思告诉用户，其余进日志。
 - `pnpm i18n` 同时把 Rust 里新的 `tr!` 写进 `crates/core/locales/`，`pnpm check` 也查这边。
 - 不加哈希：键就是原文。

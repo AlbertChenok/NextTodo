@@ -1,5 +1,7 @@
 //! When a task is due, and its reminders: by the due date, the start, or a time of their own.
 
+use crate::tr;
+
 use super::{Date, Repeat, Time};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -69,7 +71,7 @@ pub struct RemindAt {
 /// start's time, a field of its own: moving it would change them too, and undoing it what was set
 /// since (docs/design/history.md).
 pub fn start_reminders(time: Option<&Time>, reminders: Vec<Remind>) -> Result<Vec<Remind>, String> {
-    let (at, mut on) = timing(time.cloned(), reminders, "开始")?;
+    let (at, mut on) = timing(time.cloned(), reminders, || tr!("提前多久的提醒需要具体的开始时间"))?;
     on.sort_by(|a, b| b.days.cmp(&a.days).then_with(|| a.time.cmp(&b.time)));
     let before = at.into_iter().flat_map(|at| at.remind_before.into_iter().rev()).map(|before| Remind::Before(RemindBefore { before }));
     Ok(on.into_iter().map(Remind::On).chain(before).collect())
@@ -116,14 +118,14 @@ impl TryFrom<DefaultRemindersFields> for DefaultReminders {
 
     fn try_from(DefaultRemindersFields { mut timed, mut dated }: DefaultRemindersFields) -> Result<Self, String> {
         if timed.iter().any(|r| r.before > MAX_REMIND_BEFORE) || dated.iter().any(|r| r.days > MAX_REMIND_DAYS) {
-            return Err("提醒最多提前 30 天".into());
+            return Err(tr!("提醒最多提前 30 天"));
         }
         timed.sort_by_key(|r| r.before);
         timed.dedup();
         dated.sort();
         dated.dedup();
         if timed.len().max(dated.len()) > MAX_REMINDERS {
-            return Err(format!("提醒最多 {MAX_REMINDERS} 个"));
+            return Err(tr!("提醒最多 {{MAX_REMINDERS}} 个", MAX_REMINDERS = MAX_REMINDERS));
         }
         Ok(DefaultReminders { timed, dated })
     }
@@ -151,14 +153,14 @@ pub struct DueFields {
     repeat: Option<Repeat>,
 }
 
-/// The time of day and the reminders of a due date, or of what else they go by, `of`: checked,
-/// sorted, none twice.
-fn timing(time: Option<Time>, reminders: Vec<Remind>, of: &str) -> Result<(Option<DueAt>, Vec<RemindOn>), String> {
+/// The time of day and the reminders of a due date, or of what else they go by: checked, sorted, none
+/// twice. `untimed` says reminders some time before need a time of day.
+fn timing(time: Option<Time>, reminders: Vec<Remind>, untimed: fn() -> String) -> Result<(Option<DueAt>, Vec<RemindOn>), String> {
     let (mut before, mut on) = (Vec::new(), Vec::new());
     for r in reminders {
         match r {
-            Remind::Before(RemindBefore { before: m }) if m > MAX_REMIND_BEFORE => return Err("提醒最多提前 30 天".into()),
-            Remind::On(RemindOn { days, .. }) if days > MAX_REMIND_DAYS => return Err("提醒最多提前 30 天".into()),
+            Remind::Before(RemindBefore { before: m }) if m > MAX_REMIND_BEFORE => return Err(tr!("提醒最多提前 30 天")),
+            Remind::On(RemindOn { days, .. }) if days > MAX_REMIND_DAYS => return Err(tr!("提醒最多提前 30 天")),
             Remind::Before(RemindBefore { before: m }) => before.push(m),
             Remind::On(o) => on.push(o),
         }
@@ -168,12 +170,12 @@ fn timing(time: Option<Time>, reminders: Vec<Remind>, of: &str) -> Result<(Optio
     on.sort();
     on.dedup();
     if before.len() + on.len() > MAX_REMINDERS {
-        return Err(format!("提醒最多 {MAX_REMINDERS} 个"));
+        return Err(tr!("提醒最多 {{MAX_REMINDERS}} 个", MAX_REMINDERS = MAX_REMINDERS));
     }
     let at = match time {
         Some(time) => Some(DueAt { time, remind_before: before }),
         None if before.is_empty() => None,
-        None => return Err(format!("提前多久的提醒需要具体的{of}时间")),
+        None => return Err(untimed()),
     };
     Ok((at, on))
 }
@@ -200,7 +202,7 @@ impl Due {
         if let Some(m) = repeat.as_ref().and_then(|r| r.misfit(&date)) {
             return Err(m.to_string());
         }
-        let (at, remind_on) = timing(time, reminders, "截止")?;
+        let (at, remind_on) = timing(time, reminders, || tr!("提前多久的提醒需要具体的截止时间"))?;
         Ok(Due { date, at, remind_on, repeat })
     }
 
@@ -264,9 +266,9 @@ pub struct DueAfterFields {
 impl DueAfter {
     pub fn new(days: u16, time: Option<Time>, reminders: Vec<Remind>) -> Result<DueAfter, String> {
         if days > MAX_DUE_AFTER_DAYS {
-            return Err(format!("前置完成后最多 {MAX_DUE_AFTER_DAYS} 天"));
+            return Err(tr!("前置完成后最多 {{MAX_DUE_AFTER_DAYS}} 天", MAX_DUE_AFTER_DAYS = MAX_DUE_AFTER_DAYS));
         }
-        let (at, remind_on) = timing(time, reminders, "截止")?;
+        let (at, remind_on) = timing(time, reminders, || tr!("提前多久的提醒需要具体的截止时间"))?;
         Ok(DueAfter { days, at, remind_on })
     }
 

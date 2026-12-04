@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::extract::State;
+use nexttodo_core::tr;
 #[cfg(unix)]
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -26,7 +27,6 @@ use crate::auth::Auth;
 #[cfg(unix)]
 use crate::db;
 use crate::error::{ApiError, Json, for_user};
-use nexttodo_core::tr;
 
 /// Where `deploy/release.sh` publishes the image.
 pub const REGISTRY: &str = "https://ghcr.io";
@@ -52,7 +52,7 @@ impl std::str::FromStr for Version {
     type Err = String;
 
     fn from_str(s: &str) -> Result<Self, String> {
-        let bad = || format!("版本号格式错误：{s}");
+        let bad = || tr!("版本号格式错误：{{version}}", version = s);
         let number = |p: &str| {
             if p.len() > 1 && p.starts_with('0') { None } else { p.parse().ok().filter(|_| p.bytes().all(|b| b.is_ascii_digit())) }
         };
@@ -123,18 +123,46 @@ pub enum Status {
         #[ts(type = "string")]
         version: Version,
     },
-    /// `message` says why, to the user.
-    Failed {
-        #[ts(type = "string")]
-        version: Version,
-        message: String,
-    },
+    Failed(Failed),
 }
 
-/// What the settings say of a switch to `version` that did not get to listening, the server still on
-/// `now`: gone back from it, or stopped before it.
-fn not_switched(version: impl std::fmt::Display, now: impl std::fmt::Display) -> String {
-    format!("升级到 {version} 失败：新版本未能启用，服务器仍是 {now}，原因见服务器的日志（docker compose logs）")
+/// An upgrade to `version` that failed; `message` says why, to the user, in the language of the
+/// request reading it.
+#[derive(Clone, TS)]
+#[ts(rename = "UpgradeFailure")]
+pub struct Failed {
+    #[ts(type = "string")]
+    version: Version,
+    #[ts(rename = "message", type = "string")]
+    why: Why,
+}
+
+#[derive(Clone)]
+enum Why {
+    /// The switch to it did not get to listening, the server still on `now`: gone back from it, or
+    /// stopped before it.
+    NotSwitched {
+        now: Version,
+    },
+    Download(Arc<Failure>),
+}
+
+impl Serialize for Failed {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        let message = match &self.why {
+            Why::NotSwitched { now } => tr!(
+                "升级到 {{version}} 失败：新版本未能启用，服务器仍是 {{now}}，原因见服务器的日志（docker compose logs）",
+                version = self.version,
+                now = now
+            ),
+            Why::Download(failure) => failure.message(),
+        };
+        let mut failed = s.serialize_struct("Failed", 2)?;
+        failed.serialize_field("version", &self.version)?;
+        failed.serialize_field("message", &message)?;
+        failed.end()
+    }
 }
 
 /// Why a download failed: what the network, the image or the disk did, for the log.
@@ -148,9 +176,9 @@ enum Failure {
 impl Failure {
     fn message(&self) -> String {
         match self {
-            Failure::Unreachable(_) => "升级失败：无法从 GHCR 下载新版本，请检查服务器的网络，或用命令升级".into(),
-            Failure::Invalid(_) => "升级失败：下载的内容不完整，请重试".into(),
-            Failure::Unrunnable(_) => "升级失败：新版本无法在这台服务器上运行，请用命令升级".into(),
+            Failure::Unreachable(_) => tr!("升级失败：无法从 GHCR 下载新版本，请检查服务器的网络，或用命令升级"),
+            Failure::Invalid(_) => tr!("升级失败：下载的内容不完整，请重试"),
+            Failure::Unrunnable(_) => tr!("升级失败：新版本无法在这台服务器上运行，请用命令升级"),
             Failure::Storage(e) => for_user(&tr!("升级"), e),
         }
     }
@@ -211,7 +239,7 @@ impl Upgrade {
             Err(e) => return Err(e.into()),
         };
         let status = match version {
-            Some(version) if version > own => Status::Failed { version, message: not_switched(version, own) },
+            Some(version) if version > own => Status::Failed(Failed { version, why: Why::NotSwitched { now: own } }),
             // Since upgraded otherwise, with Compose say.
             Some(_) => {
                 fs::remove_file(&failed)?;
@@ -244,14 +272,14 @@ impl Upgrade {
         if !matches!(*status, Status::Downloading { .. } | Status::Switching { .. }) {
             *status = Status::Downloading { version, received: 0, total: 0 };
             let upgrade = self.clone();
-            tokio::task::spawn_blocking(move || match upgrade.download(version) {
+            crate::spawn_blocking(move || match upgrade.download(version) {
                 Ok(()) => {
                     *upgrade.status() = Status::Switching { version };
                     upgrade.ready.send_replace(Some(version));
                 }
                 Err(e) => {
                     tracing::warn!(%version, "upgrade failed: {e}");
-                    *upgrade.status() = Status::Failed { version, message: e.message() };
+                    *upgrade.status() = Status::Failed(Failed { version, why: Why::Download(Arc::new(e)) });
                 }
             });
         }
@@ -572,7 +600,9 @@ pub fn recover(data: &Path, database: &Path) -> anyhow::Result<()> {
 pub fn hand_over(data: &Path, own: Version, serving: bool) -> anyhow::Result<()> {
     let versions = data.join(VERSIONS);
     match downloaded(&versions)?.into_iter().max() {
-        Some(newest) if newest > own => Err(run(data, newest).context(format!("删掉 {} 后重启，可以回到镜像里的版本", versions.display()))),
+        Some(newest) if newest > own => {
+            Err(run(data, newest).context(tr!("删掉 {{path}} 后重启，可以回到镜像里的版本", path = versions.display())))
+        }
         _ if serving => Ok(tidy(&versions, None)?),
         _ => Ok(()),
     }
@@ -628,7 +658,7 @@ pub fn switch(c: &Connection, data: &Path, to: Version) -> anyhow::Error {
     // to go back from; on a full disk it may not get written either.
     match write_synced(&data.join(VERSIONS).join(FAILED), to.to_string().as_bytes()) {
         Ok(()) => e,
-        Err(f) => e.context(format!("无法记下升级失败：{f}")),
+        Err(f) => e.context(tr!("无法记下升级失败：{{error}}", error = f)),
     }
 }
 
@@ -666,13 +696,13 @@ fn sync_tree(dir: &Path) -> io::Result<()> {
 fn run(data: &Path, version: Version) -> anyhow::Error {
     let server = data.join(VERSIONS).join(version.to_string()).join("nexttodo-server");
     let e = Command::new(&server).args(std::env::args_os().skip(1)).exec();
-    anyhow::Error::new(e).context(format!("无法运行 {}", server.display()))
+    anyhow::Error::new(e).context(tr!("无法运行 {{path}}", path = server.display()))
 }
 
 /// Only the administrator, and from a device signed in: it is the server's, not the user's data.
 fn admin(auth: &Auth) -> Result<(), ApiError> {
     auth.require_device()?;
-    if auth.is_admin { Ok(()) } else { Err(ApiError::forbidden("仅管理员可以升级服务器")) }
+    if auth.is_admin { Ok(()) } else { Err(ApiError::forbidden(tr!("仅管理员可以升级服务器"))) }
 }
 
 pub async fn status(State(st): State<AppState>, auth: Auth) -> Result<Json<Status>, ApiError> {
@@ -690,7 +720,7 @@ pub async fn start(State(st): State<AppState>, auth: Auth, Json(to): Json<To>) -
     admin(&auth)?;
     let Some(upgrade) = &st.upgrade else { return Ok(Json(Status::Unsupported)) };
     if to.version <= upgrade.own {
-        return Err(ApiError::invalid(format!("服务器已经是 {} 了", upgrade.own), Some("version".into())));
+        return Err(ApiError::invalid(tr!("服务器已经是 {{version}} 了", version = upgrade.own), Some("version".into())));
     }
     Ok(Json(upgrade.begin(to.version)))
 }

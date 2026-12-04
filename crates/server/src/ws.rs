@@ -3,12 +3,14 @@
 use std::time::Duration;
 
 use axum::Extension;
-use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, header};
 use axum::response::Response;
-use nexttodo_core::model::{MutationId, Prefs};
+use nexttodo_core::i18n;
+use nexttodo_core::model::{Language, MutationId, Prefs};
 use nexttodo_core::ops::Mutation;
+use nexttodo_core::tr;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -81,16 +83,30 @@ pub enum ServerMessage {
 #[derive(Clone)]
 pub struct Closing(pub watch::Receiver<()>);
 
-pub async fn sync(ws: WebSocketUpgrade, State(st): State<AppState>, headers: HeaderMap, closing: Option<Extension<Closing>>) -> Response {
+/// The query of `/sync`: the interface's language, which a page can't put in the headers.
+#[derive(Deserialize)]
+pub struct Opening {
+    language: Option<String>,
+}
+
+pub async fn sync(
+    ws: WebSocketUpgrade,
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Query(opening): Query<Opening>,
+    closing: Option<Extension<Closing>>,
+) -> Response {
     let presented = same_origin(&headers).then(|| auth::presented_secret(&headers)).flatten();
     let mut closing = closing.map(|Extension(Closing(closing))| closing);
+    let asked = opening.language.map(|code| i18n::language(&code).unwrap_or(Language::En)).or_else(|| auth::asked(&headers));
+    let language = auth::language_of(None, asked, None);
     ws.max_message_size(MAX_MESSAGE).on_upgrade(move |socket| async move {
         // Whatever it waits for: a change made meanwhile goes in or not as a whole, and the client
         // sends again what it heard no answer to.
         let ended = tokio::select! {
             biased;
             () = closed(&mut closing) => Ok(()),
-            ended = connection(st, socket, presented) => ended,
+            ended = i18n::answering(language, connection(st, socket, presented, asked)) => ended,
         };
         if let Err(e) = ended {
             tracing::debug!(error = %e, "sync connection ended");
@@ -132,20 +148,20 @@ async fn fail(ws: &mut WebSocket, e: ApiError) -> Result<(), axum::Error> {
     ws.send(Message::Close(None)).await
 }
 
-async fn connection(st: AppState, mut ws: WebSocket, presented: Option<String>) -> Result<(), axum::Error> {
+async fn connection(st: AppState, mut ws: WebSocket, presented: Option<String>, asked: Option<Language>) -> Result<(), axum::Error> {
     let hello = match tokio::time::timeout(HELLO_TIMEOUT, ws.recv()).await {
         Ok(Some(Ok(Message::Text(text)))) => serde_json::from_str::<ClientMessage>(&text).ok(),
         _ => return Ok(()),
     };
     let Some(ClientMessage::Hello { token, since, user }) = hello else {
-        return fail(&mut ws, ApiError::invalid("连接后的第一条消息须为 hello", None)).await;
+        return fail(&mut ws, ApiError::invalid(tr!("连接后的第一条消息须为 hello"), None)).await;
     };
     let Some(secret) = token.or(presented) else {
-        return fail(&mut ws, ApiError::unauthenticated("请先登录")).await;
+        return fail(&mut ws, ApiError::unauthenticated(tr!("请先登录"))).await;
     };
-    let auth = match auth::authenticate(&st, secret.clone()).await {
+    let auth = match auth::authenticate(&st, secret.clone(), asked).await {
         Ok(auth) if auth.user_id == user => auth,
-        Ok(_) => return fail(&mut ws, ApiError::unauthenticated("本机已切换账号，请重新登录")).await,
+        Ok(_) => return fail(&mut ws, ApiError::unauthenticated(tr!("本机已切换账号，请重新登录"))).await,
         Err(e) => return fail(&mut ws, e).await,
     };
     // Subscribed before the first read, so nothing committed in between is missed.
@@ -165,7 +181,7 @@ async fn connection(st: AppState, mut ws: WebSocket, presented: Option<String>) 
             msg = ws.recv() => match msg {
                 Some(Ok(Message::Text(text))) => {
                     heard = Instant::now();
-                    if let Err(e) = handle(&st, &mut ws, &secret, &text, &answers).await? {
+                    if let Err(e) = handle(&st, &mut ws, (&secret, asked), &text, &answers).await? {
                         return fail(&mut ws, e).await;
                     }
                 }
@@ -205,7 +221,7 @@ async fn push(st: &AppState, ws: &mut WebSocket, auth: &Auth, sent: &mut i64, fi
         let valid: bool =
             c.query_row("SELECT EXISTS (SELECT 1 FROM tokens WHERE id = ?1 AND user_id = ?2)", params![token, owner], |r| r.get(0))?;
         if !valid {
-            return Err(ApiError::unauthenticated("登录已失效，请重新登录"));
+            return Err(ApiError::unauthenticated(tr!("登录已失效，请重新登录")));
         }
         let batch = changes_since(c, &owner, since)?;
         Ok((batch, if first { Some(store::prefs(c, &owner)?) } else { None }))
@@ -238,22 +254,22 @@ async fn push(st: &AppState, ws: &mut WebSocket, auth: &Auth, sent: &mut i64, fi
 async fn handle(
     st: &AppState,
     ws: &mut WebSocket,
-    secret: &str,
+    signed_in: (&str, Option<Language>),
     text: &str,
     answers: &mpsc::UnboundedSender<Result<ServerMessage, ApiError>>,
 ) -> Result<Result<(), ApiError>, axum::Error> {
     let Ok(ClientMessage::Mutate { mutation }) = serde_json::from_str::<ClientMessage>(text) else {
-        return Ok(Err(ApiError::invalid("无法识别的消息", None)));
+        return Ok(Err(ApiError::invalid(tr!("无法识别的消息"), None)));
     };
     let Some(id) = mutation.get("id").and_then(|id| serde_json::from_value::<MutationId>(id.clone()).ok()) else {
-        return Ok(Err(ApiError::invalid("改动缺少有效的 id", None)));
+        return Ok(Err(ApiError::invalid(tr!("改动缺少有效的 id"), None)));
     };
-    let applied = match apply(st, secret, mutation).await {
+    let applied = match apply(st, signed_in, mutation).await {
         Ok((maker, m)) => match st.drive.route().await {
             Route::Drive(drive) => {
                 let waiting = drive.mutate(maker, m, None);
                 let answers = answers.clone();
-                tokio::spawn(async move {
+                crate::spawn(async move {
                     // The connection may have closed meanwhile.
                     let _ = answers.send(reply(id, waiting.await.map(|a| a.seq)));
                 });
@@ -282,8 +298,8 @@ fn reply(id: MutationId, applied: Result<i64, ApiError>) -> Result<ServerMessage
 
 /// Who makes `mutation`, read, checked on every mutation so a token revoked meanwhile stops working
 /// at once.
-async fn apply(st: &AppState, secret: &str, mutation: Value) -> Result<(Maker, Mutation), ApiError> {
-    let auth = auth::authenticate(st, secret.to_owned()).await?;
+async fn apply(st: &AppState, (secret, asked): (&str, Option<Language>), mutation: Value) -> Result<(Maker, Mutation), ApiError> {
+    let auth = auth::authenticate(st, secret.to_owned(), asked).await?;
     auth.require_write()?;
     let m: Mutation = from_value(mutation)?;
     Ok((auth.into(), m))

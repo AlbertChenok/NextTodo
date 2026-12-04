@@ -96,7 +96,7 @@ fn settings(c: Value) -> Value {
 fn server() -> (TestApp, Arc<Fake>) {
     let fake = Arc::new(Fake::default());
     let t = TestApp::with_ai(Ai::new(Some(SecretKey::from_base64(KEY).unwrap()), fake.clone()));
-    tokio::spawn(run_queue(t.state.clone()));
+    nexttodo_server::spawn(run_queue(t.state.clone()));
     (t, fake)
 }
 
@@ -541,6 +541,12 @@ async fn a_failed_job_says_why_and_can_be_retried() {
         until(&t, &s, |s| job_state(s, &job).is_some_and(|(state, e)| state == "failed" && e.as_str().unwrap().contains("循环"))).await;
     assert!(titles(&snap).is_empty());
 
+    // Organized with no request of theirs, in its owner's language.
+    t.mutate(&s, json!([{ "op": "prefs.set", "language": "en" }])).await;
+    fake.answer(Ok("好的，我来整理"));
+    t.mutate(&s, json!([{ "op": "ai_job.retry", "id": job }])).await;
+    until(&t, &s, failed("The model didn't return valid JSON")).await;
+
     // Only a failed job is retried; a deleted one is gone.
     let snap = t.snapshot(&s).await;
     assert_eq!(job_state(&snap, &job).unwrap().0, "failed");
@@ -808,33 +814,39 @@ async fn undoing_the_deletion_of_a_job_being_organized_brings_it_back_failed() {
 }
 
 #[tokio::test]
-async fn a_restart_fails_the_jobs_it_cut_short() {
+async fn a_restart_fails_the_jobs_it_cut_short_in_their_owners_language() {
     let t = TestApp::new();
     let s = t.admin().await;
-    let (cut, waiting) = (id(), id());
+    let b = t.user(&s, "bob").await;
+    t.mutate(&b, json!([{ "op": "prefs.set", "language": "en" }])).await;
+    let (cut, waiting, bobs) = (id(), id(), id());
     t.mutate(&s, json!([create(&cut, "整理", None), create(&waiting, "等着", None)])).await;
-    let owner = t.me(&s).await;
-    let job_id: AiJobId = serde_json::from_value(json!(cut)).unwrap();
-    let now = t.state.clock.now();
-    t.state
-        .db
-        .call(move |c| {
-            set_job_state(
-                c,
-                &Actor { user: &owner, token_id: "", via: Some(ACTOR) },
-                job_id,
-                JobState::Waiting,
-                JobState::Running,
-                None,
-                now,
-            )
-        })
-        .await
-        .unwrap();
+    t.mutate(&b, json!([create(&bobs, "整理", None)])).await;
+    for (secret, job) in [(&s, &cut), (&b, &bobs)] {
+        let owner = t.me(secret).await;
+        let job_id: AiJobId = serde_json::from_value(json!(job)).unwrap();
+        let now = t.state.clock.now();
+        t.state
+            .db
+            .call(move |c| {
+                set_job_state(
+                    c,
+                    &Actor { user: &owner, token_id: "", via: Some(ACTOR) },
+                    job_id,
+                    JobState::Waiting,
+                    JobState::Running,
+                    None,
+                    now,
+                )
+            })
+            .await
+            .unwrap();
+    }
     interrupted(&t.state).await.unwrap();
     let snap = t.snapshot(&s).await;
     assert_eq!(job_state(&snap, &cut).unwrap().1, "服务器重启，整理中断");
     assert_eq!(job_state(&snap, &waiting).unwrap().0, "waiting");
+    assert_eq!(job_state(&t.snapshot(&b).await, &bobs).unwrap().1, "The server restarted mid-way");
 }
 
 #[tokio::test]

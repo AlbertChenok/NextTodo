@@ -9,7 +9,9 @@ use axum::extract::{FromRequestParts, Path, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use nexttodo_core::model::line;
+use nexttodo_core::i18n;
+use nexttodo_core::model::{Language, line};
+use nexttodo_core::tr;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, ValueRef};
 use rusqlite::{Connection, OptionalExtension, ToSql, params};
 use serde::{Deserialize, Serialize};
@@ -73,7 +75,7 @@ static HASHING: Semaphore = Semaphore::const_new(2);
 /// with the work, so a request that is cancelled midway still counts until its hashing is done.
 async fn hashing<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     let permit = HASHING.acquire().await.expect("the semaphore is never closed");
-    tokio::task::spawn_blocking(move || {
+    crate::spawn_blocking(move || {
         let _permit = permit;
         f()
     })
@@ -102,13 +104,13 @@ macro_rules! field {
 field!(Username, |s| if (3..=32).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
     Ok(s)
 } else {
-    Err("用户名须为 3–32 位字母、数字或下划线".into())
+    Err(tr!("用户名须为 3–32 位字母、数字或下划线"))
 });
-field!(Password, |s| if (8..=128).contains(&s.chars().count()) { Ok(s) } else { Err("密码须为 8–128 位".into()) });
-field!(DisplayName, |s| line(s, "显示名", 50));
-field!(DeviceName, |s| line(s, "设备名", 100));
-field!(TokenName, |s| line(s, "令牌名", 50));
-field!(LinkName, |s| line(s, "名字", 50));
+field!(Password, |s| if (8..=128).contains(&s.chars().count()) { Ok(s) } else { Err(tr!("密码须为 8–128 位")) });
+field!(DisplayName, |s| line(s, || tr!("显示名"), 50));
+field!(DeviceName, |s| line(s, || tr!("设备名"), 100));
+field!(TokenName, |s| line(s, || tr!("令牌名"), 50));
+field!(LinkName, |s| line(s, || tr!("名字"), 50));
 
 macro_rules! sql_enum {
     ($name:ident { $($variant:ident = $text:literal),* }) => {
@@ -144,6 +146,8 @@ pub struct Auth {
     pub scope: Scope,
     pub name: String,
     pub is_admin: bool,
+    /// What the server writes for them in (docs/design/languages.md#用哪种).
+    pub language: Language,
 }
 
 impl Auth {
@@ -153,19 +157,19 @@ impl Auth {
     }
 
     pub fn require_write(&self) -> Result<(), ApiError> {
-        if self.scope == Scope::Write { Ok(()) } else { Err(ApiError::forbidden("此令牌为只读")) }
+        if self.scope == Scope::Write { Ok(()) } else { Err(ApiError::forbidden(tr!("此令牌为只读"))) }
     }
 
     /// For what only the user's own devices do, such as handling the keys of their AI models.
     pub fn require_device(&self) -> Result<(), ApiError> {
-        if self.kind == TokenKind::Session { Ok(()) } else { Err(ApiError::forbidden("只能在已登录的设备上使用")) }
+        if self.kind == TokenKind::Session { Ok(()) } else { Err(ApiError::forbidden(tr!("只能在已登录的设备上使用"))) }
     }
 
     fn require_session(&self) -> Result<(), ApiError> {
         if self.kind == TokenKind::Session {
             Ok(())
         } else {
-            Err(ApiError::forbidden("令牌和邀请码只能在已登录的设备上管理"))
+            Err(ApiError::forbidden(tr!("令牌和邀请码只能在已登录的设备上管理")))
         }
     }
 }
@@ -188,23 +192,40 @@ impl FromRequestParts<AppState> for Auth {
     type Rejection = ApiError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
-        let secret = presented_secret(&parts.headers).ok_or_else(|| ApiError::unauthenticated("请先登录"))?;
-        authenticate(state, secret).await
+        let secret = presented_secret(&parts.headers).ok_or_else(|| ApiError::unauthenticated(tr!("请先登录")))?;
+        authenticate(state, secret, asked(&parts.headers)).await
     }
 }
 
-/// The caller holding this token secret.
-pub async fn authenticate(state: &AppState, secret: String) -> Result<Auth, ApiError> {
+/// The language a request asks for in `Accept-Language`, which the apps set to the interface's: the
+/// first, or English where there is no translation into it, as with the systems'
+/// (docs/design/languages.md#用哪种).
+pub fn asked(headers: &HeaderMap) -> Option<Language> {
+    let first = headers.get(header::ACCEPT_LANGUAGE)?.to_str().ok()?.split([',', ';', '-', '_']).next()?;
+    Some(i18n::language(&first.trim().to_ascii_lowercase()).unwrap_or(Language::En))
+}
+
+/// The language the server writes in for a user: theirs if they set one, else the one asked for, else
+/// that of the device they opened last.
+pub fn language_of(set: Option<Language>, asked: Option<Language>, system: Option<Language>) -> Language {
+    set.or(asked).or(system).unwrap_or(Language::Zh)
+}
+
+/// The caller holding this token secret, a request asking for `asked`; answers it in their language
+/// from here on.
+pub async fn authenticate(state: &AppState, secret: String, asked: Option<Language>) -> Result<Auth, ApiError> {
     let now = state.clock.now();
-    state
+    let auth = state
         .db
         .call(move |c| {
             let (auth, last_used): (Auth, Option<i64>) = c
                 .query_row(
-                    "SELECT t.id, t.user_id, t.kind, t.scope, t.name, u.is_admin, t.last_used_at
+                    "SELECT t.id, t.user_id, t.kind, t.scope, t.name, u.is_admin, t.last_used_at,
+                            u.prefs ->> 'language', u.prefs ->> 'system_language'
                          FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.secret_hash = ?1 AND t.kind != ?2",
                     params![secret_hash(&secret), TokenKind::Calendar],
                     |r| {
+                        let known = |i| r.get::<_, Option<String>>(i).map(|code| code.as_deref().and_then(i18n::language));
                         let auth = Auth {
                             token_id: r.get(0)?,
                             user_id: r.get(1)?,
@@ -212,36 +233,43 @@ pub async fn authenticate(state: &AppState, secret: String) -> Result<Auth, ApiE
                             scope: r.get(3)?,
                             name: r.get(4)?,
                             is_admin: r.get(5)?,
+                            language: language_of(known(7)?, asked, known(8)?),
                         };
                         Ok((auth, r.get(6)?))
                     },
                 )
                 .optional()?
-                .ok_or_else(|| ApiError::unauthenticated("登录已失效，请重新登录"))?;
+                .ok_or_else(|| ApiError::unauthenticated(tr!("登录已失效，请重新登录")))?;
             used(c, &auth.token_id, last_used, now)?;
             Ok(auth)
         })
-        .await
+        .await?;
+    i18n::answer_in(auth.language);
+    Ok(auth)
 }
 
-/// Whose calendar the secret of a `calendar` token reads.
+/// Whose calendar the secret of a `calendar` token reads; answers in their language from here on, that
+/// of the device they opened last unless they set one: a calendar app isn't one of their devices.
 pub async fn calendar_user(state: &AppState, secret: String) -> Result<String, ApiError> {
     let now = state.clock.now();
-    state
+    let (user, language) = state
         .db
         .call(move |c| {
-            let (id, user, last_used): (String, String, Option<i64>) = c
+            let (id, user, last_used, set, system): (String, String, Option<i64>, Option<String>, Option<String>) = c
                 .query_row(
-                    "SELECT id, user_id, last_used_at FROM tokens WHERE secret_hash = ?1 AND kind = ?2",
+                    "SELECT t.id, t.user_id, t.last_used_at, u.prefs ->> 'language', u.prefs ->> 'system_language'
+                         FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.secret_hash = ?1 AND t.kind = ?2",
                     params![secret_hash(&secret), TokenKind::Calendar],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                 )
                 .optional()?
-                .ok_or_else(|| ApiError::unauthenticated("订阅链接不对或已停用"))?;
+                .ok_or_else(|| ApiError::unauthenticated(tr!("订阅链接不对或已停用")))?;
             used(c, &id, last_used, now)?;
-            Ok(user)
+            Ok((user, language_of(set.as_deref().and_then(i18n::language), None, system.as_deref().and_then(i18n::language))))
         })
-        .await
+        .await?;
+    i18n::answer_in(language);
+    Ok(user)
 }
 
 /// Notes that token `id` was used `now`, last `last_used`: once a minute at most.
@@ -294,7 +322,7 @@ pub(crate) fn create_user(
 ) -> Result<String, ApiError> {
     let taken: bool = c.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE username = ?1)", [username], |r| r.get(0))?;
     if taken {
-        return Err(ApiError::conflict("用户名已被占用"));
+        return Err(ApiError::conflict(tr!("用户名已被占用")));
     }
     let id = Uuid::now_v7().to_string();
     c.execute(
@@ -321,7 +349,7 @@ pub async fn user_named(state: &AppState, username: String) -> Result<String, Ap
         .call(move |c| {
             c.query_row("SELECT id FROM users WHERE username = ?1", [&username], |r| r.get::<_, String>(0))
                 .optional()?
-                .ok_or_else(|| ApiError::not_found(format!("没有用户“{username}”")))
+                .ok_or_else(|| ApiError::not_found(tr!("没有用户“{{username}}”", username = username)))
         })
         .await
 }
@@ -401,7 +429,7 @@ pub async fn login(State(st): State<AppState>, headers: HeaderMap, Json(req): Js
         return Err(if st.db.call(|c| Ok(no_account(c)?)).await? {
             ApiError::setup_needed()
         } else {
-            ApiError::unauthenticated("用户名或密码错误")
+            ApiError::unauthenticated(tr!("用户名或密码错误"))
         });
     };
     let (now, device) = (st.clock.now(), req.device.0);
@@ -411,7 +439,7 @@ pub async fn login(State(st): State<AppState>, headers: HeaderMap, Json(req): Js
             // The password may have changed while this one was being checked.
             let current: String = c.query_row("SELECT password_hash FROM users WHERE id = ?1", [&user_id], |r| r.get(0))?;
             if current != verified {
-                return Err(ApiError::unauthenticated("用户名或密码错误"));
+                return Err(ApiError::unauthenticated(tr!("用户名或密码错误")));
             }
             let secret = create_session(c, &user_id, &device, now)?;
             Ok(Session { secret, user: load_user(c, &user_id)? })
@@ -431,11 +459,11 @@ pub struct Pair {
 /// Signs another device in as the local user, with the code shown on the desktop (docs/local/lan.md#配对).
 pub async fn pair(State(st): State<AppState>, headers: HeaderMap, Json(req): Json<Pair>) -> Result<Response, ApiError> {
     if st.local.is_none() {
-        return Err(ApiError::not_found("接口不存在"));
+        return Err(ApiError::not_found(tr!("接口不存在")));
     }
     let now = st.clock.now();
     if !st.pairing.redeem(&req.code, now) {
-        return Err(ApiError::invalid("配对码不对或已过期，请在电脑上重新添加设备", Some("code".into())));
+        return Err(ApiError::invalid(tr!("配对码不对或已过期，请在电脑上重新添加设备"), Some("code".into())));
     }
     let device = req.device.0;
     let session = st
@@ -478,13 +506,13 @@ pub struct Setup {
 /// signed in.
 pub async fn setup(State(st): State<AppState>, headers: HeaderMap, Json(req): Json<Setup>) -> Result<Response, ApiError> {
     let Setup { code, username, password, display_name, device } = req;
-    let taken = || ApiError::conflict("服务器已经有账号，请登录");
+    let taken = || ApiError::conflict(tr!("服务器已经有账号，请登录"));
     // Checked before the costly hashing, and again in the transaction that makes it.
     if !st.db.call(|c| Ok(no_account(c)?)).await? {
         return Err(taken());
     }
     if st.setup.as_deref() != Some(code.trim().to_uppercase().as_str()) {
-        return Err(ApiError::invalid("设置码不对，请看服务端日志里最新的一个", Some("code".into())));
+        return Err(ApiError::invalid(tr!("设置码不对，请看服务端日志里最新的一个"), Some("code".into())));
     }
     let hash = hashing(move || hash_password(&password.0)).await;
     let now = st.clock.now();
@@ -520,8 +548,8 @@ pub struct Register {
 fn check_invite(c: &Connection, code: &str) -> Result<(), ApiError> {
     let used_by: Option<Option<String>> = c.query_row("SELECT used_by FROM invites WHERE code = ?1", [code], |r| r.get(0)).optional()?;
     match used_by {
-        None => Err(ApiError::not_found("邀请码不存在")),
-        Some(Some(_)) => Err(ApiError::conflict("邀请码已被使用")),
+        None => Err(ApiError::not_found(tr!("邀请码不存在"))),
+        Some(Some(_)) => Err(ApiError::conflict(tr!("邀请码已被使用"))),
         Some(None) => Ok(()),
     }
 }
@@ -590,7 +618,7 @@ pub async fn update_me(State(st): State<AppState>, auth: Auth, Json(req): Json<P
             if let Some(on) = req.email_reminders {
                 let set = "UPDATE users SET email_reminders = ?1 WHERE id = ?2 AND (NOT ?1 OR email IS NOT NULL)";
                 if tx.execute(set, params![on, auth.user_id])? == 0 {
-                    return Err(ApiError::invalid("须先验证邮箱", Some("email_reminders".into())));
+                    return Err(ApiError::invalid(tr!("须先验证邮箱"), Some("email_reminders".into())));
                 }
             }
             let before = store::person(&tx, &auth.user_id)?;
@@ -635,7 +663,7 @@ pub async fn verify(State(st): State<AppState>, auth: Auth, Json(req): Json<Pass
     let stored: String =
         st.db.call(move |c| Ok(c.query_row("SELECT password_hash FROM users WHERE id = ?1", [user_id], |r| r.get(0))?)).await?;
     if !hashing(move || verify_password(&req.password, &stored)).await {
-        return Err(ApiError::invalid("密码错误", Some("password".into())));
+        return Err(ApiError::invalid(tr!("密码错误"), Some("password".into())));
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -649,7 +677,7 @@ pub async fn change_password(State(st): State<AppState>, auth: Auth, Json(req): 
     let NewPassword { old_password, new_password } = req;
     let verified = stored.clone();
     let hash = hashing(move || verify_password(&old_password, &verified).then(|| hash_password(&new_password.0))).await;
-    let hash = hash.ok_or_else(|| ApiError::invalid("当前密码错误", Some("old_password".into())))?;
+    let hash = hash.ok_or_else(|| ApiError::invalid(tr!("当前密码错误"), Some("old_password".into())))?;
     let hub = st.hub.clone();
     st.db
         .call(move |c| {
@@ -658,12 +686,12 @@ pub async fn change_password(State(st): State<AppState>, auth: Auth, Json(req): 
             // another device; then the old password checked above no longer counts.
             let signed_in: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM tokens WHERE id = ?1)", [&auth.token_id], |r| r.get(0))?;
             if !signed_in {
-                return Err(ApiError::unauthenticated("登录已失效，请重新登录"));
+                return Err(ApiError::unauthenticated(tr!("登录已失效，请重新登录")));
             }
             let changed = tx
                 .execute("UPDATE users SET password_hash = ?1 WHERE id = ?2 AND password_hash = ?3", params![hash, auth.user_id, stored])?;
             if changed == 0 {
-                return Err(ApiError::conflict("密码刚在其他设备上修改，请使用新密码重试"));
+                return Err(ApiError::conflict(tr!("密码刚在其他设备上修改，请使用新密码重试")));
             }
             tx.execute(
                 "DELETE FROM tokens WHERE user_id = ?1 AND kind = ?2 AND id <> ?3",
@@ -770,7 +798,7 @@ pub async fn delete_token(State(st): State<AppState>, auth: Auth, Path(id): Path
     let hub = st.hub.clone();
     st.db
         .call(move |c| match c.execute("DELETE FROM tokens WHERE id = ?1 AND user_id = ?2", params![id, auth.user_id])? {
-            0 => Err(ApiError::not_found("令牌不存在")),
+            0 => Err(ApiError::not_found(tr!("令牌不存在"))),
             _ => {
                 hub.changed(&auth.user_id);
                 Ok(StatusCode::NO_CONTENT)
@@ -791,7 +819,7 @@ pub struct Invite {
 
 fn require_admin(auth: &Auth) -> Result<(), ApiError> {
     auth.require_session()?;
-    if auth.is_admin { Ok(()) } else { Err(ApiError::forbidden("仅管理员可管理邀请码")) }
+    if auth.is_admin { Ok(()) } else { Err(ApiError::forbidden(tr!("仅管理员可管理邀请码"))) }
 }
 
 pub async fn list_invites(State(st): State<AppState>, auth: Auth) -> Result<Json<Vec<Invite>>, ApiError> {

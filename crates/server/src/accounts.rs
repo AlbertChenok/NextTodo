@@ -4,6 +4,7 @@
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use nexttodo_core::model::FolderId;
+use nexttodo_core::tr;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -63,9 +64,9 @@ pub fn delete(c: &mut Connection, user: &str, now: i64) -> Result<Vec<String>, A
     let admin: bool = tx
         .query_row("SELECT is_admin FROM users WHERE id = ?1", [user], |r| r.get(0))
         .optional()?
-        .ok_or_else(|| ApiError::not_found("账号不存在"))?;
+        .ok_or_else(|| ApiError::not_found(tr!("账号不存在")))?;
     if admin && tx.query_row("SELECT count(*) FROM users WHERE is_admin", [], |r| r.get::<_, i64>(0))? == 1 {
-        return Err(ApiError::conflict("不能删除唯一的管理员"));
+        return Err(ApiError::conflict(tr!("不能删除唯一的管理员")));
     }
     tx.execute(
         "UPDATE files SET owner_id = (SELECT t.owner_id FROM attachments a JOIN tasks t ON t.id = a.task_id WHERE a.id = files.id)
@@ -107,7 +108,7 @@ pub fn delete(c: &mut Connection, user: &str, now: i64) -> Result<Vec<String>, A
 /// Only the administrator, and from a device signed in: it is the server's, not the user's data.
 fn admin(auth: &Auth) -> Result<(), ApiError> {
     auth.require_device()?;
-    if auth.is_admin { Ok(()) } else { Err(ApiError::forbidden("仅管理员可以管理账号")) }
+    if auth.is_admin { Ok(()) } else { Err(ApiError::forbidden(tr!("仅管理员可以管理账号"))) }
 }
 
 pub async fn list(State(st): State<AppState>, auth: Auth) -> Result<Json<Vec<Account>>, ApiError> {
@@ -130,11 +131,11 @@ pub async fn set_password(
 ) -> Result<StatusCode, ApiError> {
     admin(&auth)?;
     if id == auth.user_id {
-        return Err(ApiError::invalid("自己的密码请在“账号”里修改", None));
+        return Err(ApiError::invalid(tr!("自己的密码请在“账号”里修改"), None));
     }
     let user = id.clone();
     if !st.db.call(move |c| Ok(c.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE id = ?1)", [user], |r| r.get(0))?)).await? {
-        return Err(ApiError::not_found("账号不存在"));
+        return Err(ApiError::not_found(tr!("账号不存在")));
     }
     auth::reset_password(&st, id.clone(), req.password).await?;
     // Its connections see their sessions gone.
@@ -145,7 +146,7 @@ pub async fn set_password(
 pub async fn remove(State(st): State<AppState>, auth: Auth, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
     admin(&auth)?;
     if id == auth.user_id {
-        return Err(ApiError::invalid("不能删除自己的账号", None));
+        return Err(ApiError::invalid(tr!("不能删除自己的账号"), None));
     }
     let (now, hub) = (st.clock.now(), st.hub.clone());
     st.db

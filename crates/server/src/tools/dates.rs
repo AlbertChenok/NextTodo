@@ -5,6 +5,7 @@ use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     Date, Due, DueAfter, Every, Misfit, Monthdays, Period, Remind, RemindAt, RemindBefore, RemindOn, Repeat, RepeatFrom, Time,
 };
+use nexttodo_core::tr;
 
 use super::args::{DueAfterText, Monthly, PeriodText, RepeatText, WhenText};
 use crate::error::ApiError;
@@ -26,7 +27,7 @@ pub(super) fn lunar_days(every: Every, period: Period) -> Option<Monthdays> {
 
 pub(super) fn due(due: Option<(Date, Option<Time>)>, remind: Vec<Remind>, repeat: Option<Repeat>) -> Result<Option<Due>, ApiError> {
     match (due, repeat) {
-        (None, _) if !remind.is_empty() => Err(ApiError::invalid("设置提醒需要截止时间", Some("remind".into()))),
+        (None, _) if !remind.is_empty() => Err(ApiError::invalid(tr!("设置提醒需要截止时间"), Some("remind".into()))),
         (None, None) => Ok(None),
         (None, Some(_)) => Err(no_due_to_repeat()),
         (Some((date, time)), repeat) => {
@@ -37,7 +38,7 @@ pub(super) fn due(due: Option<(Date, Option<Time>)>, remind: Vec<Remind>, repeat
 }
 
 fn no_due_to_repeat() -> ApiError {
-    ApiError::invalid("设置重复需要截止时间", Some("repeat".into()))
+    ApiError::invalid(tr!("设置重复需要截止时间"), Some("repeat".into()))
 }
 
 /// When the day is all there is, as long before as whole days, which is how models and people say a
@@ -109,7 +110,7 @@ pub(crate) fn others(
         Some((_, time)) => nexttodo_core::model::start_reminders(time, on_days(by_start, time.is_some()))
             .map_err(|m| ApiError::invalid(m, Some("remind".into())))?,
         None if by_start.is_empty() => by_start,
-        None => return Err(ApiError::invalid("按开始时间算的提醒（start …）需要开始时间", Some("remind".into()))),
+        None => return Err(ApiError::invalid(tr!("按开始时间算的提醒（start …）需要开始时间"), Some("remind".into()))),
     };
     Ok((by_start, mutate::at_times(&at)))
 }
@@ -120,7 +121,7 @@ pub(super) fn due_after(days: u16, time: Option<Time>, remind: Vec<Remind>) -> R
 }
 
 pub(super) fn repeating_after() -> ApiError {
-    ApiError::invalid("前置完成后几天内的截止不能重复：重复要从一个具体的截止日期往后推", Some("repeat".into()))
+    ApiError::invalid(tr!("前置完成后几天内的截止不能重复：重复要从一个具体的截止日期往后推"), Some("repeat".into()))
 }
 
 /// The repeat given, from the due date and on and on unless said, of a task due on `due`, a date and
@@ -128,8 +129,8 @@ pub(super) fn repeating_after() -> ApiError {
 pub(super) fn repeat(given: RepeatGiven, due: Option<(&Date, Option<u32>)>) -> Result<Option<Repeat>, ApiError> {
     let RepeatGiven { rule, from, until, region } = given;
     let r = match (rule, from, &until) {
-        (None, Some(_), _) => return Err(ApiError::invalid("repeat_from 只能和 repeat 一起给", Some("repeat_from".into()))),
-        (None, _, Some(_)) => return Err(ApiError::invalid("repeat_until 只能和 repeat 一起给", Some("repeat_until".into()))),
+        (None, Some(_), _) => return Err(ApiError::invalid(tr!("repeat_from 只能和 repeat 一起给"), Some("repeat_from".into()))),
+        (None, _, Some(_)) => return Err(ApiError::invalid(tr!("repeat_until 只能和 repeat 一起给"), Some("repeat_until".into()))),
         (None, None, None) => return Ok(None),
         (Some(r), ..) => r,
     };

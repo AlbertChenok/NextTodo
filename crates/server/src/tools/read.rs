@@ -10,6 +10,7 @@ use nexttodo_core::holidays::Holiday;
 use nexttodo_core::model::{Attachment, Completion, Date, Effect, FolderId, Holder, JobState, Share, Tag, Task, TaskId};
 use nexttodo_core::ops::Op;
 use nexttodo_core::tags::{Query, Uses, used};
+use nexttodo_core::tr;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -34,7 +35,7 @@ const LIMIT: u32 = 50;
 fn limit(limit: Option<u32>) -> Result<usize, ApiError> {
     match limit.unwrap_or(LIMIT) {
         n @ 1..=500 => Ok(n as usize),
-        _ => Err(ApiError::invalid("limit 要在 1 到 500 之间", Some("limit".into()))),
+        _ => Err(ApiError::invalid(tr!("limit 要在 1 到 500 之间"), Some("limit".into()))),
     }
 }
 
@@ -235,7 +236,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     let days = match a.days.unwrap_or(AGENDA_DAYS) {
         // The “月历” widget's four months, each of six weeks (docs/android/widgets.md#月历).
         n @ 1..=140 => n,
-        _ => return Err(ApiError::invalid("days 要在 1 到 140 之间", Some("days".into()))),
+        _ => return Err(ApiError::invalid(tr!("days 要在 1 到 140 之间"), Some("days".into()))),
     };
     let snap = store::snapshot(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
@@ -472,7 +473,7 @@ fn is_text(a: &Attachment) -> bool {
 pub fn attachment(c: &Connection, cx: &Cx, a: AttachmentArgs) -> Result<Output, ApiError> {
     let snap = store::snapshot(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
-    let at = snap.attachments.iter().find(|x| x.id == a.id).ok_or_else(|| ApiError::not_found("附件不存在"))?;
+    let at = snap.attachments.iter().find(|x| x.id == a.id).ok_or_else(|| ApiError::not_found(tr!("附件不存在")))?;
     let of = match at.holder {
         Holder::Task(t) => text::item(&b, b.task(t).expect("the snapshot has the tasks of its attachments")),
         Holder::Job(_) => "AI 整理请求的附件".into(),
@@ -499,7 +500,7 @@ pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError
     let limit = limit(a.limit)?;
     let query = Query::new(&a.query);
     if query.is_empty() {
-        return Err(ApiError::invalid("关键词不能为空", Some("query".into())));
+        return Err(ApiError::invalid(tr!("关键词不能为空"), Some("query".into())));
     }
     let snap = store::snapshot(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
@@ -701,7 +702,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         None => (a.limit.unwrap_or(10), a.before.unwrap_or(i64::MAX), a.deleted, 3),
     };
     if !(1..=100).contains(&limit) {
-        return Err(ApiError::invalid("条数要在 1 到 100 之间", Some("limit".into())));
+        return Err(ApiError::invalid(tr!("条数要在 1 到 100 之间"), Some("limit".into())));
     }
     let mut stmt = c.prepare(
         "SELECT m.seq, m.owner_id, m.actor, t.kind, t.name, m.ops, coalesce(d.effects, m.effects), m.created_at, m.id

@@ -9,6 +9,7 @@ use nexttodo_core::model::{
     AiJob, Attachment, AttachmentId, CompletionMark, Date, DefaultReminders, Due, FileSize, FolderId, Tag, Task, TaskId,
 };
 use nexttodo_core::ops::Op;
+use nexttodo_core::tr;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -338,7 +339,7 @@ pub fn plan(
             Some(CompletionMark::Date(date)) => {
                 let days = date.days_after(&b.now().today);
                 if days > 0 {
-                    return Err(ApiError::invalid("完成日期不能晚于今天", Some("done".into())));
+                    return Err(ApiError::invalid(tr!("完成日期不能晚于今天"), Some("done".into())));
                 }
                 task.done = true;
                 task.done_at = Some(created_at + days * 86_400_000);
@@ -377,17 +378,17 @@ pub fn unwrap(answer: &str) -> &str {
 /// The tasks in the model's answer, linked only to each other and to tasks in `shown`; with the refs of
 /// the attachments each lists. And what it left for tidying.
 pub fn parse(answer: &str, shown: &Shown) -> Result<Organized, String> {
-    let v: Value = serde_json::from_str(unwrap(answer)).map_err(|_| "模型返回的不是合法的 JSON".to_owned())?;
-    let invalid = |e: ApiError| format!("模型返回的结果不符合格式：{}", e.describe());
+    let v: Value = serde_json::from_str(unwrap(answer)).map_err(|_| tr!("模型返回的不是合法的 JSON"))?;
+    let invalid = |e: ApiError| tr!("模型返回的结果不符合格式：{{problem}}", problem = e.describe());
     let Answer { tasks, edits } = from_value(v).map_err(invalid)?;
     let edits: Vec<String> = edits.iter().map(|e| e.trim()).filter(|e| !e.is_empty()).map(str::to_owned).collect();
     if tasks.is_empty() && edits.is_empty() {
-        return Err("模型没有整理出事项".into());
+        return Err(tr!("模型没有整理出事项"));
     }
     let shown_attachments: HashMap<_, _> = shown.attachments.iter().enumerate().map(|(i, &id)| ((i + 1).to_string(), id)).collect();
     let mut parsed = Vec::new();
     for mut fields in tasks {
-        let Some(values) = fields.as_object_mut() else { return Err("模型返回的事项不是对象".into()) };
+        let Some(values) = fields.as_object_mut() else { return Err(tr!("模型返回的事项不是对象")) };
         // Models may leave an empty field for one they have nothing for, but the title has to be there.
         values.retain(|k, f| k == "title" || !(f.is_null() || f.as_str().is_some_and(|s| s.trim().is_empty())));
         let done = values.remove("done").map(from_value).transpose().map_err(invalid)?;
@@ -395,19 +396,19 @@ pub fn parse(answer: &str, shown: &Shown) -> Result<Organized, String> {
         let attachments = attachments(values.remove("attachments"), &shown_attachments);
         let t: PlanTask = from_value(fields).map_err(invalid)?;
         if t.folder.is_some() {
-            return Err("模型返回的结果指定了文件夹".into());
+            return Err(tr!("模型返回的结果指定了文件夹"));
         }
         for r in t.after.iter().chain(&t.before) {
             let n = match r {
                 PlanRef::Number(n) => Some(*n),
                 PlanRef::Name(s) => match task_ref(s) {
                     Some((None, n)) => Some(n),
-                    Some((Some(_), _)) => return Err(format!("结果引用了不在这个文件夹里的事项 {s}")),
+                    Some((Some(_), _)) => return Err(tr!("结果引用了不在这个文件夹里的事项 {{s}}", s = s)),
                     None => None,
                 },
             };
             if let Some(n) = n.filter(|n| !shown.tasks.contains_key(n)) {
-                return Err(format!("结果引用了不在这个文件夹里的事项 #{n}"));
+                return Err(tr!("结果引用了不在这个文件夹里的事项 #{{n}}", n = n));
             }
         }
         parsed.push(OrganizedTask { fields: t, done, attachments });

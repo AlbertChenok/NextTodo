@@ -4,6 +4,7 @@
 
 use nexttodo_core::model::{AiJob, Attachment, Change, Effect, JobState, Link, MutationId, Updated};
 use nexttodo_core::ops::Op;
+use nexttodo_core::tr;
 use rusqlite::{Connection, params};
 
 use super::commit::Cleared;
@@ -72,7 +73,7 @@ fn write(c: &Connection, user: &str, id: MutationId, at: i64, effect: &Effect) -
         // Local mode has one user, whose name never changes.
         Effect::Person(_) => {}
         Effect::Prefs(Updated { after, .. }) => store::set_prefs(c, user, after)?,
-        Effect::Share(_) => return Err(ApiError::invalid("网盘里的改动不能包含共享", None)),
+        Effect::Share(_) => return Err(ApiError::invalid(tr!("网盘里的改动不能包含共享"), None)),
     }
     Ok(())
 }

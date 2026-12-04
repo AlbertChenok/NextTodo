@@ -12,6 +12,7 @@ use axum::{Extension, Router};
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use hyper_util::server::conn::auto;
 use hyper_util::service::TowerToHyperService;
+use nexttodo_core::tr;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::{JoinHandle, JoinSet};
@@ -50,7 +51,7 @@ pub async fn listen(port: u16, router: Router, files: WebFiles) -> std::io::Resu
         let files = files.clone();
         async move {
             let path = req.uri().path();
-            let Some(file) = web_file(path) else { return ApiError::not_found("接口不存在").into_response() };
+            let Some(file) = web_file(path) else { return ApiError::not_found(tr!("接口不存在")).into_response() };
             match files(file.path(path)) {
                 Some((bytes, media_type)) => {
                     let media_type = HeaderValue::try_from(media_type).expect("a media type is ASCII");
@@ -62,10 +63,11 @@ pub async fn listen(port: u16, router: Router, files: WebFiles) -> std::io::Resu
     });
     // Sync connections are handed off as they upgrade, out of `connections`: they end as `open` goes.
     let (open, closing) = watch::channel(());
-    let router = router.fallback_service(web.layer(CompressionLayer::new())).layer(Extension(Closing(closing)));
+    let web = web.layer(axum::middleware::from_fn(crate::in_language)).layer(CompressionLayer::new());
+    let router = router.fallback_service(web).layer(Extension(Closing(closing)));
     let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await?;
     let port = listener.local_addr()?.port();
-    let task = tokio::spawn(async move {
+    let task = crate::spawn(async move {
         let _open = open;
         // Aborted with this task.
         let mut connections = JoinSet::new();

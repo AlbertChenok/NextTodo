@@ -7,7 +7,7 @@ import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type { ErrorBody } from "./types/ErrorBody";
-import { UserError, tr } from "../i18n";
+import { UserError, language, tr } from "../i18n";
 import { invoke } from "../native";
 
 /** The app this runs in, if any. */
@@ -122,8 +122,8 @@ export async function dropSession() {
   await Preferences.remove({ key: "token" });
 }
 
-/** The WebSocket address, and the token to say hello with in the app. */
-export const syncUrl = () => `${server.url ? server.url.replace(/^http/, "ws") : `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`}/api/v1/sync`;
+/** The WebSocket address, asking for the interface's language; and the token to say hello with in the app. */
+export const syncUrl = () => `${server.url ? server.url.replace(/^http/, "ws") : `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`}/api/v1/sync?language=${language}`;
 export const syncToken = () => server.token;
 
 export class ApiError extends Error {
@@ -207,7 +207,7 @@ export async function fetchExport(today: string): Promise<{ name: string; file: 
  * would pass the whole file over the bridge. Throws `ApiError`: the server's refusal, or `OFFLINE` when
  * it cannot be reached, the transfer breaks off or takes too long, or `stop` aborts it. */
 async function bulk(method: "GET" | "PUT", path: string, stop: AbortSignal, timeoutMs: number, body?: { blob: Blob; type: string }): Promise<{ answer: Blob; headers: Headers }> {
-  const headers: Record<string, string> = body ? { "Content-Type": body.type } : {};
+  const headers: Record<string, string> = { "Accept-Language": language, ...(body && { "Content-Type": body.type }) };
   if (server.token) headers.Authorization = `Bearer ${server.token}`;
   const send = app === "desktop" ? tauriFetch : phoneApp ? window.CapacitorWebFetch : fetch;
   const abort = new AbortController();
@@ -233,7 +233,7 @@ async function bulk(method: "GET" | "PUT", path: string, stop: AbortSignal, time
 }
 
 export async function api<T>(method: string, path: string, body?: unknown, timeoutMs = TIMEOUT_MS): Promise<T> {
-  const headers: Record<string, string> = body === undefined ? {} : { "Content-Type": "application/json" };
+  const headers: Record<string, string> = { "Accept-Language": language, ...(body !== undefined && { "Content-Type": "application/json" }) };
   if (server.token) headers.Authorization = `Bearer ${server.token}`;
   // Not `AbortSignal.timeout`, which Chromium has from 103 only (docs/web.md#浏览器).
   const timeout = new AbortController();

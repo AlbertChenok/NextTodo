@@ -9,6 +9,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE;
 use hmac::{Hmac, KeyInit, Mac};
 use nexttodo_core::model::Date;
+use nexttodo_core::tr;
 use quick_xml::Reader;
 use quick_xml::events::Event;
 use sha1::Sha1;
@@ -58,9 +59,10 @@ impl S3 {
         path_style: bool,
         folder: &str,
     ) -> Result<S3, String> {
-        let (scheme, host) = endpoint.trim_end_matches('/').split_once("://").ok_or("接口地址要以 https:// 或 http:// 开头")?;
+        let (scheme, host) =
+            endpoint.trim_end_matches('/').split_once("://").ok_or_else(|| tr!("接口地址要以 https:// 或 http:// 开头"))?;
         if host.is_empty() || host.contains('/') {
-            return Err("接口地址只写到域名或端口为止".into());
+            return Err(tr!("接口地址只写到域名或端口为止"));
         }
         let qiniu = qiniu_up(host).map(|up| Qiniu { up: format!("{scheme}://{up}"), bucket: bucket.to_owned() });
         let (host, bucket_path) =
@@ -103,7 +105,7 @@ impl S3 {
         for (name, value) in signed {
             req = req.header(name, value);
         }
-        let req = req.body(body).map_err(|e| Failed::Unsent(format!("请求无效：{e}")))?;
+        let req = req.body(body).map_err(|e| Failed::Unsent(tr!("请求无效：{{e}}", e = e)))?;
         self.agent.run(req).map_err(transport)
     }
 
@@ -125,7 +127,7 @@ impl S3 {
         let req = Request::post(&q.up)
             .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
             .body(form)
-            .map_err(|e| Failed::Unsent(format!("请求无效：{e}")))?;
+            .map_err(|e| Failed::Unsent(tr!("请求无效：{{e}}", e = e)))?;
         let res = self.agent.run(req).map_err(transport)?;
         match res.status().as_u16() {
             200 => Ok(Created::Written),
@@ -154,8 +156,8 @@ impl Remote for S3 {
             200 => Ok(Created::Written),
             412 => Ok(Created::Exists),
             // Another write of it is under way: this one may go in yet, or not.
-            409 => Err(Failed::Unknown("网盘正在写入同一个文件".into())),
-            501 => Err(Failed::Unsent("这个网盘不支持只在不存在时写入".into())),
+            409 => Err(Failed::Unknown(tr!("网盘正在写入同一个文件"))),
+            501 => Err(Failed::Unsent(tr!("这个网盘不支持只在不存在时写入"))),
             status => Err(refused(status)),
         }
     }
@@ -205,7 +207,7 @@ struct Listed {
 /// The names of what is under `prefix`, from a ListObjectsV2 answer: its objects' keys, and the
 /// common prefixes, as folders.
 fn listed(xml: &[u8], prefix: &str) -> Result<Listed, Failed> {
-    let unreadable = |e: quick_xml::Error| Failed::Unknown(format!("网盘的回复无法读取：{e}"));
+    let unreadable = |e: quick_xml::Error| Failed::Unknown(tr!("网盘的回复无法读取：{{e}}", e = e));
     let mut reader = Reader::from_reader(xml);
     let (mut buf, mut path, mut text) = (Vec::new(), Vec::<String>::new(), String::new());
     let (mut found, mut next) = (Vec::new(), None);

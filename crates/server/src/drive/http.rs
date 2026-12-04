@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use nexttodo_core::tr;
 use quick_xml::events::BytesRef;
 use ureq::Timeout;
 use ureq::http::Response;
@@ -32,13 +33,13 @@ pub(crate) fn agent() -> ureq::Agent {
 pub(crate) fn transport(e: ureq::Error) -> Failed {
     tracing::warn!("drive request failed: {e}");
     match e {
-        ureq::Error::HostNotFound => Failed::Unsent("无法解析网盘的地址，请检查地址".into()),
+        ureq::Error::HostNotFound => Failed::Unsent(tr!("无法解析网盘的地址，请检查地址")),
         ureq::Error::ConnectionFailed | ureq::Error::ConnectProxyFailed(_) | ureq::Error::Timeout(Timeout::Resolve | Timeout::Connect) => {
-            Failed::Unsent("无法连接网盘".into())
+            Failed::Unsent(tr!("无法连接网盘"))
         }
-        ureq::Error::Tls(_) | ureq::Error::Rustls(_) => Failed::Unsent("网盘的 HTTPS 证书无效，请检查地址".into()),
-        ureq::Error::BadUri(_) | ureq::Error::Http(_) | ureq::Error::RequireHttpsOnly(_) => Failed::Unsent("网盘的地址无效".into()),
-        _ => Failed::Unknown("网盘没有回应".into()),
+        ureq::Error::Tls(_) | ureq::Error::Rustls(_) => Failed::Unsent(tr!("网盘的 HTTPS 证书无效，请检查地址")),
+        ureq::Error::BadUri(_) | ureq::Error::Http(_) | ureq::Error::RequireHttpsOnly(_) => Failed::Unsent(tr!("网盘的地址无效")),
+        _ => Failed::Unknown(tr!("网盘没有回应")),
     }
 }
 
@@ -46,12 +47,12 @@ pub(crate) fn transport(e: ureq::Error) -> Failed {
 /// done, or failed on the drive's side, and maybe done.
 pub(crate) fn refused(status: u16) -> Failed {
     match status {
-        401 => Failed::Unsent("网盘身份验证失败（HTTP 401），请检查用户名、密码或密钥；坚果云须填写应用密码，而非登录密码".into()),
+        401 => Failed::Unsent(tr!("网盘身份验证失败（HTTP 401），请检查用户名、密码或密钥；坚果云须填写应用密码，而非登录密码")),
         // S3 says so of a wrong key too.
-        403 => Failed::Unsent("网盘拒绝访问（HTTP 403），请检查密钥和账号对这个文件夹的权限".into()),
-        429 | 503 => Failed::Unsent("网盘暂时限制了请求".into()),
-        500.. => Failed::Unknown(format!("网盘出错（HTTP {status}）")),
-        _ => Failed::Unsent(format!("网盘拒绝了请求（HTTP {status}）")),
+        403 => Failed::Unsent(tr!("网盘拒绝访问（HTTP 403），请检查密钥和账号对这个文件夹的权限")),
+        429 | 503 => Failed::Unsent(tr!("网盘暂时限制了请求")),
+        500.. => Failed::Unknown(tr!("网盘出错（HTTP {{status}}）", status = status)),
+        _ => Failed::Unsent(tr!("网盘拒绝了请求（HTTP {{status}}）", status = status)),
     }
 }
 
@@ -68,7 +69,7 @@ pub(crate) fn body(res: Response<ureq::Body>) -> Result<Vec<u8>, Failed> {
 /// What a reference in XML text stands for: `&amp;` and the like, or a character by number. The text
 /// around it comes apart from it, and is put together with it.
 pub(crate) fn referred(r: &BytesRef) -> Result<String, Failed> {
-    let unreadable = || Failed::Unknown("网盘的回复无法读取：XML 里有不认得的引用".into());
+    let unreadable = || Failed::Unknown(tr!("网盘的回复无法读取：XML 里有不认得的引用"));
     if let Some(c) = r.resolve_char_ref().map_err(|_| unreadable())? {
         return Ok(c.to_string());
     }

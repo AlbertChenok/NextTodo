@@ -12,7 +12,7 @@ async fn pages_get_the_app_and_missing_files_get_404() {
     std::fs::write(dir.join("assets/app-1a2b.js"), "console.log(1)").unwrap();
     let app = nexttodo_server::with_web(TestApp::new().app.clone(), &dir);
     let get = |path: &str| {
-        let req = Request::get(path).body(Body::empty()).unwrap();
+        let req = Request::get(path).header(header::ACCEPT_LANGUAGE, "en").body(Body::empty()).unwrap();
         let app = app.clone();
         async move {
             let res = app.oneshot(req).await.unwrap();
@@ -31,8 +31,9 @@ async fn pages_get_the_app_and_missing_files_get_404() {
     let (status, _, cache, _) = get("/assets/app-gone.js").await;
     assert_eq!((status, cache.as_str()), (StatusCode::NOT_FOUND, "no-cache"), "never cache a page in place of a missing asset");
     for path in ["/api", "/api/v2/me", "/mcp/x"] {
-        let (status, kind, _, _) = get(path).await;
+        let (status, kind, _, body) = get(path).await;
         assert_eq!((status, kind.as_str()), (StatusCode::NOT_FOUND, "application/json"), "{path}");
+        assert!(body.contains("No such API"), "{path}: in the language asked for: {body}");
     }
     std::fs::remove_dir_all(dir).unwrap();
 }

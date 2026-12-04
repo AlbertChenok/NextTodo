@@ -1,0 +1,5 @@
+# A request's language doesn't reach a blocking thread by itself (docs/design/languages.md#实现).
+disallowed-methods = [
+    { path = "tokio::spawn", reason = "crate::spawn keeps the request's language" },
+    { path = "tokio::task::spawn_blocking", reason = "crate::spawn_blocking keeps the request's language" },
+]

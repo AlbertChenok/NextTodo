@@ -9,7 +9,7 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
-use nexttodo_core::model::{AiJob, AiJobId, AttachmentId, FileSize, JobState};
+use nexttodo_core::model::{AiJob, AiJobId, AttachmentId, FileSize, JobState, Language};
 
 use nexttodo_core::model::MutationId;
 use nexttodo_core::ops::Mutation;
@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use super::remote::Remote;
 use super::remote::memory::{Fault, Store, View};
-use super::{DAY_MS, Drive, Maker, NOT_MADE, StepFn, Synced, Trouble, setup};
+use super::{DAY_MS, Drive, Maker, StepFn, Synced, Trouble, not_made, setup};
 use crate::ai::llm::{self, Api, Config, Endpoint, Failure, Prompt};
 use crate::ai::{self, Ai};
 use crate::auth::{Auth, Scope, TokenKind};
@@ -236,6 +236,7 @@ impl Device {
             scope: Scope::Write,
             name: String::new(),
             is_admin: false,
+            language: Language::Zh,
         }
     }
 
@@ -286,6 +287,7 @@ impl Device {
             scope: Scope::Write,
             name: "agent".into(),
             is_admin: false,
+            language: Language::Zh,
         };
         tools::call(&self.st, auth, name, args, Some(id)).await
     }
@@ -342,7 +344,7 @@ async fn until(done: impl Fn() -> bool) {
 
 /// Waits for a write to be held at its gate.
 async fn arrived(arrived: std::sync::mpsc::Receiver<()>) {
-    tokio::task::spawn_blocking(move || arrived.recv().unwrap()).await.unwrap();
+    crate::spawn_blocking(move || arrived.recv().unwrap()).await.unwrap();
 }
 
 fn assert_same(devices: &[Device]) {
@@ -494,7 +496,7 @@ async fn a_change_not_sent_by_its_deadline_is_not_made() {
     let d = &devices[0];
     d.view.set_offline(true);
     let e = d.change(json!([{ "op": "task.create", "id": id(), "title": "一" }]), Some(Duration::from_millis(300))).await.unwrap_err();
-    assert_eq!((e.code(), e.to_string().as_str()), ("unavailable", NOT_MADE));
+    assert_eq!((e.code(), e.to_string().as_str()), ("unavailable", not_made().as_str()));
     d.view.set_offline(false);
     d.made(json!([{ "op": "task.create", "id": id(), "title": "二" }])).await.unwrap();
     caught_up(&store, &devices).await;
@@ -631,7 +633,7 @@ async fn ai_settings_synced_on_one_device_organize_on_another() {
     assert_same(&devices);
     assert_eq!(dump(b.db(), "SELECT model FROM ai_configs WHERE active"), [[Value::Text("m2".into())]]);
     // Only `b` organizes in the background; `a` is closed, say.
-    tokio::spawn(ai::run_queue(b.st.clone()));
+    crate::spawn(ai::run_queue(b.st.clone()));
     let job = id();
     a.made(job_create(&job)).await.unwrap();
     caught_up(&store, &devices).await;

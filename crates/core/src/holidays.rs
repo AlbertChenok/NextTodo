@@ -12,6 +12,7 @@ use ts_rs::TS;
 use crate::lunar::LunarDate;
 use crate::model::Date;
 use crate::repeat::parts;
+use crate::tr;
 
 /// A day the State Council has set: off, or worked to make up for one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -54,12 +55,12 @@ impl Region {
 }
 
 impl TryFrom<String> for Region {
-    type Error = &'static str;
+    type Error = String;
 
     fn try_from(code: String) -> Result<Self, Self::Error> {
         match code.as_bytes().try_into() {
             Ok(bytes) if code == Region::CHINA.code() || REGIONS.contains_key(&code) => Ok(Region(bytes)),
-            _ => Err("没有这个地区的节假日"),
+            _ => Err(tr!("没有这个地区的节假日")),
         }
     }
 }

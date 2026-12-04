@@ -2,6 +2,7 @@
 
 use super::{Date, TaskId};
 use crate::holidays::Region;
+use crate::tr;
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU32;
 use ts_rs::TS;
@@ -43,9 +44,9 @@ pub enum Misfit {
 
 impl std::fmt::Display for Misfit {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Misfit::Late => "重复到不能早于截止日期",
-            Misfit::OffTable => "按农历重复的截止日期应在 1900-01-31 到 2101-01-28 之间",
+        f.write_str(&match self {
+            Misfit::Late => tr!("重复到不能早于截止日期"),
+            Misfit::OffTable => tr!("按农历重复的截止日期应在 1900-01-31 到 2101-01-28 之间"),
         })
     }
 }
@@ -107,19 +108,19 @@ pub struct RepeatFields {
 }
 
 impl TryFrom<RepeatFields> for Repeat {
-    type Error = &'static str;
+    type Error = String;
 
     fn try_from(f: RepeatFields) -> Result<Self, Self::Error> {
         if f.moved_from.is_some() && f.from == RepeatFrom::Done {
-            return Err("从完成那天算的重复不用只改这一次");
+            return Err(tr!("从完成那天算的重复不用只改这一次"));
         }
         if f.region.is_some() && !f.legal {
-            return Err("只有每个法定工作日要选地区");
+            return Err(tr!("只有每个法定工作日要选地区"));
         }
         if f.legal {
             let workdays = f.days.map(Weekdays::try_from).transpose()? == Some(Weekdays::WORKDAYS);
             if f.unit != RepeatUnit::Week || f.every.get() != 1 || f.lunar || !workdays {
-                return Err("每个法定工作日只能整组用，不能自选周几、每隔几周或按农历");
+                return Err(tr!("每个法定工作日只能整组用，不能自选周几、每隔几周或按农历"));
             }
             return Ok(Repeat {
                 every: f.every,
@@ -130,13 +131,13 @@ impl TryFrom<RepeatFields> for Repeat {
             });
         }
         let period = match (f.unit, f.days, f.lunar) {
-            (RepeatUnit::Day, Some(_), _) => return Err("按天重复不能选周几或几号"),
-            (RepeatUnit::Day | RepeatUnit::Week, _, true) => return Err("只有按月重复能按农历"),
+            (RepeatUnit::Day, Some(_), _) => return Err(tr!("按天重复不能选周几或几号")),
+            (RepeatUnit::Day | RepeatUnit::Week, _, true) => return Err(tr!("只有按月重复能按农历")),
             (RepeatUnit::Day, None, false) => Period::Day,
             (RepeatUnit::Week, days, false) => Period::Week(days.map(Weekdays::try_from).transpose()?),
             (RepeatUnit::Month, days, false) => Period::Month(days.map(Monthdays::try_from).transpose()?),
             (RepeatUnit::Month, Some(days), true) => Period::LunarMonth(Monthdays::lunar(days)?),
-            (RepeatUnit::Month, None, true) => return Err("按农历重复要选几号（初一到三十）"),
+            (RepeatUnit::Month, None, true) => return Err(tr!("按农历重复要选几号（初一到三十）")),
         };
         Ok(Repeat { every: f.every, period, from: f.from, until: f.until, moved_from: f.moved_from })
     }
@@ -217,10 +218,10 @@ impl Every {
 }
 
 impl TryFrom<u32> for Every {
-    type Error = &'static str;
+    type Error = String;
 
     fn try_from(n: u32) -> Result<Self, Self::Error> {
-        if (1..=365).contains(&n) { Ok(Every(n)) } else { Err("重复的间隔应为 1–365") }
+        if (1..=365).contains(&n) { Ok(Every(n)) } else { Err(tr!("重复的间隔应为 1–365")) }
     }
 }
 
@@ -254,11 +255,11 @@ impl Weekdays {
 }
 
 impl TryFrom<Vec<u8>> for Weekdays {
-    type Error = &'static str;
+    type Error = String;
 
     fn try_from(days: Vec<u8>) -> Result<Self, Self::Error> {
         if days.is_empty() || days.iter().any(|d| !(1..=7).contains(d)) {
-            return Err("重复的周几应为 1–7（周一到周日），至少一天");
+            return Err(tr!("重复的周几应为 1–7（周一到周日），至少一天"));
         }
         Ok(Weekdays(days.iter().fold(0, |bits, d| bits | 1 << (d - 1))))
     }
@@ -284,20 +285,20 @@ impl Monthdays {
 
 impl Monthdays {
     /// The days of a lunar month: 1–30, 初一 to 三十.
-    pub fn lunar(days: Vec<u8>) -> Result<Self, &'static str> {
+    pub fn lunar(days: Vec<u8>) -> Result<Self, String> {
         if days.iter().any(|&d| d > 30) {
-            return Err("农历的几号应为 1–30（初一到三十）");
+            return Err(tr!("农历的几号应为 1–30（初一到三十）"));
         }
         Monthdays::try_from(days)
     }
 }
 
 impl TryFrom<Vec<u8>> for Monthdays {
-    type Error = &'static str;
+    type Error = String;
 
     fn try_from(days: Vec<u8>) -> Result<Self, Self::Error> {
         if days.is_empty() || days.iter().any(|d| !(1..=31).contains(d)) {
-            return Err("重复的几号应为 1–31，至少一天");
+            return Err(tr!("重复的几号应为 1–31，至少一天"));
         }
         Ok(Monthdays(days.iter().fold(0, |bits, d| bits | 1 << (d - 1))))
     }

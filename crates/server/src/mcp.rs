@@ -4,6 +4,7 @@ use axum::extract::Request;
 use axum::http::request::Parts;
 use axum::middleware::Next;
 use axum::response::Response;
+use nexttodo_core::i18n;
 use rmcp::ErrorData;
 use rmcp::handler::server::ServerHandler;
 use rmcp::model::{
@@ -65,7 +66,8 @@ impl ServerHandler for Mcp {
         let mut parts = context.extensions.remove::<Parts>().expect("the HTTP transport passes the request on");
         let auth = parts.extensions.remove::<Auth>().expect("authenticate runs before every request");
         let args = Value::Object(request.arguments.unwrap_or_default());
-        let result = match tools::call(&self.state, auth, &request.name, args, None).await {
+        // Answered in a task of its own, which the request's language doesn't reach.
+        let result = match i18n::answering(auth.language, tools::call(&self.state, auth, &request.name, args, None)).await {
             Ok(reply) => {
                 let data = &reply.output.data;
                 // `attachment` shows an image to the agent itself.

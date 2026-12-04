@@ -12,7 +12,6 @@ use crate::mcp::mcp;
 use crate::server::{Config, LOCAL, Server, connect, read_config, write_config};
 use anyhow::{Context, anyhow, bail};
 use clap::Parser;
-use nexttodo_core::model::Language;
 use nexttodo_core::{i18n, tr};
 use serde_json::{Map, Value, json};
 use std::io::{IsTerminal, Read, Write};
@@ -462,16 +461,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     }
 }
 
-/// The system's language, as `LC_ALL`, `LC_MESSAGES` and `LANG` give it (docs/design/languages.md#翻译哪些):
-/// one the command line has words in, else English.
-fn system_language() -> Language {
-    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()));
-    let code = locale.as_deref().unwrap_or_default().split(['_', '-', '.', '@']).next().unwrap_or_default();
-    i18n::language(code).unwrap_or(Language::En)
-}
-
 fn main() -> ExitCode {
-    i18n::speak(system_language());
+    i18n::speak(i18n::system());
     match run(Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

@@ -37,10 +37,11 @@ use axum::body::Body;
 use axum::extract::DefaultBodyLimit;
 use axum::extract::Request;
 use axum::http::{HeaderValue, StatusCode, Uri, header};
-use axum::middleware;
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use files::Files;
+use tokio::task::JoinHandle;
 use tower::ServiceExt;
 use tower_http::compression::CompressionLayer;
 use tower_http::services::ServeDir;
@@ -48,6 +49,9 @@ use tower_http::trace::TraceLayer;
 
 pub use db::Db;
 use error::ApiError;
+use nexttodo_core::i18n;
+use nexttodo_core::model::Language;
+use nexttodo_core::tr;
 
 /// How long the mutation log is kept.
 pub const MUTATION_RETENTION_MS: i64 = 90 * 24 * 3600 * 1000;
@@ -203,7 +207,7 @@ pub fn app(state: AppState) -> Router {
         .route("/local/sync/now", post(drive::setup::sync_now));
     #[cfg(feature = "mail")]
     let api = api.route("/me/email", post(mail::send_code)).route("/me/email/verify", post(mail::verify));
-    let api = api.fallback(|| async { ApiError::not_found("接口不存在") });
+    let api = api.fallback(|| async { ApiError::not_found(tr!("接口不存在")) });
     let mcp = Router::new()
         .route_service("/mcp", mcp::service(state.clone()))
         .route_layer(middleware::from_fn_with_state(state.clone(), mcp::authenticate));
@@ -213,7 +217,38 @@ pub fn app(state: AppState) -> Router {
         let path = if path.starts_with("/api/v1/calendar/") { "/api/v1/calendar/…" } else { path };
         tracing::debug_span!("request", method = %req.method(), path)
     });
-    Router::new().nest("/api/v1", api).merge(mcp).layer(CompressionLayer::new()).layer(trace).with_state(state)
+    Router::new()
+        .nest("/api/v1", api)
+        .merge(mcp)
+        .layer(middleware::from_fn(in_language))
+        .layer(CompressionLayer::new())
+        .layer(trace)
+        .with_state(state)
+}
+
+/// `tokio::spawn`, in the language of the request being answered, if any; else in the process's,
+/// whichever it is by then.
+#[expect(clippy::disallowed_methods, reason = "this is the way round it")]
+pub fn spawn<F: Future<Output: Send> + Send + 'static>(task: F) -> JoinHandle<F::Output> {
+    match i18n::answered() {
+        Some(language) => tokio::spawn(i18n::answering(language, task)),
+        None => tokio::spawn(task),
+    }
+}
+
+/// `tokio::task::spawn_blocking`, as `spawn`.
+#[expect(clippy::disallowed_methods, reason = "this is the way round it")]
+pub fn spawn_blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> JoinHandle<T> {
+    match i18n::answered() {
+        Some(language) => tokio::task::spawn_blocking(move || i18n::answering_blocking(language, f)),
+        None => tokio::task::spawn_blocking(f),
+    }
+}
+
+/// Answers a request in the language it asks for, Chinese if none, until its account's is known. A
+/// fallback added to a router later needs it too: a layer reaches only what is there already.
+pub(crate) async fn in_language(req: Request, next: Next) -> Response {
+    i18n::answering(auth::asked(req.headers()).unwrap_or(Language::Zh), next.run(req)).await
 }
 
 /// Lets the apps' pages, at `https://localhost` on Android and `capacitor://localhost` on iOS, call the
@@ -236,11 +271,11 @@ pub(crate) fn page_cors() -> tower_http::cors::CorsLayer {
 /// when opened directly; a missing file is a 404, and unknown `/api` and `/mcp` paths answer in JSON.
 pub fn with_web(router: Router, dir: &Path) -> Router {
     let files = ServeDir::new(dir).precompressed_br().precompressed_gzip();
-    router.fallback(move |req: Request| web(files.clone(), req))
+    router.fallback_service(Router::new().fallback(move |req: Request| web(files.clone(), req)).layer(middleware::from_fn(in_language)))
 }
 
 async fn web(files: ServeDir, mut req: Request) -> Response {
-    let Some(file) = web_file(req.uri().path()) else { return ApiError::not_found("接口不存在").into_response() };
+    let Some(file) = web_file(req.uri().path()) else { return ApiError::not_found(tr!("接口不存在")).into_response() };
     if file.page {
         *req.uri_mut() = Uri::from_static(INDEX);
     }

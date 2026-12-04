@@ -7,6 +7,7 @@ use axum::response::IntoResponse;
 use nexttodo_core::board::{Board, Now};
 use nexttodo_core::calendar::{due_between, ended_between, ending_record};
 use nexttodo_core::model::{Completion, Date, Task};
+use nexttodo_core::tr;
 
 use crate::error::ApiError;
 use crate::{AppState, auth, store};
@@ -17,7 +18,7 @@ const BACK: i64 = 92;
 const ON: u32 = 183;
 
 pub async fn feed(State(st): State<AppState>, Path(file): Path<String>) -> Result<impl IntoResponse, ApiError> {
-    let secret = file.strip_suffix(".ics").ok_or_else(|| ApiError::unauthenticated("订阅链接不对或已停用"))?;
+    let secret = file.strip_suffix(".ics").ok_or_else(|| ApiError::unauthenticated(tr!("订阅链接不对或已停用")))?;
     let user = auth::calendar_user(&st, secret.to_owned()).await?;
     let now = st.clock.now();
     let body = st

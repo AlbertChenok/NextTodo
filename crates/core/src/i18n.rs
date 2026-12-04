@@ -1,6 +1,7 @@
 //! The words of the Rust parts in the language they speak (docs/design/languages.md#实现): the Chinese
 //! written in the code, or its translation in `locales/<language>.json`, in the web app's format.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::fmt::{Display, Write};
 use std::sync::{LazyLock, RwLock};
@@ -30,15 +31,20 @@ macro_rules! tr {
 }
 
 tokio::task_local! {
-    /// The language of the request being answered.
-    static ANSWERING: Language;
+    /// The language of the request being answered: the one it asks for, then its account's once known.
+    static ANSWERING: Cell<Language>;
 }
 
 static PROCESS: RwLock<Language> = RwLock::new(Language::Zh);
 
 /// The language to write in now: the request's, else the process's.
 pub fn speaking() -> Language {
-    ANSWERING.try_with(|language| *language).unwrap_or_else(|_| *PROCESS.read().expect("never held across a panic"))
+    answered().unwrap_or_else(|| *PROCESS.read().expect("never held across a panic"))
+}
+
+/// The language of the request being answered, if any.
+pub fn answered() -> Option<Language> {
+    ANSWERING.try_with(Cell::get).ok()
 }
 
 /// Makes `language` the process's: an app's, as it tells its native part, or the command line's system's.
@@ -46,14 +52,33 @@ pub fn speak(language: Language) {
     *PROCESS.write().expect("never held across a panic") = language;
 }
 
+/// The system's language, as `LC_ALL`, `LC_MESSAGES` and `LANG` give it, for a command line
+/// (docs/design/languages.md#翻译哪些): one there are words in, else English.
+pub fn system() -> Language {
+    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()));
+    let code = locale.as_deref().unwrap_or_default().split(['_', '-', '.', '@']).next().unwrap_or_default();
+    language(code).unwrap_or(Language::En)
+}
+
 /// The language of `code`, as `Language::as_str` writes it.
 pub fn language(code: &str) -> Option<Language> {
     Language::ALL.iter().copied().find(|l| l.as_str() == code)
 }
 
-/// Answers a request, `answer`, in `language`.
+/// Answers a request, `answer`, in `language`, or as `answer_in` says within it.
 pub async fn answering<F: Future>(language: Language, answer: F) -> F::Output {
-    ANSWERING.scope(language, answer).await
+    ANSWERING.scope(Cell::new(language), answer).await
+}
+
+/// `answering` for the part of a request done on a blocking thread, which the request's language
+/// doesn't reach by itself.
+pub fn answering_blocking<T>(language: Language, answer: impl FnOnce() -> T) -> T {
+    ANSWERING.sync_scope(Cell::new(language), answer)
+}
+
+/// Answers the request being answered in `language` from here on.
+pub fn answer_in(language: Language) {
+    ANSWERING.with(|answering| answering.set(language));
 }
 
 /// The words of `key` in `language`; with `count`, in its plural form there. The key itself, Chinese,

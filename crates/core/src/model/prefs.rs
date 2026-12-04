@@ -8,6 +8,7 @@ use ts_rs::TS;
 
 use super::{DefaultReminders, FolderColor, FolderId, JobText, Tag, line};
 use crate::holidays::Region;
+use crate::tr;
 
 /// What the user has set: anything not set is the app's default.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -150,7 +151,7 @@ impl TryFrom<String> for Accent {
             .iter()
             .find(|p| p.as_str() == s)
             .map(|&p| Self::Preset(p))
-            .ok_or_else(|| "主题色要是预设的一种，或者 # 加六位十六进制数".into())
+            .ok_or_else(|| tr!("主题色要是预设的一种，或者 # 加六位十六进制数"))
     }
 }
 
@@ -170,10 +171,10 @@ impl From<Accent> for String {
 pub struct KeepDone(u8);
 
 impl TryFrom<u8> for KeepDone {
-    type Error = &'static str;
+    type Error = String;
 
     fn try_from(n: u8) -> Result<Self, Self::Error> {
-        if n <= 20 { Ok(KeepDone(n)) } else { Err("保留最近完成的事项最多 20 项") }
+        if n <= 20 { Ok(KeepDone(n)) } else { Err(tr!("保留最近完成的事项最多 20 项")) }
     }
 }
 
@@ -198,19 +199,19 @@ text_type!(
         if !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"/_+-".contains(&b)) {
             Ok(s)
         } else {
-            Err(format!("时区“{s}”不是 IANA 时区名"))
+            Err(tr!("时区“{{s}}”不是 IANA 时区名", s = s))
         }
     }
 );
 text_type!(
     /// A quick instruction's name, on its chip.
     PromptName,
-    |s| line(s, "名字", 20)
+    |s| line(s, || tr!("名字"), 20)
 );
 text_type!(
     /// What a quick instruction puts in the request: as a tidying's request may be, but not empty.
     PromptText,
-    |s| if s.trim().is_empty() { Err("内容不能为空".into()) } else { JobText::try_from(s).map(String::from) }
+    |s| if s.trim().is_empty() { Err(tr!("内容不能为空")) } else { JobText::try_from(s).map(String::from) }
 );
 
 /// A request for a tidying kept to be put in by its name.
@@ -234,7 +235,11 @@ impl TryFrom<Vec<TidyPrompt>> for TidyPrompts {
     type Error = String;
 
     fn try_from(v: Vec<TidyPrompt>) -> Result<Self, String> {
-        if v.len() > MAX_TIDY_PROMPTS { Err(format!("快捷指令最多 {MAX_TIDY_PROMPTS} 条")) } else { Ok(Self(v)) }
+        if v.len() > MAX_TIDY_PROMPTS {
+            Err(tr!("快捷指令最多 {{MAX_TIDY_PROMPTS}} 条", MAX_TIDY_PROMPTS = MAX_TIDY_PROMPTS))
+        } else {
+            Ok(Self(v))
+        }
     }
 }
 
@@ -300,9 +305,9 @@ impl TryFrom<Vec<TagStyle>> for TagStyles {
 
     fn try_from(v: Vec<TagStyle>) -> Result<Self, String> {
         if v.len() > MAX_TAG_STYLES {
-            Err(format!("最多给 {MAX_TAG_STYLES} 个标签设颜色和标记"))
+            Err(tr!("最多给 {{MAX_TAG_STYLES}} 个标签设颜色和标记", MAX_TAG_STYLES = MAX_TAG_STYLES))
         } else if v.iter().enumerate().any(|(i, s)| v[..i].iter().any(|t| t.name == s.name)) {
-            Err("同一个标签只能设一次".into())
+            Err(tr!("同一个标签只能设一次"))
         } else {
             Ok(Self(v))
         }
@@ -312,7 +317,7 @@ impl TryFrom<Vec<TagStyle>> for TagStyles {
 text_type!(
     /// A kept filter's name.
     FilterName,
-    |s| line(s, "名字", 20)
+    |s| line(s, || tr!("名字"), 20)
 );
 
 /// A filter kept to be picked by name: the tasks in some folders and those inside them, all of them
@@ -350,11 +355,11 @@ impl TryFrom<Vec<Filter>> for Filters {
 
     fn try_from(v: Vec<Filter>) -> Result<Self, String> {
         if v.len() > MAX_FILTERS {
-            Err(format!("最多保存 {MAX_FILTERS} 个筛选"))
+            Err(tr!("最多保存 {{MAX_FILTERS}} 个筛选", MAX_FILTERS = MAX_FILTERS))
         } else if v.iter().enumerate().any(|(i, f)| v[..i].iter().any(|g| g.name == f.name)) {
-            Err("已有同名的筛选".into())
+            Err(tr!("已有同名的筛选"))
         } else if v.iter().any(|f| f.folders.is_empty() && f.tags.is_empty()) {
-            Err("筛选要选文件夹或标签".into())
+            Err(tr!("筛选要选文件夹或标签"))
         } else {
             Ok(Self(v))
         }

@@ -44,7 +44,7 @@ async fn existing(dir: &Path, users: &[&str]) -> AppState {
 async fn call(local: &Local, method: &str, path: &str, token: &str, body: Option<Value>) -> (u16, Value) {
     let (url, token) = (format!("{}/api/v1{path}", local.url), token.to_owned());
     let method = method.to_owned();
-    tokio::task::spawn_blocking(move || {
+    nexttodo_server::spawn_blocking(move || {
         // Straight to it, whatever proxy the environment sets.
         let agent: ureq::Agent = ureq::Agent::config_builder().proxy(None).http_status_as_error(false).build().into();
         let req = ureq::http::Request::builder().method(method.as_str()).uri(url).header("Authorization", format!("Bearer {token}"));
@@ -241,7 +241,7 @@ async fn other_devices_reach_the_api_and_the_web_app_at_the_lan_port_until_it_cl
     let port = lan.port();
     let get = |path: &str| {
         let (url, session) = (format!("http://127.0.0.1:{port}{path}"), session.clone());
-        tokio::task::spawn_blocking(move || {
+        nexttodo_server::spawn_blocking(move || {
             let agent: ureq::Agent = ureq::Agent::config_builder().proxy(None).http_status_as_error(false).build().into();
             agent
                 .get(url)

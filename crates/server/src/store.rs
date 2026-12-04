@@ -7,8 +7,8 @@ use nexttodo_core::board::Snapshot;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, Completion, Completions, Date, Dependency, Due, Every, FileSize, Folder, FolderId, Holder,
-    MediaType, Monthdays, NoteText, Period, Person, Prefs, Remind, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId,
-    Time, Weekdays,
+    Language, MediaType, Monthdays, NoteText, Period, Person, Prefs, Remind, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag,
+    Task, TaskId, Time, Weekdays,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
@@ -843,6 +843,13 @@ pub fn prefs(c: &Connection, user: &str) -> rusqlite::Result<Prefs> {
         let json: String = r.get(0)?;
         serde_json::from_str(&json).map_err(|e| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, e.into()))
     })
+}
+
+/// What the server writes in for `user` with no request of theirs: their language, else that of the
+/// device they opened last (docs/design/languages.md#用哪种).
+pub fn language(c: &Connection, user: &str) -> rusqlite::Result<Language> {
+    let prefs = prefs(c, user)?;
+    Ok(crate::auth::language_of(prefs.language, None, prefs.system_language))
 }
 
 pub fn set_prefs(c: &Connection, user: &str, prefs: &Prefs) -> rusqlite::Result<()> {

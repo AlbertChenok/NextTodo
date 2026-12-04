@@ -9,6 +9,7 @@ use nexttodo_core::model::{
     Role, SortKey, Tag, Task, Updated,
 };
 use nexttodo_core::ops::Op;
+use nexttodo_core::tr;
 
 use crate::error::ApiError;
 use crate::store;
@@ -19,10 +20,10 @@ use super::{Cx, Side};
 impl Cx<'_> {
     fn check_done_at(&self, at: i64) -> Result<(), ApiError> {
         if at < 0 {
-            return Err(done_at_error("完成时间不能早于 1970-01-01"));
+            return Err(done_at_error(tr!("完成时间不能早于 1970-01-01")));
         }
         if at > self.now {
-            return Err(done_at_error("完成时间不能晚于现在"));
+            return Err(done_at_error(tr!("完成时间不能晚于现在")));
         }
         Ok(())
     }
@@ -31,7 +32,7 @@ impl Cx<'_> {
         match op {
             Op::FolderCreate { id, name, parent_id, sort_key, color, icon } => {
                 if store::folder_id_taken(self.c, *id)? {
-                    return Err(ApiError::conflict("文件夹 ID 已存在"));
+                    return Err(ApiError::conflict(tr!("文件夹 ID 已存在")));
                 }
                 let owner = self.owner_in(*parent_id)?;
                 let sort_key = match sort_key {
@@ -92,7 +93,7 @@ impl Cx<'_> {
                 tags,
             } => {
                 if store::task_id_taken(self.c, *id)? {
-                    return Err(ApiError::conflict("事项 ID 已存在"));
+                    return Err(ApiError::conflict(tr!("事项 ID 已存在")));
                 }
                 if due.is_some() && due_after.is_some() {
                     return Err(both_due());
@@ -100,10 +101,10 @@ impl Cx<'_> {
                 if let Some(at) = done_at {
                     self.check_done_at(*at)?;
                     if !done {
-                        return Err(done_at_error("新建事项时，只有标为完成才能指定完成时间"));
+                        return Err(done_at_error(tr!("新建事项时，只有标为完成才能指定完成时间")));
                     }
                     if due.as_ref().is_some_and(|d| d.repeat.is_some()) {
-                        return Err(done_at_error("重复的事项要修改完成记录里的日期"));
+                        return Err(done_at_error(tr!("重复的事项要修改完成记录里的日期")));
                     }
                 }
                 let owner = self.owner_in(*folder_id)?;
@@ -225,10 +226,10 @@ impl Cx<'_> {
                 if let Some(at) = done_at {
                     self.check_done_at(*at)?;
                     if t.due.as_ref().is_some_and(|d| d.repeat.is_some()) {
-                        return Err(done_at_error("重复的事项要修改完成记录里的日期"));
+                        return Err(done_at_error(tr!("重复的事项要修改完成记录里的日期")));
                     }
                     if *done == Some(false) || (*done != Some(true) && t.done_at.is_none()) {
-                        return Err(done_at_error("只有已结束或标为完成的事项才能指定完成时间"));
+                        return Err(done_at_error(tr!("只有已结束或标为完成的事项才能指定完成时间")));
                     }
                 }
                 let mut record = None;
@@ -250,7 +251,7 @@ impl Cx<'_> {
                         Some((Some(r), d)) if *done => {
                             let today = today
                                 .as_ref()
-                                .ok_or_else(|| ApiError::invalid("完成重复的事项需要给出今天的日期", Some("today".into())))?;
+                                .ok_or_else(|| ApiError::invalid(tr!("完成重复的事项需要给出今天的日期"), Some("today".into())))?;
                             let again = store::next_again(self.c, t.id, &d.date)?;
                             record = Some(Completion { task_id: t.id, due: d.date.clone(), done: today.clone(), again });
                             match r.next(&d.date, today) {
@@ -297,10 +298,11 @@ impl Cx<'_> {
             }
             Op::CompletionUpdate { task_id, due, again, done } => {
                 let (before, owner) = self.task(*task_id)?;
-                let old = store::load_completion(self.c, *task_id, due, *again)?.ok_or_else(|| ApiError::not_found("该完成记录不存在"))?;
+                let old =
+                    store::load_completion(self.c, *task_id, due, *again)?.ok_or_else(|| ApiError::not_found(tr!("该完成记录不存在")))?;
                 super::check_completion_date(done).map_err(|e| ApiError::invalid(e, Some("done".into())))?;
                 if done > &local.today {
-                    return Err(ApiError::invalid("完成日期不能晚于今天", Some("done".into())));
+                    return Err(ApiError::invalid(tr!("完成日期不能晚于今天"), Some("done".into())));
                 }
                 if *done == old.done {
                     return Ok(());
@@ -333,22 +335,22 @@ impl Cx<'_> {
             }
             Op::DepAdd { before, after } => {
                 if before == after {
-                    return Err(ApiError::invalid("事项不能依赖自己", None));
+                    return Err(ApiError::invalid(tr!("事项不能依赖自己"), None));
                 }
                 let (b, b_owner) = self.task(*before)?;
                 let (a, a_owner) = self.task(*after)?;
                 let space = self.space(&b_owner, b.folder_id)?;
                 if space != self.space(&a_owner, a.folder_id)? {
-                    return Err(ApiError::invalid("只能连同一处的事项：私人的事项之间，或同一个共享的文件夹里的事项之间", None));
+                    return Err(ApiError::invalid(tr!("只能连同一处的事项：私人的事项之间，或同一个共享的文件夹里的事项之间"), None));
                 }
                 if store::load_dependency(self.c, *before, *after)?.is_some() {
-                    return Err(ApiError::conflict("该依赖已存在"));
+                    return Err(ApiError::conflict(tr!("该依赖已存在")));
                 }
                 self.create_dependency(Dependency { before: *before, after: *after, created_at: self.now }, &space)
             }
             Op::DepRemove { before, after } => {
                 let (b, owner) = self.task(*before)?;
-                let d = store::load_dependency(self.c, *before, *after)?.ok_or_else(|| ApiError::not_found("该依赖不存在"))?;
+                let d = store::load_dependency(self.c, *before, *after)?.ok_or_else(|| ApiError::not_found(tr!("该依赖不存在")))?;
                 let space = self.space(&owner, b.folder_id)?;
                 self.delete_dependency(d, &space)
             }
@@ -356,16 +358,16 @@ impl Cx<'_> {
                 let holder = match (task_id, job_id) {
                     (Some(t), None) => Holder::Task(*t),
                     (None, Some(j)) => Holder::Job(*j),
-                    _ => return Err(ApiError::invalid("附件要属于一个事项或一条 AI 整理请求：task_id 和 job_id 给且只给一个", None)),
+                    _ => return Err(ApiError::invalid(tr!("附件要属于一个事项或一条 AI 整理请求：task_id 和 job_id 给且只给一个"), None)),
                 };
                 let side = self.holder_side(holder)?;
                 match store::load_file(self.c, *id)? {
                     Some(f) if f.owner == self.user => {
                         if store::attachment_id_taken(self.c, *id)? {
-                            return Err(ApiError::conflict("附件 ID 已存在"));
+                            return Err(ApiError::conflict(tr!("附件 ID 已存在")));
                         }
                         if f.media_type != *media_type || f.size != *size {
-                            return Err(ApiError::invalid("附件的类型或大小和上传的文件不一致", None));
+                            return Err(ApiError::invalid(tr!("附件的类型或大小和上传的文件不一致"), None));
                         }
                     }
                     _ => return Err(ApiError::file_missing()),
@@ -391,17 +393,17 @@ impl Cx<'_> {
             }
             Op::AiJobCreate { id, kind, text, local_time, folder_id, reminders, day, time, apply } => {
                 if store::job_id_taken(self.c, *id)? {
-                    return Err(ApiError::conflict("请求 ID 已存在"));
+                    return Err(ApiError::conflict(tr!("请求 ID 已存在")));
                 }
                 let kind = kind.unwrap_or_default();
                 if day.is_some() && kind != JobKind::Organize {
-                    return Err(ApiError::invalid("只有整理成事项的请求可以指定日历日期", Some("day".into())));
+                    return Err(ApiError::invalid(tr!("只有整理成事项的请求可以指定日历日期"), Some("day".into())));
                 }
                 if time.is_some() && day.is_none() {
-                    return Err(ApiError::invalid("指定日历钟点时也要指定日期", Some("time".into())));
+                    return Err(ApiError::invalid(tr!("指定日历钟点时也要指定日期"), Some("time".into())));
                 }
                 if *apply && kind != JobKind::Tidy {
-                    return Err(ApiError::invalid("只有整理文件夹的请求可以直接应用", Some("apply".into())));
+                    return Err(ApiError::invalid(tr!("只有整理文件夹的请求可以直接应用"), Some("apply".into())));
                 }
                 asks(kind, text)?;
                 if let Some(f) = folder_id {
@@ -429,8 +431,8 @@ impl Cx<'_> {
                 let before = self.job(*id)?;
                 match before.state {
                     JobState::Failed | JobState::Ready => {}
-                    JobState::Running => return Err(ApiError::conflict("正在整理，稍后再改")),
-                    JobState::Waiting => return Err(ApiError::conflict("这条请求已在等待整理")),
+                    JobState::Running => return Err(ApiError::conflict(tr!("正在整理，稍后再改"))),
+                    JobState::Waiting => return Err(ApiError::conflict(tr!("这条请求已在等待整理"))),
                 }
                 let mut j = AiJob {
                     state: JobState::Waiting,
@@ -456,7 +458,7 @@ impl Cx<'_> {
             Op::AiJobDelete { id, if_updated_at } => {
                 let j = self.job(*id)?;
                 if if_updated_at.is_some_and(|t| t != j.updated_at) {
-                    return Err(ApiError::conflict("整理结果已更新"));
+                    return Err(ApiError::conflict(tr!("整理结果已更新")));
                 }
                 let user = self.user;
                 self.delete_job(j, user)
@@ -464,12 +466,12 @@ impl Cx<'_> {
             Op::ShareAdd { folder_id, username, role } => {
                 let (f, owner) = self.folder(*folder_id)?;
                 if owner != self.user {
-                    return Err(ApiError::forbidden("只有共享人能添加成员"));
+                    return Err(ApiError::forbidden(tr!("只有共享人能添加成员")));
                 }
-                let person =
-                    store::person_named(self.c, username)?.ok_or_else(|| ApiError::not_found(format!("没有用户“{}”", username.trim())))?;
+                let person = store::person_named(self.c, username)?
+                    .ok_or_else(|| ApiError::not_found(tr!("没有用户“{{username}}”", username = username.trim())))?;
                 if person.id == owner {
-                    return Err(ApiError::invalid("不能共享给自己", Some("username".into())));
+                    return Err(ApiError::invalid(tr!("不能共享给自己"), Some("username".into())));
                 }
                 let id = person.id.clone();
                 self.add_member(&f, &owner, person)?;
@@ -481,14 +483,14 @@ impl Cx<'_> {
             Op::ShareRemove { folder_id, user_id } => {
                 let (f, owner) = self.seen_folder(*folder_id)?;
                 if self.user != owner && self.user != user_id {
-                    return Err(ApiError::forbidden("只有共享人能移除成员"));
+                    return Err(ApiError::forbidden(tr!("只有共享人能移除成员")));
                 }
                 self.remove_member(&f, &owner, user_id)
             }
             Op::ShareRole { folder_id, user_id, role } => {
                 let (f, owner) = self.folder(*folder_id)?;
                 if owner != self.user {
-                    return Err(ApiError::forbidden("只有共享人能改成员的权限"));
+                    return Err(ApiError::forbidden(tr!("只有共享人能改成员的权限")));
                 }
                 self.set_role(&f, &owner, user_id, *role)
             }
@@ -602,11 +604,11 @@ fn set<T: Clone>(field: &mut Option<T>, to: &Option<Option<T>>, if_unset: bool) 
 /// to its pictures, which only running it can tell the model sees.
 fn asks(kind: JobKind, text: &JobText) -> Result<(), ApiError> {
     if kind == JobKind::Tidy && text.as_str().trim().is_empty() {
-        return Err(ApiError::invalid("要求不能为空", Some("text".into())));
+        return Err(ApiError::invalid(tr!("要求不能为空"), Some("text".into())));
     }
     Ok(())
 }
 
-fn done_at_error(message: &str) -> ApiError {
+fn done_at_error(message: String) -> ApiError {
     ApiError::invalid(message, Some("done_at".into()))
 }

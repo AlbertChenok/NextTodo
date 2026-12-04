@@ -1,5 +1,7 @@
 //! Files attached to tasks and AI jobs.
 
+use crate::tr;
+
 use super::{AiJobId, AttachmentId, TaskId, line};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -8,11 +10,11 @@ text_type!(
     /// An attachment's name, which is the file's name when it is saved: one line, and not a path.
     FileName,
     |s| {
-        let s = line(s, "名称", 200)?;
+        let s = line(s, || tr!("名称"), 200)?;
         if s.contains(['/', '\\']) {
-            Err("名称不能包含 / 或 \\".into())
+            Err(tr!("名称不能包含 / 或 \\"))
         } else if s == "." || s == ".." {
-            Err("名称不能是 . 或 ..".into())
+            Err(tr!("名称不能是 . 或 .."))
         } else {
             Ok(s)
         }
@@ -62,7 +64,7 @@ text_type!(
         let token = |t: &str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$&-^_.+".contains(&b));
         match s.split_once('/') {
             Some((kind, sub)) if s.len() <= 100 && token(kind) && token(sub) => Ok(s),
-            _ => Err(format!("文件类型“{s}”格式错误，应为“类型/子类型”")),
+            _ => Err(tr!("文件类型“{{s}}”格式错误，应为“类型/子类型”", s = s)),
         }
     }
 );
@@ -83,12 +85,12 @@ impl FileSize {
 }
 
 impl TryFrom<u32> for FileSize {
-    type Error = &'static str;
+    type Error = String;
 
     fn try_from(n: u32) -> Result<Self, Self::Error> {
         match n {
-            0 => Err("文件不能为空"),
-            n if n > MAX_FILE_SIZE => Err("文件不能超过 20 MB"),
+            0 => Err(tr!("文件不能为空")),
+            n if n > MAX_FILE_SIZE => Err(tr!("文件不能超过 20 MB")),
             n => Ok(FileSize(n)),
         }
     }
@@ -151,13 +153,13 @@ pub struct AttachmentFields {
 }
 
 impl TryFrom<AttachmentFields> for Attachment {
-    type Error = &'static str;
+    type Error = String;
 
     fn try_from(f: AttachmentFields) -> Result<Self, Self::Error> {
         let holder = match (f.task_id, f.job_id) {
             (Some(t), None) => Holder::Task(t),
             (None, Some(j)) => Holder::Job(j),
-            _ => return Err("附件要属于一个事项或一条 AI 整理请求"),
+            _ => return Err(tr!("附件要属于一个事项或一条 AI 整理请求")),
         };
         Ok(Attachment { id: f.id, holder, name: f.name, media_type: f.media_type, size: f.size, created_at: f.created_at })
     }

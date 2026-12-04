@@ -7,6 +7,7 @@ use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, Dependency, Effect, Folder, FolderId, Holder, JobKind, Link, Person,
     Role, Share, Task, TaskId,
 };
+use nexttodo_core::tr;
 
 use crate::error::ApiError;
 use crate::store;
@@ -35,7 +36,7 @@ impl Cx<'_> {
     pub(super) fn space(&self, owner: &str, folder: Option<FolderId>) -> Result<Space, ApiError> {
         let space = self.place(owner, folder)?;
         if space.viewers.iter().any(|v| v == self.user) {
-            return Err(ApiError::forbidden("只能查看这个共享的文件夹，不能修改"));
+            return Err(ApiError::forbidden(tr!("只能查看这个共享的文件夹，不能修改")));
         }
         Ok(space)
     }
@@ -58,7 +59,7 @@ impl Cx<'_> {
         let found = store::load_folder(self.c, id)?;
         match found {
             Some((f, owner)) if owner == self.user || self.space(&owner, Some(id))?.sees(self.user) => Ok((f, owner)),
-            _ => Err(ApiError::not_found("文件夹不存在")),
+            _ => Err(ApiError::not_found(tr!("文件夹不存在"))),
         }
     }
 
@@ -66,7 +67,7 @@ impl Cx<'_> {
     pub(super) fn seen_folder(&self, id: FolderId) -> Result<(Folder, String), ApiError> {
         match store::load_folder(self.c, id)? {
             Some((f, owner)) if owner == self.user || self.place(&owner, Some(id))?.sees(self.user) => Ok((f, owner)),
-            _ => Err(ApiError::not_found("文件夹不存在")),
+            _ => Err(ApiError::not_found(tr!("文件夹不存在"))),
         }
     }
 
@@ -75,12 +76,12 @@ impl Cx<'_> {
         let found = store::load_task(self.c, id)?;
         match found {
             Some((t, owner)) if owner == self.user || self.space(&owner, t.folder_id)?.sees(self.user) => Ok((t, owner)),
-            _ => Err(ApiError::not_found("事项不存在")),
+            _ => Err(ApiError::not_found(tr!("事项不存在"))),
         }
     }
 
     pub(super) fn job(&self, id: AiJobId) -> Result<AiJob, ApiError> {
-        store::load_job(self.c, self.user, id)?.ok_or_else(|| ApiError::not_found("AI 整理请求不存在"))
+        store::load_job(self.c, self.user, id)?.ok_or_else(|| ApiError::not_found(tr!("AI 整理请求不存在")))
     }
 
     /// Who sees what an attachment belongs to, which the user has to see: a task, or their own job.
@@ -99,7 +100,7 @@ impl Cx<'_> {
 
     /// An attachment the user can see, and who sees it.
     pub(super) fn attachment(&self, id: AttachmentId) -> Result<(Attachment, Side), ApiError> {
-        self.visible_attachment(id)?.ok_or_else(|| ApiError::not_found("附件不存在"))
+        self.visible_attachment(id)?.ok_or_else(|| ApiError::not_found(tr!("附件不存在")))
     }
 
     pub(super) fn visible_attachment(&self, id: AttachmentId) -> Result<Option<(Attachment, Side)>, ApiError> {
@@ -126,7 +127,7 @@ impl Cx<'_> {
 
     fn check_name(&self, owner: &str, f: &Folder) -> Result<(), ApiError> {
         if store::folder_name_taken(self.c, owner, f)? {
-            return Err(ApiError::conflict(format!("同一层级已有名为“{}”的文件夹", f.name.as_str())));
+            return Err(ApiError::conflict(tr!("同一层级已有名为“{{name}}”的文件夹", name = f.name.as_str())));
         }
         Ok(())
     }
@@ -149,7 +150,7 @@ impl Cx<'_> {
         let from = self.space(owner, Some(before.id))?;
         let shared = from.root == Some(before.id);
         if shared && owner != self.user {
-            return Err(ApiError::forbidden("只有共享人能改名、移动或删除共享的文件夹"));
+            return Err(ApiError::forbidden(tr!("只有共享人能改名、移动或删除共享的文件夹")));
         }
         let (new_owner, to) = if after.parent_id == before.parent_id {
             (owner.to_owned(), from.clone())
@@ -162,7 +163,7 @@ impl Cx<'_> {
             }
             let there = self.space(&new_owner, after.parent_id)?;
             if there.shared() && !store::shared_within(self.c, before.id)?.is_empty() {
-                return Err(ApiError::invalid("共享的文件夹不能放进另一个共享的文件夹", None));
+                return Err(ApiError::invalid(tr!("共享的文件夹不能放进另一个共享的文件夹"), None));
             }
             (new_owner, if shared { from.clone() } else { there })
         };
@@ -170,7 +171,7 @@ impl Cx<'_> {
             self.check_name(&new_owner, &after)?;
         }
         if shared && after.name != before.name && store::shared_name_taken(self.c, owner, after.name.as_str(), after.id)? {
-            return Err(ApiError::conflict(format!("已共享过名为“{}”的文件夹", after.name.as_str())));
+            return Err(ApiError::conflict(tr!("已共享过名为“{{name}}”的文件夹", name = after.name.as_str())));
         }
         let before_side = Self::folder_side(&before, &from);
         let across = to != from;
@@ -262,7 +263,7 @@ impl Cx<'_> {
         let space = self.space(owner, Some(id))?;
         if space.root == Some(id) {
             if owner != self.user {
-                return Err(ApiError::forbidden("只有共享人能改名、移动或删除共享的文件夹"));
+                return Err(ApiError::forbidden(tr!("只有共享人能改名、移动或删除共享的文件夹")));
             }
             for t in store::subtree_tasks(self.c, id)?.into_iter().filter(|t| !t.assignees.is_empty()) {
                 let after = Task { assignees: Vec::new(), ..t.clone() };
@@ -470,17 +471,17 @@ impl Cx<'_> {
     pub(super) fn add_member(&mut self, f: &Folder, owner: &str, person: Person) -> Result<(), ApiError> {
         let space = self.space(owner, Some(f.id))?;
         if space.root.is_some_and(|r| r != f.id) {
-            return Err(ApiError::invalid("共享的文件夹里的文件夹不能再共享", None));
+            return Err(ApiError::invalid(tr!("共享的文件夹里的文件夹不能再共享"), None));
         }
         if !space.shared() && !store::shared_within(self.c, f.id)?.is_empty() {
-            return Err(ApiError::invalid(format!("“{}”里已有共享的文件夹，不能再共享", f.name.as_str()), None));
+            return Err(ApiError::invalid(tr!("“{{name}}”里已有共享的文件夹，不能再共享", name = f.name.as_str()), None));
         }
         if space.members.contains(&person.id) {
-            return Err(ApiError::conflict(format!("{} 已是成员", person.display_name)));
+            return Err(ApiError::conflict(tr!("{{name}} 已是成员", name = person.display_name)));
         }
         if !space.shared() {
             if store::shared_name_taken(self.c, owner, f.name.as_str(), f.id)? {
-                return Err(ApiError::conflict(format!("已共享过名为“{}”的文件夹，请先改名", f.name.as_str())));
+                return Err(ApiError::conflict(tr!("已共享过名为“{{name}}”的文件夹，请先改名", name = f.name.as_str())));
             }
             self.cut_off(f.id, &space)?;
         }
@@ -504,7 +505,7 @@ impl Cx<'_> {
         // Not `space`: one who can only view it can leave it.
         let space = self.place(owner, Some(f.id))?;
         if space.root != Some(f.id) || !space.members.iter().any(|m| m == user) {
-            return Err(ApiError::not_found("不是这个文件夹的成员"));
+            return Err(ApiError::not_found(tr!("不是这个文件夹的成员")));
         }
         Ok(space)
     }

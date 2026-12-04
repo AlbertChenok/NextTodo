@@ -10,6 +10,7 @@ use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
 use nexttodo_core::model::{Attachment, AttachmentId, FileSize, Holder, MediaType};
+use nexttodo_core::tr;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use tower::ServiceExt;
@@ -55,10 +56,10 @@ pub struct Uploaded {
 fn uploaded_before(c: &Connection, user: &str, id: AttachmentId) -> Result<Option<Uploaded>, ApiError> {
     match store::load_file(c, id)? {
         Some(f) if f.owner == user => Ok(Some(Uploaded { id, size: f.size.get() })),
-        Some(_) => Err(ApiError::conflict("附件 ID 已被占用")),
+        Some(_) => Err(ApiError::conflict(tr!("附件 ID 已被占用"))),
         // Used again, its file could still go from the drive, deleted late by the device that cleared it
         // (docs/local/drive.md#附件).
-        None if store::file_purged(c, id)? => Err(ApiError::conflict("附件 ID 已被用过")),
+        None if store::file_purged(c, id)? => Err(ApiError::conflict(tr!("附件 ID 已被用过"))),
         None => Ok(None),
     }
 }
@@ -67,7 +68,7 @@ fn uploaded_before(c: &Connection, user: &str, id: AttachmentId) -> Result<Optio
 /// attachments (docs/design.md#文件夹).
 pub fn copy_file(files: &Files, a: &Attachment) -> Result<Part, ApiError> {
     files.copy(a.id, a.size).map_err(|e| match e.kind() {
-        ErrorKind::NotFound => ApiError::not_found(format!("附件“{}”的文件不存在", a.name.as_str())),
+        ErrorKind::NotFound => ApiError::not_found(tr!("附件“{{name}}”的文件不存在", name = a.name.as_str())),
         _ => e.into(),
     })
 }
@@ -87,7 +88,7 @@ pub async fn put_file(
     body: Body,
 ) -> Result<Json<Uploaded>, ApiError> {
     auth.require_write()?;
-    let id = file_id(&id).ok_or_else(|| ApiError::invalid("附件 ID 必须是 UUIDv7", Some("id".into())))?;
+    let id = file_id(&id).ok_or_else(|| ApiError::invalid(tr!("附件 ID 必须是 UUIDv7"), Some("id".into())))?;
     let user = auth.user_id.clone();
     // Sent again after the reply was lost: no need to take it all in once more.
     if let Some(uploaded) = st.db.call(move |c| uploaded_before(c, &user, id)).await? {
@@ -95,13 +96,13 @@ pub async fn put_file(
     }
     let (part, media_type) = match source.from {
         Some(from) => {
-            let missing = || ApiError::not_found("附件不存在");
+            let missing = || ApiError::not_found(tr!("附件不存在"));
             let from = file_id(&from).ok_or_else(missing)?;
             let user = auth.user_id.clone();
             let a = st.db.call(move |c| Ok(visible(c, &user, from)?)).await?.ok_or_else(missing)?;
             let files = st.files.clone();
             let media_type = a.media_type.clone();
-            (tokio::task::spawn_blocking(move || copy_file(&files, &a)).await.expect("copying panicked")?, media_type)
+            (crate::spawn_blocking(move || copy_file(&files, &a)).await.expect("copying panicked")?, media_type)
         }
         None => {
             let given = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream");
@@ -109,7 +110,7 @@ pub async fn put_file(
                 .map_err(|m| ApiError::invalid(m, Some("Content-Type".into())))?;
             let part = st.files.receive(body).await.map_err(|e| match e {
                 ReceiveError::TooLarge => ApiError::too_large(),
-                ReceiveError::Body(_) => ApiError::invalid("上传中断", None),
+                ReceiveError::Body(_) => ApiError::invalid(tr!("上传中断"), None),
                 ReceiveError::Io(e) => e.into(),
             })?;
             (part, media_type)
@@ -148,7 +149,7 @@ pub fn visible(c: &Connection, user: &str, id: AttachmentId) -> rusqlite::Result
 }
 
 pub async fn get_file(State(st): State<AppState>, auth: Auth, Path(id): Path<String>, req: Request) -> Result<Response, ApiError> {
-    let missing = || ApiError::not_found("附件不存在");
+    let missing = || ApiError::not_found(tr!("附件不存在"));
     let id = file_id(&id).ok_or_else(missing)?;
     let user = auth.user_id.clone();
     let (name, media_type, size) = st
@@ -164,7 +165,7 @@ pub async fn get_file(State(st): State<AppState>, auth: Auth, Path(id): Path<Str
         .await?
         .ok_or_else(missing)?;
     let files = st.files.clone();
-    tokio::task::spawn_blocking(move || files.fetch(id, size)).await.expect("fetching panicked")?;
+    crate::spawn_blocking(move || files.fetch(id, size)).await.expect("fetching panicked")?;
     let Ok(res) = st.files.serve(id).oneshot(req).await;
     if res.status() == StatusCode::NOT_FOUND {
         return Err(missing());
@@ -220,7 +221,7 @@ pub async fn get_settings(State(st): State<AppState>, _: Auth) -> Result<Json<Se
 pub async fn put_settings(State(st): State<AppState>, auth: Auth, Json(s): Json<ServerSettings>) -> Result<Json<ServerSettings>, ApiError> {
     auth.require_device()?;
     if !auth.is_admin && st.local.is_none() {
-        return Err(ApiError::forbidden("仅管理员可以改服务器的设置"));
+        return Err(ApiError::forbidden(tr!("仅管理员可以改服务器的设置")));
     }
     let mail = st.mails();
     st.db

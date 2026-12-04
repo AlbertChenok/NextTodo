@@ -1,5 +1,7 @@
 //! AI jobs and the suggestions they make.
 
+use crate::tr;
+
 use super::{
     AiJobId, Date, DefaultReminders, Description, Due, DueAfter, FolderColor, FolderIcon, FolderId, JobText, LocalTime, Occurrence, Remind,
     RemindAt, Tag, TaskId, Time, Title, line, nullable,
@@ -11,7 +13,7 @@ text_type!(
     /// What the user calls one of their model configs (docs/ai.md#模型配置); without one, it goes by
     /// its provider's name.
     AiConfigName,
-    |s| line(s, "名字", 20)
+    |s| line(s, || tr!("名字"), 20)
 );
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]

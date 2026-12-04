@@ -26,6 +26,7 @@ use std::time::Duration;
 use nexttodo_core::board::Now;
 use nexttodo_core::model::{AttachmentId, FolderId, MutationId, NoteText};
 use nexttodo_core::ops::{Mutation, Op};
+use nexttodo_core::tr;
 use rusqlite::Connection;
 use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::time::Instant;
@@ -61,7 +62,9 @@ const BACKOFF_MAX: Duration = Duration::from_secs(60);
 const SNAPSHOT_EVERY: i64 = 200;
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
-const NOT_MADE: &str = "暂时无法连接网盘，改动未生效";
+fn not_made() -> String {
+    tr!("暂时无法连接网盘，改动未生效")
+}
 
 /// Whether local mode syncs through a drive now, and through which: turned on and off while the server
 /// runs. A change made directly holds `Route::Direct` as it is made, so that a drive turned on waits
@@ -260,7 +263,7 @@ impl<T> Queued<T> {
             Some(deadline) => match tokio::time::timeout_at(deadline, self.answer).await {
                 Ok(answer) => answer,
                 Err(_) if self.progress.give_up() => return Err(ApiError::outcome_unknown(self.id)),
-                Err(_) => return Err(ApiError::unavailable(NOT_MADE)),
+                Err(_) => return Err(ApiError::unavailable(not_made())),
             },
         };
         // Lost only when the task failed at the database or stopped: a server error, as it would be
@@ -412,6 +415,8 @@ impl Drive {
         };
         let woken = wake.clone();
         st.drive.turn_on(Arc::new(Drive { requests, wake, asked, looked, stop, status, user, remote })).await;
+        // In the process's language, as it changes, not that of the request turning it on.
+        #[expect(clippy::disallowed_methods, reason = "the worker outlives the request turning it on")]
         tokio::spawn(worker.run(receiver, woken, enabling));
         Ok(())
     }
@@ -547,13 +552,13 @@ impl Trouble {
     /// What the user is told of it.
     fn message(&self) -> String {
         match self {
-            Trouble::Stopped => "同步已停止".into(),
+            Trouble::Stopped => tr!("同步已停止"),
             Trouble::Drive(f) => f.message().to_owned(),
-            Trouble::Here(e) => format!("本机的数据出错：{e}"),
-            Trouble::NewerVersion => "网盘里有更新版本的 NextTodo 写的数据，请先更新 App".into(),
-            Trouble::Unreadable(why) => format!("网盘里的数据无法读取：{why}"),
-            Trouble::Replaced => "网盘里的文件夹换过了，请重新开启同步".into(),
-            Trouble::Taken => "其他设备刚刚开启了同步，请重新开启：会用网盘里的数据替换这台设备上的全部数据".into(),
+            Trouble::Here(e) => tr!("本机的数据出错：{{error}}", error = e),
+            Trouble::NewerVersion => tr!("网盘里有更新版本的 NextTodo 写的数据，请先更新 App"),
+            Trouble::Unreadable(why) => tr!("网盘里的数据无法读取：{{why}}", why = why),
+            Trouble::Replaced => tr!("网盘里的文件夹换过了，请重新开启同步"),
+            Trouble::Taken => tr!("其他设备刚刚开启了同步，请重新开启：会用网盘里的数据替换这台设备上的全部数据"),
         }
     }
 }

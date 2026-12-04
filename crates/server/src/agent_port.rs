@@ -65,7 +65,7 @@ impl AgentPort {
     /// Serves `router`, each connection's handshake on its own and within a time limit, so that a
     /// slow one holds up no other.
     pub(crate) fn serve(self, router: Router) {
-        tokio::spawn(async move {
+        crate::spawn(async move {
             loop {
                 let tcp = match self.listener.accept().await {
                     Ok((tcp, _)) => tcp,
@@ -77,7 +77,7 @@ impl AgentPort {
                     }
                 };
                 let (acceptor, router) = (self.acceptor.clone(), router.clone());
-                tokio::spawn(async move {
+                crate::spawn(async move {
                     let Ok(Ok(tls)) = tokio::time::timeout(HANDSHAKE_TIMEOUT, acceptor.accept(tcp)).await else { return };
                     // A connection the agent breaks off is no error of ours.
                     let _ = auto::Builder::new(TokioExecutor::new())

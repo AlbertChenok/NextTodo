@@ -9,6 +9,7 @@ mod api;
 mod apply;
 mod attachments;
 mod ical;
+mod language;
 mod local;
 #[cfg(feature = "mail")]
 mod mail;

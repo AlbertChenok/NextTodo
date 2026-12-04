@@ -103,7 +103,7 @@ async fn registry(image: Image) -> String {
         .route("/v2/juniexd/nexttodo/blobs/{digest}", get(blobs))
         .route("/cdn/{digest}", get(cdn))
         .with_state((Arc::new(image), base.clone()));
-    tokio::spawn(axum::serve(listener, app).into_future());
+    nexttodo_server::spawn(axum::serve(listener, app).into_future());
     base
 }
 
@@ -263,6 +263,10 @@ async fn a_switch_that_did_not_start_goes_back_to_the_database_from_before() {
     let admin = app.admin().await;
     let status = app.call("GET", "/admin/upgrade", Some(&admin), None).await.body;
     assert_eq!((&status["state"], &status["version"]), (&json!("failed"), &json!("0.1.901")));
+    // Said in the language of whoever reads it, not the one the server started in.
+    app.mutate(&admin, json!([{ "op": "prefs.set", "language": "en" }])).await;
+    let status = app.call("GET", "/admin/upgrade", Some(&admin), None).await.body;
+    assert!(status["message"].as_str().unwrap().starts_with("Upgrade to 0.1.901 failed"), "{status}");
     Upgrade::new(data.clone(), v("0.1.901"), String::new()).unwrap();
     assert!(versions(&data).is_empty());
     // Nothing to go back from: nothing changes.

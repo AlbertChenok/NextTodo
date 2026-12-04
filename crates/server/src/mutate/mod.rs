@@ -21,6 +21,7 @@ use nexttodo_core::model::{
     Person, Share, Task, TaskId,
 };
 use nexttodo_core::ops::{MAX_OPS, Mutation, Op};
+use nexttodo_core::tr;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use ts_rs::TS;
@@ -77,7 +78,7 @@ pub fn earlier(c: &Connection, actor: &Actor, id: MutationId) -> Result<Option<A
         .optional()?;
     let Some((user, seq, effects)) = row else { return Ok(None) };
     if user != actor.user {
-        return Err(ApiError::conflict("改动 ID 重复"));
+        return Err(ApiError::conflict(tr!("改动 ID 重复")));
     }
     // past the retention period only the receipt is left
     let effects = effects.map(|e| serde_json::from_str(&e)).transpose()?.unwrap_or_default();
@@ -120,7 +121,7 @@ pub fn run_then(
 
 fn run_with(c: &Connection, actor: &Actor, ops: &[Op], job: Option<(AiJob, AiJob)>, now: i64, local: &Now) -> Result<Done, ApiError> {
     if ops.len() > MAX_OPS {
-        return Err(ApiError::invalid(format!("每次最多 {MAX_OPS} 个操作，本次有 {} 个", ops.len()), None));
+        return Err(ApiError::invalid(tr!("每次最多 {{max}} 个操作，本次有 {{count}} 个", count = ops.len(), max = MAX_OPS), None));
     }
     let mut cx = Cx::new(c, actor, now);
     for op in ops {

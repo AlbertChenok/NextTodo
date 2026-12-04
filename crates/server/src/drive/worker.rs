@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use nexttodo_core::board::Now;
 use nexttodo_core::model::{AttachmentId, MutationId};
+use nexttodo_core::tr;
 use rusqlite::{Connection, Transaction};
 use tokio::sync::{Notify, mpsc, watch};
 use uuid::Uuid;
@@ -242,7 +243,7 @@ impl Worker {
         if std::mem::take(&mut self.contested) {
             // Written by another device, and not there: a folder deleted, say. Held off for a while,
             // rather than asked again at once.
-            return Err(Failed::Unknown("网盘的回答前后矛盾".into()).into());
+            return Err(Failed::Unknown(tr!("网盘的回答前后矛盾")).into());
         }
         // Nothing is written into a generation that is no longer the one: on an object store, writing
         // into a folder deleted goes through. A device that only reads finds out as it starts.
@@ -296,7 +297,7 @@ impl Worker {
         match self.upload(&items).await {
             Ok(None) => {}
             Ok(Some(item)) => {
-                kept.remove(makers[item]).fail(ApiError::conflict("网盘里已经有另一个文件用了这个附件 ID"));
+                kept.remove(makers[item]).fail(ApiError::conflict(tr!("网盘里已经有另一个文件用了这个附件 ID")));
                 // Made again without it: what they did may have rested on it.
                 self.requeue(kept);
                 return Ok(true);
@@ -396,7 +397,7 @@ impl Worker {
     /// devices and those far behind read an earlier one.
     async fn keep_snapshot(&self) {
         let (db, dir) = (self.db.clone(), self.dir.join("sync"));
-        let taken = tokio::task::spawn_blocking(move || snapshot::take(&db, &dir)).await.expect("taking a snapshot panicked");
+        let taken = crate::spawn_blocking(move || snapshot::take(&db, &dir)).await.expect("taking a snapshot panicked");
         let bytes = match taken {
             Ok(bytes) => bytes,
             Err(e) => {
@@ -405,7 +406,7 @@ impl Worker {
             }
         };
         let (remote, generation, number, now) = (self.remote.borrow().clone(), self.generation.clone(), self.applied, self.clock.now());
-        tokio::task::spawn_blocking(move || {
+        crate::spawn_blocking(move || {
             let kept = remote
                 .create(&format!("{generation}/snapshots/{number}.db.gz"), &bytes)
                 .and_then(|_| clear(remote.as_ref(), &generation, now));
@@ -440,7 +441,7 @@ impl Worker {
     /// Puts attachment `id`'s file into the drive, when it is here: whether what is there is it.
     async fn upload_file(&self, id: AttachmentId) -> Result<bool, Trouble> {
         let files = self.files.clone();
-        let here = tokio::task::spawn_blocking(move || files.here(id)).await.expect("reading a file panicked").map_err(ApiError::from)?;
+        let here = crate::spawn_blocking(move || files.here(id)).await.expect("reading a file panicked").map_err(ApiError::from)?;
         let Some(bytes) = here else { return Ok(true) };
         let path = commit::file_path(&self.generation, id);
         self.call(move |r| match r.create(&path, &bytes)? {
@@ -455,11 +456,11 @@ impl Worker {
     async fn swap(&mut self, number: i64) -> Result<(), Trouble> {
         let path = format!("{}/snapshots/{number}.db.gz", self.generation);
         // Deleted since it was listed: two newer ones were kept meanwhile.
-        let bytes = self.get(path).await?.ok_or_else(|| Trouble::Drive(Failed::Unknown("网盘里的快照刚被清理".into())))?;
+        let bytes = self.get(path).await?.ok_or_else(|| Trouble::Drive(Failed::Unknown(tr!("网盘里的快照刚被清理"))))?;
         let dir = self.dir.join("sync");
         let copy = dir.join(format!("swap-{}.db", Uuid::now_v7()));
         let to = copy.clone();
-        let unpacked = tokio::task::spawn_blocking(move || {
+        let unpacked = crate::spawn_blocking(move || {
             std::fs::create_dir_all(&dir)?;
             snapshot::unpack(&bytes, &to)?;
             backup::convert(&to, None)
@@ -509,9 +510,9 @@ impl Worker {
         }
         // Organized from here on, they would be in no round the drive keeps track of (docs/local/drive.md#运行).
         let (hub, now) = (self.hub.clone(), self.clock.now());
-        self.db.call(move |c| ai::fail_running(c, &hub, "开启同步，整理中断", now)).await?;
+        self.db.call(move |c| ai::fail_running(c, &hub, || tr!("开启同步，整理中断"), now)).await?;
         let (db, dir) = (self.db.clone(), self.dir.join("sync"));
-        let taken = tokio::task::spawn_blocking(move || snapshot::take(&db, &dir)).await.expect("taking a snapshot panicked");
+        let taken = crate::spawn_blocking(move || snapshot::take(&db, &dir)).await.expect("taking a snapshot panicked");
         let snapshot = taken.map_err(|e| {
             tracing::error!("taking a snapshot: {e:#}");
             Trouble::Here(ApiError::internal())
@@ -631,14 +632,14 @@ impl Worker {
     async fn call<T: Send + 'static>(&self, f: impl FnOnce(&dyn Remote) -> Result<T, Failed> + Send + 'static) -> Result<T, Trouble> {
         let remote = self.remote.borrow().clone();
         let asked = remote.clone();
-        let request = tokio::task::spawn_blocking(move || f(asked.as_ref()));
+        let request = crate::spawn_blocking(move || f(asked.as_ref()));
         tokio::select! {
             done = request => {
                 let done = done.expect("drive request panicked");
                 // Reached another way meanwhile (docs/local/drive.md#修改账号): what the old way answered
                 // may be stale, a folder no longer there say, and is asked again.
                 if !Arc::ptr_eq(&remote, &self.remote.borrow()) {
-                    return Err(Failed::Unknown("网盘的设置刚改过".into()).into());
+                    return Err(Failed::Unknown(tr!("网盘的设置刚改过")).into());
                 }
                 Ok(done?)
             }
