@@ -116,7 +116,7 @@ object Changes {
                     return outcome to false
                 }
                 // What may pass: sent again later.
-                if (e.status == 408 || e.status == 429 || e.status >= 500) return outcome to true
+                if (e.passing) return outcome to true
                 // Before it goes from the queue: stopped in between, nothing is left out that is not sent.
                 Reminders.unmark(context, id)
                 keep(context, kept(context).objects().filter { it.getString("id") != id })

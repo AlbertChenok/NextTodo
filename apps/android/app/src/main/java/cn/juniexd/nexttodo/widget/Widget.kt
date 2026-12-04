@@ -32,6 +32,7 @@ import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.Palettes
 import cn.juniexd.nexttodo.Server
 import cn.juniexd.nexttodo.reminders.Reminders
+import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -451,19 +452,22 @@ object Widget {
 }
 
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result =
-        try {
+    // Held up, as by a connection dropped as the system lets the job run, or the server busy: again
+    // soon, not in 15 minutes, with what was read in meanwhile. Only a few times: the backoff doubles,
+    // and a drive or server out of reach for long would put the next refresh off for hours. Failing
+    // otherwise, it waits for the next one.
+    override suspend fun doWork(): Result {
+        val soon = runAttemptCount < RETRIES
+        return try {
             val synced = Widget.pull(applicationContext, PULL_WAIT_MS)
             // For the “一周” widget too, the list's next start.
             if (Widget.showsReady(applicationContext)) Widget.refresh(applicationContext)
             if (Agenda.placed(applicationContext)) Agenda.refresh(applicationContext)
-            // Held up, as by a connection dropped as the system lets the job run: again soon, not in 15
-            // minutes, with what was read in meanwhile. Only a few times: the backoff doubles, and a drive
-            // out of reach for long would put the next refresh off for hours.
-            if (synced || runAttemptCount >= SYNC_RETRIES) Result.success() else Result.retry()
+            if (synced || !soon) Result.success() else Result.retry()
         } catch (e: Exception) {
-            Result.retry()
+            if (soon && (e is IOException || e is HttpError && e.passing)) Result.retry() else throw e
         }
+    }
 
     private companion object {
         /** How long the list waits for what is new in the drive, fetched all the same then. Long, as
@@ -471,6 +475,6 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
          * (Nutstore), and a list taken before it is done stays until the next refresh. */
         const val PULL_WAIT_MS = 60_000L
 
-        const val SYNC_RETRIES = 2
+        const val RETRIES = 2
     }
 }

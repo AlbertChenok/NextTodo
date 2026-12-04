@@ -17,7 +17,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** A request the server answered with an error, with its message. */
-class HttpError(val status: Int, message: String) : Exception(message)
+class HttpError(val status: Int, message: String) : Exception(message) {
+    /** Whether it may pass, asked again later: a timeout, a limit, or the server failing. */
+    val passing get() = status == 408 || status == 429 || status >= 500
+}
 
 /** The server, reached with the address and session token the app keeps in Capacitor Preferences. */
 object Server {
