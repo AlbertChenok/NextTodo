@@ -228,6 +228,28 @@ async fn a_revoked_token_stops_getting_changes() {
     assert_eq!(board.recv().await, None);
 }
 
+/// The command line, in a process of its own, ends sessions with no word to the server's.
+#[tokio::test(start_paused = true)]
+async fn a_session_ended_by_another_process_ends_by_the_next_ping() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let me = t.me(&s).await;
+    let (page, heard) = mpsc::unbounded_channel();
+    let (say, mut said) = mpsc::unbounded_channel();
+    let served =
+        nexttodo_server::spawn(ws::serve_page(t.state.clone(), ws::Page::new(heard, move |text| say.send(text).unwrap()), s.clone()));
+    let mut recv = async || serde_json::from_str::<Value>(&said.recv().await?).ok();
+    page.send(json!({ "type": "hello", "since": 0, "user": me }).to_string()).unwrap();
+    assert_eq!(recv().await.unwrap()["seq"], 0);
+
+    let user = me.clone();
+    t.state.db.call(move |c| Ok(c.execute("DELETE FROM tokens WHERE user_id = ?1", [user])?)).await.unwrap();
+    let told = tokio::time::timeout(Duration::from_secs(45), recv()).await.expect("told by the next ping");
+    assert_eq!(told.unwrap()["code"], "unauthenticated");
+    drop(page);
+    served.await.unwrap();
+}
+
 #[tokio::test]
 async fn a_change_after_the_session_ended_is_not_turned_down() {
     let t = TestApp::new();

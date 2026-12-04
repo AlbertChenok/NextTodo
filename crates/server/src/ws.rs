@@ -308,7 +308,14 @@ async fn connection<L: Link>(st: AppState, link: &mut L, presented: Option<Strin
                 Err(e) => return fail(link, e).await,
             },
             _ = rt::sleep_until(heard + SILENT_LIMIT) => return Ok(()),
-            _ = ping.tick() => link.send(Said::Ping).await?,
+            _ = ping.tick() => {
+                link.send(Said::Ping).await?;
+                // The command line works in a process of its own, unheard here: a session it ended
+                // (`reset-password`), or shared data it took away (`delete-user`), shows by the next ping.
+                if !push(&st, link, &auth, &mut sent, false).await? {
+                    return Ok(());
+                }
+            }
         }
     }
 }

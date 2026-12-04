@@ -40,8 +40,9 @@ docker compose logs nexttodo | grep "setup code"
 - 管理员在设置“服务器”的“用户”一组里重设别人的密码、删除账号，规则见[账号](design.md#账号)。
 - 在服务器上也可以用命令行：
   - `docker compose exec nexttodo /nexttodo-server users`：列出所有账号：用户名、显示名、是不是管理员、注册和最近用过的时间。
-  - `docker compose exec nexttodo /nexttodo-server reset-password <用户名>`：重设密码，输两次新密码。管理员忘了自己的密码也用它。
-  - `docker compose exec nexttodo /nexttodo-server delete-user <用户名>`：删除账号，再输一次用户名确认。命令行不在服务端的进程里，正连着的设备要等重新连接或收到新的改动时才更新。
+  - `docker compose exec nexttodo /nexttodo-server reset-password <用户名>`：重设密码，输两次新密码，这个账号已登录的设备都要重新登录。管理员忘了自己的密码也用它。
+  - `docker compose exec nexttodo /nexttodo-server delete-user <用户名>`：删除账号，再输一次用户名确认。
+  - 命令行不在服务端的进程里，告诉不了它：服务端每 30 秒给每个连接发心跳时顺带看一次，所以重设密码、删除账号后，正连着的设备最晚 30 秒后退出登录、去掉删掉的共享。
 - 在设置里升级过、镜像还是旧的，旧的服务端认不出这些命令，先按[升级](#升级)里的命令拉取新镜像。
 
 ## 反向代理
