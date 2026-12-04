@@ -22,7 +22,7 @@ export function forUser(what: string, e: unknown): string {
   if (e instanceof ApiError) return tr("{{what}}失败：{{message}}", { what, message: e.message });
   const said = saidToUser(e);
   if (said) return said;
-  console.warn(what, e);
+  console.warn("told the user of a failure", e);
   return tr("{{what}}失败，请稍后重试", { what });
 }
 

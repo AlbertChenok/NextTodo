@@ -200,7 +200,7 @@ pub fn start(app: AppHandle) {
             let digest = due.iter().filter(|r| r.task.is_none()).map(|r| r.at).max();
             for r in due.into_iter().filter(|r| r.task.is_some() || Some(r.at) == digest) {
                 if let Err(e) = notify(&app, &r) {
-                    eprintln!("提醒弹出失败：{e}");
+                    tracing::warn!("reminder not shown: {e}");
                 }
             }
             let wait =

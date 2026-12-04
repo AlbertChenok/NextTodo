@@ -46,7 +46,7 @@ pub use platform::refresh;
 /// What to tell the user when a command failed: what it said goes to the log.
 #[cfg(not(target_os = "linux"))]
 fn failed(output: &Output) -> String {
-    tracing::warn!("安装命令行：{}", String::from_utf8_lossy(&output.stderr).trim());
+    tracing::warn!("installing the command line: {}", String::from_utf8_lossy(&output.stderr).trim());
     tr!("安装命令行失败，请稍后重试")
 }
 
@@ -195,12 +195,11 @@ mod platform {
             .map_err(|e| for_user(&tr!("复制命令行"), &e))
     }
 
-    /// As an AppImage starts: the copy installed, if any, becomes this version's.
+    /// As an AppImage starts: the copy installed, if any, becomes this version's. Failing, it is in the
+    /// log (`for_user`).
     pub fn refresh(app: &AppHandle) {
-        if copy(app).is_ok_and(|c| c.exists())
-            && let Err(e) = write(app)
-        {
-            tracing::warn!("{e}");
+        if copy(app).is_ok_and(|c| c.exists()) {
+            let _ = write(app);
         }
     }
 

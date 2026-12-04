@@ -40,7 +40,7 @@ impl Failure {
     }
 
     fn logged(self, doing: &str, e: impl std::fmt::Display) -> Self {
-        tracing::warn!("{doing}：{e}");
+        tracing::warn!("{doing}: {e}");
         self
     }
 }
@@ -57,30 +57,32 @@ pub async fn update(app: AppHandle, downloaded: State<'_, Downloaded>, manifest:
     }
     let fetched = |e: reqwest::Error| {
         let e = e.without_url();
-        Failure::fetching("检查更新", e.is_connect() || e.is_timeout(), e)
+        Failure::fetching("checking for updates", e.is_connect() || e.is_timeout(), e)
     };
-    let url = Url::parse(&manifest).map_err(|e| Failure::Unavailable.logged("更新地址无效", e))?;
+    let url = Url::parse(&manifest).map_err(|e| Failure::Unavailable.logged("update address invalid", e))?;
     let (client, updater) = (reqwest::Client::builder(), app.updater_builder());
     #[cfg(target_os = "linux")]
-    let (client, updater) = match crate::proxy::for_url(manifest).await.map_err(|e| Failure::Offline.logged("查找代理", e))? {
+    let (client, updater) = match crate::proxy::for_url(manifest).await.map_err(|e| Failure::Offline.logged("finding the proxy", e))? {
         Some(proxy) => (client.proxy(reqwest::Proxy::all(proxy.clone()).expect("an http proxy")), updater.proxy(proxy)),
         None => (client, updater),
     };
-    let client = client.build().map_err(|e| Failure::Unavailable.logged("检查更新", e))?;
+    let client = client.build().map_err(|e| Failure::Unavailable.logged("checking for updates", e))?;
     let res = client.get(url.clone()).send().await.and_then(|r| r.error_for_status()).map_err(fetched)?;
     let bytes = res.bytes().await.map_err(fetched)?;
-    let mut manifest: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| Failure::Unavailable.logged("更新信息无效", e))?;
+    let mut manifest: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|e| Failure::Unavailable.logged("update manifest invalid", e))?;
     if let Some(platforms) = manifest["platforms"].as_object_mut() {
         for platform in platforms.values_mut() {
             let download = platform["url"]
                 .as_str()
                 .and_then(|u| url.join(u).ok())
-                .ok_or_else(|| Failure::Unavailable.logged("更新信息无效", "下载地址无效"))?;
+                .ok_or_else(|| Failure::Unavailable.logged("update manifest invalid", "no download address"))?;
             platform["url"] = download.as_str().into();
         }
     }
-    let updater = updater.endpoints(vec![url]).and_then(|b| b.build()).map_err(|e| Failure::Unavailable.logged("检查更新", e))?;
-    let Some(update) = updater.restore_update(manifest).map_err(|e| Failure::Unavailable.logged("更新信息无效", e))? else {
+    let updater =
+        updater.endpoints(vec![url]).and_then(|b| b.build()).map_err(|e| Failure::Unavailable.logged("checking for updates", e))?;
+    let Some(update) = updater.restore_update(manifest).map_err(|e| Failure::Unavailable.logged("update manifest invalid", e))? else {
         return Ok(None);
     };
     // The plugin's client brings no TLS crypto, and panics with none installed: its own check
@@ -89,15 +91,15 @@ pub async fn update(app: AppHandle, downloaded: State<'_, Downloaded>, manifest:
     let bytes = update.download(|_, _| {}, || {}).await.map_err(|e| match e {
         tauri_plugin_updater::Error::Reqwest(e) => {
             let e = e.without_url();
-            Failure::fetching("下载更新", e.is_connect() || e.is_timeout(), e)
+            Failure::fetching("downloading the update", e.is_connect() || e.is_timeout(), e)
         }
-        e => Failure::Install.logged("下载更新", e),
+        e => Failure::Install.logged("downloading the update", e),
     })?;
     let version = update.version.clone();
     if installs_on_restart() {
         *downloaded.0.lock().expect("never poisoned") = Some((update, bytes));
     } else {
-        update.install(bytes).map_err(|e| Failure::Install.logged("安装更新", e))?;
+        update.install(bytes).map_err(|e| Failure::Install.logged("installing the update", e))?;
     }
     Ok(Some(version))
 }
@@ -115,13 +117,13 @@ pub async fn restart(app: AppHandle) -> Result<(), Failure> {
         let state = handle.state::<Downloaded>();
         let mut downloaded = state.0.lock().expect("never poisoned");
         if let Some((update, bytes)) = downloaded.as_ref() {
-            install(update, bytes).map_err(|e| Failure::Install.logged("安装更新", e))?;
+            install(update, bytes).map_err(|e| Failure::Install.logged("installing the update", e))?;
             *downloaded = None;
         }
         Ok(())
     })
     .await
-    .map_err(|e| Failure::Install.logged("安装更新", e))??;
+    .map_err(|e| Failure::Install.logged("installing the update", e))??;
     app.request_restart();
     Ok(())
 }

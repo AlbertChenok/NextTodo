@@ -40,6 +40,7 @@ impl std::fmt::Display for StartError {
 
 impl StartError {
     /// What to tell the user (`error::for_user`).
+    #[track_caller]
     pub fn for_user(&self) -> String {
         match self {
             StartError::Locked => tr!("{{what}}失败：{{why}}", what = tr!("启动本机模式"), why = self),

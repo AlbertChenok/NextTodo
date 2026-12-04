@@ -21,12 +21,10 @@ fn saved(app: &AppHandle) -> Result<bool, String> {
     }
 }
 
-/// For the click itself: one it can't read opens the panel, as by default, and the settings say so.
+/// For the click itself: one it can't read opens the panel, as by default; the log and the settings say
+/// so.
 pub fn opens_main(app: &AppHandle) -> bool {
-    saved(app).unwrap_or_else(|e| {
-        tracing::warn!("{e}");
-        false
-    })
+    saved(app).unwrap_or(false)
 }
 
 #[tauri::command]

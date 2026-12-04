@@ -3,15 +3,16 @@ import QuickLook
 import UIKit
 import UniformTypeIdentifiers
 
-/// What to tell the user of `e`, which made `what` fail, in the app's language.
-func forUser(_ what: String, _ e: Error) -> String {
+/// What to tell the user of `e`, which made `what` fail, in the app's language. The log says where it
+/// failed, not `what`, which is in the user's language.
+func forUser(_ what: String, _ e: Error, file: String = #fileID, line: Int = #line) -> String {
     switch e {
     case let e as Failure: return e.message
     case let e as Local.StartFailed: return e.message
     case let e as HttpError: return tr("failed_because", what, e.message)
     case is URLError: return tr("failed_offline", what)
     default:
-        NSLog("%@: %@", what, String(describing: e))
+        NSLog("%@", "\(file):\(line): \(e)")
         return tr("failed_retry", what)
     }
 }

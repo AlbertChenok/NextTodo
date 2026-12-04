@@ -18,7 +18,7 @@ pub async fn for_url(url: String) -> Result<Option<Url>, gio::glib::Error> {
 #[tauri::command]
 pub async fn desktop_proxy(url: String) -> Result<Option<String>, String> {
     for_url(url).await.map(|p| p.map(String::from)).map_err(|e| {
-        tracing::warn!("查找代理：{e}");
+        tracing::warn!("finding the proxy: {e}");
         e.to_string()
     })
 }

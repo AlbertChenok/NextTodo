@@ -197,10 +197,12 @@ impl<T> Say<T> for Option<T> {
 /// What to tell the user of `e`, which made `what` fail, as docs/ui.md#文案 has it: `what` failed,
 /// then why in words for them: those `e` says to them (`Said`, `ApiError`, `db::Newer`), and what the system's own words after them mean,
 /// for the common failures of files. Without any, that it may be tried again. The system's words go to
-/// the log, where they help: to the user they mean little.
+/// the log, where they help: to the user they mean little. The log says where it failed, not `what`,
+/// which is in the user's language.
+#[track_caller]
 pub fn for_user(what: &str, e: &(dyn std::error::Error + 'static)) -> String {
     let chain = || std::iter::successors(Some(e), |e| e.source());
-    tracing::warn!("{what}: {}", chain().map(ToString::to_string).collect::<Vec<_>>().join(": "));
+    tracing::warn!("{}: {}", std::panic::Location::caller(), chain().map(ToString::to_string).collect::<Vec<_>>().join(": "));
     let said = chain().filter_map(|e| {
         if let Some(said) = e.downcast_ref::<Said>() {
             Some(said.words.clone())

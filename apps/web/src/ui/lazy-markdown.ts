@@ -12,6 +12,6 @@ export const Description = lazy(() => load().then((m) => ({ default: m.Descripti
 export const preloadMarkdown = () =>
   void setTimeout(
     // eslint-disable-next-line no-restricted-syntax -- a description opened tells of a failure
-    () => load().catch((e) => console.warn("预加载 Markdown 失败", e)),
+    () => load().catch((e) => console.warn("Markdown not preloaded", e)),
     2000,
   );

@@ -95,7 +95,7 @@ export async function check({ local: signedInLocal, now = false }: { local: bool
   const jobs: Promise<unknown>[] = app === "android" ? [...web(), checkApk(from)] : app === "ios" ? [checkSideStore()] : [checkDesktop(from)];
   const failed = (await Promise.allSettled(jobs)).filter((r) => r.status === "rejected");
   checking = false;
-  for (const f of failed) console.warn("检查更新失败", f.reason);
+  for (const f of failed) console.warn("update check failed", f.reason);
   if (!failed.length) checked = Date.now();
   lastChecked = { at: Date.now(), failure: failed.length ? failureOf(failed[0].reason) : null, staged };
   told();
@@ -188,11 +188,11 @@ export async function install(url: string, snack: (s: string) => void) {
     // The app may not install apps yet: the page that allows it has opened.
     if (!(await NextTodo.installApp({ url })).started) snack(tr("请允许 NextTodo 安装应用，然后重试"));
   } catch (e) {
-    console.warn("下载新版本失败", e);
+    console.warn("new version not downloaded", e);
     snack(failureText(tr("下载新版本"), failureOf(e)));
   }
 }
 
 /** Starts the desktop app again, to run the version downloaded; says so when that fails. */
 export const restart = (snack: (s: string) => void) =>
-  invoke("restart").catch((e) => (console.warn("重启失败", e), snack(failureText(tr("重启"), failureOf(e)))));
+  invoke("restart").catch((e) => (console.warn("restart failed", e), snack(failureText(tr("重启"), failureOf(e)))));

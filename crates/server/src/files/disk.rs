@@ -143,7 +143,9 @@ impl Files {
         }
         match origin.fetch(id)? {
             // Cut short or replaced there: not kept, so that it is fetched again.
-            Some(bytes) if bytes.len() != size.get() as usize => Err(io::Error::other("网盘里附件的文件和记录的大小不一样")),
+            Some(bytes) if bytes.len() != size.get() as usize => {
+                Err(io::Error::other("the drive's copy of the attachment is not the size recorded"))
+            }
             Some(bytes) => self.write(id, &bytes),
             None => Ok(()),
         }

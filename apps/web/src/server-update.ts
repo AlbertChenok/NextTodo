@@ -57,7 +57,7 @@ export async function checkServer({ now = false, latest: withLatest = true } = {
     serverVersion(),
     withLatest ? json<{ tag_name: string }>(fetch(LATEST)).then((r) => r.tag_name.replace(/^v/, "")) : null,
   ]);
-  for (const r of [server, latest]) if (r.status === "rejected") console.warn("查询服务器版本失败", r.reason);
+  for (const r of [server, latest]) if (r.status === "rejected") console.warn("server version not fetched", r.reason);
   // A server without the apps' updates, a development one say, has no version to tell; one left
   // meanwhile for another, no use.
   if (server.status === "rejected" || serverUrl() !== of) return;

@@ -38,7 +38,7 @@ pub fn register(app: &AppHandle) -> Result<(), String> {
     if !shortcuts.is_registered(shortcut)
         && let Err(e) = shortcuts.register(shortcut)
     {
-        tracing::warn!("注册小窗快捷键 {shortcut}：{e}");
+        tracing::warn!("registering the panel shortcut {shortcut}: {e}");
     }
     Ok(())
 }

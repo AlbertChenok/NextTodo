@@ -60,7 +60,7 @@ function ServerVersion({ server }: { server: ServerVersions }) {
     followUpgrade().catch((e: unknown) => {
       // Not reached or turned down, it shows no upgrade under way, as before.
       if (!(e instanceof ApiError)) throw e;
-      console.warn("查询服务器升级失败", e);
+      console.warn("server upgrade not fetched", e);
     });
   }, []);
   const latest = server.latest !== null && newer(server.latest, server.server) ? server.latest : null;
