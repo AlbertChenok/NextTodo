@@ -64,14 +64,14 @@ export function solarTerm(date: string): string | undefined {
   return i === undefined ? undefined : TERM_NAMES[i];
 }
 
-/** Each region's holidays but mainland China's, by day: their Chinese names
- * (docs/design/repeat.md#其他地区). */
-const REGION_DAYS = new Map(Object.entries(regions).map(([code, r]) => [code, new Map(r.days.map(([date, zh, en]) => [date, language === "en" ? en : zh]))]));
+/** Each region's holidays but mainland China's, by day: their names in the interface's language, English
+ * for one the data has none in (docs/design/repeat.md#其他地区). */
+const REGION_DAYS = new Map(Object.entries(regions).map(([code, r]) => [code, new Map(r.days.map(([date, zh, en]) => [date, language === "zh" ? zh : en]))]));
 
 /** The regions there are, in the order the settings list them. */
 export const REGIONS: Region[] = ["CN", ...Object.keys(regions)];
 
-const REGION_NAMES = new Map(Object.entries(regions).map(([code, r]) => [code, language === "en" ? r.english : r.name]));
+const REGION_NAMES = new Map(Object.entries(regions).map(([code, r]) => [code, language === "zh" ? r.name : r.english]));
 
 /** A region's name, as the settings write it: 中国大陆, 香港. */
 export const regionName = (region: Region): string => REGION_NAMES.get(region) ?? tr("中国大陆");

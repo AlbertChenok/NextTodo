@@ -9,11 +9,26 @@ import type { Task } from "../api/types/Task";
 import type { WeekStart } from "../api/types/WeekStart";
 import { language, tr } from "../i18n";
 
-const WEEK = "日一二三四五六";
-const EN_WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const EN_WEEK_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const EN_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const EN_MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** The day `d` is on here written as `options` ask, the way the interface's language writes it
+ * (docs/design/languages.md#写法). As a day in UTC: a formatter keeps the time zone it was made in, and the
+ * system's may change meanwhile. */
+function format(options: Intl.DateTimeFormatOptions) {
+  const f = new Intl.DateTimeFormat(language, { ...options, timeZone: "UTC" });
+  return (d: Date) => f.format(new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())));
+}
+
+/** The days of a week from Sunday, as `format` writes them; 2023-01-01 was a Sunday. */
+const week = (weekday: "narrow" | "short" | "long") => Array.from({ length: 7 }, (_, i) => format({ weekday })(new Date(2023, 0, 1 + i)));
+const WEEK_SHORT = week("short");
+const WEEK_LONG = week("long");
+const narrow = week("narrow");
+/** The shortest names that tell the days apart: the narrow ones in Chinese, `五`; in English, where two
+ * are `T`, the short ones, `Fri`. */
+const WEEK = new Set(narrow).size === 7 ? narrow : WEEK_SHORT;
+const cut = WEEK.map((name) => name.slice(0, 2));
+/** In a circle, two letters while they still tell the days apart: `一`, `Mo`. */
+const WEEK_CIRCLE = new Set(cut).size === 7 ? cut : WEEK;
+const MONTH_DAY = { month: "short", day: "numeric" } as const;
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** `YYYY-MM-DD` of a moment, in local time. */
@@ -40,35 +55,37 @@ export function parseTime(s: string): string | null {
 
 /** `2026-11-04 16:30 星期三`: the local time, as AI organizing reads "tomorrow" by, whatever the
  * interface's language. */
-export const localTime = (d: Date) => `${isoDate(d)} ${isoTime(d)} 星期${WEEK[d.getDay()]}`;
+export const localTime = (d: Date) => `${isoDate(d)} ${isoTime(d)} 星期${"日一二三四五六"[d.getDay()]}`;
 
 /** `11月20日`, `Nov 20`. */
-export const monthDay = (d: Date) => (language === "en" ? `${EN_MONTHS[d.getMonth()]} ${d.getDate()}` : `${d.getMonth() + 1}月${d.getDate()}日`);
+export const monthDay = format(MONTH_DAY);
+const monthDayYear = format({ ...MONTH_DAY, year: "numeric" });
 
 /** `11月20日`, `Nov 20`; with the year when it is not `now`'s: `2027年3月15日`, `Mar 15, 2027`. */
-export function dateOf(d: Date, now: Date): string {
-  if (d.getFullYear() === now.getFullYear()) return monthDay(d);
-  return language === "en" ? `${monthDay(d)}, ${d.getFullYear()}` : `${d.getFullYear()}年${monthDay(d)}`;
-}
+export const dateOf = (d: Date, now: Date) => (d.getFullYear() === now.getFullYear() ? monthDay : monthDayYear)(d);
 
 /** `周五`, `Fri`. */
-export const weekdayName = (d: Date) => (language === "en" ? EN_WEEK[d.getDay()] : `周${WEEK[d.getDay()]}`);
+export const weekdayName = (d: Date) => WEEK_SHORT[d.getDay()];
 
 /** Day `i` of a week from Monday, 0–6, as repeats pick them: `一`, `Mon`; in a circle, `一`, `Mo`; in
- * full, `周一`, `Monday`. */
-export const nthWeekday = (i: number) => (language === "en" ? EN_WEEK[(i + 1) % 7] : WEEK[(i + 1) % 7]);
-export const nthWeekdayCircle = (i: number) => nthWeekday(i).slice(0, 2);
-export const nthWeekdayLong = (i: number) => (language === "en" ? EN_WEEK_LONG[(i + 1) % 7] : `周${WEEK[(i + 1) % 7]}`);
+ * full, `星期一`, `Monday`. */
+export const nthWeekday = (i: number) => WEEK[(i + 1) % 7];
+export const nthWeekdayCircle = (i: number) => WEEK_CIRCLE[(i + 1) % 7];
+export const nthWeekdayLong = (i: number) => WEEK_LONG[(i + 1) % 7];
 
 /** `星期五`, `Friday`. */
-export const weekdayLong = (d: Date) => (language === "en" ? EN_WEEK_LONG[d.getDay()] : `星期${WEEK[d.getDay()]}`);
+export const weekdayLong = (d: Date) => WEEK_LONG[d.getDay()];
+
+const monthShort = format({ month: "short" });
+const monthLong = format({ year: "numeric", month: "long" });
+const yearLong = format({ year: "numeric" });
 
 /** A month in a year's calendar: `12月`, `Dec`. */
-export const monthName = (month: number) => (language === "en" ? EN_MONTHS[month] : `${month + 1}月`);
+export const monthName = (month: number) => monthShort(new Date(2000, month, 1));
 
 /** A calendar's title: `2026年12月`, `December 2026`; a year's, `2026年`, `2026`. */
-export const monthTitle = (year: number, month: number) => (language === "en" ? `${EN_MONTHS_LONG[month]} ${year}` : `${year}年${month + 1}月`);
-export const yearTitle = (year: number) => (language === "en" ? `${year}` : `${year}年`);
+export const monthTitle = (year: number, month: number) => monthLong(new Date(year, month, 1));
+export const yearTitle = (year: number) => yearLong(new Date(year, 0, 1));
 
 /** `3 天`, `3 days`; and so for hours and minutes. */
 export const daysText = (count: number) => tr("{{count}} 天", { count });
@@ -167,12 +184,11 @@ export function startBeforeLabel(days: number, time: string | undefined): string
 export const intoWeek = (d: Date, start: WeekStart) => (d.getDay() + (start === "sunday" ? 0 : 6)) % 7;
 
 /** `五`, `Fri` for a Friday, as a calendar's week heads its days. */
-export const weekdayOf = (d: Date) => (language === "en" ? EN_WEEK[d.getDay()] : WEEK[d.getDay()]);
+export const weekdayOf = (d: Date) => WEEK[d.getDay()];
 
 /** The weekdays' names, as `weekdayOf` writes them, in the order the calendars lay a week out. */
 export function weekdays(start: WeekStart): string[] {
-  const names = language === "en" ? EN_WEEK : [...WEEK];
-  return start === "sunday" ? names : [...names.slice(1), names[0]];
+  return start === "sunday" ? WEEK : [...WEEK.slice(1), WEEK[0]];
 }
 
 /** The day of the month, 1 or before, its calendar starts on. */
@@ -189,15 +205,15 @@ export function monthGrid(year: number, month: number, start: WeekStart, weeks =
 export const weeksOf = (year: number, month: number, start: WeekStart) =>
   Math.ceil((new Date(year, month + 1, 0).getDate() - gridStart(year, month, start) + 1) / 7);
 
-/** `11月2日 星期一` */
-export const formatToday = (now: Date) => (language === "en" ? `${EN_WEEK_LONG[now.getDay()]}, ${monthDay(now)}` : `${monthDay(now)} 星期${WEEK[now.getDay()]}`);
+/** `11月2日 星期一`, `Monday, Nov 2`. */
+export const formatToday = (now: Date) => tr("{{date}} {{weekday}}", { date: monthDay(now), weekday: weekdayLong(now) });
 
-/** `今天`, `昨天`, `11月1日 周六`, with the year when it is not this year. */
+/** `今天`, `昨天`, `11月1日 周六`, `Sat, Nov 1`, with the year when it is not this year. */
 export function formatDay(ms: number, now: Date): string {
   const d = new Date(ms);
   const days = daysFrom(now, isoDate(d));
   if (days === 0 || days === -1) return formatDue({ date: isoDate(d) }, now);
-  return language === "en" ? `${weekdayName(d)}, ${dateOf(d, now)}` : `${dateOf(d, now)} ${weekdayName(d)}`;
+  return tr("{{date}} {{weekday}}", { date: dateOf(d, now), weekday: weekdayName(d) });
 }
 
 /** `11月2日 10:29`, with the year when it is not this year. */

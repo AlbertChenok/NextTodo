@@ -22,10 +22,11 @@ const KINDS: [AiUsageKind, string][] = [
 ];
 const kindName = (k: AiUsageKind) => KINDS.find(([v]) => v === k)![1];
 
-/** A count of tokens as read in Chinese, `9500`, `31.2 万`, `1.5 亿`; in English, `9.5K`, `1.5B`. */
+/** A count of tokens as read in Chinese, `9500`, `31.2 万`, `1.5 亿`; in other languages as CLDR has it,
+ * `9.5K`, `1.5B`. */
 function tokens(n: number | null): string {
   if (n === null) return "—";
-  if (language === "en") return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+  if (language !== "zh") return new Intl.NumberFormat(language, { notation: "compact", maximumFractionDigits: 1 }).format(n);
   if (n < 10_000) return String(n);
   const [unit, of] = n < 100_000_000 ? [10_000, "万"] : [100_000_000, "亿"];
   return `${(n / unit).toFixed(1).replace(/\.0$/, "")} ${of}`;

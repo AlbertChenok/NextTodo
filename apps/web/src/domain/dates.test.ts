@@ -2,7 +2,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import type { Remind } from "../api/types/Remind";
 import type { Task } from "../api/types/Task";
 import durations from "../../../../fixtures/duration.json";
-import { deadline, dueIn, duration, dueKind, dueLabel, formatDue, inOrder, nextFive, parseTime, remindAt, remindAtLabel, remindLabel, remindersLabel, timesInOrder, took, weeksOf, monthGrid } from "./dates";
+import { deadline, dueIn, duration, dueKind, dueLabel, formatDue, inOrder, nextFive, parseTime, remindAt, remindAtLabel, remindLabel, remindersLabel, timesInOrder, took, weeksOf, monthGrid, weekdays, monthDay, monthTitle, localTime } from "./dates";
 
 // Monday 2 November 2026, 10:30
 const now = new Date(2026, 10, 2, 10, 30);
@@ -14,6 +14,19 @@ test("due dates read relative to today", () => {
   expect(formatDue({ date: "2026-11-06" }, now)).toBe("周五");
   expect(formatDue({ date: "2026-11-09", time: "09:00" }, now)).toBe("11月9日 09:00");
   expect(formatDue({ date: "2027-03-15" }, now)).toBe("2027年3月15日");
+});
+
+test("a week's days are named as short as still tells them apart", () => {
+  expect(weekdays("sunday").join("")).toBe("日一二三四五六");
+});
+
+test("dates are the day it is here, also after the time zone has changed", () => {
+  vi.stubEnv("TZ", "Pacific/Kiritimati");
+  onTestFinished(() => void vi.unstubAllEnvs());
+  const d = new Date(2027, 0, 1, 1, 30);
+  expect(monthDay(d)).toBe("1月1日");
+  expect(monthTitle(2027, 0)).toBe("2027年1月");
+  expect(localTime(d)).toBe("2027-01-01 01:30 星期五");
 });
 
 test("with 倒数日 on, due dates past tomorrow or before yesterday read as the days left", () => {

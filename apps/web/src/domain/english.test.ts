@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 // Before the app's modules load: they read the language once.
 localStorage.setItem("nexttodo.language", "en");
-const { REMIND_UNITS, dueLabel, duration, formatDay, formatDue, startLabel, upperFirst } = await import("./dates");
+const { REMIND_UNITS, dueLabel, duration, formatDay, formatDue, startLabel, upperFirst, weekdays } = await import("./dates");
 const { repeatLabel } = await import("./repeat");
 const { tr } = await import("../i18n");
 const { forUser } = await import("../ui/feedback");
@@ -15,6 +15,11 @@ test("relative days are lowercase within a sentence and capitalized alone", () =
   expect(formatDay(new Date(2026, 11, 3, 9).getTime(), now)).toBe("yesterday");
   expect(upperFirst(formatDue({ date: "2026-12-04", time: "18:00" }, now))).toBe("Today 18:00");
   expect(formatDue({ date: "2026-12-24" }, now)).toBe("Dec 24");
+  expect(formatDay(new Date(2027, 0, 8).getTime(), now)).toBe("Fri, Jan 8, 2027");
+});
+
+test("a week's days are named as short as still tells them apart", () => {
+  expect(weekdays("monday").slice(0, 2)).toEqual(["Mon", "Tue"]);
 });
 
 test("counts take the form their number needs", () => {
