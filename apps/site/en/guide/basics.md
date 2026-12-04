@@ -179,7 +179,7 @@ Some things can only be done after a certain time: a coupon you can claim only o
 
 Things done regularly, like the weekly meeting or the monthly rent, need setting up only once. Tap "Due" in the details, pick the date, then pick in "Repeat":
 
-- Every day, every weekday (Monday to Friday), every official workday (by mainland China's public holidays: without days off, with the weekends made workdays; not listed when "Holidays" is off in "Settings → Appearance"), every week, every month, every year;
+- Every day, every weekday (Monday to Friday), every official workday (by the public holidays of the region picked in "Settings → Appearance → Holidays": without days off, with the weekends made workdays; the region is kept as it is set, and changing the setting later doesn't change it; one not mainland China's is named, like "Every official workday (Hong Kong)"; not listed when Holidays is "None"), every week, every month, every year;
 - "Custom": every few days, weeks or months, like every 2 weeks or every 30 days. Repeating by week, you can pick several days on the "Days of the week" row, like Monday, Wednesday and Friday; by month, pick days on the "Days of the month" row, like the 1st and 15th.
 
 Tapping a repeating task's circle doesn't complete it: it moves the due time on to the next time (marking it "Done today" when that's tomorrow or later), the bar says "Next time: …", and "Undo" takes it back; once the bar is gone, tap "Undo the last completion" at the bottom of the details. "Next time from" counts the next time in one of two ways:
@@ -226,7 +226,7 @@ Once a repeating task is done this time, tasks after it can be done; when its ne
 To see tasks by date: tap "Calendar" in the bottom bar on phones; on computers it's below "Done" in the left column.
 
 - Switch between month, week, year and timeline at the top right; this device remembers which. The week view shows only this week, leaving more room for the list below; the year is 12 small month calendars, a cell per day: tap one to go back to that day's month. When the day picked isn't today (in the year view, when the year isn't this year), a "Today" appears at the top right to go back.
-- Each day in the month calendar has its lunar day, or the festival or solar term when there is one; mainland China's days off are marked "H", and weekends made workdays "W". The dots below are the tasks due that day, later times of repeating tasks included; overdue ones are red.
+- Each day in the month calendar has its lunar day, or the festival or solar term when there is one; days off are marked "H", and weekends made workdays "W". Whose public holidays is picked in "Settings → Appearance → Holidays", mainland China's by default, or "None"; the lunar calendar and the first day of the week are set in "Appearance" too. The dots below are the tasks due that day, later times of repeating tasks included; overdue ones are red.
 - Days you completed tasks on are colored, darker the more you did, so you can see at a glance which days moved things forward.
 - In the month view, tap the "Show titles" button on the month's row to write each day's tasks right in the cells.
 - The timeline lays out a week by the hour: tasks with a time are drawn at that hour, and those with only a date in the "All day" row at the top. Tap an empty spot to select that hour or half hour, and a "+" box appears in the cell: tap it to start typing, and the task is due then; tapped the wrong spot, just tap another.
