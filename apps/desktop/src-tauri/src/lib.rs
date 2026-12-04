@@ -222,7 +222,7 @@ pub fn run() {
             widget::widget_in_use
         ])
         .setup(|app| {
-            attachments::clear();
+            attachments::clear(app.handle());
             // An AppImage brings a new command line with an update: the copy installed follows.
             #[cfg(target_os = "linux")]
             if app.env().appimage.is_some() {

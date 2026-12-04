@@ -126,7 +126,7 @@
 
 ## 附件
 
-- 打开[附件](design/attachments.md)：页面把文件交给 Rust 命令 `open_attachment`，请求体就是文件（不转成 JSON），名称放在请求头里（URL 编码）。Rust 把它写进临时目录的 `NextTodo/attachments/<附件 ID>/<名称>`，再用系统默认的应用打开。名称按各系统都能用的规则改成文件名：`<>:"|?*` 换成 `_`，去掉结尾的点和空格，`CON`、`NUL` 这类保留名前面加 `_`，剩下的是空的就叫“附件”，超过 255 字节时截短、保留扩展名。三处用 core 里的同一个函数：桌面、命令行的 `download` 直接调用，Android 经 JNI（`LocalServer.fileName`）。这些文件在 App 启动时删掉。
+- 打开[附件](design/attachments.md)：页面把文件交给 Rust 命令 `open_attachment`，请求体就是文件（不转成 JSON），名称放在请求头里（URL 编码）。Rust 把它写进 App 的缓存目录（`app_cache_dir`）里的 `attachments/<附件 ID>/<名称>`，再用系统默认的应用打开。不用系统的临时目录：Linux 上那是所有用户共用的 `/tmp`，别人看得到、也会占住目录名；macOS、Linux 上新建的目录只有自己能进（0700）。名称按各系统都能用的规则改成文件名：`<>:"|?*` 换成 `_`，去掉结尾的点和空格，`CON`、`NUL` 这类保留名前面加 `_`，剩下的是空的就叫“附件”，超过 255 字节时截短、保留扩展名。三处用 core 里的同一个函数：桌面、命令行的 `download` 直接调用，Android 经 JNI（`LocalServer.fileName`）。这些文件在 App 启动时删掉。
 - 保存：`save_attachment` 同样收到文件，弹出系统的保存窗口，默认文件名是这样改过的附件名称。
 - 拖进来：主窗口和小窗关掉 Tauri 自己的拖放处理（`dragDropEnabled: false`），文件拖进窗口时页面收到 HTML 的拖放事件，和浏览器里一样。
 
