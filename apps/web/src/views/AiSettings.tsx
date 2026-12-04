@@ -20,7 +20,6 @@ import type { AiTestResult } from "../api/types/AiTestResult";
 import type { AiThinking } from "../api/types/AiThinking";
 import { type LocalConfig, type LocalSettings, keepAiSettings, keepServerAiModel, localAiSettings, serverAiModel, serverInUse } from "../ai";
 import { checkConfigName } from "../domain/text";
-import { inLocalMode } from "../local";
 import { usePrefs, useSession, useSetPrefs } from "../session";
 import { useBack } from "../ui/back";
 import { Password, Seg, Select } from "../ui/controls";
@@ -232,9 +231,9 @@ export function AiPage() {
           </div>
         </button>
       </div>
-      {/* In local mode the server is this device, without the key to seal settings with: they go
-          through a drive as they are, when syncing through one (docs/local.md#界面). */}
-      {(!inLocalMode() || toDrive) && (
+      {/* The local user's server, here or on the computer this device is paired to, has no key to seal
+          settings with: they go through a drive as they are, when syncing through one (docs/local.md#界面). */}
+      {(!user.local || toDrive) && (
         <div className="field part">
           <span>
             {tr("保存位置")}{" "}
