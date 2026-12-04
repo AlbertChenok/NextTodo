@@ -117,13 +117,16 @@ export function App() {
       </Root>
     );
   }
-  // The session goes on underneath, syncing and handing over reminders.
+  const { session } = state;
+  // The session goes on underneath, syncing and handing over reminders. The local user has no password.
   if (lock && locked) {
+    const password = !session.user.local;
     return (
-      <Root className={inPanel ? "app phone panel" : "app"}>{inPanel ? <PanelLocked lock={lock} /> : <LockScreen lock={lock} />}</Root>
+      <Root className={inPanel ? "app phone panel" : "app"}>
+        {inPanel ? <PanelLocked lock={lock} password={password} /> : <LockScreen lock={lock} password={password} />}
+      </Root>
     );
   }
-  const { session } = state;
   // Only while still in this session: a sign-out may finish after the user signed in again.
   const signedOut = (notice?: string) => setState((s) => (s.kind === "in" && s.session === session ? { kind: "out", notice } : s));
   return <Main key={session.user.id} session={session} onSignedOut={signedOut} />;

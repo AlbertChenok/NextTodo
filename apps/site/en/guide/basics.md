@@ -301,8 +301,8 @@ Others sometimes use your work computer? Turn on the privacy lock in the web and
 - It locks after 5 minutes idle by default, which can be 1, 15 or 30 minutes instead. To lock at once: on computers, click the lock beside your avatar in the left column, or "Lock" in the menu of the computer app's menu bar (tray) icon.
 - While locked, reminders pop up as usual, saying only "Task reminders", not what they're about.
 - Turning off the privacy lock, changing the PIN and getting a new recovery code all need the current PIN first (or the recovery code, or the account password), so no one can turn it off or switch it to their own while it's unlocked.
-- Forgot the PIN: tap "Forgot the PIN?" on the lock screen and enter the recovery code; connected to a server, you can also tap "Unlock with the account password" and enter it. Then set a new PIN.
-- After 5 wrong PINs in a row, the lock screen switches to the recovery code, and the account password works there too.
+- Forgot the PIN: tap "Forgot the PIN?" on the lock screen and enter the recovery code; when the account has a password, you can also tap "Unlock with the account password" and enter it (in local mode, and on devices paired to a computer, there is none: only the recovery code works). Then set a new PIN.
+- After 5 wrong PINs in a row, the lock screen switches to the recovery code, and the account password, when there is one, works there too.
 - The privacy lock is on this device only: other devices turn it on for themselves. It only keeps others from looking, without encrypting the data.
 - Opened over `http://` (except `localhost`), the web version can't use the privacy lock: open it over `https://`.
 

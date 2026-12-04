@@ -3,7 +3,7 @@
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../api/http";
-import { inLocalMode } from "../local";
+import { useSession } from "../session";
 import {
   IDLE,
   type Idle,
@@ -30,8 +30,9 @@ import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { tr } from "../i18n";
 
-/** Takes the place of the app, in every window, while it is locked. */
-export function LockScreen({ lock }: { lock: PrivacyLock }) {
+/** Takes the place of the app, in every window, while it is locked; `password`, whether the user has
+ * one to unlock it with. */
+export function LockScreen({ lock, password }: { lock: PrivacyLock; password: boolean }) {
   const tries = useWrongTries();
   const [step, setStep] = useState<"pin" | "recover" | "new">("pin");
   // Too many wrong PINs, here or in another tab.
@@ -45,7 +46,7 @@ export function LockScreen({ lock }: { lock: PrivacyLock }) {
           {at === "new" && <p>{tr("设一个新的 PIN")}</p>}
         </div>
         {at === "pin" && <PinEntry lock={lock} onPin={(pin) => tryPin(lock, pin)} onForgot={() => setStep("recover")} />}
-        {at === "recover" && <Recover lock={lock} action={tr("解锁")} onBack={tries < MAX_TRIES ? () => setStep("pin") : undefined} onRecovered={() => setStep("new")} />}
+        {at === "recover" && <Recover lock={lock} password={password} action={tr("解锁")} onBack={tries < MAX_TRIES ? () => setStep("pin") : undefined} onRecovered={() => setStep("new")} />}
         {at === "new" && (
           <NewPin onDone={(pin) => setPin(lock, pin).then(unlock)}>
             <button className="filled-btn">{tr("下一步")}</button>
@@ -107,13 +108,13 @@ function PinEntry({ lock, label = "PIN", onPin, onForgot }: { lock: PrivacyLock;
 }
 
 /** Unlocking, or getting on to change the lock, with the recovery code, checked here; or with the
- * account's password, which the server checks, when signed in to one. */
-function Recover({ lock, action, onBack, onRecovered }: { lock: PrivacyLock; action: string; onBack?: () => void; onRecovered(): void }) {
+ * account's password, which the server checks, when there is one: not the local user's, here or on a
+ * device paired to it. */
+function Recover({ lock, password, action, onBack, onRecovered }: { lock: PrivacyLock; password: boolean; action: string; onBack?: () => void; onRecovered(): void }) {
   const [by, setBy] = useState<"code" | "password">("code");
   const [typed, setTyped] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const withPassword = !inLocalMode();
   const what = by === "code" ? tr("恢复码") : tr("账号密码");
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,7 +139,7 @@ function Recover({ lock, action, onBack, onRecovered }: { lock: PrivacyLock; act
     <form onSubmit={submit}>
       {!onBack && (
         <p className="form-error">
-          {withPassword
+          {password
             ? tr("PIN 已连续错误 {{MAX_TRIES}} 次，请用恢复码或账号密码{{action}}", { MAX_TRIES, action })
             : tr("PIN 已连续错误 {{MAX_TRIES}} 次，请用恢复码{{action}}", { MAX_TRIES, action })}
         </p>
@@ -176,7 +177,7 @@ function Recover({ lock, action, onBack, onRecovered }: { lock: PrivacyLock; act
         {action}
       </button>
       <div className="login-local">
-        {withPassword && (
+        {password && (
           // Not while one is being checked: its answer is of the other.
           <button type="button" className="text-btn" disabled={busy} onClick={switchTo(by === "code" ? "password" : "code")}>
             {by === "code" ? tr("用账号密码{{action}}", { action }) : tr("用恢复码{{action}}", { action })}
@@ -353,6 +354,7 @@ function TurnOn({ onClose }: { onClose(): void }) {
  * at the device could change the lock or turn it off while it is open. `onVerified` only while this is
  * shown: an answer that comes after the dialog has closed does nothing. */
 function Verify({ lock, action, onVerified }: { lock: PrivacyLock; action: string; onVerified(verified: PrivacyLock): void }) {
+  const { user } = useSession();
   const tries = useWrongTries();
   const [forgot, setForgot] = useState(false);
   const shown = useRef(true);
@@ -369,7 +371,7 @@ function Verify({ lock, action, onVerified }: { lock: PrivacyLock; action: strin
     return right;
   };
   return forgot || tries >= MAX_TRIES ? (
-    <Recover lock={lock} action={action} onBack={tries < MAX_TRIES ? () => setForgot(false) : undefined} onRecovered={() => verified(lock)} />
+    <Recover lock={lock} password={!user.local} action={action} onBack={tries < MAX_TRIES ? () => setForgot(false) : undefined} onRecovered={() => verified(lock)} />
   ) : (
     <PinEntry lock={lock} label={tr("当前 PIN")} onPin={pin} onForgot={() => setForgot(true)} />
   );
