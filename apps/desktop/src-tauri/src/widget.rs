@@ -346,7 +346,7 @@ fn build(app: &AppHandle, label: &str, frame: Frame, pinned: bool, first: Option
     };
     #[cfg(windows)]
     let builder = builder.owner_raw(desktop());
-    let widget = crate::links(builder).build()?;
+    let widget = crate::common(builder).build()?;
     if let Err(e) = configure(&widget, frame) {
         widget.destroy()?;
         return Err(e);

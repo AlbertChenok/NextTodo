@@ -34,7 +34,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         // Rounded: on macOS and Linux the page draws the corners, clear outside them; Windows 11 rounds
         // those of a window with a shadow itself.
         .transparent(cfg!(any(target_os = "macos", target_os = "linux")));
-    crate::links(builder).build()?;
+    crate::common(builder).build()?;
     Ok(())
 }
 
@@ -53,7 +53,7 @@ pub fn open(app: &AppHandle) {
     }
     place(app, &panel);
     // Nothing to do about a window that the system won't show.
-    let _ = panel.show().and_then(|()| panel.set_focus());
+    let _ = crate::seen::show(&panel).and_then(|()| panel.set_focus());
     let _ = app.emit_to(LABEL, "shown", ());
 }
 
@@ -83,7 +83,7 @@ pub fn hide_panel(app: AppHandle) {
             return;
         }
     }
-    let _ = app.get_webview_window(LABEL).expect("made as the app starts").hide();
+    let _ = crate::seen::hide(&app.get_webview_window(LABEL).expect("made as the app starts"));
 }
 
 /// A click on the icon. On Windows the tray takes the focus first, which hides the panel: that click
@@ -98,7 +98,7 @@ pub fn clicked(app: &AppHandle) {
 /// Another window or app has taken the focus.
 pub fn blurred(window: &Window) {
     *window.state::<Hidden>().0.lock().unwrap() = Some(Instant::now());
-    let _ = window.hide();
+    let _ = crate::seen::hide(&crate::webview(window));
 }
 
 /// Under the icon, or above it when it is in the lower half of its screen, as a tray at the bottom

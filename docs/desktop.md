@@ -26,7 +26,8 @@
 
 - 一个主窗口，就是完整的网页端。关窗口只是隐藏，App 留在菜单栏（macOS）或系统托盘（Windows、Linux）里继续同步和提醒；菜单里的“退出”才退出，macOS 上 ⌘Q 也可以。
 - macOS 的标题栏透明，网页一直画到窗口顶端（`titleBarStyle: "Overlay"`，不显示标题），窗口的三个按钮浮在左栏顶部，和中栏工具条、手机布局顶部栏的按钮在同一条中线上（距窗口顶端 28）；左栏收起时，中栏顶部的按钮让到右边。左栏顶部、中栏的工具条和标题、手机布局的顶部栏可以拖动窗口，双击缩放（`data-tauri-drag-region`）。Windows 和 Linux 用系统标题栏。
-- 窗口隐藏后网页照常运行（`backgroundThrottling: "disabled"`）。macOS 的 WebKit 默认在页面隐藏几分钟后挂起它，同步和提醒的交接就停了；这个设置要 macOS 14，所以最低支持 macOS 14。
+- 窗口隐藏、最小化时，页面知道自己在后台（`document.hidden`），同浏览器里切走的标签页：回到前台时重连、重新交接提醒、登记[时区](design/email.md#什么时候发)和[语言](design/languages.md#用哪种)都靠它。WebKit 自己跟着窗口；Windows 的 WebView2 不跟着，外壳在显示、隐藏、最小化和还原窗口时告诉它（`SetIsVisible`，`src/seen.rs`），不然页面一直以为在前台。
+- 窗口隐藏后网页照常运行（`backgroundThrottling: "disabled"`）。macOS 的 WebKit 默认在页面隐藏几分钟后挂起它，同步和提醒的交接就停了；这个设置要 macOS 14，所以最低支持 macOS 14。Tauri 的这个设置在 Windows 上不起作用：WebView2 被告知隐藏后（见上一条）把页面的定时器放慢到每秒一次，隐藏 5 分钟后每分钟一次，隐私锁到时也就晚锁、晚把提醒换成不显示内容，所以每个窗口都带 WebView2 的参数 `--disable-background-timer-throttling`（WebView2 要求同一个 App 的窗口参数相同，Tauri 默认的那几个也照样带上）。
 - 菜单栏或托盘图标：左键点一下弹出[菜单栏小窗](#菜单栏小窗)，再点一下收起，设置里可以改成打开主窗口（[点击图标](#点击图标)）；右键菜单有“快速添加”（弹出小窗，输入框获得焦点）、“打开 NextTodo”“锁定”“退出”。“锁定”立即打开[隐私锁](design.md#隐私锁)，没开隐私锁时打开主窗口的隐私锁设置。macOS 用单色模板图，随菜单栏深浅变化；Windows 和 Linux 用 App 图标。Linux 上点图标只弹出菜单，见 [Linux](#linux)。
 - 全局快捷键：默认不设，用户在设置里自己选一个，见[小窗快捷键](#小窗快捷键)。设了以后在任何应用里按下都能弹出菜单栏小窗，输入框获得焦点；小窗开着时再按收起。
 - 要开新窗口的链接（描述里的链接都是）交给系统默认的浏览器或邮件 App，只放行 `http`、`https`、`mailto`。为了接住这类请求，主窗口在 `tauri.conf.json` 里设为 `create: false`，由 Rust 按这份配置创建；小窗也由 Rust 创建。

@@ -12,6 +12,7 @@ mod panel;
 #[cfg(target_os = "linux")]
 mod proxy;
 mod reminders;
+mod seen;
 mod shortcut;
 mod tray_click;
 mod updates;
@@ -46,29 +47,38 @@ fn show(app: &AppHandle) {
     let _ = app.set_activation_policy(ActivationPolicy::Regular);
     let window = app.get_webview_window("main").expect("the main window is in tauri.conf.json");
     // Nothing to do about a window that the system won't show.
-    let _ = window.show().and_then(|()| window.unminimize()).and_then(|()| window.set_focus());
+    let _ = seen::show(&window).and_then(|()| window.unminimize()).and_then(|()| window.set_focus());
 }
 
-/// Links that would open a new window, like those in descriptions, open in the default browser or
-/// mail app instead; `webcal:` ones in the calendar app, to subscribe to (docs/design/ical.md).
-fn links<R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) -> WebviewWindowBuilder<'_, R, M> {
-    builder.on_new_window(|url, _| {
-        if matches!(url.scheme(), "http" | "https" | "mailto" | "webcal") {
-            // Nothing to do about a link the system won't open.
-            let _ = open::that_detached(url.as_str());
-        }
-        NewWindowResponse::Deny
-    })
+/// The webview window that `window` of a window event is: every window here is one.
+fn webview(window: &tauri::Window) -> tauri::WebviewWindow {
+    window.get_webview_window(window.label()).expect("every window is a webview window")
 }
 
-/// The main window of tauri.conf.json, where it is left to be made here, for its links; at `page` of the
+/// What every window has. Links that would open a new window, like those in descriptions, open in the
+/// default browser or mail app instead; `webcal:` ones in the calendar app, to subscribe to
+/// (docs/design/ical.md). And WebView2's arguments, the same for all as it requires: Tauri's own, and
+/// timers going on in a hidden window (src/seen.rs).
+fn common<R: Runtime, M: Manager<R>>(builder: WebviewWindowBuilder<'_, R, M>) -> WebviewWindowBuilder<'_, R, M> {
+    builder
+        .on_new_window(|url, _| {
+            if matches!(url.scheme(), "http" | "https" | "mailto" | "webcal") {
+                // Nothing to do about a link the system won't open.
+                let _ = open::that_detached(url.as_str());
+            }
+            NewWindowResponse::Deny
+        })
+        .additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-background-timer-throttling")
+}
+
+/// The main window of tauri.conf.json, where it is left to be made here, for what every window has; at `page` of the
 /// web app, if given.
 fn window(app: &AppHandle, page: Option<String>) -> tauri::Result<()> {
     let mut config = app.config().app.windows.iter().find(|w| w.label == "main").expect("the main window is in tauri.conf.json").clone();
     if let Some(page) = page {
         config.url = WebviewUrl::App(page.into());
     }
-    links(WebviewWindowBuilder::from_config(app, &config)?).build()?;
+    common(WebviewWindowBuilder::from_config(app, &config)?).build()?;
     Ok(())
 }
 
@@ -78,7 +88,7 @@ fn window(app: &AppHandle, page: Option<String>) -> tauri::Result<()> {
 fn open_main(app: AppHandle, path: String) {
     show(&app);
     let _ = app.emit_to("main", "open", path);
-    let _ = app.get_webview_window(panel::LABEL).expect("made as the app starts").hide();
+    let _ = seen::hide(&app.get_webview_window(panel::LABEL).expect("made as the app starts"));
 }
 
 /// On Windows reminders open their task by a link (`reminders::task_of`): the page of the web app it
@@ -238,6 +248,11 @@ pub fn run() {
             reminders::load(app.handle());
             window(app.handle(), start)?;
             panel::build(app.handle())?;
+            // Both are made hidden, which their pages are not told.
+            #[cfg(windows)]
+            for label in ["main", panel::LABEL] {
+                seen::tell(&app.get_webview_window(label).expect("just made"))?;
+            }
             widget::start(app.handle());
             tray(app.handle())?;
             // A click on a reminder, or on its button, opens its task; on a daily digest, 接下来.
@@ -283,12 +298,18 @@ pub fn run() {
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 if !widget::is_widget(window.label()) {
-                    let _ = window.hide();
+                    let _ = seen::hide(&webview(window));
                 }
             }
             WindowEvent::Moved(_) | WindowEvent::Resized(_) if widget::is_widget(window.label()) => widget::moved(window),
             WindowEvent::Focused(false) if window.label() == panel::LABEL => panel::blurred(window),
             WindowEvent::Focused(true) => local::focused(window.app_handle()),
+            #[cfg(windows)]
+            WindowEvent::Resized(_) => {
+                if let Err(e) = seen::tell(&webview(window)) {
+                    tracing::warn!("telling the page whether it is in sight: {e}");
+                }
+            }
             _ => {}
         })
         .build(tauri::generate_context!())
