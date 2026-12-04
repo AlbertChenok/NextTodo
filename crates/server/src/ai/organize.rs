@@ -6,7 +6,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use nexttodo_core::board::Board;
 use nexttodo_core::model::{
-    AiJob, Attachment, AttachmentId, CompletionMark, Date, DefaultReminders, Due, FileSize, FolderId, Task, TaskId,
+    AiJob, Attachment, AttachmentId, CompletionMark, Date, DefaultReminders, Due, FileSize, FolderId, Tag, Task, TaskId,
 };
 use nexttodo_core::ops::Op;
 use serde::Deserialize;
@@ -20,6 +20,9 @@ use crate::tools::args::{PlanRef, PlanTask, RemindText, due_after_text, task_ref
 
 /// How many of the folder's open tasks the model is shown.
 const SHOWN: usize = 50;
+
+/// How many of the user's tags the model is shown.
+const TAGS: usize = 100;
 
 /// The most pictures that go with a job.
 const PICTURES: usize = 10;
@@ -44,6 +47,7 @@ pub const SYSTEM: &str = r#"你负责把用户随手写下的一段话整理成�
 - local_time：用户提交时的本地时间；
 - folder：这些事项要放进的文件夹；
 - open_tasks：这个文件夹里已有的未完成事项，number 是编号，after 是它的前置事项的编号，due、due_after 同下面输出的写法；
+- tags：用户已有的标签，用得多的在前，一个都没有时不给；
 - text：用户写的原文。
 
 只输出一个 json 对象，不要有任何别的文字，格式如下：
@@ -62,6 +66,7 @@ pub const SYSTEM: &str = r#"你负责把用户随手写下的一段话整理成�
    - 只是在说情况的，如“这阵子每周都出差”；
    - 做一次就完、之后由程序（脚本、定时任务）自动按周期运行的，如“配一个每天凌晨跑的定时任务”，这时周期写进标题或描述。
 - repeat_until：选填，只能和 repeat 一起写：重复到哪天为止，"YYYY-MM-DD"，含这天。原文说了到哪天为止的才写，如“每天健身打卡，坚持到 1 月 31 日”；说的是到某件事之前、又给了那件事的日子的，写那天的前一天，如“1 月 10 日答辩，答辩前每天练一遍讲稿”写 1 月 9 日。没给日子的不写。repeat_until 的日子不再写进标题和描述；到之前的那件事本身（如答辩）和它的日子是另一条信息，照样要留下：写进描述，或另建一个事项。
+- tags：选填，这一项的标签，列表，不带 #，如 ["早上", "出门"]；标签里不能有空格和标点。只加原文用 # 写的（如“#早上”）或明说要加的（如“标成紧急”）：写在原文开头或结尾、不挨着哪件事的，加到每个事项上；挨着某件事写的，只加到那件事。和输入 tags 里已有的意思相同的，用已有的写法，如已有“早上”时，“#早晨”写成 "早上"。原文没说的，不要按内容自己加标签。写成标签的 #词 不再留在标题和描述里。
 - 选填的字段没有内容时省略，不要写空字符串。
 - ref：必填，这次结果里每个事项的临时名称，依次写 "a"、"b"、"c"……，供 after、before 引用。
 - after：选填，前置事项，它们完成后才能做这一项：这次结果里的 ref，或 open_tasks 里的编号（数字）。
@@ -144,12 +149,13 @@ impl PictureFile {
     }
 }
 
-/// The chat for `job`, with the user's `notes` along the way to its folder and its `attachments` in
-/// the order added, the pictures among them too when the model has `vision`; what it shows, and the
-/// pictures to go with it.
+/// The chat for `job`, with the user's `tags`, the most used first, the user's `notes` along the way to
+/// its folder and its `attachments` in the order added, the pictures among them too when the model has
+/// `vision`; what it shows, and the pictures to go with it.
 pub fn prompt(
     job: &AiJob,
     board: &Board,
+    tags: &[&Tag],
     notes: Vec<Value>,
     attachments: &[&Attachment],
     vision: bool,
@@ -179,6 +185,9 @@ pub fn prompt(
         "open_tasks": tasks,
         "text": job.text.as_str(),
     });
+    if !tags.is_empty() {
+        input["tags"] = json!(tags.iter().take(TAGS).collect::<Vec<_>>());
+    }
     if let Some(day) = &job.day {
         // The Unix epoch was a Thursday.
         let weekday = (day.days_after(&Date::utc(0)) + 3).rem_euclid(7) as usize;

@@ -2,7 +2,7 @@
 //! takes as it is; it turns down what the web app does, saying the same, and what the web app cleans,
 //! as `server_error` says.
 
-use nexttodo_core::model::{Description, FileName, JobText, Name, NoteText, Title};
+use nexttodo_core::model::{Description, FileName, JobText, Name, NoteText, Tag, Title};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -36,6 +36,7 @@ fn text_is_checked_as_the_fixtures_say() {
             "file_name" => check::<FileName>,
             "job_text" => check::<JobText>,
             "note_text" => check::<NoteText>,
+            "tag" => check::<Tag>,
             kind => panic!("{}: no kind {kind}", c.name),
         };
         if let Some(error) = c.server_error.or(c.error.clone()) {

@@ -370,6 +370,7 @@ fn edited(before: &Task, after: &Task) -> Vec<&'static str> {
         ("reminders", before.start_reminders != after.start_reminders || before.remind_at != after.remind_at),
         ("completions", before.completions != after.completions && moved.is_none() && !ended),
         ("assignees", before.assignees != after.assignees),
+        ("tags", before.tags != after.tags),
         ("order", before.sort_key != after.sort_key && before.folder_id == after.folder_id),
     ]
     .into_iter()
@@ -696,6 +697,7 @@ pub enum ChangedField {
     Reminders,
     Repeat,
     Assignees,
+    Tags,
     Completions,
     DoneAt,
     CompletionDate,
@@ -719,6 +721,7 @@ impl ChangedField {
             ChangedField::Reminders => "提醒",
             ChangedField::Repeat => "重复",
             ChangedField::Assignees => "负责人",
+            ChangedField::Tags => "标签",
             ChangedField::Completions => "完成次数",
             ChangedField::DoneAt => "完成时间",
             ChangedField::CompletionDate => "完成日期",
@@ -853,6 +856,7 @@ fn task_values(t: &Task, n: &Names) -> Vec<(ChangedField, Option<String>)> {
         (ChangedField::Reminders, (!reminders.is_empty()).then(|| reminders.join("、"))),
         (ChangedField::Repeat, due.and_then(|d| d.repeat.as_ref().map(|r| repeat(r, d.usual())))),
         (ChangedField::Assignees, (!people.is_empty()).then(|| people.join("、"))),
+        (ChangedField::Tags, (!t.tags.is_empty()).then(|| super::text::tag_names(&t.tags))),
         (ChangedField::Completions, t.completions.as_ref().map(|c| format!("{} 次", c.count))),
     ]
 }

@@ -3,8 +3,8 @@
 use nexttodo_core::board::Now;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
-    Accent, AttachmentId, Date, Description, DueAfter, Every, FileName, FolderColor, FolderIcon, KeepDone, MediaType, Monthdays, Period,
-    Remind, RemindBefore, RemindOn, RepeatFrom, TidyPrompts, Time, Title, WeekStart, Weekdays,
+    Accent, AttachmentId, Date, Description, DueAfter, Every, FileName, FilterName, FolderColor, FolderIcon, KeepDone, MediaType,
+    Monthdays, Period, Remind, RemindBefore, RemindOn, RepeatFrom, Tag, TidyPrompts, Time, Title, WeekStart, Weekdays,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer};
@@ -32,6 +32,9 @@ pub struct ListArgs {
 pub struct NextArgs {
     #[schemars(description = "只列这些文件夹（含子文件夹）里的，路径如 /工作、@alice/装修；有 / 时就是全部")]
     pub folders: Option<Vec<String>>,
+    #[serde(default)]
+    #[schemars(with = "Vec<String>", description = "只列带其中任一个标签的，如 [\"早上\"]")]
+    pub tags: Vec<Tag>,
     #[schemars(description = "最多列出多少项，默认 50，最多 500", range(min = 1, max = 500))]
     pub limit: Option<u32>,
 }
@@ -48,6 +51,9 @@ pub struct AgendaArgs {
     pub done: bool,
     #[schemars(description = "只列这些文件夹（含子文件夹）里的，路径如 /工作、@alice/装修；有 / 时就是全部")]
     pub folders: Option<Vec<String>>,
+    #[serde(default)]
+    #[schemars(with = "Vec<String>", description = "只列带其中任一个标签的，如 [\"早上\"]")]
+    pub tags: Vec<Tag>,
 }
 
 /// A task by number: `42` or `"#42"`, `"@alice#42"` in a folder someone else shares, which is
@@ -153,6 +159,8 @@ mod about {
     pub const REMIND: &str = "提醒，一个或几个（列表）：提前多久写 \"30m\"、\"2h\"、\"1d\"、\"1w\" 或分钟数，0 是截止时，要有带具体时间的截止（只有日期的截止上，整天的如 \"1d\"、0 是提前那么多天的 09:00）；\"09:00\" 是截止那天的几点，\"1d 20:00\" 是提前 1 天的 20:00，只有日期的截止也能设；按开始时间算的前面加 start，如 \"start 30m\"、\"start 0\"，要有开始时间；某个时刻提醒一次的写日期和几点，如 \"2026-12-15 10:00\"，没有截止也能设。如 [\"30m\", \"1d 20:00\"]";
     pub const REPEAT: &str = "重复：间隔数加单位，1d 每天、2w 每两周、3m 每三个月、1y 每年；按周的可以在冒号后写周几（1 周一到 7 周日），1w:1,2,3,4,5 每周一到周五、1w:1,3,5 每周一三五；workdays 每个法定工作日（周一到周五，跳过放假、算上补班的周末），用户说每个工作日的一般是它；按月的可以在冒号后写几号（1–31，没有这天的月份取最后一天），1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天；按农历的在单位前加 l，可以在冒号后写几号（1–30，初一到三十），不写的是截止日期的农历日子：1ly 每年农历的这一天、1lm:1,15 农历每月初一和十五；要有截止时间。完成时顺延截止时间，开始时间跟着顺延，不会真的完成（repeat_until 前的最后一次除外）";
     pub const REPEAT_FROM: &str = "下一次从哪天算：due 按截止日期（默认），done 从完成那天；只能和 repeat 一起给";
+    pub const TAGS: &str =
+        "标签，如 [\"早上\", \"电话\"]：不含空格、# 和逗号，不能全是数字，最多 20 字；一个事项最多 10 个。用户已有的标签见 tags";
     pub const REPEAT_UNTIL: &str = "重复到哪天（YYYY-MM-DD，含这天），不给就一直重复；做完最后一次，事项就完成了。只能和 repeat 一起给";
 }
 
@@ -182,6 +190,9 @@ pub struct AddArgs {
     #[serde(default)]
     #[schemars(description = "负责人的用户名：共享的文件夹里才能设，须是共享人或可编辑的成员；不设就是谁都可以做")]
     pub assign: Vec<String>,
+    #[serde(default)]
+    #[schemars(with = "Vec<String>", description = about::TAGS)]
+    pub tags: Vec<Tag>,
     #[serde(default)]
     #[schemars(description = "前置事项的编号：它们完成后才能做这一项")]
     pub after: Vec<TaskRef>,
@@ -251,6 +262,12 @@ pub struct EditArgs {
     #[serde(default)]
     #[schemars(description = "不再负责的用户名，从服务端当时的负责人里去掉")]
     pub unassign: Vec<String>,
+    #[serde(default)]
+    #[schemars(with = "Vec<String>", description = "加上的标签，接在服务端当时的标签后面，如 [\"早上\"]；一个事项最多 10 个")]
+    pub tag: Vec<Tag>,
+    #[serde(default)]
+    #[schemars(with = "Vec<String>", description = "去掉的标签，从服务端当时的标签里去掉")]
+    pub untag: Vec<Tag>,
     #[schemars(
         with = "Option<String>",
         description = "改已结束事项的完成时间，或还在重复的事项最晚完成的那条记录的日期。当地时间 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，不早于 1970-01-01，不晚于现在；只给日期保留原来的钟点；未同时提供 today 和 time 时按 UTC 换算"
@@ -471,6 +488,40 @@ pub struct SetPrefsArgs {
         description = "“AI 整理事项”里的快捷指令，按显示的顺序，整个换掉原来的，最多 50 条；[] 一条不留；null 改回自带的“整理标题和描述”；不给就不改"
     )]
     pub tidy_prompts: Option<Option<TidyPrompts>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(description = "保存的筛选，按显示的顺序，整个换掉原来的，最多 20 个；[] 或 null 一个不留；不给就不改")]
+    pub filters: Option<Option<Vec<FilterArg>>>,
+}
+
+/// A kept filter as an agent gives it: folders by path.
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FilterArg {
+    #[schemars(with = "String", description = "名字，不超过 20 字，不能重名")]
+    pub name: FilterName,
+    #[serde(default)]
+    #[schemars(description = "只看这些文件夹（含子文件夹）里的，路径如 /工作；不给就是全部文件夹")]
+    pub folders: Vec<String>,
+    #[serde(default)]
+    #[schemars(with = "Vec<String>", description = "只看带其中任一个标签的；folders 和 tags 至少给一样")]
+    pub tags: Vec<Tag>,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct TagArgs {
+    #[schemars(with = "String", description = "标签，如 早上")]
+    pub name: Tag,
+    #[schemars(with = "Option<String>", description = "改成这个名字：我能编辑的事项上都改；改成已有的标签就是合并")]
+    pub rename: Option<Tag>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(with = "Option<String>", description = "颜色，取值同 style 的 color；null 改回默认；不给就不改")]
+    pub color: Option<Option<FolderColor>>,
+    #[schemars(description = "在月历上标出：截止在那天的带这个标签的事项，标题写在日期下面（纪念日、生日）；不给就不改")]
+    pub mark: Option<bool>,
+    #[serde(default)]
+    #[schemars(description = "从我能编辑的事项上去掉这个标签，连同颜色和标记；和其他参数不能一起给")]
+    pub delete: bool,
 }
 
 /// What a quick instruction looks like to an agent; it is read as `TidyPrompts`, which checks it.
@@ -587,6 +638,9 @@ pub struct PlanTask {
     #[serde(default)]
     #[schemars(description = "负责人的用户名：共享的文件夹里才能设")]
     pub assign: Vec<String>,
+    #[serde(default)]
+    #[schemars(with = "Vec<String>", description = about::TAGS)]
+    pub tags: Vec<Tag>,
     #[serde(default)]
     #[schemars(description = "前置：计划里的 ref，或已有事项的编号")]
     pub after: Vec<PlanRef>,

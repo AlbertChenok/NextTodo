@@ -4,9 +4,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::model::{
-    Accent, AddTo, AiJobId, AttachmentId, Date, DefaultReminders, Description, Due, DueAfter, FileName, FileSize, FolderColor, FolderIcon,
-    FolderId, JobKind, JobText, KeepDone, LocalTime, MediaType, MutationId, Name, Occurrence, Remind, RemindAt, Role, SortKey, TaskId,
-    TidyPrompts, Time, TimeZone, Title, WeekStart, nullable,
+    Accent, AddTo, AiJobId, AttachmentId, Date, DefaultReminders, Description, Due, DueAfter, FileName, FileSize, Filters, FolderColor,
+    FolderIcon, FolderId, JobKind, JobText, KeepDone, LocalTime, MediaType, MutationId, Name, Occurrence, Remind, RemindAt, Role, SortKey,
+    Tag, TagStyles, TaskId, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable,
 };
 
 pub const MAX_OPS: usize = 1000;
@@ -140,6 +140,9 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[ts(as = "Option<Vec<String>>", optional)]
         assignees: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(as = "Option<Vec<Tag>>", optional)]
+        tags: Vec<Tag>,
     },
     #[serde(rename = "task.update")]
     TaskUpdate {
@@ -207,12 +210,26 @@ pub enum Op {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[ts(as = "Option<Vec<String>>", optional)]
         unassign: Vec<String>,
+        /// Tags to add to those it has then, after them, and to take off, as with assignees.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(as = "Option<Vec<Tag>>", optional)]
+        tag: Vec<Tag>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[ts(as = "Option<Vec<Tag>>", optional)]
+        untag: Vec<Tag>,
     },
     /// Ends the task given up, a repeating one for good (docs/design.md#放弃).
     #[serde(rename = "task.drop")]
     TaskDrop { id: TaskId },
     #[serde(rename = "task.delete")]
     TaskDelete { id: TaskId },
+    /// Renames tag `from` on the tasks the user can change; to one there is already, merges them
+    /// (docs/design/tags.md#颜色和日历标记).
+    #[serde(rename = "tag.rename")]
+    TagRename { from: Tag, to: Tag },
+    /// Takes tag `name` off the tasks the user can change.
+    #[serde(rename = "tag.delete")]
+    TagDelete { name: Tag },
     #[serde(rename = "completion.update")]
     CompletionUpdate { task_id: TaskId, due: Date, again: u32, done: Date },
     #[serde(rename = "dep.add")]
@@ -357,6 +374,12 @@ pub enum Op {
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         tidy_prompts: Option<Option<TidyPrompts>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        tag_styles: Option<Option<TagStyles>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        filters: Option<Option<Filters>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         time_zone: Option<Option<TimeZone>>,

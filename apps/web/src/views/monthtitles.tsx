@@ -6,6 +6,8 @@ import { useView } from "../session";
 import { inPanel, openMain } from "../desktop";
 import { cmp } from "../domain/board";
 import { fit, weekBlocks } from "../domain/timegrid";
+import { useCalendarShows } from "../next-filter";
+import { useMarked } from "./tags";
 import { useWide } from "../ui/hooks";
 import { blockTint } from "../ui/tint";
 import { DayNote, daySpoken, useDayShown } from "./daynote";
@@ -45,7 +47,9 @@ export function MonthTitles({
   const actions = useTaskActions();
   const noted = useDayShown();
   const color = useTaskColor();
-  const blocks = weekBlocks(board, days, now);
+  const shows = useCalendarShows(board);
+  const blocks = weekBlocks(board, days, now, shows);
+  const marked = useMarked(days[0], days[days.length - 1]);
   const grid = useRef<HTMLDivElement>(null);
   // As many lines as there is room for under a day's number, one at least: the days are as high as each
   // other. The first is another one in another month, the grid the same. With more or fewer weeks, the
@@ -90,11 +94,11 @@ export function MonthTitles({
               tabIndex={d === picked ? 0 : -1}
               aria-pressed={d === picked}
               aria-current={d === today ? "date" : undefined}
-              aria-label={`${Number(d.slice(5, 7))}月${Number(d.slice(8))}日${daySpoken(d, noted)}，${list.length} 项`}
+              aria-label={`${Number(d.slice(5, 7))}月${Number(d.slice(8))}日${daySpoken(d, noted, marked.get(d))}，${list.length} 项`}
               onKeyDown={(e) => onMove(e, d)}
             >
               <span className="cal-num">{Number(d.slice(8))}</span>
-              <DayNote date={d} shown={noted} />
+              <DayNote date={d} shown={noted} mark={marked.get(d)} />
             </button>
             {shown.map((b) =>
               precise ? (

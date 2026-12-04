@@ -7,6 +7,8 @@ import { completionKey } from "../domain/apply";
 import { lateness } from "../domain/calendar";
 import { day, isoTime, weekdayOf } from "../domain/dates";
 import { type Block, fit, firstLook, opensAt, slotOf, slotTime, weekBlocks } from "../domain/timegrid";
+import { useCalendarShows } from "../next-filter";
+import { useMarked } from "./tags";
 import { useView } from "../session";
 import { Modal } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
@@ -68,7 +70,9 @@ export function TimeGrid({
   const noted = useDayShown();
   const actions = useTaskActions();
   const { selected } = useSelection();
-  const week = weekBlocks(board, days, now);
+  const shows = useCalendarShows(board);
+  const week = weekBlocks(board, days, now, shows);
+  const marked = useMarked(days[0], days[days.length - 1]);
   const [cell, setCell] = useState<{ date: string; slot: number } | null>(null);
   const [allDay, setAllDay] = useState(false);
   // How many blocks a cell has room for side by side.
@@ -113,12 +117,12 @@ export function TimeGrid({
               className="tg-day"
               aria-pressed={d === picked}
               aria-current={d === today ? "date" : undefined}
-              aria-label={`星期${weekdayOf(day(d))}，${Number(d.slice(5, 7))}月${Number(d.slice(8))}日${daySpoken(d, noted)}`}
+              aria-label={`星期${weekdayOf(day(d))}，${Number(d.slice(5, 7))}月${Number(d.slice(8))}日${daySpoken(d, noted, marked.get(d))}`}
               onClick={() => onPick(d)}
             >
               <small>{d === today ? "今" : weekdayOf(day(d))}</small>
               <span className="cal-num">{Number(d.slice(8))}</span>
-              <DayNote date={d} shown={noted} />
+              <DayNote date={d} shown={noted} mark={marked.get(d)} />
             </button>
           ))}
         </div>

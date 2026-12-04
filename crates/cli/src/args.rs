@@ -68,6 +68,10 @@ pub enum Command {
     Mv(MvArgs),
     #[command(about = "设文件夹的颜色和图标")]
     Style(StyleArgs),
+    #[command(about = "我的标签：各有几项待办，颜色和是否在月历上标出")]
+    Tags,
+    #[command(about = "给标签改名（改成已有的就是合并）、设颜色和月历标记，或删除标签")]
+    Tag(TagArgs),
     #[command(about = "复制一个事项（编号，带着附件，不连依赖），或者文件夹（路径，连同里面的事项、附件和依赖），事项都是待办")]
     Cp(CpArgs),
     #[command(about = "删除事项（编号）或文件夹（路径，连同里面的一切）")]
@@ -128,6 +132,8 @@ pub struct LsArgs {
 pub struct NextArgs {
     #[arg(long = "folder", num_args = 1.., value_name = "路径", help = "只列出这些文件夹（含子文件夹）里的事项")]
     pub folders: Option<Vec<String>>,
+    #[arg(long = "tag", num_args = 1.., value_name = "标签", help = "只列出带其中任一个标签的事项")]
+    pub tags: Vec<String>,
     #[arg(long, help = "最多列出多少项，默认 50，最多 500")]
     pub limit: Option<u32>,
 }
@@ -142,6 +148,8 @@ pub struct AgendaArgs {
     pub done: bool,
     #[arg(long = "folder", num_args = 1.., value_name = "路径", help = "只列出这些文件夹（含子文件夹）里的事项")]
     pub folders: Option<Vec<String>>,
+    #[arg(long = "tag", num_args = 1.., value_name = "标签", help = "只列出带其中任一个标签的事项")]
+    pub tags: Vec<String>,
 }
 
 #[derive(Args)]
@@ -244,6 +252,16 @@ pub struct PrefsArgs {
     pub tidy_prompts: Option<Vec<String>>,
     #[arg(long, help = "快捷指令改回自带的“整理标题和描述”")]
     pub no_tidy_prompts: bool,
+    #[arg(
+        long,
+        num_args = 0..,
+        value_name = "名字=条件",
+        conflicts_with = "no_filters",
+        help = "保存的筛选，整组换掉原来的：条件是文件夹路径和标签，用逗号隔开，如 \"工作早上=/工作,#早上\"；不带值是一个不留"
+    )]
+    pub filters: Option<Vec<String>>,
+    #[arg(long, help = "删掉所有保存的筛选")]
+    pub no_filters: bool,
 }
 
 #[derive(Args)]
@@ -289,6 +307,8 @@ pub struct AddArgs {
     pub repeat_until: Option<String>,
     #[arg(long, num_args = 1.., value_name = "用户名", help = "负责人：共享的文件夹里的共享人或可编辑的成员")]
     pub assign: Vec<String>,
+    #[arg(long = "tag", num_args = 1.., value_name = "标签", help = "标签，如 早上 电话")]
+    pub tags: Vec<String>,
     #[arg(long, num_args = 1.., value_parser = task, help = "前置事项的编号")]
     pub after: Vec<String>,
     #[arg(long, num_args = 1.., value_parser = task, help = "后续事项的编号")]
@@ -361,6 +381,10 @@ pub struct EditArgs {
     pub assign: Vec<String>,
     #[arg(long, num_args = 1.., value_name = "用户名", help = "去掉负责人")]
     pub unassign: Vec<String>,
+    #[arg(long, num_args = 1.., value_name = "标签", help = "加上标签")]
+    pub tag: Vec<String>,
+    #[arg(long, num_args = 1.., value_name = "标签", help = "去掉标签")]
+    pub untag: Vec<String>,
     #[arg(long, num_args = 1..=2, value_name = "时间", help = "修改完成时间：YYYY-MM-DD 或 YYYY-MM-DD HH:MM")]
     pub done_at: Vec<String>,
 }
@@ -413,6 +437,22 @@ pub struct RenameArgs {
 pub struct MvArgs {
     #[arg(required = true, num_args = 2.., help = "要移动的事项和文件夹，最后一个是目标文件夹")]
     pub items: Vec<String>,
+}
+
+#[derive(Args)]
+pub struct TagArgs {
+    #[arg(help = "标签，如 早上")]
+    pub name: String,
+    #[arg(long, value_name = "新名字", help = "改名，我能编辑的事项上都改；改成已有的标签就是合并")]
+    pub rename: Option<String>,
+    #[arg(long, conflicts_with = "no_color", help = "颜色，取值同 style 的 --color")]
+    pub color: Option<String>,
+    #[arg(long, help = "改回默认的颜色")]
+    pub no_color: bool,
+    #[arg(long, value_name = "true|false", help = "在月历上标出截止在那天的带这个标签的事项（纪念日、生日）")]
+    pub mark: Option<bool>,
+    #[arg(long, conflicts_with_all = ["rename", "color", "no_color", "mark"], help = "从我能编辑的事项上去掉这个标签，可以撤销")]
+    pub delete: bool,
 }
 
 #[derive(Args)]

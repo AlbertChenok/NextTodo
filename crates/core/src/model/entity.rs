@@ -1,8 +1,8 @@
 //! Folders, tasks, the people folders are shared with, and dependencies.
 
 use super::{
-    Completions, Date, Description, Due, DueAfter, FolderColor, FolderIcon, FolderId, Name, Occurrence, Remind, RemindAt, SortKey, TaskId,
-    Time, Title,
+    Completions, Date, Description, Due, DueAfter, FolderColor, FolderIcon, FolderId, Name, Occurrence, Remind, RemindAt, SortKey, Tag,
+    TaskId, Time, Title,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -73,6 +73,10 @@ pub struct Task {
     /// Who is to do it, by user id in order: in a shared folder, some of the people it is shared
     /// with; none means any of them. Elsewhere none.
     pub assignees: Vec<String>,
+    /// In the order they were given, none twice, at most `MAX_TAGS`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Tag>>", optional)]
+    pub tags: Vec<Tag>,
     pub created_at: i64,
     pub updated_at: i64,
     /// The user who added it and who changed it last.

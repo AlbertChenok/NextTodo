@@ -80,6 +80,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `add_to` | `{folder}`：快速添加固定放进的文件夹，`folder` 为 `null` 是根目录 | 不固定，用上次选的 |
 | `calendar_only_mine` | 共享的文件夹的 ID：日历、日程等小组件和 `agenda` 里只列这些文件夹里我的事项，见[共享](design/sharing.md)；退出了或停止共享的留着也不碍事 | `[]`，都列出别人的事项 |
 | `time_zone` | 最后打开的设备的时区，IANA 名（如 `Asia/Shanghai`），用来按时发[邮件提醒](design/email.md#什么时候发)；设备打开时和这里不同就写 | 没有 |
+| `tag_styles` | 标签的[颜色和日历标记](design/tags.md#颜色和日历标记) `[{name, color?, mark?}]`，`color` 写法同 `accent` 和文件夹的颜色，`mark` 为 `true` 时在月历上标出；只有设过的标签 | `[]` |
+| `filters` | [保存的筛选](design/tags.md#保存的筛选) `[{name, folders?, tags?}]`，按显示的顺序，最多 20 个；`name` 不超过 20 字、不重名，`folders` 是文件夹 ID，没有是全部文件夹，`tags` 是标签名，两样至少有一样 | `[]` |
 | `tidy_prompts` | “AI 整理事项”的[快捷指令](ai.md#整理文件夹) `[{name, text}]`，按显示的顺序，最多 50 条；`name` 不超过 20 字，`text` 不能为空；`[]` 是一条不留 | 自带的“整理标题和描述” |
 
 ## 共享
@@ -122,6 +124,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
   // 重复的事项完成过几次、最近一次的日期；没完成过时没有这一项。只随完成改变，改动里不能直接写
   "sort_key": "a1", "assignees": ["<用户 id>"],
   // 负责人，只有共享的文件夹里的事项能有
+  "tags": ["早上", "出门"],
+  // 标签，按加上的先后排，最多 10 个，没有时不写出，见 design/tags.md
   "created_at": …, "updated_at": …, "created_by": "<用户 id>", "updated_by": "<用户 id>", "created_via": "Claude Code", "updated_via": null }
 // 附件：task_id 和 job_id 正好一个有值
 { "id": "…", "task_id": "…", "job_id": null, "name": "图片 1.png", "type": "image/png", "size": 182044, "created_at": … }
@@ -158,8 +162,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `folder.create` | `id`、`name`，可选 `parent_id`、`sort_key`、`color`、`icon` | 不给 `sort_key` 时排在同一层最后 |
 | `folder.update` | `id`，可选 `name`、`parent_id`、`sort_key`、`color`、`icon` | `parent_id: null` 表示移到根目录；`color`、`icon` 给 `null` 表示改回默认 |
 | `folder.delete` | `id` | 连同子文件夹、事项和相关依赖 |
-| `task.create` | `id`、`title`，可选 `folder_id`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`assignees` | `assignees` 是负责人的用户 ID |
-| `task.update` | `id`，可选 `folder_id`、`title`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`today`、`occurrence`、`assign`、`unassign` | 只带要改的字段；`start: null` 清除开始时间（连同几点和按它算的提醒）；只给 `start` 时几点和提醒不变，`start_time: null` 只清除几点，按开始算的提前多久的提醒一起去掉；`start_reminders`、`remind_at` 整个换掉原来的，`[]` 清除；有 `start_time` 就要有开始日期；`due: null` 清除截止时间（连同重复和 `due_after`），给了日期就不再是前置完成后的；`due_after: null` 清除它和它给的截止日期；`done: true/false` 完成或重新打开，放弃了的完成时改成完成，没指定 `done_at` 时结束的时间不变；`assign`、`unassign` 是要加上、去掉的负责人，两个人同时指派时都算数 |
+| `task.create` | `id`、`title`，可选 `folder_id`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`assignees`、`tags` | `assignees` 是负责人的用户 ID |
+| `task.update` | `id`，可选 `folder_id`、`title`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`today`、`occurrence`、`assign`、`unassign`、`tag`、`untag` | 只带要改的字段；`tag`、`untag` 在当时的标签上加、减（已有的再加不挪位置），超过 10 个时整个改动不生效；`start: null` 清除开始时间（连同几点和按它算的提醒）；只给 `start` 时几点和提醒不变，`start_time: null` 只清除几点，按开始算的提前多久的提醒一起去掉；`start_reminders`、`remind_at` 整个换掉原来的，`[]` 清除；有 `start_time` 就要有开始日期；`due: null` 清除截止时间（连同重复和 `due_after`），给了日期就不再是前置完成后的；`due_after: null` 清除它和它给的截止日期；`done: true/false` 完成或重新打开，放弃了的完成时改成完成，没指定 `done_at` 时结束的时间不变；`assign`、`unassign` 是要加上、去掉的负责人，两个人同时指派时都算数 |
 | `task.drop` | `id` | [放弃](design.md#放弃)：结束并标为放弃，重复的事项去掉重复，不记完成；已完成的改成放弃、结束的时间不变，已经放弃的不变。连同后续一起放弃是一个改动里的几个 `task.drop` |
 | `completion.update` | `task_id`、`due`、`again`、`done` | 改一条[完成记录](design/repeat.md#重复)完成的那天；找不到记录返回 404；`done` 晚于“今天”（见下）返回 400。改的是修改前最晚做完的那次（按 `done`、`due`、`again` 依次比较）、事项还在重复、下一次从完成那天算的，截止和开始换成从新的日子算出的下一次；超过 `until` 则结束重复，截止改为这条记录的 `due`，开始随之平移，`done_at` 记为现在。修改后 `completions.last` 取所有记录中最大的 `done`。`done` 不能早于 `1970-01-01`，见[完成时间](design.md#完成时间) |
 | `task.delete` | `id` | 连同相关依赖 |
@@ -172,6 +176,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `share.add` | `folder_id`、`username`、`role?` | 共享人按用户名添加成员，`role` 见 `share.role`，不写是 `edit` |
 | `share.remove` | `folder_id`、`user_id` | 共享人移除成员，或成员自己退出。最后一个成员离开时文件夹回到私人的 |
 | `share.role` | `folder_id`、`user_id`、`role` | 共享人改成员的[权限](design/sharing.md)：`edit` 或 `view`。改成 `view` 时从他负责的事项上去掉他 |
+| `tag.rename` | `from`、`to` | 把我能编辑的事项上的标签 `from` 改成 `to`，`to` 已有时合并；连同我的 `tag_styles`、`filters` 里的这个名字，见[标签](design/tags.md#颜色和日历标记) |
+| `tag.delete` | `name` | 从我能编辑的事项上去掉这个标签，连同我的 `tag_styles` 里它的一项 |
 | `prefs.set` | 要改的几项[设置](#跟着账号的设置)；`if_unset?` | 只带要改的项，`null` 回到默认；`if_unset` 为 true 时只填还没设的项（设备升级后把自己的设置写进账号）。不进改动记录，不能撤销；冲突时以服务端（或网盘）实际执行的顺序为准，后执行的为准 |
 | `undo` | `mutation` | 撤销一个改动：按相反顺序把它的变化恢复回去，恢复时同样要通过所有规则。要改回去的东西已经不存在的跳过；要恢复的事项或文件夹原来所在的文件夹、要恢复的依赖连着的事项已经被删除时，整个撤销不生效 |
 

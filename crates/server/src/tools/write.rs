@@ -8,8 +8,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Now, Status};
 use nexttodo_core::model::{
-    AddTo, Attachment, AttachmentId, Change, Date, DefaultReminders, Description, Due, DueAfter, Effect, FileName, FileSize, FolderId,
-    MAX_NAME, MediaType, Misfit, MutationId, Name, Remind, RemindAt, Repeat, RepeatFrom, Role, Task, TaskId, Time, Title, Updated,
+    AddTo, Attachment, AttachmentId, Change, Date, DefaultReminders, Description, Due, DueAfter, Effect, FileName, FileSize, Filter,
+    Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId, Name, Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, Task, TaskId, Time,
+    Title, Updated,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
 use nexttodo_core::sort_key::SortKey;
@@ -18,9 +19,9 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::args::{
-    AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DetachArgs, DoneArgs, DoneWhen, DropArgs, EditArgs, MkdirArgs, Monthly,
-    MoveArgs, PeriodText, Plan, PlanRef, PlanTask, RemindText, RenameArgs, RepeatText, Replace, SetPrefsArgs, ShareArgs, StyleArgs,
-    TaskRef, TasksArgs, UndoArgs, UnshareArgs, task_ref,
+    AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DetachArgs, DoneArgs, DoneWhen, DropArgs, EditArgs, FilterArg,
+    MkdirArgs, Monthly, MoveArgs, PeriodText, Plan, PlanRef, PlanTask, RemindText, RenameArgs, RepeatText, Replace, SetPrefsArgs,
+    ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs, UnshareArgs, task_ref,
 };
 use super::dates::{RepeatGiven, due, due_after, lunar_days, new_due, on_days, others, repeat, repeating_after, when};
 use super::log::{self, Names};
@@ -311,6 +312,7 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
             repeat_from,
             repeat_until,
             assign,
+            tags,
             after,
             before,
         } = fields;
@@ -342,6 +344,7 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
             done,
             done_at,
             assignees: people(b, &assign)?,
+            tags,
         });
         for r in &after {
             links.push((resolve(r)?, id));
@@ -370,6 +373,7 @@ pub fn add(w: &WriteCx, a: AddArgs) -> Result<Write, ApiError> {
         repeat_from: a.repeat_from,
         repeat_until: a.repeat_until,
         assign: a.assign,
+        tags: a.tags,
         after: plan_refs(a.after),
         before: plan_refs(a.before),
     };
@@ -404,7 +408,8 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
             return Err(invalid("只能修改已结束事项的完成时间或重复事项的完成记录".into()));
         }
     }
-    let Edit { id, title, description, start, start_reminders, remind_at, due, due_after, assign, unassign } = edit_fields(w.board, t, a)?;
+    let Edit { id, title, description, start, start_reminders, remind_at, due, due_after, assign, unassign, tag, untag } =
+        edit_fields(w.board, t, a)?;
     // A start date given without a time starts at the start of its day; cleared, its time goes too.
     let (start, start_time) = match start {
         None => (None, None),
@@ -429,6 +434,8 @@ pub fn edit(w: &WriteCx, a: EditArgs) -> Result<Write, ApiError> {
         occurrence: None,
         assign,
         unassign,
+        tag,
+        untag,
     };
     Ok(std::iter::once(op).chain(completion).collect::<Vec<_>>().into())
 }
@@ -446,6 +453,8 @@ pub(crate) struct Edit {
     pub due_after: Option<Option<DueAfter>>,
     pub assign: Vec<String>,
     pub unassign: Vec<String>,
+    pub tag: Vec<Tag>,
+    pub untag: Vec<Tag>,
 }
 
 /// What `edit` changes in task `t`: also what AI tidying suggests changing in a task.
@@ -462,6 +471,8 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs) -> Result<Edit, ApiE
         && !changes_repeat
         && a.assign.is_empty()
         && a.unassign.is_empty()
+        && a.tag.is_empty()
+        && a.untag.is_empty()
         && a.done_at.is_none()
     {
         return Err(ApiError::invalid("未指定要修改的内容", None));
@@ -549,6 +560,8 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs) -> Result<Edit, ApiE
             due_after: (due_after != t.due_after).then_some(due_after),
             assign: people(b, &a.assign)?,
             unassign: people(b, &a.unassign)?,
+            tag: a.tag,
+            untag: a.untag,
         });
     }
     let new_due = match (due_at, remind) {
@@ -616,6 +629,8 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs) -> Result<Edit, ApiE
         due_after: None,
         assign: people(b, &a.assign)?,
         unassign: people(b, &a.unassign)?,
+        tag: a.tag,
+        untag: a.untag,
     })
 }
 
@@ -692,6 +707,8 @@ fn set_done(w: &WriteCx, tasks: Vec<TaskRef>, done: bool, end_repeat: bool, at: 
                 occurrence: None,
                 assign: Vec::new(),
                 unassign: Vec::new(),
+                tag: Vec::new(),
+                untag: Vec::new(),
             });
         }
     }
@@ -771,6 +788,8 @@ pub fn skip(w: &WriteCx, a: TasksArgs) -> Result<Write, ApiError> {
             occurrence: None,
             assign: Vec::new(),
             unassign: Vec::new(),
+            tag: Vec::new(),
+            untag: Vec::new(),
         });
     }
     Ok(ops.into())
@@ -864,6 +883,8 @@ pub fn move_to(w: &WriteCx, a: MoveArgs) -> Result<Write, ApiError> {
             occurrence: None,
             assign: Vec::new(),
             unassign: Vec::new(),
+            tag: Vec::new(),
+            untag: Vec::new(),
         });
     }
     for path in &a.folders {
@@ -887,6 +908,49 @@ pub fn style(w: &WriteCx, a: StyleArgs) -> Result<Write, ApiError> {
     Ok(vec![Op::FolderUpdate { id, name: None, parent_id: None, sort_key: None, color: a.color, icon: a.icon }].into())
 }
 
+/// Renames or deletes a tag, or sets its colour and mark (docs/design/tags.md#颜色和日历标记).
+pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
+    let styling = a.color.is_some() || a.mark.is_some();
+    if a.delete {
+        if styling || a.rename.is_some() {
+            return Err(ApiError::invalid("delete 不能和其他参数一起给", Some("delete".into())));
+        }
+        return Ok(vec![Op::TagDelete { name: a.name }].into());
+    }
+    if !styling && a.rename.is_none() {
+        return Err(ApiError::invalid("rename、color、mark、delete 至少给一个", None));
+    }
+    let mut ops = Vec::new();
+    let mut styles = store::prefs(w.c, w.user)?.tag_styles.unwrap_or_default();
+    if let Some(to) = a.rename.clone() {
+        styles = styles.renamed(&a.name, Some(&to));
+        ops.push(Op::TagRename { from: a.name.clone(), to });
+    }
+    if styling {
+        let name = a.rename.as_ref().unwrap_or(&a.name);
+        let tag_styles = styles.styled(name, a.color, a.mark).map_err(|e| ApiError::invalid(e, None))?;
+        ops.push(Op::PrefsSet {
+            reminders: None,
+            accent: None,
+            week_start: None,
+            time_grid: None,
+            holidays: None,
+            lunar: None,
+            task_colors: None,
+            countdown: None,
+            keep_done: None,
+            add_to: None,
+            calendar_only_mine: None,
+            tidy_prompts: None,
+            tag_styles: Some(Some(tag_styles)),
+            filters: None,
+            time_zone: None,
+            if_unset: false,
+        });
+    }
+    Ok(ops.into())
+}
+
 /// Changes the settings that go with the account (docs/ui/settings.md#跟着账号的设置): those given.
 pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
     let invalid = |e: String| ApiError::invalid(e, None);
@@ -904,6 +968,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         a.add_to.is_some(),
         a.calendar_only_mine.is_some(),
         a.tidy_prompts.is_some(),
+        a.filters.is_some(),
     ];
     if !some.contains(&true) {
         return Err(invalid("至少给一项设置".into()));
@@ -951,6 +1016,17 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         let root = f.filter(|&id| w.board.share(Some(id)).is_some_and(|s| s.folder_id == id));
         root.ok_or_else(|| invalid(format!("{} 不是共享的文件夹", w.board.path(f))))
     };
+    // The root is every folder, as none given is.
+    let filter = |f: FilterArg| -> Result<Filter, ApiError> {
+        let folders: Option<Vec<FolderId>> =
+            f.folders.iter().map(|p| find_folder(w.board, p)).collect::<Result<Vec<_>, _>>()?.into_iter().collect();
+        Ok(Filter { name: f.name, folders: folders.unwrap_or_default(), tags: f.tags })
+    };
+    let filters = match a.filters {
+        Some(Some(list)) => Some(Some(Filters::try_from(list.into_iter().map(filter).collect::<Result<Vec<_>, _>>()?).map_err(invalid)?)),
+        Some(None) => Some(None),
+        None => None,
+    };
     let calendar_only_mine =
         a.calendar_only_mine.map(|paths| paths.map(|ps| ps.iter().map(shared).collect::<Result<Vec<_>, _>>()).transpose()).transpose()?;
     Ok(vec![Op::PrefsSet {
@@ -966,6 +1042,8 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         add_to,
         calendar_only_mine,
         tidy_prompts: a.tidy_prompts,
+        tag_styles: None,
+        filters,
         time_zone: None,
         if_unset: false,
     }]
@@ -1105,6 +1183,7 @@ fn task_copy(
         done: false,
         done_at: None,
         assignees: if assignees { t.assignees.clone() } else { Vec::new() },
+        tags: t.tags.clone(),
     }
 }
 

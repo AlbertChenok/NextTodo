@@ -6,6 +6,7 @@ mod lists;
 mod log;
 mod plans;
 mod repeat;
+mod tags;
 mod tasks;
 
 use serde_json::Value;

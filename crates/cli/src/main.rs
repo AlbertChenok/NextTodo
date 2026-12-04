@@ -162,16 +162,22 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Command::Login(LoginArgs { url, name, read_only }) => login(url, name, read_only),
         Command::Tree => read("tree", json!({}), j),
         Command::Ls(LsArgs { folder, all, limit }) => read("list", json!({ "folder": folder, "all": all, "limit": limit }), j),
-        Command::Next(NextArgs { folders, limit }) => {
+        Command::Next(NextArgs { folders, tags, limit }) => {
             let mut args = json!({ "limit": limit });
             // Only with a filter: servers before it turn down arguments they don't know.
             if let Some(folders) = folders {
                 args["folders"] = folders.into();
             }
+            if !tags.is_empty() {
+                args["tags"] = tags.into();
+            }
             read("next", args, j)
         }
-        Command::Agenda(AgendaArgs { from, days, done, folders }) => {
+        Command::Agenda(AgendaArgs { from, days, done, folders, tags }) => {
             let mut args = json!({ "days": days, "folders": folders });
+            if !tags.is_empty() {
+                args["tags"] = tags.into();
+            }
             // Only when given: servers before them turn down arguments they don't know.
             if let Some(from) = from {
                 args["from"] = from.into();
@@ -216,7 +222,23 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             no_calendar_only_mine,
             tidy_prompts,
             no_tidy_prompts,
+            filters,
+            no_filters,
         }) => {
+            let filters = filters
+                .map(|fs| {
+                    fs.iter()
+                        .map(|f| {
+                            let (name, picks) = f.split_once('=')?;
+                            // Folders by path, also those shared with the user (`@alice/装修`).
+                            let (folders, tags): (Vec<&str>, Vec<&str>) =
+                                picks.split(',').map(str::trim).filter(|p| !p.is_empty()).partition(|p| p.starts_with(['/', '@']));
+                            Some(json!({ "name": name, "folders": folders, "tags": tags }))
+                        })
+                        .collect::<Option<Vec<_>>>()
+                        .ok_or_else(|| anyhow!("保存的筛选要写成 名字=条件，如 \"工作早上=/工作,#早上\""))
+                })
+                .transpose()?;
             let tidy_prompts = tidy_prompts
                 .map(|ps| {
                     ps.iter()
@@ -233,6 +255,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 ("add_to", add_to.map(Value::from), no_add_to),
                 ("calendar_only_mine", calendar_only_mine.map(Value::from), no_calendar_only_mine),
                 ("tidy_prompts", tidy_prompts.map(Value::from), no_tidy_prompts),
+                ("filters", filters.map(Value::from), no_filters),
             ];
             let set = [
                 ("week_start", week_start.map(Value::from)),
@@ -265,16 +288,20 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             repeat_from,
             repeat_until,
             assign,
+            tags,
             after,
             before,
-        }) => write(
-            "add",
-            json!({
+        }) => {
+            let mut args = json!({
                 "title": title, "folder": folder, "description": description, "start": start, "due": due, "due_after": due_after,
                 "remind": (!remind.is_empty()).then_some(remind), "repeat": repeat, "repeat_from": repeat_from, "repeat_until": repeat_until, "assign": assign, "after": after, "before": before
-            }),
-            j,
-        ),
+            });
+            // Only when given: servers before them turn down arguments they don't know.
+            if !tags.is_empty() {
+                args["tags"] = tags.into();
+            }
+            write("add", args, j)
+        }
         Command::Edit(EditArgs {
             task,
             title,
@@ -295,6 +322,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             this_time,
             assign,
             unassign,
+            tag,
+            untag,
             done_at,
         }) => {
             let mut args = Map::new();
@@ -341,6 +370,12 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             if !unassign.is_empty() {
                 args.insert("unassign".into(), unassign.into());
             }
+            if !tag.is_empty() {
+                args.insert("tag".into(), tag.into());
+            }
+            if !untag.is_empty() {
+                args.insert("untag".into(), untag.into());
+            }
             if !done_at.is_empty() {
                 args.insert("done_at".into(), done_at.join(" ").into());
             }
@@ -368,6 +403,25 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             let to = list.pop().expect("at least two arguments");
             let (tasks, folders) = items(&list);
             write("move", json!({ "tasks": tasks, "folders": folders, "to": to }), j)
+        }
+        Command::Tags => read("tags", json!({}), j),
+        Command::Tag(TagArgs { name, rename, color, no_color, mark, delete }) => {
+            let mut args = json!({ "name": name });
+            if let Some(rename) = rename {
+                args["rename"] = rename.into();
+            }
+            if no_color {
+                args["color"] = Value::Null;
+            } else if let Some(color) = color {
+                args["color"] = color.into();
+            }
+            if let Some(mark) = mark {
+                args["mark"] = mark.into();
+            }
+            if delete {
+                args["delete"] = true.into();
+            }
+            write("tag", args, j)
         }
         Command::Style(StyleArgs { folder, color, no_color, icon, no_icon }) => {
             let mut args = json!({ "folder": folder });

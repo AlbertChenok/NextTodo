@@ -2,12 +2,13 @@
 // completed, reopened, chained, moved, assigned or deleted together, as one change that one undo takes
 // back.
 
-import { Check as CheckIcon, FolderInput, Link, type LucideIcon, RotateCcw, Trash2, Users, X } from "lucide-react";
+import { Check as CheckIcon, FolderInput, Link, type LucideIcon, RotateCcw, Tag as TagIcon, Trash2, Users, X } from "lucide-react";
 import { type Dispatch, type ReactNode, type SetStateAction, createContext, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { useLocation } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
+import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { MAX_OPS, lastKeys } from "../domain/apply";
@@ -21,6 +22,7 @@ import { useMarking } from "./marks";
 import { useFolderView, useSelection } from "./nav";
 import { FolderPicker } from "./pickers";
 import { AssigneePicker, lost, sharers } from "./share";
+import { TagPicker } from "./tags";
 
 const them = (n: number) => (n === 1 ? "它" : "它们");
 
@@ -142,6 +144,8 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
   const marking = useMarking();
   const [moving, setMoving] = useState(false);
   const [assigning, setAssigning] = useState(false);
+  const [tagging, setTagging] = useState(false);
+  const [tagged, setTagged] = useState(false);
   const board = () => store.getView().board;
   const fits = (n: number) => n <= MAX_OPS || (snack(`每次最多处理 ${MAX_OPS} 项`), false);
   /** `tasks` as they are now that the dialog is answered, those still on the page: another device may
@@ -245,6 +249,17 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
     if (r) done(r, `已设置 ${going.length} 项的负责人`);
   };
 
+  /** Puts tag `name` on each, or takes it off each, at once: the panel stays open for more. */
+  const tag = (name: Tag, on: boolean) => {
+    const going = still(chosen).filter((t) => !!t.tags?.includes(name) !== on);
+    if (!fits(going.length)) return false;
+    const r = going.length > 0 && commit(going.map((t): Op => ({ op: "task.update", id: t.id, ...(on ? { tag: [name] } : { untag: [name] }) })));
+    if (!r) return false;
+    setTagged(true);
+    snack({ text: on ? `已给 ${going.length} 项加上“#${name}”` : `已从 ${going.length} 项去掉“#${name}”`, action: "撤销", onAction: () => undo(r.id) });
+    return true;
+  };
+
   const remove = async () => {
     if (!fits(chosen.length)) return;
     const body = `连着${them(chosen.length)}的依赖一并删除，可撤销。`;
@@ -265,12 +280,14 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
       allDone ? reopening : { icon: CheckIcon, label: "完成", run: complete },
       { icon: Link, label: "串起来", least: 2, run: chain },
       { icon: FolderInput, label: "移动到", run: () => setMoving(true) },
+      { icon: TagIcon, label: "标签", run: () => setTagging(true) },
       ...(shared ? [{ icon: Users, label: "负责人", run: () => setAssigning(true) }] : []),
       deleting,
     ],
     panel: (
       <>
         {moving && <FolderPicker mode="move" current={place} onPick={move} onClose={() => setMoving(false)} />}
+        {tagging && <TagPicker tasks={chosen} onTag={tag} onClose={() => (setTagging(false), tagged && end())} />}
         {assigning && shared && (
           <AssigneePicker
             folder={shared}

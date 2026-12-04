@@ -124,6 +124,8 @@ struct Expect {
     /// What of the text asks to change tasks there are, each by a word in it, for the edits left to
     /// tidying (docs/ai.md#添加); empty for none.
     edits: Option<Vec<String>>,
+    /// The tasks with tags, each by a word in its title, and its tags in any order; empty for none.
+    tags: Option<Vec<(String, Vec<String>)>>,
 }
 
 /// Spoken words, out of place in a description.
@@ -166,7 +168,7 @@ const TIMEOUT: Duration = Duration::from_secs(300);
 #[serde(deny_unknown_fields)]
 struct TidyExpect {
     /// What may be done at all, of `title`, `description`, `start`, `due`, `done`, `reopen`, `folder`,
-    /// `after`, `unlink`, `delete`, `create`, `order` and `style`.
+    /// `tags`, `after`, `unlink`, `delete`, `create`, `order` and `style`.
     allowed: Option<Vec<String>>,
     /// The tasks deleted, done and opened again: exactly these.
     deleted: Option<Vec<i64>>,
@@ -187,6 +189,10 @@ struct TidyExpect {
     /// New tasks' due dates, a word in the title for each.
     #[serde(default)]
     new_due: Vec<(String, String)>,
+    /// The tasks whose tags change, exactly these, with all they have then, in any order.
+    tags: Option<Vec<(i64, Vec<String>)>>,
+    /// New tasks with tags, exactly these, a word in the title for each.
+    new_tags: Option<Vec<(String, Vec<String>)>>,
     /// Tasks before others once everything is taken, through others maybe, and not; and tasks no
     /// longer right before others. A task is given by its number, or by a word in its title then.
     #[serde(default)]
@@ -579,6 +585,23 @@ fn check(e: &Expect, input: &Value, v: &Value, snap: &Snapshot, ops: &[Op]) -> (
             problems.push(format!("重复 {got:?}，应为 {want:?}"));
         }
     }
+    if let Some(want) = &e.tags {
+        let got: Vec<(String, Vec<&str>)> = ops
+            .iter()
+            .filter_map(|op| match op {
+                Op::TaskCreate { title, tags, .. } if !tags.is_empty() => {
+                    Some((squash(title.as_str()), tags.iter().map(|t| t.as_str()).collect()))
+                }
+                _ => None,
+            })
+            .collect();
+        let same = |got: &[&str], want: &[String]| got.len() == want.len() && want.iter().all(|w| got.contains(&w.as_str()));
+        let right = got.len() == want.len()
+            && want.iter().all(|(word, tags)| got.iter().any(|(title, g)| title.contains(&squash(word)) && same(g, tags)));
+        if !right {
+            problems.push(format!("标签 {got:?}，应为 {want:?}"));
+        }
+    }
     // The dependencies as added: an open task is known by its number, a new one by its title.
     let created: Vec<(TaskId, String)> = ops
         .iter()
@@ -867,7 +890,7 @@ fn tidy_data(input: &Value) -> (Snapshot, AiJob) {
             // Listed latest first.
             "done_at": (i >= open.len()).then(|| 10_000 - i), "due": due, "due_after": due_after, "sort_key": format!("a{i:02}1"),
             "start": start.map(|s| s.0), "start_time": start.and_then(|s| s.1), "start_reminders": by_start, "remind_at": at,
-            "assignees": [], "created_at": 0, "updated_at": 0, "created_by": ME, "updated_by": ME, "created_via": null, "updated_via": null,
+            "tags": t["tags"].as_array().cloned().unwrap_or_default(), "assignees": [], "created_at": 0, "updated_at": 0, "created_by": ME, "updated_by": ME, "created_via": null, "updated_via": null,
         }));
         for b in t["requires"].as_array().into_iter().flatten() {
             dependencies.push(json!({ "before": task_id(b.as_i64().expect("numbers")), "after": task_id(n), "created_at": 0 }));
@@ -957,6 +980,7 @@ fn check_tidy(e: &TidyExpect, snap: &Snapshot, input: &Value, s: &[Suggestion]) 
     let mut kinds = BTreeSet::new();
     let (mut deleted, mut done, mut reopened, mut moved, mut due, mut starts, mut new_due, mut touched) =
         (vec![], vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
+    let (mut tagged, mut new_tagged) = (vec![], vec![]);
     let mut texts: HashMap<TaskId, (String, String)> =
         snap.tasks.iter().map(|t| (t.id, (t.title.as_str().into(), t.description.as_str().into()))).collect();
     let mut edges: HashSet<(TaskId, TaskId)> = snap.dependencies.iter().map(|d| (d.before, d.after)).collect();
@@ -978,6 +1002,7 @@ fn check_tidy(e: &TidyExpect, snap: &Snapshot, input: &Value, s: &[Suggestion]) 
                     ("done", matches!(t.done, Some(CompletionMark::State(true) | CompletionMark::Date(_)))),
                     ("reopen", t.done == Some(CompletionMark::State(false))),
                     ("folder", t.folder.is_some()),
+                    ("tags", !t.tag.is_empty() || !t.untag.is_empty()),
                     ("after", !t.after.is_empty()),
                     ("unlink", !t.unlink.is_empty()),
                 ] {
@@ -1015,6 +1040,10 @@ fn check_tidy(e: &TidyExpect, snap: &Snapshot, input: &Value, s: &[Suggestion]) 
                 if let Some(f) = t.folder {
                     moved.push((n, b.path(f)));
                 }
+                if !t.tag.is_empty() || !t.untag.is_empty() {
+                    let all = now.tags.iter().chain(&t.tag).filter(|g| !t.untag.contains(g));
+                    tagged.push((n, sorted(all.map(|g| g.as_str().to_owned()))));
+                }
                 edges.extend(t.after.iter().map(|a| (*a, t.task)));
                 for u in &t.unlink {
                     edges.remove(&(*u, t.task));
@@ -1037,6 +1066,9 @@ fn check_tidy(e: &TidyExpect, snap: &Snapshot, input: &Value, s: &[Suggestion]) 
                 created.push(c.create);
                 if let Some(d) = &c.due {
                     new_due.push((c.title.as_str().to_owned(), due_text(Some(d))));
+                }
+                if !c.tags.is_empty() {
+                    new_tagged.push((c.title.as_str().to_owned(), sorted(c.tags.iter().map(|g| g.as_str().to_owned()))));
                 }
                 edges.extend(c.after.iter().map(|a| (*a, c.create)).chain(c.before.iter().map(|x| (c.create, *x))));
             }
@@ -1088,6 +1120,21 @@ fn check_tidy(e: &TidyExpect, snap: &Snapshot, input: &Value, s: &[Suggestion]) 
         match new_due.iter().find(|(t, _)| squash(t).contains(&squash(word))) {
             Some((_, got)) if got == want => {}
             got => problems.push(format!("新事项“{word}”的截止时间 {:?}，应为 {want:?}", got.map(|g| &g.1))),
+        }
+    }
+    if let Some(want) = &e.tags {
+        let want: Vec<(i64, Vec<String>)> = want.iter().map(|(n, tags)| (*n, sorted(tags.iter().cloned()))).collect();
+        if sorted(want.iter().cloned()) != sorted(tagged.iter().cloned()) {
+            problems.push(format!("标签 {tagged:?}，应为 {want:?}"));
+        }
+    }
+    if let Some(want) = &e.new_tags {
+        let fits = want.len() == new_tagged.len()
+            && want.iter().all(|(word, tags)| {
+                new_tagged.iter().any(|(t, got)| squash(t).contains(&squash(word)) && *got == sorted(tags.iter().cloned()))
+            });
+        if !fits {
+            problems.push(format!("新事项的标签 {new_tagged:?}，应为 {want:?}"));
         }
     }
     // The tasks a word names: those there once everything is taken with it in their titles.

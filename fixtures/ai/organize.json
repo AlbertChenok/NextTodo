@@ -609,5 +609,53 @@
     "note": "英文：取消已有的事项，另约一件新的",
     "input": { "local_time": "2026-11-30 10:00 星期一", "folder": "/Personal", "open_tasks": [{ "number": 9, "title": "Dentist appointment", "due": "2026-12-03 14:00" }], "text": "Cancel the dentist appointment, and book a haircut for Saturday" },
     "expect": { "tasks": [1, 1], "facts": [["haircut"]], "edits": ["dentist"] }
+  },
+  {
+    "id": "tags-at-end",
+    "note": "结尾的 #标签 加到每个事项上，不留在标题里",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "买菜、取快递、去银行办张卡 #出门", "tags": ["早上", "出门", "电话", "工作", "紧急", "运动"] },
+    "expect": { "tasks": [3, 3], "tags": [["菜", ["出门"]], ["快递", ["出门"]], ["银行", ["出门"]]], "absent": ["#"] }
+  },
+  {
+    "id": "tags-at-start",
+    "note": "开头的 #标签 加到每一项",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [], "text": "#工作 周会前把演示文稿做完，会后发会议纪要", "tags": ["早上", "出门", "电话", "工作", "紧急", "运动"] },
+    "expect": { "tasks": [2, 2], "tags": [["演示", ["工作"]], ["纪要", ["工作"]]], "absent": ["#"] }
+  },
+  {
+    "id": "tags-beside-one",
+    "note": "挨着某件事写的只加到那件事",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "明天给房东打电话问热水器维修 #电话，另外周五前交季度报告", "tags": ["早上", "出门", "电话", "工作", "紧急", "运动"] },
+    "expect": { "tasks": [2, 2], "tags": [["房东", ["电话"]]], "absent": ["#"] }
+  },
+  {
+    "id": "tags-existing-wording",
+    "note": "意思相同的用已有的写法",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "#早晨 跑步三公里", "tags": ["早上", "出门", "电话", "工作", "紧急", "运动"] },
+    "expect": { "tasks": [1, 1], "tags": [["跑", ["早上"]]], "absent": ["早晨"] }
+  },
+  {
+    "id": "tags-said-in-words",
+    "note": "明说要加的标签",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "下周一前交房租，标成紧急", "tags": ["早上", "出门", "电话", "工作", "紧急", "运动"] },
+    "expect": { "tasks": [1, 1], "tags": [["房租", ["紧急"]]], "due": ["2026-11-09"] }
+  },
+  {
+    "id": "tags-not-guessed",
+    "note": "原文没说的不按内容加，即使有贴切的已有标签",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "下午去健身房练腿，晚上写周报", "tags": ["早上", "出门", "电话", "工作", "紧急", "运动"] },
+    "expect": { "tasks": [2, 2], "tags": [] }
+  },
+  {
+    "id": "tags-issue-number",
+    "note": "#42 是编号不是标签",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/工作", "open_tasks": [], "text": "修复 issue #42 里说的登录页白屏", "tags": ["早上", "出门", "电话", "工作", "紧急", "运动"] },
+    "expect": { "tasks": [1, 1], "tags": [], "verbatim": ["#42"] }
+  },
+  {
+    "id": "tags-english",
+    "note": "英文原文的标签",
+    "input": { "local_time": "2026-11-04 16:30 星期三", "folder": "/生活", "open_tasks": [], "text": "buy milk and pick up the dry cleaning #errands", "tags": ["errands", "work"] },
+    "expect": { "tasks": [2, 2], "tags": [["milk", ["errands"]], ["clean", ["errands"]]], "absent": ["#"] }
   }
 ]

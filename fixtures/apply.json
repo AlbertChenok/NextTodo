@@ -656,5 +656,11 @@
     "today": "2026-11-27",
     "ops": [{"op": "task.create", "id": "group", "title": "组会", "start": "2026-11-19", "due": {"date": "2026-11-20", "repeat": {"every": 1, "unit": "day", "from": "due"}}}, {"op": "task.update", "id": "group", "due": {"date": "2026-11-20"}, "done": true}],
     "expect": {"due": {"group": "2026-11-20"}, "ended": {"group": "done"}, "records": [], "repeating": []}
-  }
+  },
+  {"name": "标签按加上的先后排，已有的不挪位置，去掉的拿掉", "ops": [{"op": "task.create", "id": "读书", "title": "读书", "tags": ["早上", "晚上"]}, {"op": "task.update", "id": "读书", "tag": ["运动", "早上"], "untag": ["晚上"]}], "expect": {"tags": {"读书": ["早上", "运动"]}}},
+  {"name": "一个事项最多 10 个标签", "ops": [{"op": "task.create", "id": "读书", "title": "读书", "tags": ["标签0", "标签1", "标签2", "标签3", "标签4", "标签5", "标签6", "标签7", "标签8", "标签9", "标签10"]}], "error": {"code": "invalid", "message": "“读书”的标签最多 10 个", "field": "tags"}},
+  {"name": "改名只改能编辑的事项，合并时排在前面的位置留下", "me": "bob", "folders": [["装修", null]], "shares": [["装修", "alice", ["bob"], ["bob"]]], "tasks": [["瓷砖", "装修", [], ["早上"]], ["跑步", null, [], ["早上", "运动", "晨练"]]], "ops": [{"op": "tag.rename", "from": "晨练", "to": "早上"}, {"op": "tag.rename", "from": "运动", "to": "锻炼"}], "expect": {"tags": {"瓷砖": ["早上"], "跑步": ["早上", "锻炼"]}}},
+  {"name": "删除标签只去掉能编辑的事项上的", "me": "bob", "folders": [["装修", null]], "shares": [["装修", "alice", ["bob"], ["bob"]]], "tasks": [["瓷砖", "装修", [], ["早上"]], ["跑步", null, [], ["早上"]]], "ops": [{"op": "tag.delete", "name": "早上"}], "expect": {"tags": {"瓷砖": ["早上"]}}},
+  {"name": "撤销删除标签，没再改过的照原来的顺序回来", "tasks": [["跑步", null, [], ["早上", "运动"]]], "prior": [{"id": "删除", "ops": [{"op": "tag.delete", "name": "早上"}]}], "ops": [{"op": "undo", "mutation": "删除"}], "expect": {"tags": {"跑步": ["早上", "运动"]}}},
+  {"name": "撤销加标签只拿掉那次加的，之后加的留着", "tasks": [["读书", null, [], ["早上"]]], "prior": [{"id": "加", "ops": [{"op": "task.update", "id": "读书", "tag": ["运动"]}]}, {"id": "又加", "ops": [{"op": "task.update", "id": "读书", "tag": ["周末"]}]}], "ops": [{"op": "undo", "mutation": "加"}], "expect": {"tags": {"读书": ["早上", "周末"]}}}
 ]

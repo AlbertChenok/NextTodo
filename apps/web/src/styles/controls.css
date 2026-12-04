@@ -135,7 +135,7 @@
 
 /* The square box of a checklist item. */
 .box { width: 18px; height: 18px; border-radius: 5px; border: 1.8px solid var(--outline); display: grid; place-items: center; color: transparent; flex: none; transition: background-color .15s, border-color .15s, color .15s; }
-.box[data-checked="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.box:is([data-checked="true"], [data-checked="mixed"]) { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 
 /* Rows of settings in a panel, the value of each on the right; those that open a menu with a chevron. */
 .group.settings { --sep-left: 16px; }

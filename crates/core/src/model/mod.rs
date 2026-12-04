@@ -137,6 +137,27 @@ text_type!(
     |s| line(s, "标题", 200)
 );
 text_type!(
+    /// A tag on tasks (docs/design/tags.md): without blanks and punctuation, so that `#早上` written in
+    /// text ends where it should; not all digits, as `#42` is a task's number. Given as `#早上`, it is
+    /// `早上`.
+    Tag,
+    |s| {
+        let s = s.trim();
+        let s = line(s.strip_prefix('#').unwrap_or(s).to_owned(), "标签", 20)?;
+        if s.chars().any(crate::tags::ends_tag) {
+            Err("标签不能包含空格和标点".into())
+        } else if s.chars().all(|c| c.is_ascii_digit()) {
+            Err("标签不能全是数字".into())
+        } else {
+            Ok(s)
+        }
+    }
+);
+
+/// The most tags a task may have.
+pub const MAX_TAGS: usize = 10;
+
+text_type!(
     /// Task description in Markdown; may be empty.
     Description,
     |s| if s.chars().count() > 20_000 {

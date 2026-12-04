@@ -12,6 +12,7 @@ import type { Op } from "../api/types/Op";
 import type { Remind } from "../api/types/Remind";
 import type { RemindAt } from "../api/types/RemindAt";
 import type { Suggestion } from "../api/types/Suggestion";
+import type { Tag } from "../api/types/Tag";
 import type { TaskId } from "../api/types/TaskId";
 import { dueAfter, type TaskFields } from "./apply";
 import { Board } from "./board";
@@ -80,6 +81,9 @@ function timingText({ starting, due, due_after: after, start_reminders, remind_a
 /** Lists the same, none being as many as empty. */
 const sameList = (a: unknown[] | undefined, b: unknown[] | undefined) => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
 
+/** `#早上 #电话`, `无` for none. */
+const tagsText = (tags: Tag[] | undefined) => tags?.map((g) => `#${g}`).join(" ") || "无";
+
 /** What `s` would still do: to tasks and folders there and in the state it found them, and links not
  * made yet. */
 function completionAt(job: AiJob, date: string): number {
@@ -124,6 +128,7 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
       s.start && `开始：${formatDue({ date: s.start, time: s.start_time }, now)}`,
       (s.due || s.start_reminders || s.remind_at) &&
         `${s.due ? "截止" : "提醒"}：${timingText({ due: s.due ?? null, start_reminders: s.start_reminders, remind_at: s.remind_at }, now)}`,
+      s.tags?.length && `标签：${tagsText(s.tags)}`,
       s.after.length && `前置：${s.after.map(name).join("、")}`,
       s.before.length && `后续：${s.before.map(name).join("、")}`,
     ]
@@ -147,8 +152,9 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
       !sameDue(t.due, s.was.due) ||
       !sameAfter(t.due_after, s.was.due_after) ||
       !sameList(t.start_reminders, s.was.start_reminders) ||
-      !sameList(t.remind_at, s.was.remind_at);
-    const current = JSON.stringify([t.title, t.description, t.start, t.start_time, t.due, t.due_after, t.start_reminders, t.remind_at]);
+      !sameList(t.remind_at, s.was.remind_at) ||
+      !sameList(t.tags, s.was.tags);
+    const current = JSON.stringify([t.title, t.description, t.start, t.start_time, t.due, t.due_after, t.start_reminders, t.remind_at, t.tags]);
     const part: Part = { key: "delete", label: "删除", text: "删除这个事项", act: { remove: id }, ...(changed && { now: "整理后改过这个事项", current }) };
     return { key: id, heading: heading!, place, reason: s.reason, parts: [part] };
   }
@@ -243,6 +249,14 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
     const moved = t.folder_id !== was && { now: `整理后已移到“${board.place(t.folder_id)}”`, current: t.folder_id ?? "" };
     parts.push({ key: "folder", label: "移动", text: `移到“${board.place(s.folder)}”`, act: { update: id, fields: { folder_id: s.folder } }, ...moved });
   }
+  // Those it has, or lacks, already are no change.
+  const tag = (s.tag ?? []).filter((g) => !t.tags?.includes(g));
+  const untag = (s.untag ?? []).filter((g) => t.tags?.includes(g));
+  if (tag.length || untag.length) {
+    const changed = !sameList(t.tags, s.was.tags) && { now: `整理后已改为：${tagsText(t.tags)}`, current: JSON.stringify(t.tags ?? []) };
+    const text = [...tag.map((g) => `+${g}`), ...untag.map((g) => `−${g}`)].join(" ");
+    parts.push({ key: "tags", label: "标签", text, act: { update: id, fields: { tag, untag } }, ...changed });
+  }
   const before = board.before(t);
   for (const b of s.after) {
     if (before.some((x) => x.id === b) || !(board.task(b) || created.has(b))) continue;
@@ -269,7 +283,7 @@ export function ops(parts: Part[], j: AiJob, board: Board): Op[] {
     if ("create" in a) {
       const c = a.create;
       made.add(c.create);
-      creates.push({ op: "task.create", id: c.create, title: c.title, ...(c.description && { description: c.description }), ...(c.start && { start: c.start, start_time: c.start_time }), ...(c.due && { due: c.due }), ...(c.start_reminders && { start_reminders: c.start_reminders }), ...(c.remind_at && { remind_at: c.remind_at }), ...(c.done && { done: true, ...(typeof c.done === "string" && { done_at: completionAt(j, c.done) }) }), ...(j.folder_id && { folder_id: j.folder_id }) });
+      creates.push({ op: "task.create", id: c.create, title: c.title, ...(c.description && { description: c.description }), ...(c.start && { start: c.start, start_time: c.start_time }), ...(c.due && { due: c.due }), ...(c.start_reminders && { start_reminders: c.start_reminders }), ...(c.remind_at && { remind_at: c.remind_at }), ...(c.tags && { tags: c.tags }), ...(c.done && { done: true, ...(typeof c.done === "string" && { done_at: completionAt(j, c.done) }) }), ...(j.folder_id && { folder_id: j.folder_id }) });
       links.push(...c.after.map((b): [TaskId, TaskId] => [b, c.create]), ...c.before.map((x): [TaskId, TaskId] => [c.create, x]));
     } else if ("update" in a) updates.set(a.update, { ...updates.get(a.update), ...a.fields });
     else if ("remove" in a) removed.add(a.remove);

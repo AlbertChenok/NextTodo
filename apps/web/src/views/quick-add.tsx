@@ -16,9 +16,10 @@ import type { TaskId } from "../api/types/TaskId";
 import { lastKey } from "../domain/apply";
 import { aiReady, setAiMode, useAiMode, useAiVision } from "../ai";
 import { day, formatDay, localTime } from "../domain/dates";
+import { takeTags } from "../domain/tags";
 import { blank, checkJobText, checkTitle } from "../domain/text";
 import { useCommit, useConnection, useSession, useView } from "../session";
-import { useNextFolders } from "../next-folders";
+import { useNextFilter } from "../next-filter";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
 import { addOps, draggingFiles, filesIn, isPicture, plan, seesAny, unseen } from "../attach";
 import { type Staged, draft, keepDraft, keepStaged, onDrafts, stagedFiles } from "../sync/drafts";
@@ -32,6 +33,7 @@ import { addedTo, pickAddTo, useAddTo } from "./add-to";
 import { ChooseFiles, StagedFiles, useKeepFiles } from "./attachments";
 import { settingsUrl } from "./nav";
 import { FolderPicker } from "./pickers";
+import { useTagCompletion } from "./tags";
 
 /** What a quick add sent: its changes, and the task it added or the AI job it asked for. */
 /** What was sent: a task, into a folder, or an AI job. */
@@ -174,7 +176,9 @@ export function QuickAdd({
   // Until one is picked or fixed, in “接下来” and what shares its filter the first folder it lists, so
   // that a new task shows there; in the calendar, the root.
   const target = useAddTo(board);
-  const listed = useNextFolders(board);
+  const filter = useNextFilter(board);
+  // Under a filter by tags, written in to start with, for a task added to show (docs/design/tags.md#加标签).
+  const prefill = folder === undefined && !inCard ? filter.tags.map((g) => `#${g} `).join("") : "";
   const [picking, setPicking] = useState(false);
   const [tall, setTall] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -184,7 +188,7 @@ export function QuickAdd({
       : target !== undefined
         ? target
         : on === undefined || filtered
-          ? (board.folderTree().find((f) => listed.includes(f) && board.editable(f)) ?? null)
+          ? (board.folderTree().find((f) => filter.folders.includes(f) && board.editable(f)) ?? null)
           : null;
   const when = on && `${formatDay(day(on).getTime(), new Date())}${at ? ` ${at}` : ""}`;
   const area = useRef<HTMLTextAreaElement>(null);
@@ -198,6 +202,7 @@ export function QuickAdd({
   }, [writing]);
   const form = useRef<HTMLFormElement>(null);
   useFloor(form, floats);
+  const completion = useTagCompletion(area, title, edit);
   // Narrower than this, the buttons beside the field would leave it a few characters: they go below
   // it, and only while it is in use.
   const [narrow, setNarrow] = useState(false);
@@ -218,13 +223,14 @@ export function QuickAdd({
   // in use on the tap itself: the buttons coming in would move the field from under the finger, and
   // the tap, landing beside it, send the keyboard down.
   const [active, setActive] = useState(false);
-  const idle = !title && !staged.length;
+  const idle = (title === "" || title === prefill) && !staged.length;
   // The quick add card is in use whenever it is up.
   const layered = narrow || inCard;
   const folds = narrow && !inCard;
   const shut = folds && !active && idle;
   const leave = useEffectEvent(() => {
     if (!idle) return;
+    if (title) edit("");
     setActive(false);
     area.current!.blur();
   });
@@ -319,7 +325,7 @@ export function QuickAdd({
     };
     const made = commit([op, ...addOps(staged, { job_id: id })]);
     if (!made) return false;
-    edit("");
+    edit(prefill);
     stage([]);
     if (folder === undefined) addedTo(board, into);
     snack("已交给 AI 添加");
@@ -331,7 +337,9 @@ export function QuickAdd({
     e.preventDefault();
     if (empty) return;
     if (ai) return void organize();
-    const c = checkTitle(title);
+    // The tags written in it, unless it would be left without a title.
+    const [rest, tags] = takeTags(title);
+    const c = checkTitle(rest || title);
     if (!c.ok) return snack([...title.trim()].length > 200 && canOrganize ? `${c.error}；长段文字可点 ✦ 交给 AI 添加` : c.error);
     if (!canSend()) return;
     const id = uuidv7();
@@ -342,6 +350,7 @@ export function QuickAdd({
       sort_key: lastKey(board.contents(into).map((t) => t.sort_key)),
       ...(into && { folder_id: into }),
       ...(on && { due: dueWithDefaults(board, on, at ?? undefined) }),
+      ...(rest && tags.length > 0 && { tags }),
     };
     const made = commit([op]);
     if (!made) return;
@@ -351,7 +360,7 @@ export function QuickAdd({
       const added = commit(addOps([f], { task_id: id }));
       if (added) changes.push(added.id);
     }
-    edit("");
+    edit(prefill);
     stage([]);
     if (folder === undefined) addedTo(board, into);
     snack(`已添加“${c.value}”`);
@@ -413,18 +422,22 @@ export function QuickAdd({
         <div className="qa-field">
           <StagedFiles files={staged} unseen={hidden} onRemove={unstage} />
           {/* A title pasted on many lines is joined into one. */}
-          <textarea
-            onPaste={files.onPaste}
-            ref={area}
-            rows={1}
-            value={title}
-            onChange={(e) => edit(ai ? e.target.value : e.target.value.replace(/[\r\n]/g, ""))}
-            onKeyDown={enter}
-            placeholder={when ? `添加到${/^\d/.test(when) ? " " : ""}${when}` : ai ? "交给 AI 添加事项" : "添加事项"}
-            autoComplete="off"
-            enterKeyHint={ai ? undefined : "done"}
-            aria-label={ai ? "交给 AI 添加的内容" : when ? `新事项标题，截止${when}` : "新事项标题"}
-          />
+          {completion.around(
+            <textarea
+              {...completion.props}
+              onPaste={files.onPaste}
+              ref={area}
+              rows={1}
+              value={title}
+              onFocus={() => title === "" && prefill && edit(prefill)}
+              onChange={(e) => (edit(ai ? e.target.value : e.target.value.replace(/[\r\n]/g, "")), completion.look())}
+              onKeyDown={(e) => completion.key(e) || enter(e)}
+              placeholder={when ? `添加到${/^\d/.test(when) ? " " : ""}${when}` : ai ? "交给 AI 添加事项" : "添加事项"}
+              autoComplete="off"
+              enterKeyHint={ai ? undefined : "done"}
+              aria-label={ai ? "交给 AI 添加的内容" : when ? `新事项标题，截止${when}` : "新事项标题"}
+            />,
+          )}
         </div>
         {layered ? (
           <div className="qa-row" inert={shut}>

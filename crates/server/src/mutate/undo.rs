@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashSet};
 
 use nexttodo_core::model::{
     AiJob, Attachment, AttachmentId, Change, Completions, Due, Effect, Folder, FolderId, Holder, JobState, Link, MutationId, Repeat, Role,
-    Share, Task, TaskId,
+    Share, Tag, Task, TaskId, Updated,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -44,6 +44,21 @@ fn restore_people(cur: &[String], b: &[String], a: &[String]) -> Vec<String> {
     let mut people: BTreeSet<String> = cur.iter().filter(|u| !a.contains(u) || b.contains(u)).cloned().collect();
     people.extend(b.iter().filter(|u| !a.contains(u)).cloned());
     people.into_iter().collect()
+}
+
+/// Tags `cur` with a change from `b` to `a` undone: those it added off, those it took off back, the
+/// rest as they are now; all as they were, when none changed since.
+fn restore_tags(cur: &[Tag], b: &[Tag], a: &[Tag]) -> Vec<Tag> {
+    if cur == a {
+        return b.to_vec();
+    }
+    let mut tags: Vec<Tag> = cur.iter().filter(|t| !a.contains(t) || b.contains(t)).cloned().collect();
+    for t in b.iter().filter(|t| !a.contains(t)) {
+        if !tags.contains(t) {
+            tags.push(t.clone());
+        }
+    }
+    tags
 }
 
 /// How often a task was done before a change and after it.
@@ -110,15 +125,21 @@ impl Cx<'_> {
     /// AI jobs in it aside, with their attachments: those are each their owner's, who undoes their
     /// own. An attachment moved from a job to a task is, to everyone else, made there.
     pub(super) fn undo(&mut self, id: MutationId) -> Result<(), ApiError> {
-        let row: Option<(i64, Option<String>, Option<String>)> = self
+        let row: Option<(i64, String, Option<String>, String)> = self
             .c
             .query_row(
-                "SELECT m.seq, m.effects, d.effects FROM mutations m JOIN deliveries d ON d.seq = m.seq AND d.user_id = ?2 WHERE m.id = ?1",
+                "SELECT m.seq, m.effects, d.effects, m.ops FROM mutations m JOIN deliveries d ON d.seq = m.seq AND d.user_id = ?2
+                 WHERE m.id = ?1 AND m.effects IS NOT NULL",
                 params![id, self.user],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )
             .optional()?;
-        let Some((seq, Some(all), own)) = row else { return Err(ApiError::not_found("要撤销的改动不存在或已过期")) };
+        let Some((seq, all, own, ops)) = row else {
+            return Err(ApiError::not_found("要撤销的改动不存在或已过期"));
+        };
+        // Settings changed as such are not undone (docs/ui/settings.md#跟着账号的设置); what renaming or
+        // deleting a tag changed in them is, and so is that undone again.
+        let settings_only = serde_json::from_str::<Vec<serde_json::Value>>(&ops)?.iter().all(|o| o["op"] == "prefs.set");
         let all: Vec<Effect> = serde_json::from_str(&all)?;
         let seen: Vec<Effect> = match own {
             Some(own) => serde_json::from_str(&own)?,
@@ -275,6 +296,7 @@ impl Cx<'_> {
                         let set = |t: &Task| t.due.clone().filter(|_| t.due_after.is_none());
                         restored.due = restore_due(&set(&cur), &set(&b), &set(&a));
                         restored.assignees = restore_people(&cur.assignees, &b.assignees, &a.assignees);
+                        restored.tags = restore_tags(&cur.tags, &b.tags, &a.tags);
                         self.update_task(cur, &owner, restored, Some(b.number))?;
                     }
                 }
@@ -372,8 +394,21 @@ impl Cx<'_> {
                         None => self.job_back(*before)?,
                     }
                 }
+                // What renaming or deleting a tag changed in the user's tag styles and kept filters goes
+                // back with it, as long as they are as it left them (docs/design/tags.md#颜色和日历标记).
+                Effect::Prefs(Updated { before: b, after: a }) if !settings_only => {
+                    let cur = store::prefs(self.c, self.user)?;
+                    let mut p = cur.clone();
+                    if cur.tag_styles == a.tag_styles {
+                        p.tag_styles.clone_from(&b.tag_styles);
+                    }
+                    if cur.filters == a.filters {
+                        p.filters.clone_from(&b.filters);
+                    }
+                    self.set_prefs(cur, p)?;
+                }
                 // Starting, failing and retrying are the job's own course, not undone; nor are names and
-                // settings (docs/ui/settings.md#跟着账号的设置).
+                // the other settings (docs/ui/settings.md#跟着账号的设置).
                 Effect::AiJob(Change::Updated { .. }) | Effect::Person(_) | Effect::Prefs(_) => {}
                 Effect::Share(change) => {
                     let unshared = |s: &Share| Share { members: Vec::new(), viewers: Vec::new(), ..s.clone() };

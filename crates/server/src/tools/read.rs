@@ -7,8 +7,9 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::calendar::{self, DoneOn};
 use nexttodo_core::holidays::Holiday;
-use nexttodo_core::model::{Attachment, Completion, Date, Effect, FolderId, Holder, JobState, Share, Task, TaskId};
+use nexttodo_core::model::{Attachment, Completion, Date, Effect, FolderId, Holder, JobState, Share, Tag, Task, TaskId};
 use nexttodo_core::ops::Op;
+use nexttodo_core::tags::{Query, Uses, used};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -154,10 +155,17 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     if let Some(picked) = picked(&b, a.folders.as_deref())? {
         tasks.retain(|t| picked.contains(&t.id));
     }
+    tasks.retain(|t| tagged(t, &a.tags));
     let total = tasks.len();
     tasks.truncate(limit);
     let text = if tasks.is_empty() {
-        if a.folders.is_some() { "这些文件夹里暂无可做的事项。" } else { "暂无可做的事项。" }.to_owned()
+        match (a.folders.is_some(), a.tags.is_empty()) {
+            (true, true) => "这些文件夹里暂无可做的事项。",
+            (true, false) => "这些文件夹里暂无带这些标签的可做事项。",
+            (false, false) => "暂无带这些标签的可做事项。",
+            (false, true) => "暂无可做的事项。",
+        }
+        .to_owned()
     } else {
         let lines = tasks
             .iter()
@@ -199,6 +207,11 @@ fn picked(b: &Board, folders: Option<&[String]>) -> Result<Option<HashSet<TaskId
     Ok(Some(folders.into_iter().flat_map(|f| b.within(f)).map(|t| t.id).collect()))
 }
 
+/// Whether task `t` has any of `tags`, or they are none (docs/design/tags.md#筛选).
+fn tagged(t: &Task, tags: &[Tag]) -> bool {
+    tags.is_empty() || t.tags.iter().any(|g| tags.contains(g))
+}
+
 /// How many days `agenda` lists, unless told otherwise.
 const AGENDA_DAYS: u32 = 7;
 
@@ -224,7 +237,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     let snap = store::snapshot(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let picked = picked(&b, a.folders.as_deref())?;
-    let listed = |t: &Task| picked.as_ref().is_none_or(|p| p.contains(&t.id));
+    let listed = |t: &Task| picked.as_ref().is_none_or(|p| p.contains(&t.id)) && tagged(t, &a.tags);
     let today = &b.now().today;
     let from = a.from.unwrap_or_else(|| today.clone());
     let mut agenda = calendar::agenda(&b, &from, days);
@@ -335,6 +348,9 @@ pub fn show(c: &Connection, cx: &Cx, a: ShowArgs) -> Result<Output, ApiError> {
     let mut lines = vec![format!("{} {} {}", b.label(t), status_tag(&b, t), t.title.as_str()), format!("文件夹：{}", b.path(t.folder_id))];
     if !t.assignees.is_empty() {
         lines.push(format!("负责：{}", usernames(&b, &t.assignees).join("、")));
+    }
+    if !t.tags.is_empty() {
+        lines.push(format!("标签：{}", text::tag_names(&t.tags)));
     }
     if let Some(s) = text::start(t) {
         lines.push(format!("开始：{s}"));
@@ -465,23 +481,19 @@ pub fn attachment(c: &Connection, cx: &Cx, a: AttachmentArgs) -> Result<Output, 
 
 pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError> {
     let limit = limit(a.limit)?;
-    let query = a.query.trim().to_lowercase();
+    let query = Query::new(&a.query);
     if query.is_empty() {
         return Err(ApiError::invalid("关键词不能为空", Some("query".into())));
     }
     let snap = store::snapshot(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
-    let mut found: Vec<&Task> = snap
-        .tasks
-        .iter()
-        .filter(|t| t.title.as_str().to_lowercase().contains(&query) || t.description.as_str().to_lowercase().contains(&query))
-        .collect();
+    let mut found: Vec<&Task> = snap.tasks.iter().filter(|t| query.finds(t)).collect();
     b.sort(&mut found);
     found.sort_by_key(|t| t.done_at.is_some());
     let total = found.len();
     found.truncate(limit);
     let text = match total {
-        0 => format!("未找到包含“{}”的事项。", a.query.trim()),
+        0 => format!("未找到符合“{}”的事项。", a.query.trim()),
         _ => {
             let lines = std::iter::once(format!("找到 {total} 项："))
                 .chain(found.iter().map(|t| task_line(&b, t, t.folder_id.is_some(), true, None)));
@@ -634,6 +646,32 @@ pub fn ai_usage(c: &Connection, cx: &Cx, a: UsageArgs) -> Result<Output, ApiErro
 }
 
 /// The settings that go with the account (docs/ui/settings.md#跟着账号的设置).
+/// The user's tags, the most used first (docs/design/tags.md#标签是什么): those on the tasks they see,
+/// and those they styled.
+pub fn tags(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
+    let snap = store::snapshot(c, cx.user)?;
+    let styles = snap.prefs.tag_styles.as_ref().map_or(&[][..], |s| s.get());
+    let mut lines = Vec::new();
+    let mut data = Vec::new();
+    for (name, Uses { all, open }) in used(&snap.tasks, styles) {
+        let style = styles.iter().find(|s| s.name == *name);
+        let mut line = format!("{} · {open} 项待办，共 {all} 项", name.as_str());
+        let mut v = json!({ "name": name, "open": open, "all": all });
+        if let Some(color) = style.and_then(|s| s.color) {
+            line += &format!(" · 颜色 {}", String::from(color));
+            v["color"] = json!(color);
+        }
+        if style.is_some_and(|s| s.mark) {
+            line += " · 在月历上标出";
+            v["mark"] = true.into();
+        }
+        lines.push(line);
+        data.push(v);
+    }
+    let text = if lines.is_empty() { "还没有标签。".to_owned() } else { lines.join("\n") };
+    Ok(Output { text, data: json!({ "tags": data }) })
+}
+
 pub fn prefs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     let snap = store::snapshot(c, cx.user)?;
     let (lines, data) = text::prefs(&snap.prefs, &Board::new(&snap, cx.local.clone(), cx.user));

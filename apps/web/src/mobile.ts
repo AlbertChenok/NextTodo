@@ -26,7 +26,7 @@ import { roles } from "./domain/color";
 import { blockTones, folderColor } from "./domain/folder-color";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
-import { nextFolders, onNextFolders, readyIn } from "./next-folders";
+import { type NextFilter, nextFilter, onNextFilter, passes, readyIn } from "./next-filter";
 import { prefsOf, weekStartOf } from "./prefs";
 
 /** A calendar on the device the app may write to; `synced` unless it is on this device alone. */
@@ -90,7 +90,7 @@ interface NextTodoPlugin {
   /** Hands the widget its list, as JSON in the shape of the `next` tool's `tasks`, as of the change
    * `seq`; without one, as when signing out, it replaces whatever the widget has. At `nextStart`, as
    * the `next` tool's `next_start` gives it, the widget fetches its list itself. */
-  updateWidget(o: { tasks: string; seq?: number; nextStart?: string; folders?: string }): Promise<void>;
+  updateWidget(o: { tasks: string; seq?: number; nextStart?: string; folders?: string; tags?: string }): Promise<void>;
   /** Hands the agenda widget its data, as JSON in the shape of the `agenda` tool's, as of the change
    * `seq`; without one, as when signing out, it replaces whatever the widget has. */
   updateAgenda(o: { agenda: string; seq?: number }): Promise<void>;
@@ -244,9 +244,9 @@ function inTurn(f: () => Promise<void>) {
   return done;
 }
 
-/** What the widget lists: the ready tasks in the folders “接下来” lists, as the `next` tool gives them. */
-const widgetTasks = (board: Board, folders: (FolderId | null)[]) =>
-  readyIn(board, folders).map((t) => ({
+/** What the widget lists: the ready tasks “接下来” lists, as the `next` tool gives them. */
+const widgetTasks = (board: Board, filter: NextFilter) =>
+  readyIn(board, filter).map((t) => ({
     id: t.id,
     number: t.number,
     title: t.title,
@@ -276,11 +276,11 @@ function agendaSpan(today: string, start: WeekStart) {
 /** What the agenda widgets list: what is due in the folders “接下来” lists, and what was due and has
  * ended, as the `agenda` tool gives it with `done`; with whether each can be done now, and the times a
  * repeating one was done, for “一周” to tick them off. */
-export function widgetAgenda(board: Board, folders: (FolderId | null)[]) {
+export function widgetAgenda(board: Board, filter: NextFilter) {
   const { from, to, days } = agendaSpan(board.now.today, weekStartOf(prefsOf(board)));
-  const { overdue, days: due } = agenda(board, from, days);
-  const ended = endedBetween(board, from, to);
-  const listed = (t: Task) => folders.some((f) => board.inSubtree(t.folder_id, f));
+  const shows = (t: Task) => board.onCalendar(t) && passes(board, filter, t);
+  const { overdue, days: due } = agenda(board, from, days, shows);
+  const ended = endedBetween(board, from, to, shows);
   const entry = (t: Task, more: { later?: true; done_on?: string } = {}) => ({
     id: t.id,
     title: t.title,
@@ -294,12 +294,12 @@ export function widgetAgenda(board: Board, folders: (FolderId | null)[]) {
   });
   const dueOn = new Map(due);
   return {
-    overdue: overdue.filter(listed).map((t) => entry(t)),
+    overdue: overdue.map((t) => entry(t)),
     days: [...new Set([...dueOn.keys(), ...ended.keys()])]
       .sort()
       .map((date) => {
-        const tasks = (dueOn.get(date) ?? []).filter((d) => listed(d.task)).map((d) => entry(d.task, d.later ? { later: true } : {}));
-        const done = (ended.get(date) ?? []).filter((d) => listed(d.task)).map((d) => entry(d.task, d.record ? { done_on: d.record.done } : {}));
+        const tasks = (dueOn.get(date) ?? []).map((d) => entry(d.task, d.later ? { later: true } : {}));
+        const done = (ended.get(date) ?? []).map((d) => entry(d.task, d.record ? { done_on: d.record.done } : {}));
         return { date, tasks, ...(done.length > 0 && { done }) };
       })
       .filter((d) => d.tasks.length > 0 || d.done),
@@ -430,11 +430,12 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
     const start = board.nextStart();
     const nextStart = start ? [start.date, start.time].filter(Boolean).join(" ") : undefined;
     if (app === "android") {
-      const listed = nextFolders(board);
-      // Their paths, for the widget to fetch its list by itself (docs/android/widgets.md).
-      const folders = listed.includes(null) ? undefined : JSON.stringify(listed.map((f) => board.folderPath(f)));
-      await NextTodo.updateWidget({ tasks: JSON.stringify(widgetTasks(board, listed)), seq, nextStart, folders });
-      await NextTodo.updateAgenda({ agenda: JSON.stringify(widgetAgenda(board, listed)), seq });
+      const filter = nextFilter(board);
+      // As the `next` tool takes them, for the widget to fetch its list by itself (docs/android/widgets.md).
+      const folders = filter.folders.includes(null) ? undefined : JSON.stringify(filter.folders.map((f) => board.folderPath(f)));
+      const tags = filter.tags.length ? JSON.stringify(filter.tags) : undefined;
+      await NextTodo.updateWidget({ tasks: JSON.stringify(widgetTasks(board, filter)), seq, nextStart, folders, tags });
+      await NextTodo.updateAgenda({ agenda: JSON.stringify(widgetAgenda(board, filter)), seq });
       const prefs = prefsOf(board);
       const calendars: Calendars = { marks: prefs.holidays !== false, lunar: prefs.lunar !== false, week_start: weekStartOf(prefs) };
       const from = labelledFrom(board.now.today, calendars.week_start);
@@ -483,7 +484,7 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
     changed();
   };
   const unsubscribe = store.subscribe(changed);
-  const unpicked = onNextFolders(changed);
+  const unpicked = onNextFilter(changed);
   const unset = onRemindSettings(changed);
   document.addEventListener("visibilitychange", shown);
   if (app === "android") writeCalendar = calendar;

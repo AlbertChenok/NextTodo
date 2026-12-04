@@ -24,10 +24,12 @@ import type { Remind } from "../api/types/Remind";
 import type { Repeat } from "../api/types/Repeat";
 import type { Role } from "../api/types/Role";
 import type { Share } from "../api/types/Share";
+import type { Tag } from "../api/types/Tag";
 import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { type Now, cmp, compareCompletion, comesRound, holdsUp } from "./board";
+import { MAX_TAGS, renamedStyles } from "./tags";
 import { MAX_REMINDERS, startInOrder, timesInOrder } from "./dates";
 import { lunarDate } from "./lunar";
 import { movedOn, nextDue, nextStart, occurrence, plus, shifted } from "./repeat";
@@ -309,6 +311,7 @@ class Applier {
           due: op.due ?? null,
           sort_key: op.sort_key ?? lastKey(keys),
           assignees,
+          tags: listed(retag([], op.tags ?? [], [])),
           created_at: now,
           updated_at: now,
           created_by: this.cx.me,
@@ -354,6 +357,7 @@ class Applier {
           checkAssignees(this.space(t.folder_id), op.assign ?? []);
           t.assignees = [...new Set([...t.assignees, ...(op.assign ?? [])])].filter((u) => !op.unassign?.includes(u)).sort();
         }
+        if (op.tag?.length || op.untag?.length) t.tags = listed(retag(t.tags ?? [], op.tag ?? [], op.untag ?? []));
         if (op.done_at !== undefined) {
           checkDoneAt(op.done_at, now);
           if (t.due?.repeat) throw new Rejected("invalid", "重复的事项要修改完成记录里的日期", "done_at");
@@ -547,15 +551,42 @@ class Applier {
           add_to: to(was.add_to, op.add_to),
           calendar_only_mine: to(was.calendar_only_mine, op.calendar_only_mine),
           tidy_prompts: to(was.tidy_prompts, op.tidy_prompts),
+          tag_styles: to(was.tag_styles, op.tag_styles),
+          filters: to(was.filters, op.filters),
           time_zone: to(was.time_zone, op.time_zone),
         } satisfies Record<keyof Prefs, unknown>;
         if (!same(was, prefs)) this.push({ kind: "prefs", before: was, after: prefs });
         return;
       }
+      case "tag.rename":
+        this.retagAll(op.from, op.to);
+        return;
+      case "tag.delete":
+        this.retagAll(op.name, null);
+        return;
       case "undo":
         this.undo(op.mutation);
         return;
     }
+  }
+
+  /** As in mutate/ops.rs: tag `to` in place of `tag` on the tasks the user may change, or with none
+   * taken off; their style follows, and their kept filters when it is renamed. */
+  private retagAll(tag: Tag, to: Tag | null) {
+    if (to === tag) return;
+    for (const t of [...this.d.tasks.values()]) {
+      const root = this.root(t.folder_id);
+      if (!t.tags?.includes(tag) || (root && this.d.shares.get(root)!.viewers.includes(this.cx.me))) continue;
+      this.updateTask(t, { ...t, tags: listed(renamed(t.tags, tag, to)) });
+    }
+    const was = this.d.prefs;
+    if (!was) return;
+    const prefs = {
+      ...was,
+      tag_styles: was.tag_styles && renamedStyles(was.tag_styles, tag, to),
+      filters: was.filters && to !== null ? was.filters.map((f) => ({ ...f, tags: f.tags && renamed(f.tags, tag, to) })) : was.filters,
+    };
+    if (!same(was, prefs)) this.push({ kind: "prefs", before: was, after: prefs });
   }
 
   /** Whether tasks `a` and `b` are in the same place, where they can be linked: both private, or in
@@ -1033,6 +1064,7 @@ class Applier {
               dropped: restored.dropped && restored.done_at !== null,
               due: restoreDue(set(cur), set(e.before), set(e.after)),
               assignees: restorePeople(cur.assignees, e.before.assignees, e.after.assignees),
+              tags: listed(restoreTags(cur.tags ?? [], e.before.tags ?? [], e.after.tags ?? [])),
             });
           }
         }
@@ -1089,8 +1121,18 @@ class Applier {
           const became = a.viewers.includes(u);
           if (b.viewers.includes(u) !== became && viewing.includes(u) === became) this.setRole(folder_id, u, role(u));
         }
-        // Names are not undone, nor are settings (docs/ui/settings.md#跟着账号的设置).
-      } else if (e.kind === "person" || e.kind === "prefs") {
+        // Names are not undone, nor are settings (docs/ui/settings.md#跟着账号的设置), but for what renaming
+        // or deleting a tag changed in the tag styles and kept filters, as long as they are as it left them.
+      } else if (e.kind === "prefs") {
+        const cur = this.d.prefs;
+        if (!cur || !e.before || !e.after) continue;
+        const prefs = {
+          ...cur,
+          tag_styles: same(cur.tag_styles, e.after.tag_styles) ? e.before.tag_styles : cur.tag_styles,
+          filters: same(cur.filters, e.after.filters) ? e.before.filters : cur.filters,
+        };
+        if (!same(cur, prefs)) this.push({ kind: "prefs", before: cur, after: prefs });
+      } else if (e.kind === "person") {
         continue;
       } else if (e.kind === "completion") {
         const cur = this.d.completions.get(completionKey((e.before ?? e.after)!));
@@ -1125,6 +1167,23 @@ class Applier {
 function restorePeople(cur: string[], before: string[], after: string[]): string[] {
   const kept = cur.filter((u) => !after.includes(u) || before.includes(u));
   return [...new Set([...kept, ...before.filter((u) => !after.includes(u))])].sort();
+}
+
+/** As in mutate/check.rs: `tags` with `add` after them and `remove` taken off, each once. */
+function retag(tags: Tag[], add: Tag[], remove: Tag[]): Tag[] {
+  return [...new Set([...tags, ...add])].filter((t) => !remove.includes(t));
+}
+
+/** `tags` with `to` in place of `tag`, or without it, each once. */
+function renamed(tags: Tag[], tag: Tag, to: Tag | null): Tag[] {
+  return [...new Set(tags.flatMap((t) => (t !== tag ? [t] : to !== null ? [to] : [])))];
+}
+
+/** As in mutate/undo.rs: `cur` with a change from `before` to `after` undone, as it was when none
+ * changed since. */
+function restoreTags(cur: Tag[], before: Tag[], after: Tag[]): Tag[] {
+  if (same(cur, after)) return before;
+  return [...new Set([...cur.filter((t) => !after.includes(t) || before.includes(t)), ...before.filter((t) => !after.includes(t))])];
 }
 
 /** `n` keys in order after everything in `keys`, for things new or moved to the end. */
@@ -1230,6 +1289,7 @@ function checkTask(t: Task) {
   checkRepeat(t.title, t.due);
   const reminders = ((t.due_after ?? t.due)?.reminders?.length ?? 0) + (t.start_reminders?.length ?? 0) + (t.remind_at?.length ?? 0);
   if (reminders > MAX_REMINDERS) throw new Rejected("invalid", `“${t.title}”的提醒最多 ${MAX_REMINDERS} 个`);
+  if ((t.tags?.length ?? 0) > MAX_TAGS) throw new Rejected("invalid", `“${t.title}”的标签最多 ${MAX_TAGS} 个`, "tags");
   if (!t.start) {
     if (t.start_time) throw new Rejected("invalid", "设置开始时刻须先有开始日期");
     if (t.start_reminders) throw new Rejected("invalid", "按开始时间算的提醒需要开始时间");

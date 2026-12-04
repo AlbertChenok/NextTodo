@@ -5,15 +5,15 @@ use std::num::NonZeroU32;
 
 use nexttodo_core::board::Now;
 use nexttodo_core::model::{
-    AiJob, Attachment, Completion, Completions, Dependency, Effect, Folder, Holder, JobKind, JobState, JobText, RepeatFrom, Role, SortKey,
-    Task, Updated,
+    AiJob, Attachment, Completion, Completions, Dependency, Effect, Filter, Folder, Holder, JobKind, JobState, JobText, Prefs, RepeatFrom,
+    Role, SortKey, Tag, Task, Updated,
 };
 use nexttodo_core::ops::Op;
 
 use crate::error::ApiError;
 use crate::store;
 
-use super::check::{at_times, both_due, by_start, check_assignees};
+use super::check::{at_times, both_due, by_start, check_assignees, retag};
 use super::{Cx, Side};
 
 impl Cx<'_> {
@@ -89,6 +89,7 @@ impl Cx<'_> {
                 done,
                 done_at,
                 assignees,
+                tags,
             } => {
                 if store::task_id_taken(self.c, *id)? {
                     return Err(ApiError::conflict("事项 ID 已存在"));
@@ -132,6 +133,7 @@ impl Cx<'_> {
                     completions: None,
                     sort_key,
                     assignees,
+                    tags: retag(&[], tags, &[]),
                     created_at: self.now,
                     updated_at: self.now,
                     created_by: self.user.to_owned(),
@@ -159,6 +161,8 @@ impl Cx<'_> {
                 occurrence,
                 assign,
                 unassign,
+                tag,
+                untag,
             } => {
                 let (before, owner) = self.task(*id)?;
                 let mut t = before.clone();
@@ -214,6 +218,9 @@ impl Cx<'_> {
                     let mut people: BTreeSet<String> = t.assignees.iter().chain(assign).cloned().collect();
                     people.retain(|u| !unassign.contains(u));
                     t.assignees = people.into_iter().collect();
+                }
+                if !tag.is_empty() || !untag.is_empty() {
+                    t.tags = retag(&t.tags, tag, untag);
                 }
                 if let Some(at) = done_at {
                     self.check_done_at(*at)?;
@@ -485,6 +492,8 @@ impl Cx<'_> {
                 }
                 self.set_role(&f, &owner, user_id, *role)
             }
+            Op::TagRename { from, to } => self.retag_all(from, Some(to)),
+            Op::TagDelete { name } => self.retag_all(name, None),
             Op::PrefsSet {
                 reminders,
                 accent,
@@ -498,6 +507,8 @@ impl Cx<'_> {
                 add_to,
                 calendar_only_mine,
                 tidy_prompts,
+                tag_styles,
+                filters,
                 time_zone,
                 if_unset,
             } => {
@@ -515,14 +526,10 @@ impl Cx<'_> {
                 set(&mut p.add_to, add_to, *if_unset);
                 set(&mut p.calendar_only_mine, calendar_only_mine, *if_unset);
                 set(&mut p.tidy_prompts, tidy_prompts, *if_unset);
+                set(&mut p.tag_styles, tag_styles, *if_unset);
+                set(&mut p.filters, filters, *if_unset);
                 set(&mut p.time_zone, time_zone, *if_unset);
-                if p == before {
-                    return Ok(());
-                }
-                store::set_prefs(self.c, self.user, &p)?;
-                let me = Side::of(vec![self.user.to_owned()]);
-                self.push(Effect::Prefs(Updated { before, after: p }), me.clone(), me, false);
-                Ok(())
+                self.set_prefs(before, p)
             }
             Op::Undo { mutation } => self.undo(*mutation),
         }
@@ -530,6 +537,53 @@ impl Cx<'_> {
 }
 
 /// Sets `field` to what `to` gives, if anything; with `if_unset`, only if it is not set yet.
+impl Cx<'_> {
+    pub(super) fn set_prefs(&mut self, before: Prefs, after: Prefs) -> Result<(), ApiError> {
+        if after == before {
+            return Ok(());
+        }
+        store::set_prefs(self.c, self.user, &after)?;
+        let me = Side::of(vec![self.user.to_owned()]);
+        self.push(Effect::Prefs(Updated { before, after }), me.clone(), me, false);
+        Ok(())
+    }
+
+    /// Puts tag `to` in place of `tag` on the tasks the user sees, or with none takes it off: those
+    /// where they can only view them keep it. The user's style for it follows, and so do their kept
+    /// filters when it is renamed: deleted, a filter keeps it, rather than show more than it did
+    /// (docs/design/tags.md#颜色和日历标记).
+    fn retag_all(&mut self, tag: &Tag, to: Option<&Tag>) -> Result<(), ApiError> {
+        if to == Some(tag) {
+            return Ok(());
+        }
+        for (before, owner) in store::tagged_tasks(self.c, self.user, tag)? {
+            if self.place(&owner, before.folder_id)?.edits(self.user) {
+                let after = Task { tags: renamed(&before.tags, tag, to), ..before.clone() };
+                self.update_task(before, &owner, after, None)?;
+            }
+        }
+        let before = store::prefs(self.c, self.user)?;
+        let mut p = before.clone();
+        p.tag_styles = p.tag_styles.map(|s| s.renamed(tag, to));
+        if let (Some(filters), Some(_)) = (&p.filters, to) {
+            let kept: Vec<Filter> = filters.get().iter().map(|f| Filter { tags: renamed(&f.tags, tag, to), ..f.clone() }).collect();
+            p.filters = Some(kept.try_into().expect("as many, each named once still"));
+        }
+        self.set_prefs(before, p)
+    }
+}
+
+/// `tags` with `to` in place of `tag`, or without it, each once.
+fn renamed(tags: &[Tag], tag: &Tag, to: Option<&Tag>) -> Vec<Tag> {
+    let mut kept: Vec<Tag> = Vec::new();
+    for t in tags.iter().filter_map(|t| if t == tag { to } else { Some(t) }) {
+        if !kept.contains(t) {
+            kept.push(t.clone());
+        }
+    }
+    kept
+}
+
 fn set<T: Clone>(field: &mut Option<T>, to: &Option<Option<T>>, if_unset: bool) {
     if let Some(to) = to
         && !(if_unset && field.is_some())

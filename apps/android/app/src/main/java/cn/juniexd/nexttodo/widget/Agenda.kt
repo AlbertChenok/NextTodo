@@ -105,11 +105,9 @@ object Agenda {
     /** The most tasks it lists, the rest only counted: see `Widget`'s. */
     const val MOST = 30
 
-    /** The data, as of the change `SEQ`, for the folders `FOLDERS` (`Widget.folders`), as `Widget`
-     * keeps its list. */
+    /** The data, as of the change `SEQ`, of the `Filter` kept with it, as `Widget` keeps its list. */
     private const val DATA = "agenda"
     private const val SEQ = "seq"
-    private const val FOLDERS = "folders"
 
     /** Until when what is drawn holds: the next deadline, which turns a time red, midnight, when the
      * days move on, or the next hour, which the time grid shows (`until`). */
@@ -191,12 +189,12 @@ object Agenda {
         return (deadlines + listOfNotNull(hour) + now.toLocalDate().plusDays(1).atStartOfDay()).filter { it.isAfter(now) }.min()
     }
 
-    /** Keeps `data` for `folders` as of the change `seq`, unless what is kept is as of a later one;
+    /** Keeps `data` of `filter` as of the change `seq`, unless what is kept is as of a later one;
      * returns whether it was kept, and whether that changed what the widgets draw. */
-    private fun keep(prefs: SharedPreferences, data: String, folders: String?, seq: Long?): Pair<Boolean, Boolean> {
+    private fun keep(prefs: SharedPreferences, data: String, filter: Filter, seq: Long?): Pair<Boolean, Boolean> {
         if (seq != null && prefs.contains(SEQ) && seq < prefs.getLong(SEQ, 0)) return false to false
         val was = drawn(prefs)
-        val edit = prefs.edit().putString(DATA, data).putString(FOLDERS, folders)
+        val edit = filter.write(prefs.edit().putString(DATA, data))
         if (seq == null) edit.remove(SEQ) else edit.putLong(SEQ, seq)
         Done.keep(prefs, edit, seq)
         edit.apply()
@@ -207,12 +205,12 @@ object Agenda {
     private fun drawn(prefs: SharedPreferences) = Triple(kept(prefs), ended(prefs), prefs.contains(SEQ))
 
     /** Shows `data`, the app's, in the shape of the `agenda` tool's, as of the change `seq` its copy has.
-     * A list of other folders than the one kept, but older, is not taken either: the widgets fetch their
-     * lists of those folders themselves, as `Widget.show` says. */
+     * Data of another filter than the one kept, but older, is not taken either: the widgets fetch their
+     * data of that filter themselves, as `Widget.show` says. */
     suspend fun show(context: Context, data: String, seq: Long?) = update(context) { prefs ->
-        val folders = Widget.folders(context)
-        val refiltered = prefs.getString(FOLDERS, null) != folders
-        val (kept, changed) = keep(prefs, data, folders, seq)
+        val filter = Widget.filter(context)
+        val refiltered = Filter.read(prefs) != filter
+        val (kept, changed) = keep(prefs, data, filter, seq)
         if (refiltered && !kept) Widget.started(context)
         changed
     }
@@ -255,23 +253,23 @@ object Agenda {
 
     /** Empties it: signed out, or its data is there no more. Drawn again, empty as it may have been, to
      * say so. */
-    suspend fun forget(context: Context) = update(context) { keep(it, EMPTY, null, null).first }
+    suspend fun forget(context: Context) = update(context) { keep(it, EMPTY, Filter(null, null), null).first }
 
     /** Fetches it from the server when signed in, as `Widget.refresh` does its list. */
     suspend fun refresh(context: Context) {
         // What is drawn may no longer hold, whether or not the server answers.
         redraw(context)
         val token = Server.token(context) ?: return
-        val picked = Widget.folders(context)
+        val picked = Widget.filter(context)
         val (from, days) = span(LocalDate.now(), weekStart(prefs(context)))
         val (data, seq) = try {
-            Server.agenda(context, token, from, days, picked?.let(::JSONArray))
+            Server.agenda(context, token, from, days, picked)
         } catch (e: HttpError) {
             if (e.status == 401) return Widget.ended(context, token)
-            if (e.status == 404 && picked != null) return
+            if (e.status == 404 && picked.folders != null) return
             throw e
         }
-        update(context) { Server.token(context) == token && Widget.folders(context) == picked && keep(it, data.toString(), picked, seq).second }
+        update(context) { Server.token(context) == token && Widget.filter(context) == picked && keep(it, data.toString(), picked, seq).second }
     }
 
     /** What to show now. */

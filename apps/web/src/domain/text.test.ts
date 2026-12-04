@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import cases from "../../../../fixtures/text.json";
-import { type Checked, checkDescription, checkFileName, checkFolderName, checkJobText, checkNoteText, checkTitle } from "./text";
+import { type Checked, checkDescription, checkFileName, checkFolderName, checkJobText, checkNoteText, checkTag, checkTitle } from "./text";
 
 const checks: Record<string, (s: string) => Checked> = {
   title: checkTitle,
@@ -9,6 +9,7 @@ const checks: Record<string, (s: string) => Checked> = {
   file_name: checkFileName,
   job_text: checkJobText,
   note_text: checkNoteText,
+  tag: checkTag,
 };
 
 // The server takes what the app makes of the text as it is, and turns down the same; it turns down

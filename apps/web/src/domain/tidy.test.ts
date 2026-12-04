@@ -179,6 +179,27 @@ test("what has changed since is shown as it is now, and what is done already is 
   expect(shown[0].parts[0].now).toBe("整理后已改为：官网（已改）");
 });
 
+test("tags put on and taken off are one part, without those there or gone already, and checked for changes since", () => {
+  const { shown, after } = tidy(
+    [task(1, "打给房东", { tags: ["早上", "出门"] }), task(2, "打给物业", { tags: ["电话"] }), task(3, "买菜", { tags: ["出门"] })],
+    [],
+    [
+      { task: id(1), tag: ["电话"], untag: ["早上"], after: [], reason: "", was: { ...was("打给房东"), tags: ["早上"] } },
+      { task: id(2), tag: ["电话"], untag: ["早上"], after: [], reason: "", was: { ...was("打给物业"), tags: ["早上", "电话"] } },
+      { delete: id(3), reason: "", was: was("买菜") },
+      { create: id(50), title: "打给保险公司", tags: ["电话"], after: [], before: [], reason: "" },
+    ],
+  );
+  const parts = Object.fromEntries(shown.map((g) => [g.heading, g.parts.map(({ text, now }) => ({ text, now }))]));
+  expect(parts).toEqual({
+    "#1 打给房东": [{ text: "+电话 −早上", now: "整理后已改为：#早上 #出门" }],
+    "#3 买菜": [{ text: "删除这个事项", now: "整理后改过这个事项" }],
+    新建事项: [{ text: "打给保险公司\n标签：#电话", now: undefined }],
+  });
+  expect(after.task(id(1))!.tags).toEqual(["出门", "电话"]);
+  expect(after.snapshot.tasks.find((t) => t.title === "打给保险公司")!.tags).toEqual(["电话"]);
+});
+
 test("a due date and the reminders of all kinds are one part; those by a start it no longer has a time for are left out; only what it sets is checked for changes since", () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 10, 12, 10, 0) });
   onTestFinished(() => void vi.useRealTimers());

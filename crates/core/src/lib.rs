@@ -12,3 +12,4 @@ pub mod ops;
 pub mod reminders;
 pub mod repeat;
 pub mod sort_key;
+pub mod tags;

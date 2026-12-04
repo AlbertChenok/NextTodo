@@ -8,6 +8,7 @@ import type { FolderId } from "./FolderId";
 import type { Remind } from "./Remind";
 import type { RemindAt } from "./RemindAt";
 import type { SortKey } from "./SortKey";
+import type { Tag } from "./Tag";
 import type { TaskId } from "./TaskId";
 import type { Time } from "./Time";
 import type { Title } from "./Title";
@@ -58,7 +59,11 @@ completions?: Completions, sort_key: SortKey,
  * Who is to do it, by user id in order: in a shared folder, some of the people it is shared
  * with; none means any of them. Elsewhere none.
  */
-assignees: Array<string>, created_at: number, updated_at: number, 
+assignees: Array<string>, 
+/**
+ * In the order they were given, none twice, at most `MAX_TAGS`.
+ */
+tags?: Array<Tag>, created_at: number, updated_at: number, 
 /**
  * The user who added it and who changed it last.
  */

@@ -4,7 +4,7 @@
 import type { Completion } from "../api/types/Completion";
 import type { Task } from "../api/types/Task";
 import { type Board, cmp } from "./board";
-import { dueBetween, endedBetween } from "./calendar";
+import { type Shows, dueBetween, endedBetween } from "./calendar";
 import { dueKind } from "./dates";
 
 /** How a block looks, by what it is: also how much it matters, the first most. */
@@ -37,17 +37,17 @@ export const slotTime = (slot: number) => `${String(Math.floor(slot / 2)).padSta
  * lists have them: the user's tasks due that day, open, done or given up; the times repeating ones will
  * be due; and those they were done, on the day that time was due, at the task's time. A task done
  * for good the last time it repeated is there once, as the task, as in `doneByDay`. */
-export function weekBlocks(board: Board, days: string[], now: Date): Map<string, Block[]> {
+export function weekBlocks(board: Board, days: string[], now: Date, shows: Shows = (t) => board.onCalendar(t)): Map<string, Block[]> {
   const week = new Map(days.map((d) => [d, [] as Block[]]));
   const [from, to] = [days[0], days[days.length - 1]];
-  for (const [day, list] of dueBetween(board, from, to)) {
+  for (const [day, list] of dueBetween(board, from, to, shows)) {
     for (const { task, later } of list) {
       const status = board.status(task);
       const look: Look = later ? "later" : dueKind(task.due!, now) === "overdue" ? "overdue" : status === "ready" ? "ready" : "waiting";
       week.get(day)!.push({ task, look, time: task.due!.time ?? null, ...(later && { later }), ...(!board.mine(task) && { theirs: true }) });
     }
   }
-  for (const [day, list] of endedBetween(board, from, to)) {
+  for (const [day, list] of endedBetween(board, from, to, shows)) {
     for (const { task, record } of list) {
       week.get(day)!.push({ task, look: task.dropped && !record ? "dropped" : "done", time: task.due?.time ?? null, ...(record && { record }), ...(!board.mine(task) && { theirs: true }) });
     }

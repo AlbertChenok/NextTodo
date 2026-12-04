@@ -97,6 +97,7 @@ function taskCopy(board: Board, t: Task, to: { id: TaskId; folder_id: FolderId |
     ...(t.start_time && { start_time: t.start_time }),
     ...(t.start_reminders && { start_reminders: t.start_reminders }),
     ...(t.remind_at && { remind_at: t.remind_at }),
+    ...(t.tags && { tags: t.tags }),
     // One due after its prerequisites counts anew (docs/design/dates.md#前置完成后的截止).
     ...(t.due_after ? { due_after: t.due_after } : t.due && { due: t.due }),
     sort_key: to.sort_key,

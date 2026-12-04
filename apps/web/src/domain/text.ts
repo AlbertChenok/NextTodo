@@ -20,6 +20,22 @@ function line(s: string, what: string, max: number): Checked {
 
 export const checkTitle = (s: string) => line(s, "标题", 200);
 
+/** Blanks, control characters and punctuation but `_` and `-` (docs/design/tags.md#标点). */
+const stops = /[\p{White_Space}\p{Cc}!-,./:-@[-^`{-~\u3000-\u303f\uff01-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65\u2010-\u2027\u00b7]/u;
+
+/** Whether `c`, one character, may not be in a tag, and so ends one written in text. */
+export const endsTag = (c: string) => stops.test(c);
+
+/** A tag, as `crates/core/src/model/mod.rs` checks it: given as `#早上`, it is `早上`. */
+export function checkTag(s: string): Checked {
+  const given = s.trim();
+  const c = line(given.startsWith("#") ? given.slice(1) : given, "标签", 20);
+  if (!c.ok) return c;
+  if ([...c.value].some(endsTag)) return { ok: false, error: "标签不能包含空格和标点" };
+  if (/^[0-9]+$/.test(c.value)) return { ok: false, error: "标签不能全是数字" };
+  return c;
+}
+
 /** The longest a folder name may be, in characters. */
 export const MAX_NAME = 100;
 
@@ -62,6 +78,9 @@ export const checkConfigName = (s: string) => line(s, "名字", 20);
 
 /** A quick instruction's name, on its chip. */
 export const checkPromptName = (s: string) => line(s, "名字", 20);
+
+/** A saved filter's name, on its chip. */
+export const checkFilterName = (s: string) => line(s, "名字", 20);
 
 /** What a quick instruction puts in the request for a tidying: as that may be, but not empty. */
 export function checkPromptText(s: string): Checked {

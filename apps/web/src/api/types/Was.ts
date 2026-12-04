@@ -7,10 +7,11 @@ import type { FolderId } from "./FolderId";
 import type { Occurrence } from "./Occurrence";
 import type { Remind } from "./Remind";
 import type { RemindAt } from "./RemindAt";
+import type { Tag } from "./Tag";
 import type { Time } from "./Time";
 import type { Title } from "./Title";
 
-export type Was = { title: Title, description: Description, start?: Date, start_time?: Time, due: Due | null, done_at?: number, occurrence?: Occurrence, due_after?: DueAfter, start_reminders?: Array<Remind>, remind_at?: Array<RemindAt>, 
+export type Was = { title: Title, description: Description, start?: Date, start_time?: Time, due: Due | null, done_at?: number, occurrence?: Occurrence, due_after?: DueAfter, start_reminders?: Array<Remind>, remind_at?: Array<RemindAt>, tags?: Array<Tag>, 
 /**
  * Absent, the folder tidied: the root, or in suggestions made before the tasks in its folders were
  * shown, where every task was.

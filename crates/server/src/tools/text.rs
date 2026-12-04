@@ -3,8 +3,8 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
-    AiJob, Date, DefaultReminders, Due, DueAfter, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Task, Time, WeekStart,
-    Weekdays,
+    AiJob, Date, DefaultReminders, Due, DueAfter, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Tag, TagStyle, Task,
+    Time, WeekStart, Weekdays,
 };
 
 use super::args::remind_text;
@@ -77,6 +77,24 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     // Those still shared with the user; one they have left is no longer anything.
     let only_mine: Vec<String> =
         p.calendar_only_mine.iter().flatten().filter(|&&id| b.folder(id).is_some()).map(|&id| b.path(Some(id))).collect();
+    // As `set_prefs` takes them: folders by path, those gone left out (docs/design/tags.md#保存的筛选).
+    let filters: Vec<(&str, Vec<String>, &[Tag])> = p
+        .filters
+        .iter()
+        .flat_map(|f| f.get())
+        .map(|f| {
+            (f.name.as_str(), f.folders.iter().filter(|&&id| b.folder(id).is_some()).map(|&id| b.path(Some(id))).collect(), &f.tags[..])
+        })
+        .collect();
+    let styles = p.tag_styles.as_ref().map_or(&[][..], |s| s.get());
+    let style_text = |s: &TagStyle| {
+        let parts: Vec<String> = s.color.map(String::from).into_iter().chain(s.mark.then(|| "在月历上标出".to_owned())).collect();
+        format!("#{}（{}）", s.name.as_str(), parts.join("，"))
+    };
+    let filter_text = |(name, folders, tags): &(&str, Vec<String>, &[Tag])| {
+        let parts: Vec<String> = folders.iter().cloned().chain(tags.iter().map(|t| format!("#{}", t.as_str()))).collect();
+        format!("{name}（{}）", parts.join("、"))
+    };
     let lines = vec![
         format!("有具体时间的事项默认提醒：{}", listed(&timed)),
         format!("只有日期的事项默认提醒：{}", listed(&dated)),
@@ -94,6 +112,14 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
             "AI 整理的快捷指令：{}",
             if tidy.is_empty() { "无".to_owned() } else { tidy.iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join("、") }
         ),
+        format!(
+            "保存的筛选：{}",
+            if filters.is_empty() { "无".to_owned() } else { filters.iter().map(filter_text).collect::<Vec<_>>().join("；") }
+        ),
+        format!(
+            "标签的颜色和标记：{}",
+            if styles.is_empty() { "无".to_owned() } else { styles.iter().map(style_text).collect::<Vec<_>>().join("、") }
+        ),
     ];
     let mut data = json!({
         "remind_timed": timed.iter().map(remind_text).collect::<Vec<_>>(),
@@ -109,6 +135,8 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "add_to": add_to,
         "calendar_only_mine": only_mine,
         "tidy_prompts": tidy,
+        "filters": filters.iter().map(|(name, folders, tags)| json!({ "name": name, "folders": folders, "tags": tags })).collect::<Vec<_>>(),
+        "tag_styles": styles,
     });
     if gone {
         data["add_to_gone"] = true.into();
@@ -208,8 +236,8 @@ pub fn repeat(r: &Repeat, due: &Date) -> String {
     }
 }
 
-/// `#12 [可做] 出设计稿 · /工作 · 负责 bob · 截止 2026-11-20 18:00 · 第 1/3 步 · 解锁 1 项`, with the
-/// step where it is given.
+/// `#12 [可做] 出设计稿 · /工作 · 负责 bob · 截止 2026-11-20 18:00 · 第 1/3 步 · 解锁 1 项 · 标签 早上、电话`,
+/// with the step where it is given.
 pub fn task_line(b: &Board, t: &Task, folder: bool, status: bool, step: Option<(usize, usize)>) -> String {
     let mut line = b.label(t);
     if status {
@@ -232,7 +260,15 @@ pub fn task_line(b: &Board, t: &Task, folder: bool, status: bool, step: Option<(
         0 => {}
         n => line += &format!(" · 解锁 {n} 项"),
     }
+    if !t.tags.is_empty() {
+        line += &format!(" · 标签 {}", tag_names(&t.tags));
+    }
     line
+}
+
+/// `早上、电话`.
+pub fn tag_names(tags: &[Tag]) -> String {
+    tags.iter().map(Tag::as_str).collect::<Vec<_>>().join("、")
 }
 
 /// ` · 后续 #12 写报告 2026-11-30 18:00 截止`, or ` · 截止晚于后续 #12 写报告（2026-11-30 18:00）`: the
@@ -278,6 +314,9 @@ pub fn task_view(b: &Board, t: &Task) -> Value {
     }
     if !t.assignees.is_empty() {
         v["assignees"] = usernames(b, &t.assignees).into();
+    }
+    if !t.tags.is_empty() {
+        v["tags"] = json!(t.tags);
     }
     if let Status::Waiting { on, .. } = status
         && on > 0

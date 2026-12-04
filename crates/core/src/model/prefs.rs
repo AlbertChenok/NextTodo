@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{DefaultReminders, FolderId, JobText, line};
+use super::{DefaultReminders, FolderColor, FolderId, JobText, Tag, line};
 
 /// What the user has set: anything not set is the app's default.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -61,6 +61,14 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub tidy_prompts: Option<TidyPrompts>,
+    /// The user's colours and marks for tags (docs/design/tags.md#颜色和日历标记).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub tag_styles: Option<TagStyles>,
+    /// The filters kept to be picked by name (docs/design/tags.md#保存的筛选).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub filters: Option<Filters>,
     /// Where the device last opened is, for email reminders to come on time (docs/design/email.md#什么时候发).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -197,5 +205,128 @@ impl TryFrom<Vec<TidyPrompt>> for TidyPrompts {
 
     fn try_from(v: Vec<TidyPrompt>) -> Result<Self, String> {
         if v.len() > MAX_TIDY_PROMPTS { Err(format!("快捷指令最多 {MAX_TIDY_PROMPTS} 条")) } else { Ok(Self(v)) }
+    }
+}
+
+/// How the user shows a tag: in a colour, and whether the days its tasks are due on are marked on the
+/// month calendar (docs/design/tags.md#颜色和日历标记).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct TagStyle {
+    pub name: Tag,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub color: Option<FolderColor>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub mark: bool,
+}
+
+const MAX_TAG_STYLES: usize = 200;
+
+/// The tags the user has styled, each once.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(try_from = "Vec<TagStyle>")]
+#[ts(export)]
+pub struct TagStyles(Vec<TagStyle>);
+
+impl TagStyles {
+    pub fn get(&self) -> &[TagStyle] {
+        &self.0
+    }
+
+    /// As they are once tag `from` is renamed `to`, or with none deleted: its style goes to the new
+    /// name, unless that has one of its own (docs/design/tags.md#颜色和日历标记).
+    pub fn renamed(&self, from: &Tag, to: Option<&Tag>) -> TagStyles {
+        let mut kept: Vec<TagStyle> = self.0.iter().filter(|s| s.name != *from).cloned().collect();
+        if let (Some(to), Some(style)) = (to, self.0.iter().find(|s| s.name == *from))
+            && !kept.iter().any(|s| s.name == *to)
+        {
+            kept.push(TagStyle { name: to.clone(), ..style.clone() });
+        }
+        TagStyles(kept)
+    }
+
+    /// With tag `name` in the colour `color` gives and marked as `mark` says, where given: in no colour
+    /// and not marked, it has no style.
+    pub fn styled(&self, name: &Tag, color: Option<Option<FolderColor>>, mark: Option<bool>) -> Result<TagStyles, String> {
+        let was = self.0.iter().find(|s| s.name == *name);
+        let style = TagStyle {
+            name: name.clone(),
+            color: color.unwrap_or_else(|| was.and_then(|s| s.color)),
+            mark: mark.unwrap_or_else(|| was.is_some_and(|s| s.mark)),
+        };
+        let mut kept: Vec<TagStyle> = self.0.iter().filter(|s| s.name != *name).cloned().collect();
+        if style.color.is_some() || style.mark {
+            kept.push(style);
+        }
+        kept.try_into()
+    }
+}
+
+impl TryFrom<Vec<TagStyle>> for TagStyles {
+    type Error = String;
+
+    fn try_from(v: Vec<TagStyle>) -> Result<Self, String> {
+        if v.len() > MAX_TAG_STYLES {
+            Err(format!("最多给 {MAX_TAG_STYLES} 个标签设颜色和标记"))
+        } else if v.iter().enumerate().any(|(i, s)| v[..i].iter().any(|t| t.name == s.name)) {
+            Err("同一个标签只能设一次".into())
+        } else {
+            Ok(Self(v))
+        }
+    }
+}
+
+text_type!(
+    /// A kept filter's name.
+    FilterName,
+    |s| line(s, "名字", 20)
+);
+
+/// A filter kept to be picked by name: the tasks in some folders and those inside them, all of them
+/// when none is given; and of those, the ones with any of some tags, when any is given
+/// (docs/design/tags.md#筛选).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct Filter {
+    pub name: FilterName,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<FolderId>>", optional)]
+    pub folders: Vec<FolderId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Tag>>", optional)]
+    pub tags: Vec<Tag>,
+}
+
+const MAX_FILTERS: usize = 20;
+
+/// The user's kept filters, in the order shown, each named once and each picking something.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(try_from = "Vec<Filter>")]
+#[ts(export)]
+pub struct Filters(Vec<Filter>);
+
+impl Filters {
+    pub fn get(&self) -> &[Filter] {
+        &self.0
+    }
+}
+
+impl TryFrom<Vec<Filter>> for Filters {
+    type Error = String;
+
+    fn try_from(v: Vec<Filter>) -> Result<Self, String> {
+        if v.len() > MAX_FILTERS {
+            Err(format!("最多保存 {MAX_FILTERS} 个筛选"))
+        } else if v.iter().enumerate().any(|(i, f)| v[..i].iter().any(|g| g.name == f.name)) {
+            Err("已有同名的筛选".into())
+        } else if v.iter().any(|f| f.folders.is_empty() && f.tags.is_empty()) {
+            Err("筛选要选文件夹或标签".into())
+        } else {
+            Ok(Self(v))
+        }
     }
 }

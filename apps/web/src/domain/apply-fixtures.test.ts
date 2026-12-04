@@ -33,7 +33,7 @@ function given(c: Case): Data {
   const jobs = new Set(c.jobs?.map(([id]) => id));
   return fromSnapshot({
     folders: (c.folders ?? []).map(([id, parent_id], i) => ({ id, parent_id, name: id, sort_key: keys[i], color: null, icon: null, created_at: 0, updated_at: 0 })),
-    tasks: (c.tasks ?? []).map(([id, folder_id, assignees = []], i) => ({
+    tasks: (c.tasks ?? []).map(([id, folder_id, assignees = [], tags = []], i) => ({
       id,
       number: i + 1,
       folder_id,
@@ -45,6 +45,7 @@ function given(c: Case): Data {
       due: null,
       sort_key: keys[i],
       assignees: assignees.toSorted(),
+      ...(tags.length ? { tags } : {}),
       created_at: 0,
       updated_at: 0,
       created_by: c.me ?? "alice",
@@ -89,6 +90,7 @@ const seen = (d: Data) => ({
   tasks: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.folder_id])),
   deps: [...d.deps.values()].map((dep) => [dep.before, dep.after]),
   assignees: Object.fromEntries([...d.tasks.values()].filter((t) => t.assignees.length).map((t) => [t.id, t.assignees])),
+  tags: Object.fromEntries([...d.tasks.values()].flatMap((t) => (t.tags ? [[t.id, t.tags]] : []))),
   attachments: Object.fromEntries([...d.attachments.values()].map((a) => [a.id, a.task_id ?? a.job_id])),
   jobs: Object.fromEntries([...d.jobs.values()].map((j) => [j.id, j.state])),
   due: Object.fromEntries([...d.tasks.values()].flatMap((t) => (t.due ? [[t.id, t.due.date]] : []))),

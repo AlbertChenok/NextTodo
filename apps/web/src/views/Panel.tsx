@@ -17,7 +17,8 @@ import { BatchBar, BatchHead, useBatch } from "./batch";
 import { AgendaBody, CalendarBody, type CalendarView, useCalendarPick, useTimeGridOn } from "./calendar";
 import { useSyncNow } from "./DriveSync";
 import { FolderGlyph } from "./folder-look";
-import { FolderBody, NextBody, NextFilter } from "./lists";
+import { FolderBody, NextBody } from "./lists";
+import { FilterButton } from "./filter";
 import { LockScreen } from "./Lock";
 import { folderUrl } from "./nav";
 import { QuickAdd } from "./quick-add";
@@ -126,7 +127,7 @@ export function Panel() {
           <>
             <Pages path={path} />
             <span className="hero-actions">
-              {(next || agenda) && <NextFilter />}
+              {(next || agenda || view) && <FilterButton />}
               {inLocalMode() && <SyncNow />}
               <Tip label="在主窗口打开">
                 <button className="icon-btn" onClick={() => void openMain(mainPath)}>

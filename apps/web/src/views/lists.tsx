@@ -1,17 +1,16 @@
 // The bodies of the main pages: what is next, what is done, a folder (the root too), search results.
 
-import { ChevronDown, ChevronRight, FolderPlus, List, ListFilter, Workflow } from "lucide-react";
+import { ChevronDown, ChevronRight, FolderPlus, List, Workflow } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Folder } from "../api/types/Folder";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
-import { matches } from "../domain/board";
+import { finds, searching } from "../domain/tags";
 import { dueKind, formatDay } from "../domain/dates";
 import { usePrefs, useView } from "../session";
-import { readyIn, setNextFolders, useNextFolders } from "../next-folders";
+import { narrows, readyIn, setNextFilter, useNextFilter } from "../next-filter";
 import { Fold } from "../ui/fold";
-import { Tip } from "../ui/feedback";
 import { Seg } from "../ui/controls";
 import { Icon } from "../ui/icons";
 import { useWide } from "../ui/hooks";
@@ -24,7 +23,6 @@ import { useNewFolder, usePlaceFolder } from "./FolderMenu";
 import { useMarking, useMarks } from "./marks";
 import { folderUrl, useFolderView, useSelection, useShowing } from "./nav";
 import { JobRows } from "./jobs";
-import { FolderChecks } from "./pickers";
 import { FolderRow, RailList, TaskRow } from "./rows";
 import { StartTip } from "./start-tip";
 
@@ -42,9 +40,8 @@ export function NextBody({ now }: { now: Date }) {
   const { linger, leaving } = useMarks();
   const { selected } = useSelection();
   const actions = useTaskActions();
-  const folders = useNextFolders(board);
-  const all = folders.includes(null);
-  const ready = readyIn(board, folders);
+  const filter = useNextFilter(board);
+  const ready = readyIn(board, filter);
   const lingering = [...linger.keys()].map((id) => board.task(id)).filter((t): t is Task => !!t && t.done_at !== null);
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止); one lingering, as
   // it was listed by.
@@ -70,11 +67,11 @@ export function NextBody({ now }: { now: Date }) {
           </div>
         </section>
       )}
-      {!groups.size && !jobs.length && all && <p className="empty">暂无可做的事项。可在文件夹中添加，或让 agent 拆分计划。</p>}
-      {!groups.size && !all && (
+      {!groups.size && !jobs.length && !narrows(filter) && <p className="empty">暂无可做的事项。可在文件夹中添加，或让 agent 拆分计划。</p>}
+      {!groups.size && narrows(filter) && (
         <div className="empty">
-          <p>这些文件夹里现在没有能做的事</p>
-          <button className="text-btn" onClick={() => setNextFolders(board.me, [null])}>
+          <p>{filter.tags.length ? "现在没有符合筛选的能做的事" : "这些文件夹里现在没有能做的事"}</p>
+          <button className="text-btn" onClick={() => setNextFilter(board.me, { folders: [null], tags: [] })}>
             看全部
           </button>
         </div>
@@ -123,37 +120,6 @@ export function NextBody({ now }: { now: Date }) {
           </section>
         );
       })}
-    </>
-  );
-}
-
-/** Which folders “接下来” lists, and picking them, in its title row (docs/ui/next.md#接下来的文件夹筛选). */
-export function NextFilter() {
-  const { board } = useView();
-  const folders = useNextFolders(board);
-  // While picking, none ticked is a step on the way to ticking some once the root is unticked; closed
-  // so, it is all of them again.
-  const [picking, setPicking] = useState<(FolderId | null)[] | null>(null);
-  const pick = (to: (FolderId | null)[]) => {
-    setPicking(to);
-    if (to.length) setNextFolders(board.me, to);
-  };
-  const close = () => {
-    if (!picking?.length) setNextFolders(board.me, [null]);
-    setPicking(null);
-  };
-  const all = folders.includes(null);
-  const names = folders.map((f) => board.folderName(f)).join("、");
-  return (
-    <>
-      <Tip label={all ? "筛选文件夹" : `筛选文件夹：${names}`}>
-        <button className={all ? "icon-btn" : "next-filter"} aria-haspopup="dialog" onClick={() => setPicking(folders)}>
-          <Icon of={ListFilter} size={all ? undefined : 18} />
-          {!all && <span>{folders.length > 2 ? `${folders.length} 个文件夹` : names}</span>}
-        </button>
-      </Tip>
-      {/* Without those deleted or no longer shared meanwhile. */}
-      {picking && <FolderChecks title="筛选文件夹" chosen={picking.filter((f) => board.hasFolder(f))} onChange={pick} onClose={close} />}
     </>
   );
 }
@@ -336,11 +302,11 @@ export function SearchResults({ query, now }: { query: string; now: Date }) {
   const { board } = useView();
   const { selected } = useSelection();
   const actions = useTaskActions();
-  const q = query.trim().toLowerCase();
+  const q = searching(query);
   const hits = board
-    .sort(board.snapshot.tasks.filter((t) => matches(t, q)))
+    .sort(board.snapshot.tasks.filter((t) => finds(q, t)))
     .sort((a, b) => Number(a.done_at !== null) - Number(b.done_at !== null));
-  if (!hits.length) return <p className="empty">未找到包含“{query.trim()}”的事项。</p>;
+  if (!hits.length) return <p className="empty">未找到符合“{query.trim()}”的事项。</p>;
   return (
     <>
       <h2 className="group-title">{hits.length} 个结果</h2>

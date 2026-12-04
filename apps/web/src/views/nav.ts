@@ -11,7 +11,7 @@ import { inPanel, openMain } from "../desktop";
 import { useView } from "../session";
 
 /** A section of the settings, a page of its own (views/Settings.tsx). */
-export type SettingsSection = "account" | "local" | "log" | "lock" | "appearance" | "lists" | "reminders" | "widget" | "system" | "ai" | "agent" | "server" | "about";
+export type SettingsSection = "account" | "local" | "log" | "lock" | "appearance" | "lists" | "tags" | "reminders" | "widget" | "system" | "ai" | "agent" | "server" | "about";
 
 export const settingsUrl = (section?: SettingsSection) => (section ? `/settings/${section}` : "/settings");
 

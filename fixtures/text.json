@@ -40,5 +40,14 @@
   {"name": "AI 说明最多 2000 个字", "kind": "note_text", "input": "字", "times": 2000},
   {"name": "AI 说明超过 2000 个字", "kind": "note_text", "input": "字", "times": 2001, "error": "说明不能超过 2000 个字"},
   {"name": "AI 说明里的表情算一个字", "kind": "note_text", "input": "😀", "times": 2000},
-  {"name": "AI 说明里的表情超过 2000 个", "kind": "note_text", "input": "😀", "times": 2001, "error": "说明不能超过 2000 个字"}
+  {"name": "AI 说明里的表情超过 2000 个", "kind": "note_text", "input": "😀", "times": 2001, "error": "说明不能超过 2000 个字"},
+  {"name": "标签去掉两头的空白", "kind": "tag", "input": " 早上 ", "value": "早上"},
+  {"name": "标签前面的 # 去掉", "kind": "tag", "input": "#早上", "value": "早上"},
+  {"name": "标签不能为空", "kind": "tag", "input": "#", "error": "标签不能为空"},
+  {"name": "标签不能有空格", "kind": "tag", "input": "早 上", "error": "标签不能包含空格和标点"},
+  {"name": "标签不能有标点", "kind": "tag", "input": "早上。", "error": "标签不能包含空格和标点"},
+  {"name": "标签里的 # 也是标点", "kind": "tag", "input": "早#上", "error": "标签不能包含空格和标点"},
+  {"name": "标签不能全是数字", "kind": "tag", "input": "42", "error": "标签不能全是数字"},
+  {"name": "标签最多 20 个字", "kind": "tag", "input": "一", "times": 21, "error": "标签不能超过 20 个字"},
+  {"name": "标签里可以有下划线和连字符", "kind": "tag", "input": "to-do_list"}
 ]

@@ -2,7 +2,7 @@
 
 use super::{
     AiJobId, Date, DefaultReminders, Description, Due, DueAfter, FolderColor, FolderIcon, FolderId, JobText, LocalTime, Occurrence, Remind,
-    RemindAt, TaskId, Time, Title, line, nullable,
+    RemindAt, Tag, TaskId, Time, Title, line, nullable,
 };
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -103,6 +103,12 @@ pub struct TaskEdit {
     /// Tasks before it now, to be so no more; none in suggestions made before there were these.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unlink: Vec<TaskId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Tag>>", optional)]
+    pub tag: Vec<Tag>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Tag>>", optional)]
+    pub untag: Vec<Tag>,
     /// What changes and why, in a sentence.
     pub reason: String,
     /// The task as the model saw it: a field changed since is the user's newer word, not to be
@@ -149,6 +155,9 @@ pub struct NewTask {
     pub after: Vec<TaskId>,
     /// Tasks already there to put after it.
     pub before: Vec<TaskId>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Tag>>", optional)]
+    pub tags: Vec<Tag>,
     pub reason: String,
 }
 
@@ -211,6 +220,9 @@ pub struct Was {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<RemindAt>>", optional)]
     pub remind_at: Vec<RemindAt>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(as = "Option<Vec<Tag>>", optional)]
+    pub tags: Vec<Tag>,
     /// Absent, the folder tidied: the root, or in suggestions made before the tasks in its folders were
     /// shown, where every task was.
     #[serde(default, skip_serializing_if = "Option::is_none")]

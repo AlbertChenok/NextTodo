@@ -47,9 +47,9 @@ struct Batch {
     today: Option<String>,
 }
 
-/// Task, folder, assignees.
+/// Task, folder, assignees, tags.
 #[derive(Deserialize)]
-struct GivenTask(String, Option<String>, #[serde(default)] Vec<String>);
+struct GivenTask(String, Option<String>, #[serde(default)] Vec<String>, #[serde(default)] Vec<String>);
 
 /// Folder, owner, members, those of them who can only view it.
 #[derive(Deserialize)]
@@ -158,6 +158,12 @@ impl World {
         seen.insert("tasks".into(), by("tasks", &|t| self.name(&t["folder_id"])));
         seen.insert("deps".into(), deps.into());
         seen.insert("assignees".into(), assignees.into());
+        let tags: Map<String, Value> = all("tasks")
+            .iter()
+            .filter(|t| !t["tags"].is_null())
+            .map(|t| (self.names[t["id"].as_str().unwrap()].clone(), t["tags"].clone()))
+            .collect();
+        seen.insert("tags".into(), tags.into());
         seen.insert(
             "attachments".into(),
             by("attachments", &|a| self.name(if a["task_id"].is_null() { &a["job_id"] } else { &a["task_id"] })),
@@ -221,9 +227,9 @@ async fn give(w: &mut World, c: &Case, me: &str) {
         w.given(by, ops).await;
     }
     let mut task_owner = HashMap::new();
-    for GivenTask(task, folder, assignees) in &c.tasks {
+    for GivenTask(task, folder, assignees, tags) in &c.tasks {
         let by = owner(folder.as_deref());
-        let op = json!({ "op": "task.create", "id": task, "title": task, "folder_id": folder, "assignees": assignees });
+        let op = json!({ "op": "task.create", "id": task, "title": task, "folder_id": folder, "assignees": assignees, "tags": tags });
         w.given(&by, vec![op]).await;
         task_owner.insert(task.as_str(), by);
     }

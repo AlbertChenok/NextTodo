@@ -10,7 +10,9 @@ import { type DoneOn, type DueOn, agenda, doneByDay, droppedByDay, dueBetween, h
 import { day, dueKind, formatToday, intoWeek, isoDate, monthGrid, weekdayOf, weekdays, weeksOf } from "../domain/dates";
 import type { Task } from "../api/types/Task";
 import { useKept } from "../kept";
-import { useNextFolders } from "../next-folders";
+import { useCalendarShows } from "../next-filter";
+import { FilterButton } from "./filter";
+import { useMarked } from "./tags";
 import { usePrefs, useView, useWeekStart } from "../session";
 import { Seg, Select } from "../ui/controls";
 import { Tip } from "../ui/feedback";
@@ -173,10 +175,12 @@ export function CalendarBody({
         ? monthGrid(shown.getFullYear(), shown.getMonth(), start, weeksOf(shown.getFullYear(), shown.getMonth(), start))
         : [];
   const isoDays = days.map(isoDate);
+  const shows = useCalendarShows(board);
   // The year shows only what was done; the time grid finds what it shows itself.
-  const due = view === "year" || view === "time" ? new Map<string, DueOn[]>() : dueBetween(board, isoDays[0], isoDays[isoDays.length - 1]);
-  const done = view === "time" ? new Map<string, DoneOn[]>() : doneByDay(board);
-  const dropped = view === "year" || view === "time" ? new Map<string, Task[]>() : droppedByDay(board);
+  const due = view === "year" || view === "time" ? new Map<string, DueOn[]>() : dueBetween(board, isoDays[0], isoDays[isoDays.length - 1], shows);
+  const done = view === "time" ? new Map<string, DoneOn[]>() : doneByDay(board, shows);
+  const dropped = view === "year" || view === "time" ? new Map<string, Task[]>() : droppedByDay(board, shows);
+  const marked = useMarked(isoDays[0] ?? today, isoDays[isoDays.length - 1] ?? today);
   const turn = (by: number) => setPicked(turned(picked, view, by));
   // Where today is, and picked; the year shows no day picked.
   const current = view === "year" ? picked.slice(0, 4) === today.slice(0, 4) : picked === today;
@@ -210,6 +214,7 @@ export function CalendarBody({
         <button type="button" className="text-btn" disabled={current} onClick={() => setPicked(today)}>
           今天
         </button>
+        {headed && <FilterButton bare={!wide} small />}
         {view === "month" && !compact && (
           <Tip label="显示标题">
             <button type="button" className="icon-btn sm" aria-pressed={titled} onClick={() => setTitled(!titled)}>
@@ -291,13 +296,13 @@ export function CalendarBody({
                       tabIndex={iso === picked ? 0 : -1}
                       aria-pressed={iso === picked}
                       aria-current={iso === today ? "date" : undefined}
-                      aria-label={`${d.getMonth() + 1}月${d.getDate()}日${daySpoken(iso, noted)}，${dots.length} 项截止${n ? `，完成 ${n} 项` : ""}`}
+                      aria-label={`${d.getMonth() + 1}月${d.getDate()}日${daySpoken(iso, noted, marked.get(iso))}，${dots.length} 项截止${n ? `，完成 ${n} 项` : ""}`}
                       onClick={() => setPicked(iso)}
                       onKeyDown={(e) => move(e, d)}
                     >
                       <span className={n && !out ? `heat-${heat(n)}` : undefined}>
                         <span className="cal-num">{d.getDate()}</span>
-                        <DayNote date={iso} shown={noted} />
+                        <DayNote date={iso} shown={noted} mark={marked.get(iso)} />
                         <span className="cal-dots">
                           {dots.slice(0, 3).map((o, j) =>
                             !o.later && dueKind(o.task.due!, now) === "overdue" ? (
@@ -315,7 +320,7 @@ export function CalendarBody({
             </>
           )}
         </div>
-        {((view === "month" && !compact) || view === "week") && <DayList date={picked} now={now} overdue={picked === today ? overdue(board, today) : []} due={due.get(picked) ?? []} dropped={dropped.get(picked) ?? []} done={done.get(picked) ?? []} />}
+        {((view === "month" && !compact) || view === "week") && <DayList date={picked} now={now} overdue={picked === today ? overdue(board, today, shows) : []} due={due.get(picked) ?? []} dropped={dropped.get(picked) ?? []} done={done.get(picked) ?? []} />}
       </div>
     </>
   );
@@ -323,20 +328,18 @@ export function CalendarBody({
 
 export function AgendaBody({ now }: { now: Date }) {
   const { board } = useView();
-  const folders = useNextFolders(board);
+  const shows = useCalendarShows(board);
   const actions = useTaskActions();
   const { linger, leaving } = useMarks();
-  const { overdue, days } = agenda(board, board.now.today, 7);
-  const listed = (task: Task) => folders.some((f) => board.inSubtree(task.folder_id, f));
-  const late = overdue.filter(listed);
+  const { overdue: late, days } = agenda(board, board.now.today, 7, shows);
   const today = day(board.now.today);
   const dateIn = (n: number) => isoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + n));
   const tomorrow = dateIn(1);
   const last = dateIn(6);
-  const groups = new Map(days.map(([date, due]) => [date, due.filter((o) => listed(o.task))]));
+  const groups = new Map(days);
   for (const id of linger.keys()) {
     const task = board.task(id);
-    if (!task?.due || task.done_at === null || !listed(task)) continue;
+    if (!task?.due || task.done_at === null || !shows(task)) continue;
     const { date } = task.due;
     if (date < board.now.today) late.push(task);
     else if (date <= last) groups.set(date, [...(groups.get(date) ?? []), { task, later: false }]);

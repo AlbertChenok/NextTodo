@@ -97,7 +97,7 @@ test("a task copies right where it is, open again, with no dependencies and its 
     d,
     [
       { op: "task.create", id: id(2), title: "开发票", folder_id: id(1) },
-      { op: "task.create", id: id(3), title: "报销", folder_id: id(1), description: `见[发票](attachment:${id(4)})`, due_after: { days: 30 }, assignees: [BOB] },
+      { op: "task.create", id: id(3), title: "报销", folder_id: id(1), description: `见[发票](attachment:${id(4)})`, due_after: { days: 30 }, assignees: [BOB], tags: ["报销", "月底"] },
       { op: "dep.add", before: id(2), after: id(3) },
       { op: "attachment.add", id: id(4), name: "发票.pdf", type: "application/pdf", size: 5, task_id: id(3) },
       { op: "task.update", id: id(2), done: true },
@@ -108,7 +108,7 @@ test("a task copies right where it is, open again, with no dependencies and its 
   apply(d, ops, cx);
   const b = board(d);
   const copy = b.task(id(10))!;
-  expect([copy.title, copy.folder_id, copy.done_at, copy.assignees, b.before(copy), b.after(copy)]).toEqual(["报销", id(1), null, [BOB], [], []]);
+  expect([copy.title, copy.folder_id, copy.done_at, copy.assignees, copy.tags, b.before(copy), b.after(copy)]).toEqual(["报销", id(1), null, [BOB], ["报销", "月底"], [], []]);
   // Its due date counts from the day it was copied, as it has no prerequisites.
   expect(copy.due?.date).toBe("2026-12-20");
   const [attachment] = b.attachments(copy.id);

@@ -1,6 +1,6 @@
 // The settings: a home page that lists the sections, each a page of its own (docs/ui/settings.md).
 
-import { Bell, ChevronRight, HardDrive, History, Info, KeyRound, LayoutGrid, ListChecks, Lock, type LucideIcon, MonitorSmartphone, Palette, Paperclip, Server, Sparkles } from "lucide-react";
+import { Bell, ChevronRight, HardDrive, History, Info, KeyRound, LayoutGrid, ListChecks, Lock, type LucideIcon, MonitorSmartphone, Palette, Paperclip, Server, Sparkles, Tag } from "lucide-react";
 import { type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { app, desktopOs, phoneApp } from "../api/http";
@@ -26,6 +26,7 @@ import { Account } from "./AccountSettings";
 import { LocalMode } from "./LocalSettings";
 import { Appearance } from "./AppearanceSettings";
 import { Lists } from "./ListSettings";
+import { TagSettings } from "./TagSettings";
 import { Agent } from "./AgentSettings";
 
 const TITLES: Record<SettingsSection, string> = {
@@ -35,6 +36,7 @@ const TITLES: Record<SettingsSection, string> = {
   lock: "隐私锁",
   appearance: "外观",
   lists: "列表和添加",
+  tags: "标签",
   reminders: "提醒",
   widget: "小组件",
   system: "系统",
@@ -50,6 +52,7 @@ const ICONS: Record<Exclude<SettingsSection, "account">, LucideIcon> = {
   lock: Lock,
   appearance: Palette,
   lists: ListChecks,
+  tags: Tag,
   reminders: Bell,
   widget: LayoutGrid,
   system: MonitorSmartphone,
@@ -77,7 +80,7 @@ function useSections(): SettingsSection[][] {
     [inLocal ? "local" : "account", "log", ...(phoneApp ? [] : (["lock"] as const))],
     // Widgets and the system's settings only in the apps, the web has the browser's; with a server, the
     // calendar to subscribe to everywhere (docs/design/ical.md).
-    ["appearance", "lists", "reminders", ...(widgets ? (["widget"] as const) : []), ...(apps || !inLocal ? (["system"] as const) : [])],
+    ["appearance", "lists", "tags", "reminders", ...(widgets ? (["widget"] as const) : []), ...(apps || !inLocal ? (["system"] as const) : [])],
   ];
   groups.push(!inLocal || app === "desktop" ? ["ai", "agent"] : ["ai"]);
   // The server's own: its admin's, or in local mode the user's, who has it alone.
@@ -169,6 +172,7 @@ export function SettingsPage({ section, onSignOut }: { section: SettingsSection;
     lock: () => <LockPage />,
     appearance: () => <Appearance />,
     lists: () => <Lists />,
+    tags: () => <TagSettings />,
     reminders: () => (
       <>
         <RemindSettings />

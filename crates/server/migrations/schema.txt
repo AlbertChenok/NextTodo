@@ -798,3 +798,25 @@ table tasks:
     ), repeat_until TEXT CHECK (repeat_until IS NULL OR (repeat_every IS NOT NULL AND repeat_until >= due_date)), repeat_lunar INTEGER NOT NULL DEFAULT 0 CHECK (repeat_lunar IN (0, 1) AND (repeat_lunar = 0 OR (repeat_unit IS 'month' AND repeat_monthdays IS NOT NULL AND repeat_monthdays BETWEEN 1 AND 1073741823))), reminders TEXT CHECK (reminders IS NULL OR json_valid(reminders)), due_after TEXT CHECK (due_after IS NULL OR json_valid(due_after)), unlocked_on TEXT CHECK (unlocked_on IS NULL OR due_after IS NOT NULL), dropped INTEGER NOT NULL DEFAULT 0 CHECK (dropped IN (0, 1) AND (dropped = 0 OR done_at IS NOT NULL)), repeat_legal INTEGER NOT NULL DEFAULT 0 CHECK (repeat_legal IN (0, 1) AND (repeat_legal = 0 OR (repeat_every IS 1 AND repeat_unit IS 'week' AND repeat_days IS 31))), start_reminders TEXT CHECK (start_reminders IS NULL OR (start_date IS NOT NULL AND json_valid(start_reminders))), remind_at TEXT CHECK (remind_at IS NULL OR json_valid(remind_at)), repeat_moved_from TEXT CHECK (repeat_moved_from IS NULL OR repeat_from IS 'due'),
         UNIQUE (owner_id, number)
     ) STRICT
+-- migration 44
+table tasks:
+    CREATE TABLE tasks (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        number INTEGER NOT NULL,
+        folder_id TEXT REFERENCES folders (id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        done_at INTEGER,
+        due_date TEXT,
+        due_time TEXT CHECK (due_time IS NULL OR due_date IS NOT NULL),
+        sort_key TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        created_via TEXT,
+        updated_via TEXT, repeat_every INTEGER CHECK (repeat_every IS NULL OR (repeat_every BETWEEN 1 AND 365 AND due_date IS NOT NULL AND done_at IS NULL)), repeat_unit TEXT CHECK ((repeat_unit IS NULL) = (repeat_every IS NULL) AND (repeat_unit IS NULL OR repeat_unit IN ('day', 'week', 'month'))), repeat_from TEXT CHECK ((repeat_from IS NULL) = (repeat_every IS NULL) AND (repeat_from IS NULL OR repeat_from IN ('due', 'done'))), repeat_days INTEGER CHECK (repeat_days IS NULL OR (repeat_unit IS 'week' AND repeat_days BETWEEN 1 AND 127)), completion_count INTEGER CHECK (completion_count IS NULL OR completion_count >= 1), last_completed TEXT CHECK ((last_completed IS NULL) = (completion_count IS NULL)), repeat_monthdays INTEGER CHECK (repeat_monthdays IS NULL OR (repeat_unit IS 'month' AND repeat_monthdays BETWEEN 1 AND 2147483647)), start_date TEXT CHECK (start_date IS NULL OR due_date IS NULL OR start_date <= due_date), created_by TEXT NOT NULL DEFAULT '', updated_by TEXT NOT NULL DEFAULT '', start_time TEXT CHECK (
+        start_time IS NULL
+        OR (start_date IS NOT NULL AND (due_date IS NULL OR due_time IS NULL OR start_date < due_date OR start_time <= due_time))
+    ), repeat_until TEXT CHECK (repeat_until IS NULL OR (repeat_every IS NOT NULL AND repeat_until >= due_date)), repeat_lunar INTEGER NOT NULL DEFAULT 0 CHECK (repeat_lunar IN (0, 1) AND (repeat_lunar = 0 OR (repeat_unit IS 'month' AND repeat_monthdays IS NOT NULL AND repeat_monthdays BETWEEN 1 AND 1073741823))), reminders TEXT CHECK (reminders IS NULL OR json_valid(reminders)), due_after TEXT CHECK (due_after IS NULL OR json_valid(due_after)), unlocked_on TEXT CHECK (unlocked_on IS NULL OR due_after IS NOT NULL), dropped INTEGER NOT NULL DEFAULT 0 CHECK (dropped IN (0, 1) AND (dropped = 0 OR done_at IS NOT NULL)), repeat_legal INTEGER NOT NULL DEFAULT 0 CHECK (repeat_legal IN (0, 1) AND (repeat_legal = 0 OR (repeat_every IS 1 AND repeat_unit IS 'week' AND repeat_days IS 31))), start_reminders TEXT CHECK (start_reminders IS NULL OR (start_date IS NOT NULL AND json_valid(start_reminders))), remind_at TEXT CHECK (remind_at IS NULL OR json_valid(remind_at)), repeat_moved_from TEXT CHECK (repeat_moved_from IS NULL OR repeat_from IS 'due'), tags TEXT CHECK (tags IS NULL OR json_valid(tags)),
+        UNIQUE (owner_id, number)
+    ) STRICT

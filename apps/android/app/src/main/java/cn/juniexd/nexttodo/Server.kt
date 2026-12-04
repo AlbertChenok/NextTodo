@@ -1,6 +1,7 @@
 package cn.juniexd.nexttodo
 
 import android.content.Context
+import cn.juniexd.nexttodo.widget.Filter
 import java.net.HttpURLConnection
 import java.net.Proxy
 import java.net.URL
@@ -34,22 +35,21 @@ object Server {
         return true
     }
 
-    /** The first `limit` of the ready tasks, in `folders` when given, and how many there are, as the
+    /** The first `limit` of the ready tasks `filter` lets through, and how many there are, as the
      * `next` tool's data gives them, `{tasks, total}`, and the change they are as of. */
-    suspend fun next(context: Context, token: String, limit: Int, folders: JSONArray?): Pair<JSONObject, Long> =
-        read(context, token, "next", JSONObject().put("limit", limit), folders)
+    suspend fun next(context: Context, token: String, limit: Int, filter: Filter): Pair<JSONObject, Long> =
+        read(context, token, "next", filter.on(JSONObject().put("limit", limit)))
 
-    /** What is due each of the `days` days from today, in `folders` when given, and what is overdue, as
-     * the `agenda` tool's data gives them, `{overdue, days}`, and the change they are as of. */
-    suspend fun agenda(context: Context, token: String, from: LocalDate, days: Int, folders: JSONArray?): Pair<JSONObject, Long> =
-        read(context, token, "agenda", JSONObject().put("from", from.toString()).put("days", days).put("done", true), folders)
+    /** What is due each of the `days` days from today and what is overdue, of what `filter` lets
+     * through, as the `agenda` tool's data gives them, `{overdue, days}`, and the change they are as of. */
+    suspend fun agenda(context: Context, token: String, from: LocalDate, days: Int, filter: Filter): Pair<JSONObject, Long> =
+        read(context, token, "agenda", filter.on(JSONObject().put("from", from.toString()).put("days", days).put("done", true)))
 
-    /** The data of the read tool `tool` given `args`, of `folders` when given, and the change it is as of. */
-    private suspend fun read(context: Context, token: String, tool: String, args: JSONObject, folders: JSONArray?): Pair<JSONObject, Long> {
+    /** The data of the read tool `tool` given `args`, and the change it is as of. */
+    private suspend fun read(context: Context, token: String, tool: String, args: JSONObject): Pair<JSONObject, Long> {
         // Today and starts go by the day and time here (docs/design/dates.md#开始时间).
         val now = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
         args.put("today", now.toLocalDate().toString()).put("time", now.toLocalTime().toString())
-        folders?.let { args.put("folders", it) }
         val reply = JSONObject(post(context, token, "/tools/$tool", args))
         return reply.getJSONObject("data") to reply.getLong("seq")
     }

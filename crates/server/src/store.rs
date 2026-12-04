@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, Completion, Completions, Date, Dependency, Due, Every, FileSize, Folder, FolderId, Holder,
-    MediaType, Monthdays, NoteText, Period, Person, Prefs, Remind, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Task, TaskId,
+    MediaType, Monthdays, NoteText, Period, Person, Prefs, Remind, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId,
     Time, Weekdays,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
@@ -19,7 +19,7 @@ const ATTACHMENTS: &str =
     "SELECT a.id, a.task_id, a.job_id, a.name, f.type, f.size, a.created_at FROM attachments a JOIN files f ON f.id = a.id";
 macro_rules! task_columns {
     () => {
-        "id, number, folder_id, title, description, done_at, due_date, due_time, reminders, sort_key, created_at, updated_at, created_via, updated_via, repeat_every, repeat_unit, repeat_from, repeat_days, completion_count, last_completed, repeat_monthdays, start_date, created_by, updated_by, start_time, repeat_until, repeat_lunar, due_after, unlocked_on, dropped, repeat_legal, start_reminders, remind_at, repeat_moved_from"
+        "id, number, folder_id, title, description, done_at, due_date, due_time, reminders, sort_key, created_at, updated_at, created_via, updated_via, repeat_every, repeat_unit, repeat_from, repeat_days, completion_count, last_completed, repeat_monthdays, start_date, created_by, updated_by, start_time, repeat_until, repeat_lunar, due_after, unlocked_on, dropped, repeat_legal, start_reminders, remind_at, repeat_moved_from, tags"
     };
 }
 const TASK_COLUMNS: &str = task_columns!();
@@ -96,6 +96,7 @@ fn task_row(r: &Row) -> rusqlite::Result<Task> {
         unlocked_on: r.get(28)?,
         start_reminders: json_list(r, 31)?,
         remind_at: json_list(r, 32)?,
+        tags: json_list(r, 34)?,
         due: date
             .map(|date| Due::new(date, time, reminders, repeat))
             .transpose()
@@ -351,7 +352,7 @@ pub fn insert_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()
     let (date, time, remind, every, unit, from, days, monthdays, until, lunar, legal, moved_from) = due_columns(&t.due);
     c.execute(
         &format!(
-            "INSERT INTO tasks (owner_id, {TASK_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35)"
+            "INSERT INTO tasks (owner_id, {TASK_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36)"
         ),
         params![
             owner,
@@ -388,7 +389,8 @@ pub fn insert_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()
             legal,
             json_column(&t.start_reminders),
             json_column(&t.remind_at),
-            moved_from
+            moved_from,
+            json_column(&t.tags)
         ],
     )?;
     set_assignees(c, t)
@@ -402,7 +404,7 @@ pub fn update_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()
          repeat_from = ?14, repeat_days = ?15, completion_count = ?16, last_completed = ?17, repeat_monthdays = ?18,
          start_date = ?19, updated_by = ?20, owner_id = ?21, number = ?22, start_time = ?23, repeat_until = ?24, repeat_lunar = ?25,
          due_after = ?26, unlocked_on = ?27, dropped = ?28, repeat_legal = ?29, start_reminders = ?30, remind_at = ?31,
-         repeat_moved_from = ?32 WHERE id = ?1",
+         repeat_moved_from = ?32, tags = ?33 WHERE id = ?1",
         params![
             t.id,
             t.folder_id,
@@ -435,10 +437,24 @@ pub fn update_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()
             legal,
             json_column(&t.start_reminders),
             json_column(&t.remind_at),
-            moved_from
+            moved_from,
+            json_column(&t.tags)
         ],
     )?;
     set_assignees(c, t)
+}
+
+/// The tasks `user` sees that have tag `tag`, each with its owner.
+pub fn tagged_tasks(c: &Connection, user: &str, tag: &Tag) -> rusqlite::Result<Vec<(Task, String)>> {
+    all(
+        c,
+        &format!(
+            "{SHARED} SELECT {TASK_SELECT}, owner_id FROM tasks
+             WHERE (owner_id = ?1 OR folder_id IN shared) AND EXISTS (SELECT 1 FROM json_each(tasks.tags) WHERE value = ?2) ORDER BY id"
+        ),
+        params![user, tag],
+        |r| Ok((task_row(r)?, r.get("owner_id")?)),
+    )
 }
 
 fn due_after(t: &Task) -> Option<String> {

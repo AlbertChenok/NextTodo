@@ -29,6 +29,7 @@ import { FolderPicker } from "./pickers";
 import { FolderGlyph, styled, useTaskColor } from "./folder-look";
 import { tint } from "../ui/tint";
 import { Avatars, FolderName } from "./share";
+import { TagsMeta } from "./tags";
 
 export interface RowActions {
   open(t: Task): void;
@@ -170,6 +171,7 @@ export function TaskRow({
       </span>,
     );
   }
+  if (t.tags?.length) meta.push(<TagsMeta key="tags" tags={t.tags} />);
   const row = useRef<HTMLDivElement>(null);
   // Folding from the height it has.
   useLayoutEffect(() => {
@@ -279,6 +281,7 @@ export function Occurrence({
           <span className="task-meta">
             {task.folder_id && <PathMeta board={board} folder={task.folder_id} />}
             <span>{meta}</span>
+            {!!task.tags?.length && <TagsMeta tags={task.tags} />}
           </span>
         </button>
         {time && <span className="agenda-time">{time}</span>}

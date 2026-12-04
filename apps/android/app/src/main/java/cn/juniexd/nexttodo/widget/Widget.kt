@@ -53,6 +53,25 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** What “接下来” lists on this phone, which the widgets' own fetches ask for too
+ * (docs/android/widgets.md#小组件): the paths of the folders and the tags, as the `next` tool takes
+ * them, each a JSON array; none for all. */
+data class Filter(val folders: String?, val tags: String?) {
+    /** `args` asking for what it lets through. */
+    fun on(args: JSONObject): JSONObject = args.apply {
+        folders?.let { put("folders", JSONArray(it)) }
+        tags?.let { put("tags", JSONArray(it)) }
+    }
+
+    fun write(edit: SharedPreferences.Editor): SharedPreferences.Editor = edit.putString(FOLDERS, folders).putString(TAGS, tags)
+
+    companion object {
+        private const val FOLDERS = "folders"
+        private const val TAGS = "tags"
+        fun read(prefs: SharedPreferences) = Filter(prefs.getString(FOLDERS, null), prefs.getString(TAGS, null))
+    }
+}
+
 /** A task as the widget shows it, in the folder at `folder`. `dueBy` is the deadline of a task after it that it is to make, should
  * that come first (docs/design/dates.md#后续的截止); `lastDone` the last day a repeating one was done, and
  * `occurrence` the time shown; `step`, which step it is along its dependencies, such as `2/5`. */
@@ -88,10 +107,6 @@ object Widget {
 
     /** How many tasks there are past the list kept: those the server did not give. */
     private const val MORE = "more"
-
-    /** The paths of the folders “接下来” lists on this phone, as a JSON array, which the widget's own
-     * fetches ask for too (docs/android/widgets.md#小组件); none for all of them. */
-    private const val FOLDERS = "folders"
 
     /** Until when what the widget last drawn says of the time holds, as `until` gave it then. */
     private const val UNTIL = "until"
@@ -168,8 +183,8 @@ object Widget {
         }
     }
 
-    /** The paths of the folders the widgets list, as a JSON array; none for all of them. */
-    fun folders(context: Context): String? = prefs(context).getString(FOLDERS, null)
+    /** What the widgets list. */
+    fun filter(context: Context): Filter = Filter.read(prefs(context))
 
     /** Changes go one at a time, each checking, the session too, on what the one before left. */
     private val writing = Mutex()
@@ -200,12 +215,12 @@ object Widget {
      * change `seq` its copy has. The app's lists come in the order of its sign-ins and sign-outs. Drawn
      * again only when the tasks it lists change, it signs in or out, or what it says of the time no
      * longer holds: the app hands its list over each time it starts, and Glance draws on the main
-     * thread, which holds back the app's first frame. With the list, `start`: see `refreshAt`; and
-     * `folders`: see `FOLDERS`. A list of other folders than the one kept, but older, is not taken
-     * either: the widget fetches the list of those folders itself. */
-    suspend fun show(context: Context, tasks: String, seq: Long?, start: String?, folders: String?) = update(context) { prefs ->
-        val refiltered = prefs.getString(FOLDERS, null) != folders
-        prefs.edit().putString(FOLDERS, folders).apply()
+     * thread, which holds back the app's first frame. With the list, `start`: see `refreshAt`; and the
+     * `filter` it is of. A list of another filter than the one kept, but older, is not taken either: the
+     * widget fetches the list of that filter itself. */
+    suspend fun show(context: Context, tasks: String, seq: Long?, start: String?, filter: Filter) = update(context) { prefs ->
+        val refiltered = Filter.read(prefs) != filter
+        filter.write(prefs.edit()).apply()
         val was = drawn(prefs)
         // A list older than the one kept is not taken, but what that one says of the time may be stale.
         val kept = keep(context, prefs, tasks, 0, seq, start)
@@ -293,20 +308,19 @@ object Widget {
      * as it is until the app hands over the paths as they are now. */
     suspend fun refresh(context: Context) {
         val token = Server.token(context) ?: return
-        val picked = prefs(context).getString(FOLDERS, null)
-        val folders = picked?.let(::JSONArray)
+        val picked = filter(context)
         val (data, seq) = try {
-            Server.next(context, token, MOST, folders)
+            Server.next(context, token, MOST, picked)
         } catch (e: HttpError) {
             if (e.status == 401) return ended(context, token)
-            if (e.status == 404 && folders != null) return
+            if (e.status == 404 && picked.folders != null) return
             throw e
         }
         val tasks = data.getJSONArray("tasks")
         val start = data.optString("next_start").ifEmpty { null }
-        // Other folders chosen meanwhile, it is a list of the ones before.
+        // Another filter chosen meanwhile, it is a list of the one before.
         update(context) {
-            Server.token(context) == token && it.getString(FOLDERS, null) == picked &&
+            Server.token(context) == token && Filter.read(it) == picked &&
                 keep(context, it, tasks.toString(), data.getInt("total") - tasks.length(), seq, start)
         }
     }

@@ -72,11 +72,12 @@ export function Swatch({
   );
 }
 
-/** The square box of a checklist item, ticked or not; what is clicked is the item around it. */
-export function Box({ checked }: { checked: boolean }) {
+/** The square box of a checklist item, ticked or not, or `"mixed"` when what it stands for is so for
+ * only some; what is clicked is the item around it. */
+export function Box({ checked }: { checked: boolean | "mixed" }) {
   return (
     <span className="box" data-checked={checked}>
-      <Icon of={CheckIcon} size={12} width={3} />
+      <Icon of={checked === "mixed" ? Minus : CheckIcon} size={12} width={3} />
     </span>
   );
 }

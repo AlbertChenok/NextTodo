@@ -10,6 +10,7 @@ import type { Due } from "./Due";
 import type { DueAfter } from "./DueAfter";
 import type { FileName } from "./FileName";
 import type { FileSize } from "./FileSize";
+import type { Filters } from "./Filters";
 import type { FolderColor } from "./FolderColor";
 import type { FolderIcon } from "./FolderIcon";
 import type { FolderId } from "./FolderId";
@@ -25,6 +26,8 @@ import type { Remind } from "./Remind";
 import type { RemindAt } from "./RemindAt";
 import type { Role } from "./Role";
 import type { SortKey } from "./SortKey";
+import type { Tag } from "./Tag";
+import type { TagStyles } from "./TagStyles";
 import type { TaskId } from "./TaskId";
 import type { TidyPrompts } from "./TidyPrompts";
 import type { Time } from "./Time";
@@ -56,7 +59,7 @@ due_after?: DueAfter, sort_key?: SortKey, done?: boolean, done_at?: number,
 /**
  * User ids, in a shared folder only.
  */
-assignees?: Array<string>, } | { "op": "task.update", id: TaskId, 
+assignees?: Array<string>, tags?: Array<Tag>, } | { "op": "task.update", id: TaskId, 
 /**
  * `null` moves the task to the root.
  */
@@ -101,7 +104,11 @@ occurrence?: Occurrence,
  * User ids to add to its assignees and to take off them, those it has then: two people
  * assigning at once both count.
  */
-assign?: Array<string>, unassign?: Array<string>, } | { "op": "task.drop", id: TaskId, } | { "op": "task.delete", id: TaskId, } | { "op": "completion.update", task_id: TaskId, due: Date, again: number, done: Date, } | { "op": "dep.add", before: TaskId, after: TaskId, } | { "op": "dep.remove", before: TaskId, after: TaskId, } | { "op": "attachment.add", id: AttachmentId, name: FileName, type: MediaType, size: FileSize, task_id?: TaskId, job_id?: AiJobId, } | { "op": "attachment.update", id: AttachmentId, name?: FileName, task_id?: TaskId, } | { "op": "attachment.delete", id: AttachmentId, } | { "op": "ai_job.create", id: AiJobId, 
+assign?: Array<string>, unassign?: Array<string>, 
+/**
+ * Tags to add to those it has then, after them, and to take off, as with assignees.
+ */
+tag?: Array<Tag>, untag?: Array<Tag>, } | { "op": "task.drop", id: TaskId, } | { "op": "task.delete", id: TaskId, } | { "op": "tag.rename", from: Tag, to: Tag, } | { "op": "tag.delete", name: Tag, } | { "op": "completion.update", task_id: TaskId, due: Date, again: number, done: Date, } | { "op": "dep.add", before: TaskId, after: TaskId, } | { "op": "dep.remove", before: TaskId, after: TaskId, } | { "op": "attachment.add", id: AttachmentId, name: FileName, type: MediaType, size: FileSize, task_id?: TaskId, job_id?: AiJobId, } | { "op": "attachment.update", id: AttachmentId, name?: FileName, task_id?: TaskId, } | { "op": "attachment.delete", id: AttachmentId, } | { "op": "ai_job.create", id: AiJobId, 
 /**
  * Organizing when not given.
  */
@@ -130,7 +137,7 @@ if_updated_at?: number, } | { "op": "share.add", folder_id: FolderId, username: 
 /**
  * Edit when not given.
  */
-role?: Role, } | { "op": "share.remove", folder_id: FolderId, user_id: string, } | { "op": "share.role", folder_id: FolderId, user_id: string, role: Role, } | { "op": "prefs.set", reminders?: DefaultReminders | null, accent?: Accent | null, week_start?: WeekStart | null, time_grid?: boolean | null, holidays?: boolean | null, lunar?: boolean | null, task_colors?: boolean | null, countdown?: boolean | null, keep_done?: KeepDone | null, add_to?: AddTo | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: TidyPrompts | null, time_zone?: TimeZone | null, 
+role?: Role, } | { "op": "share.remove", folder_id: FolderId, user_id: string, } | { "op": "share.role", folder_id: FolderId, user_id: string, role: Role, } | { "op": "prefs.set", reminders?: DefaultReminders | null, accent?: Accent | null, week_start?: WeekStart | null, time_grid?: boolean | null, holidays?: boolean | null, lunar?: boolean | null, task_colors?: boolean | null, countdown?: boolean | null, keep_done?: KeepDone | null, add_to?: AddTo | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: TidyPrompts | null, tag_styles?: TagStyles | null, filters?: Filters | null, time_zone?: TimeZone | null, 
 /**
  * Only those not set yet: a device's own settings going into the account
  * (docs/ui/settings.md#跟着账号的设置).

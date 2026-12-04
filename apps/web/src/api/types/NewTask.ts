@@ -5,6 +5,7 @@ import type { Description } from "./Description";
 import type { Due } from "./Due";
 import type { Remind } from "./Remind";
 import type { RemindAt } from "./RemindAt";
+import type { Tag } from "./Tag";
 import type { TaskId } from "./TaskId";
 import type { Time } from "./Time";
 import type { Title } from "./Title";
@@ -20,4 +21,4 @@ after: Array<TaskId>,
 /**
  * Tasks already there to put after it.
  */
-before: Array<TaskId>, reason: string, };
+before: Array<TaskId>, tags?: Array<Tag>, reason: string, };

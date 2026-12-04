@@ -17,9 +17,10 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use nexttodo_core::board::{Board, Now};
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, CompletionMark, Date, Holder, JobKind, JobState, JobText, MutationId, Suggestion, Time,
+    AiJob, AiJobId, Attachment, CompletionMark, Date, Holder, JobKind, JobState, JobText, MutationId, Suggestion, Tag, Time,
 };
 use nexttodo_core::ops::Op;
+use nexttodo_core::tags;
 use rusqlite::{Connection, OptionalExtension, params};
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Notify, Semaphore, oneshot};
@@ -414,7 +415,9 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
                     let mut attached: Vec<&Attachment> = snap.attachments.iter().filter(|a| a.holder == Holder::Job(j.id)).collect();
                     // Ids are UUIDv7, made as the files were added.
                     attached.sort_by_key(|a| a.id);
-                    let (prompt, shown, pictures) = organize::prompt(&j, &board, notes, &attached, vision);
+                    let styles = snap.prefs.tag_styles.as_ref().map_or(&[][..], |s| s.get());
+                    let tags: Vec<&Tag> = tags::used(&snap.tasks, styles).into_iter().map(|(name, _)| name).collect();
+                    let (prompt, shown, pictures) = organize::prompt(&j, &board, &tags, notes, &attached, vision);
                     // With no text, the pictures are what there is to organize; a model not shown one
                     // has nothing (docs/ai.md#附件).
                     if j.text.as_str().trim().is_empty() && pictures.is_empty() {

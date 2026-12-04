@@ -40,7 +40,7 @@ test("the agenda widget lists what is due and what has ended in the folders pick
     ],
     dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {},
   };
-  const { overdue, days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), [id(10)]);
+  const { overdue, days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [id(10)], tags: [] });
   // October's six weeks begin on Monday 28 September.
   expect(overdue.map((t) => t.title)).toEqual(["旧报告"]);
   expect(days[0]).toMatchObject({ date: "2026-11-13", tasks: [], done: [{ title: "写周报", status: "done" }] });
@@ -61,7 +61,7 @@ test("the agenda widget says which tasks can be done now, and which time of a re
     dependencies: [{ before: id(3), after: id(2), created_at: 0 }],
     completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {},
   };
-  const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), [null]);
+  const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [null], tags: [] });
   const due = days.find((d) => d.date === "2026-11-19")!.tasks;
   expect(due.map((t) => [t.title, t.status, t.completions?.count])).toEqual([["背单词", "ready", 2], ["写总结", "waiting", undefined]]);
 });

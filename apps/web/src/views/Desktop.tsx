@@ -21,9 +21,10 @@ import { useTreeDrag } from "./drag";
 import { FolderContextMenu, FolderMenu, usePlaceFolder } from "./FolderMenu";
 import { CalendarBody, CalendarViewSeg, useCalendarPick, useCalendarView, useMonthTitles } from "./calendar";
 import { setClosedFolders, setFolderClosed, useClosedFolders } from "./closed-folders";
-import { DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, NextFilter, SearchResults } from "./lists";
+import { DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, SearchResults } from "./lists";
+import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
-import { readyIn, useNextFolders } from "../next-folders";
+import { readyIn, useNextFilter } from "../next-filter";
 import { folderUrl, settingsUrl, useFolderView, useRevealRequest, useSelection } from "./nav";
 import { SettingsHome, SettingsPage, settingsTitle, useSectionAt } from "./Settings";
 import { FolderGlyph, styled } from "./folder-look";
@@ -104,7 +105,7 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
         crumbs={formatToday(now)}
         actions={
           <div className="head-actions">
-            <NextFilter />
+            <FilterButton />
           </div>
         }
         add={<QuickAdd key="next" />}
@@ -283,7 +284,7 @@ function Page(p: {
 
 function Sidebar({ at, query, setQuery }: { at: FolderId | "next" | "done" | "calendar" | "root" | "settings" | null; query: string; setQuery(q: string): void }) {
   const { board } = useView();
-  const listed = useNextFolders(board);
+  const listed = useNextFilter(board);
   const [, navigate] = useLocation();
   const collapsed = useClosedFolders(board.me);
   // Folded all the way, whether or not the root is: folding them all leaves it open, showing the first level.

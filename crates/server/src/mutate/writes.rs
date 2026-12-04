@@ -41,7 +41,7 @@ impl Cx<'_> {
     }
 
     /// Where something of `owner`'s in `folder` is.
-    fn place(&self, owner: &str, folder: Option<FolderId>) -> Result<Space, ApiError> {
+    pub(super) fn place(&self, owner: &str, folder: Option<FolderId>) -> Result<Space, ApiError> {
         let root = match folder {
             Some(f) => self.root(f)?,
             None => None,

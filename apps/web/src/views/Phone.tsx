@@ -19,9 +19,10 @@ import { Detail } from "./Detail";
 import { FolderMenu } from "./FolderMenu";
 import { FolderGlyph, styled } from "./folder-look";
 import { SharedWith, sharer } from "./share";
-import { DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, NextFilter, SearchResults } from "./lists";
+import { DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, SearchResults } from "./lists";
+import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
-import { readyIn, useNextFolders } from "../next-folders";
+import { readyIn, useNextFilter } from "../next-filter";
 import { folderUrl, type SettingsSection, settingsUrl, useFolderView, useRevealRequest, useSelection } from "./nav";
 import { SettingsHome, SettingsPage, settingsTitle, useSectionAt } from "./Settings";
 import { ConnectionNote } from "./status";
@@ -152,7 +153,7 @@ function Back({ to, label }: { to: string; label: string }) {
 
 function NextScreen({ anim, now }: { anim: string; now: Date }) {
   const { board } = useView();
-  const listed = useNextFolders(board);
+  const listed = useNextFilter(board);
   const connection = useConnection();
   const [, navigate] = useLocation();
   return (
@@ -160,7 +161,7 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
       <div className="hero">
         <h1 className="large-title">接下来</h1>
         <span className="hero-actions">
-          <NextFilter />
+          <FilterButton />
           <Tip label="已完成">
             <button className="icon-btn" onClick={() => navigate("/done")}>
               <Icon of={History} />

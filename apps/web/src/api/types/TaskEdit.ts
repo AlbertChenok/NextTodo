@@ -6,6 +6,7 @@ import type { Due } from "./Due";
 import type { FolderId } from "./FolderId";
 import type { Remind } from "./Remind";
 import type { RemindAt } from "./RemindAt";
+import type { Tag } from "./Tag";
 import type { TaskId } from "./TaskId";
 import type { Time } from "./Time";
 import type { Title } from "./Title";
@@ -42,7 +43,7 @@ after: Array<TaskId>,
 /**
  * Tasks before it now, to be so no more; none in suggestions made before there were these.
  */
-unlink?: Array<TaskId>, 
+unlink?: Array<TaskId>, tag?: Array<Tag>, untag?: Array<Tag>, 
 /**
  * What changes and why, in a sentence.
  */

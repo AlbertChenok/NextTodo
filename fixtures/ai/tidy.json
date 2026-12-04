@@ -532,5 +532,35 @@
     "note": "新建已完成事项并只记录日期，忽略用户给的钟点",
     "input": { "local_time": "2026-11-27 10:00 星期五", "folder": "/工作", "request": "补一项，昨天下午两点做完了安全培训", "subfolders": [], "open_tasks": [], "done_tasks": [], "looks": [{ "folder": "/工作" }] },
     "expect": { "allowed": ["create"], "created": [1, 1], "new_done_on": [["安全培训", "2026-11-26"]] }
+  },
+  {
+    "id": "tags-add-category",
+    "note": "给一类事项加上标签，没写“电话”的也算，原有的标签留着",
+    "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/生活", "request": "把要打电话的都标上 #电话", "subfolders": [], "open_tasks": [{ "number": 41, "title": "打给房东问续租", "tags": ["早上"] }, { "number": 42, "title": "买菜", "tags": ["出门"] }, { "number": 43, "title": "给物业打电话报修水管" }, { "number": 44, "title": "联系快递员改地址", "description": "快递员的号码在短信里，打过去说改到公司" }], "done_tasks": [], "looks": [{ "folder": "/生活" }] },
+    "expect": { "allowed": ["tags"], "tags": [[41, ["早上", "电话"]], [43, ["电话"]], [44, ["电话"]]], "untouched": [42] }
+  },
+  {
+    "id": "tags-remove",
+    "note": "去掉某几项上的一个标签，别的标签留着",
+    "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/生活", "request": "交房租和修电脑都不急了，把紧急去掉", "subfolders": [], "open_tasks": [{ "number": 51, "title": "交房租", "tags": ["紧急"] }, { "number": 52, "title": "修电脑", "tags": ["紧急", "出门"] }, { "number": 53, "title": "回客户邮件", "tags": ["紧急", "工作"] }], "done_tasks": [], "looks": [{ "folder": "/生活" }] },
+    "expect": { "allowed": ["tags"], "tags": [[51, []], [52, ["出门"]]], "untouched": [53] }
+  },
+  {
+    "id": "tags-swap-on-some",
+    "note": "只在一类事项上把一个标签换成另一个",
+    "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/生活", "request": "运动的那几项把 #早上 换成 #晨练", "subfolders": [], "open_tasks": [{ "number": 61, "title": "跑步三公里", "tags": ["早上", "运动"] }, { "number": 62, "title": "买早饭", "tags": ["早上"] }, { "number": 63, "title": "做二十分钟拉伸", "tags": ["早上"] }], "done_tasks": [], "looks": [{ "folder": "/生活" }] },
+    "expect": { "allowed": ["tags"], "tags": [[61, ["晨练", "运动"]], [63, ["晨练"]]], "untouched": [62] }
+  },
+  {
+    "id": "tags-not-asked",
+    "note": "要求和标签无关时不动标签",
+    "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/工作", "request": "把交周报推迟到周五", "subfolders": [], "open_tasks": [{ "number": 71, "title": "交周报", "due": "2026-11-10", "tags": ["工作"] }, { "number": 72, "title": "订会议室", "tags": ["电话"] }], "done_tasks": [], "looks": [{ "folder": "/工作" }] },
+    "expect": { "allowed": ["due"], "due": [[71, "2026-11-13"]], "tags": [], "untouched": [72] }
+  },
+  {
+    "id": "tags-new-task",
+    "note": "新建的事项带上要求说的标签",
+    "input": { "local_time": "2026-11-09 10:00 星期一", "folder": "/生活", "request": "加一项：给保险公司打电话问理赔进度，标成电话", "subfolders": [], "open_tasks": [{ "number": 81, "title": "交房租", "tags": ["紧急"] }], "done_tasks": [], "looks": [{ "folder": "/生活" }] },
+    "expect": { "allowed": ["create"], "created": [1, 1], "new_tags": [["保险", ["电话"]]], "untouched": [81] }
   }
 ]

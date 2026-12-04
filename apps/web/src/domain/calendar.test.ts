@@ -4,7 +4,7 @@ import type { Op } from "../api/types/Op";
 import type { Task } from "../api/types/Task";
 import { apply, fromSnapshot, toSnapshot } from "./apply";
 import { Board } from "./board";
-import { completionDateOps, completionTimeOps, doneByDay, dueBetween } from "./calendar";
+import { completionDateOps, completionTimeOps, doneByDay, dueBetween, markedBetween } from "./calendar";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -118,4 +118,42 @@ test("a task reopened after its last repeat and done again another day keeps its
   const b = board([t], [record]);
   expect(completionTimeOps(b, t, at(27, 15))).toEqual([{ op: "task.update", id: t.id, done_at: at(27, 15) }]);
   expect(completionDateOps(b, t, record, "2026-11-23")).toEqual([{ op: "completion.update", task_id: t.id, due: "2026-11-24", again: 0, done: "2026-11-23" }]);
+});
+
+test("a day is marked with the first due of its tasks with a marked tag, open, coming again or done then, not given up", () => {
+  const b = board(
+    [
+      task(1, "妈妈生日", { tags: ["纪念日", "家里"], due: { date: "2026-11-25", repeat: { every: 12, unit: "month", from: "due" } } }),
+      task(2, "订蛋糕", { tags: ["家里"], due: { date: "2026-11-25", time: "09:00" } }),
+      task(3, "结婚纪念", { tags: ["纪念日"], due: { date: "2026-11-25", time: "20:00" } }),
+      task(4, "看展", { tags: ["纪念日"], due: { date: "2026-11-21" }, done_at: 1, dropped: true }),
+      task(5, "交房租", { tags: ["纪念日"], due: { date: "2026-12-19", repeat: { every: 1, unit: "month", from: "due" } } }),
+      task(6, "写周记", { due: { date: "2026-11-21" } }),
+    ],
+    // Done for the 19 November time early, on the 18th.
+    [{ task_id: id(5), due: "2026-11-19", again: 0, done: "2026-11-18" }],
+  );
+  const marks = (t: Task) => t.tags?.find((g) => g === "纪念日");
+  const marked = [...markedBetween(b, "2026-11-16", "2026-12-20", marks, () => true)].map(([day, m]) => [day, m.task.title, m.tag]);
+  expect(marked).toEqual([
+    ["2026-11-25", "结婚纪念", "纪念日"],
+    ["2026-12-19", "交房租", "纪念日"],
+    ["2026-11-19", "交房租", "纪念日"],
+  ]);
+});
+
+test("of tasks due as early on a marked day, the first to do next is marked", () => {
+  const tasks = [
+    task(1, "交年假申请", { tags: ["纪念日"], due: { date: "2026-11-25", time: "18:00" } }),
+    task(2, "写贺卡", { tags: ["纪念日"], due: { date: "2026-11-25", time: "18:00" } }),
+    task(3, "寄贺卡", { due: { date: "2026-11-22" } }),
+  ];
+  const b = new Board(
+    { folders: [], tasks, dependencies: [{ before: id(2), after: id(3), created_at: 0 }], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {} },
+    { today: "2026-11-20" },
+    ME,
+  );
+  const marked = markedBetween(b, "2026-11-25", "2026-11-25", (t) => t.tags?.[0], () => true);
+  // 写贺卡 is to be done by the 22nd, for what waits on it.
+  expect(marked.get("2026-11-25")?.task.title).toBe("写贺卡");
 });

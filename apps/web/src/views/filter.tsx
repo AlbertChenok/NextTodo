@@ -1,0 +1,248 @@
+// What “接下来” and the calendar list, by folder and by tag (docs/ui/next.md#接下来的筛选,
+// docs/design/tags.md#筛选): the button in their title rows, its panel, and the filters kept to switch to.
+
+import { ChevronRight, ListFilter, Pencil, Plus, Search } from "lucide-react";
+import { useId, useState } from "react";
+import type { Filter } from "../api/types/Filter";
+import type { FolderId } from "../api/types/FolderId";
+import type { Tag } from "../api/types/Tag";
+import { checkFilterName } from "../domain/text";
+import { MAX_FILTERS, type NextFilter, filterName, filterParts, narrows, sameFilter, savedFilter, setNextFilter, useNextFilter } from "../next-filter";
+import { usePrefs, useSetPrefs, useView } from "../session";
+import { Box } from "../ui/controls";
+import { Modal, Tip, useFeedback } from "../ui/feedback";
+import { Icon } from "../ui/icons";
+import { FolderCheckRows } from "./pickers";
+import { TagDot, useTagColor, useTags } from "./tags";
+
+/** More tags than this, the panel can search them. */
+const SEARCHED = 12;
+
+/** The filter's button: an icon while it lets everything through, else a pill naming what it picks;
+ * `bare`, as the phone's calendar has it, an icon on the pill's tint while it filters. `small` among the
+ * calendar's small buttons. */
+export function FilterButton({ bare = false, small = false }: { bare?: boolean; small?: boolean }) {
+  const { board } = useView();
+  const filter = useNextFilter(board);
+  const saved = usePrefs().filters ?? [];
+  const [open, setOpen] = useState(false);
+  const on = narrows(filter);
+  return (
+    <>
+      <Tip label={on ? `筛选：${filterParts(board, filter).join("、")}` : "筛选"}>
+        <button className={on && !bare ? "next-filter" : `icon-btn${small ? " sm" : ""}${on ? " filtering" : ""}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          <Icon of={ListFilter} size={on || small ? 18 : undefined} />
+          {on && !bare && <span>{filterName(board, filter, saved)}</span>}
+        </button>
+      </Tip>
+      {open && <FilterPanel onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+/** `filter` kept as `name`. */
+const asKept = (name: string, { folders, tags }: NextFilter): Filter => ({
+  name,
+  ...(!folders.includes(null) && { folders: folders.filter((f) => f !== null) }),
+  ...(tags.length > 0 && { tags }),
+});
+
+function FilterPanel({ onClose }: { onClose(): void }) {
+  const { board } = useView();
+  const filter = useNextFilter(board);
+  const saved = usePrefs().filters ?? [];
+  const setPrefs = useSetPrefs();
+  const { prompt, snack } = useFeedback();
+  const tags = useTags();
+  const color = useTagColor();
+  const [query, setQuery] = useState("");
+  // No folder ticked is a step on the way to ticking some once the root is unticked; closed so, it is
+  // all of them again.
+  const [none, setNone] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const set = (to: Partial<NextFilter>) => setNextFilter(board.me, to);
+  const pickFolders = (to: (FolderId | null)[]) => {
+    setNone(!to.length);
+    if (to.length) set({ folders: to });
+  };
+  const close = () => {
+    if (none) set({ folders: [null] });
+    onClose();
+  };
+  const go = (to: NextFilter) => {
+    setNone(false);
+    set(to);
+  };
+  const kept = saved.find((f) => sameFilter(savedFilter(board, f), filter));
+  const save = async () => {
+    if (saved.length >= MAX_FILTERS) return snack(`最多保存 ${MAX_FILTERS} 个筛选`);
+    const name = await prompt({
+      title: "保存筛选",
+      label: "名字",
+      value: filterName(board, filter, []),
+      ok: "保存",
+      check: (s) => {
+        const c = checkFilterName(s);
+        return c.ok && saved.some((f) => f.name === c.value) ? { ok: false, error: "已有同名的筛选" } : c;
+      },
+    });
+    if (name !== null) setPrefs({ filters: [...saved, asKept(name, filter)] });
+  };
+  if (editing) return <KeptFilters onBack={() => setEditing(false)} onClose={close} />;
+
+  // Those ticked that no task has now are listed too, last; unticked, they go.
+  const uses = new Map(tags.map((u) => [u.name, u.all]));
+  const listed = [...tags.map((u) => u.name), ...filter.tags.filter((g) => !uses.has(g))];
+  const typed = query.trim().replace(/^#/, "").toLowerCase();
+  const shown = listed.filter((g) => g.toLowerCase().includes(typed));
+  const tick = (g: Tag) => set({ tags: filter.tags.includes(g) ? filter.tags.filter((x) => x !== g) : [...filter.tags, g] });
+  return (
+    <Modal title="筛选" onClose={close}>
+      <div className="kept-filters">
+        <div className="kept-scroll">
+          <button className={`chip${narrows(filter) || none ? "" : " on"}`} onClick={() => go({ folders: [null], tags: [] })}>
+            全部
+          </button>
+          {saved.map((f) => (
+            <button key={f.name} className={`chip${f === kept && !none ? " on" : ""}`} onClick={() => go(savedFilter(board, f))}>
+              {f.name}
+            </button>
+          ))}
+        </div>
+        {narrows(filter) && !kept && !none && (
+          <button className="chip" onClick={() => void save()}>
+            <Icon of={Plus} size={16} />
+            保存
+          </button>
+        )}
+        {saved.length > 0 && (
+          <button className="chip" onClick={() => setEditing(true)}>
+            <Icon of={Pencil} size={16} />
+            编辑
+          </button>
+        )}
+      </div>
+      <h2 className="group-title">文件夹</h2>
+      <FolderCheckRows chosen={none ? [] : filter.folders} onChange={pickFolders} />
+      {listed.length > 0 && (
+        <>
+          <h2 className="group-title">标签</h2>
+          {listed.length > SEARCHED && (
+            <label className="search">
+              <Icon of={Search} size={18} />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="搜索标签" autoComplete="off" />
+            </label>
+          )}
+          {shown.length > 0 ? (
+            <div className="group tag-rows">
+              {shown.map((g) => (
+                <button key={g} className="row" role="checkbox" aria-checked={filter.tags.includes(g)} onClick={() => tick(g)}>
+                  <div className="row-inner">
+                    <TagDot hex={color(g)} />
+                    <span className="folder-main">
+                      <span>#{g}</span>
+                      {!uses.get(g) && <span className="folder-sub">暂无事项</span>}
+                    </span>
+                    <Box checked={filter.tags.includes(g)} />
+                  </div>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="empty">没有名字包含“{query.trim()}”的标签。</p>
+          )}
+        </>
+      )}
+    </Modal>
+  );
+}
+
+/** The kept filters, a row each to rename or delete it. */
+function KeptFilters({ onBack, onClose }: { onBack(): void; onClose(): void }) {
+  const { board } = useView();
+  const saved = usePrefs().filters ?? [];
+  const [editing, setEditing] = useState<string | null>(null);
+  if (editing !== null) return <KeptFilter name={editing} onBack={() => setEditing(null)} onClose={onClose} />;
+  return (
+    <Modal
+      title="保存的筛选"
+      onBack={onBack}
+      onClose={onClose}
+      footer={
+        <button className="filled-btn" onClick={onBack}>
+          完成
+        </button>
+      }
+    >
+      {saved.length > 0 ? (
+        <div className="group">
+          {saved.map((f) => (
+            <button key={f.name} className="row" onClick={() => setEditing(f.name)}>
+              <div className="row-inner">
+                <span className="folder-main">
+                  <span>{f.name}</span>
+                  <span className="folder-sub">{filterParts(board, savedFilter(board, f)).join("、") || "全部"}</span>
+                </span>
+                <span className="chev">
+                  <Icon of={ChevronRight} size={18} />
+                </span>
+              </div>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="empty">没有保存的筛选。</p>
+      )}
+    </Modal>
+  );
+}
+
+/** Kept filter `name`, renamed or deleted; gone meanwhile, on another device say, it says so. */
+function KeptFilter({ name, onBack, onClose }: { name: string; onBack(): void; onClose(): void }) {
+  const saved = usePrefs().filters ?? [];
+  const setPrefs = useSetPrefs();
+  const [text, setText] = useState(name);
+  const [error, setError] = useState("");
+  const put = (to: Filter[]) => setPrefs({ filters: to }) && onBack();
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!saved.some((f) => f.name === name)) return setError("这个筛选已被删除");
+    const c = checkFilterName(text);
+    if (!c.ok) return setError(c.error);
+    if (c.value !== name && saved.some((f) => f.name === c.value)) return setError("已有同名的筛选");
+    put(saved.map((f) => (f.name === name ? { ...f, name: c.value } : f)));
+  };
+  const form = useId();
+  return (
+    <Modal
+      title="编辑筛选"
+      onBack={onBack}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="text-btn danger-text" onClick={() => put(saved.filter((f) => f.name !== name))}>
+            删除
+          </button>
+          <button type="button" className="text-btn" onClick={onBack}>
+            取消
+          </button>
+          <button className="filled-btn" form={form}>
+            保存
+          </button>
+        </>
+      }
+    >
+      <form id={form} onSubmit={save}>
+        <label className={`field${error ? " error" : ""}`}>
+          名字
+          <input value={text} aria-invalid={error ? true : undefined} onChange={(e) => (setText(e.target.value), setError(""))} />
+          {error && (
+            <span className="hint error-text" role="alert">
+              {error}
+            </span>
+          )}
+        </label>
+      </form>
+    </Modal>
+  );
+}

@@ -11,7 +11,7 @@ import { type Hex, parseHex, roles } from "../domain/color";
 import { dueKind, dueLabel } from "../domain/dates";
 import { type WidgetLook, type WidgetTextSize, type WidgetWeek, nativePalettes, widgetColors } from "../domain/widget-look";
 import { NextTodo } from "../mobile";
-import { nextFolders, readyIn } from "../next-folders";
+import { nextFilter, readyIn } from "../next-filter";
 import { useKept } from "../kept";
 import { useCountdown, useView, useWeekStart } from "../session";
 import { useAccent, useDark } from "../theme";
@@ -271,7 +271,7 @@ function Preview({
   head: Pick<WidgetLook, "title" | "refresh" | "add">;
 }) {
   const { board } = useView();
-  const tasks = readyIn(board, nextFolders(board)).slice(0, 3);
+  const tasks = readyIn(board, nextFilter(board)).slice(0, 3);
   const c = widgetColors(look, dark, nativePalettes(useAccent()));
   const taskColor = useTaskColor();
   const countdown = useCountdown();

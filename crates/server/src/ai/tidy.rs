@@ -8,7 +8,7 @@ use nexttodo_core::board::{Board, Now, Snapshot};
 use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
     AiJob, CompletionMark, Date, DefaultReminders, Description, Folder, FolderColor, FolderIcon, FolderId, FolderLook, MAX_REMINDERS,
-    NewTask, Period, Reorder, Repeat, RepeatFrom, Restyle, Suggestion, Task, TaskDeletion, TaskEdit, TaskId, Title, Was,
+    MAX_TAGS, NewTask, Period, Reorder, Repeat, RepeatFrom, Restyle, Suggestion, Tag, Task, TaskDeletion, TaskEdit, TaskId, Title, Was,
 };
 use nexttodo_core::ops::MAX_OPS;
 use serde::Deserialize;
@@ -41,7 +41,7 @@ pub const SYSTEM: &str = r#"你负责按用户的要求整理一个文件夹里�
 - request：用户这次的要求；
 - subfolders：这个文件夹下的子文件夹，可以把事项移进去；
 - looks：能改颜色和图标的文件夹，即这个文件夹和子文件夹，根目录和别人共享给我的文件夹本身除外；color、icon 是现在的，没写的是默认的；
-- open_tasks：文件夹里未完成的事项，按现在的顺序。number 是编号；requires 是它已有的前置事项的编号，那些事项要先做完才能做它；start 是开始时间；due 是截止时间，due_after 是前置都完成后几天内截止（如 "30d"、"3d 18:00"，从前置都完成那天算），前置都完成以后才有 due，remind 是提醒（数字是提前多少分钟，"09:00" 是截止那天的几点，"1d 20:00" 是提前 1 天的 20:00；start 开头的按开始时间算，如 "start 30" 是开始前 30 分钟；"2026-12-15 10:00" 是在那个时刻提醒一次；几个时是列表），repeat 是重复，写成间隔数加单位 d（天）、w（周）、m（月）或 y（年，就是 12 个月），如 1d 每天、2w 每两周、1m 每月、3m 每三个月、1y 每年；workdays 是每个工作日（周一到周五，跳过放假、算上补班的周末）；按周重复在某几天的，冒号后写周几（1 是周一，7 是周日），如 1w:1,2,3,4,5 每周一到周五（放假也照常）、1w:1,3,5 每周一三五、2w:2,4 每两周的周二和周四；按月重复在某几号的，冒号后写几号（1–31，没有这天的月份取最后一天），如 1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天；按农历的在单位前加 l，冒号后是农历的几号（1–30，初一到三十），如 1lm:1,15 农历每月初一和十五、12lm:15 每年农历的十五（在截止日期的那个农历月），设置时不写几号的 1ly 是每年农历的这一天（截止日期的农历月和日）；repeat_from 为 done 表示下一次从完成那天算；repeat_until 是重复到哪天（含这天），做完这天以前的最后一次，事项就完成了；description_omitted 为 true 的事项描述太长，没有发来；
+- open_tasks：文件夹里未完成的事项，按现在的顺序。number 是编号；requires 是它已有的前置事项的编号，那些事项要先做完才能做它；start 是开始时间；due 是截止时间，due_after 是前置都完成后几天内截止（如 "30d"、"3d 18:00"，从前置都完成那天算），前置都完成以后才有 due，remind 是提醒（数字是提前多少分钟，"09:00" 是截止那天的几点，"1d 20:00" 是提前 1 天的 20:00；start 开头的按开始时间算，如 "start 30" 是开始前 30 分钟；"2026-12-15 10:00" 是在那个时刻提醒一次；几个时是列表），repeat 是重复，写成间隔数加单位 d（天）、w（周）、m（月）或 y（年，就是 12 个月），如 1d 每天、2w 每两周、1m 每月、3m 每三个月、1y 每年；workdays 是每个工作日（周一到周五，跳过放假、算上补班的周末）；按周重复在某几天的，冒号后写周几（1 是周一，7 是周日），如 1w:1,2,3,4,5 每周一到周五（放假也照常）、1w:1,3,5 每周一三五、2w:2,4 每两周的周二和周四；按月重复在某几号的，冒号后写几号（1–31，没有这天的月份取最后一天），如 1m:1,15 每月 1 号和 15 号、1m:31 每月最后一天；按农历的在单位前加 l，冒号后是农历的几号（1–30，初一到三十），如 1lm:1,15 农历每月初一和十五、12lm:15 每年农历的十五（在截止日期的那个农历月），设置时不写几号的 1ly 是每年农历的这一天（截止日期的农历月和日）；repeat_from 为 done 表示下一次从完成那天算；repeat_until 是重复到哪天（含这天），做完这天以前的最后一次，事项就完成了；tags 是它的标签；description_omitted 为 true 的事项描述太长，没有发来；
 - subfolder_tasks：子文件夹里未完成的事项，写法同 open_tasks，另有 folder，是它所在文件夹的完整路径；子文件夹里没有时不发；
 - done_tasks：最近完成的事项，只有编号和标题，子文件夹里的另有 folder。
 
@@ -54,7 +54,7 @@ pub const SYSTEM: &str = r#"你负责按用户的要求整理一个文件夹里�
   {"folder": "/学习/英语", "color": "blue", "icon": "book", "reason": "…"}
 ]}
 
-每条建议是下面五种之一，都要写 reason，用一句话说明做什么、为什么。requires、required_by、drop_requires、clear、order 都是列表，只有一项也写成列表，如 [3]：
+每条建议是下面五种之一，都要写 reason，用一句话说明做什么、为什么。requires、required_by、drop_requires、tags、drop_tags、clear、order 都是列表，只有一项也写成列表，如 [3]：
 1. 修改已有的事项（open_tasks、subfolder_tasks 里的都可以）：写 number，再只写要改的字段，不改的省略，不要写空字符串或 null。同一个事项的几处修改写在同一条里，每个事项最多出现一次：
    - title：新标题，一行，简短（最好不超过 30 个字），以动作开头；原标题没说是什么动作的，不要为了以动作开头而猜一个动作或删词。
    - description：新描述，是改好后的完整内容，不是修改说明；Markdown，步骤可以写成清单“- [ ] ”。
@@ -65,15 +65,16 @@ pub const SYSTEM: &str = r#"你负责按用户的要求整理一个文件夹里�
    - clear：要清除的设置，是一个列表，可以包含 "start"、"due"、"remind"、"repeat"、"repeat_until"（不再重复到哪天，一直重复下去），如 "clear": ["due"]；清除截止时间时，提醒和重复一起清除。去掉前置用 drop_requires，不用 clear。
    - done：true 标为完成（重复的事项会顺延到下一次，做的是 repeat_until 以前的最后一次的直接完成；request 说这件事整个做完了、不再重复的，如书读完了，同时在 clear 里写 "repeat"），false 重新打开 done_tasks 里的事项。request 明确说哪天做完（如“组会昨天就开完了”），不要写 true 或 due：按 local_time 换成公历日期，只写 "YYYY-MM-DD"，即使说了几点也不要带时间；不能晚于当地今天。也可这样改 done_tasks 里的完成日期；要改其他字段，先重新打开。
    - folder：移进 subfolders 里的哪个文件夹，写它的完整路径；subfolder_tasks 里的事项也可以移回这个文件夹，写输入里 folder 的路径。别的文件夹移不进去，这样的移动不要提。
+   - tags：这一项要加上的标签，不带 #，如 ["电话"]；标签里不能有空格和标点，每个事项最多 10 个。drop_tags：要去掉的这一项已有的标签。只在 request 要求加、去掉或换标签时写；把一个标签换成另一个，tags 写新的，drop_tags 写旧的。
    - requires：这一项要新加的前置，也就是要先做完、才能做这一项的事项：事项的编号，或新建事项的 ref；已有的不用写。
    - drop_requires：要去掉的这一项已有的前置，写编号。
 2. 删除已有的事项：写 number 和 "delete": true。
-3. 新建事项，放进这个文件夹：写 ref，依次是 "a"、"b"、"c"……，和 title；选填 description、start、due、remind、repeat、repeat_from、repeat_until、done，以及 requires（要先做完、才能做它的事项）和 required_by（要等它做完才能做的事项），写事项的编号或新建事项的 ref：新建的事项还没有编号，只能用 ref 指它。新建已经做完的事项必须在同一条建议里写 done（不能用 due 或只写在 reason 里）。例如 local_time 是 2026-11-12 10:00，request 是“补记昨天换好了滤芯”，就写 {"ref": "a", "title": "更换滤芯", "done": "2026-11-11", "reason": "补记已完成的更换"}。request 明确说新建的事项不用提醒的，写 "remind": []；没说提醒的不写 remind，会按用户自己设的默认提醒加上。
+3. 新建事项，放进这个文件夹：写 ref，依次是 "a"、"b"、"c"……，和 title；选填 description、start、due、remind、repeat、repeat_from、repeat_until、done、tags（只在 request 要求时写），以及 requires（要先做完、才能做它的事项）和 required_by（要等它做完才能做的事项），写事项的编号或新建事项的 ref：新建的事项还没有编号，只能用 ref 指它。新建已经做完的事项必须在同一条建议里写 done（不能用 due 或只写在 reason 里）。例如 local_time 是 2026-11-12 10:00，request 是“补记昨天换好了滤芯”，就写 {"ref": "a", "title": "更换滤芯", "done": "2026-11-11", "reason": "补记已完成的更换"}。request 明确说新建的事项不用提醒的，写 "remind": []；没说提醒的不写 remind，会按用户自己设的默认提醒加上。
 4. 调整顺序：order 是 open_tasks 里事项的编号，按新的顺序排，subfolder_tasks 里的不能排；只写要调整的那些，它们在原来占着的位置之间重新排列。order 只改列表里的位置，前置总排在后续前面。request 要的顺序和已有的先后冲突时（如要把“上线”排到最前，而它要等“测试”），保留先后，只排没有冲突的那些；除非 request 明说要改先后，不要为了排序去掉或反转前置。
 5. 改文件夹的颜色和图标：写 folder，照抄 looks 里的一个路径，不在 looks 里的文件夹不能改；再只写要改的 color、icon，每个文件夹最多出现一次。color 是 red、orange、amber、yellow、lime、green、teal、cyan、blue、indigo、purple、pink、brown、gray 之一，或 # 加六位十六进制数，如 #3478f6；icon 是 briefcase、graduation-cap、book、pen、file、laptop、code、flask、calculator、lightbulb、target、house、cart、utensils、coffee、shirt、baby、paw、heart、gift、dumbbell、bike、heart-pulse、pill、wallet、piggy-bank、plane、car、map-pin、music、camera、palette、gamepad、star、flag、rocket、trophy、wrench、leaf、users 之一，只能用这些名字，没有贴切的就选意思最接近的。改回默认的写 clear: ["color"] 或 clear: ["icon"]。
 
 整理时：
-1. 只做 request 说了的事，没说的一律不做。例如 request 是“把交报告推迟到周五”，就只改“交报告”的 due：别的事项不列出，也不要顺手改标题，或给“写报告”这类相关的事项补先后。request 要求把标题改清楚、描述改成书面语、补上先后时，才做这些整理；这时标题或描述里写明了要在什么时候之前完成、事项又还没有截止时间的，加上 due；只是提到某个时间（如“周四下午有空”）不算截止时间，也不要自己编出原文没有的几点几分。新建、删除、完成、重新打开、移动、改已有的截止时间、设置或改开始时间、提醒和重复、去掉前置、调整顺序、改文件夹的颜色和图标，都只在 request 要求时才做；“每月 5 号前”这类说法写在描述里就行，request 没要求就不设重复。
+1. 只做 request 说了的事，没说的一律不做。例如 request 是“把交报告推迟到周五”，就只改“交报告”的 due：别的事项不列出，也不要顺手改标题，或给“写报告”这类相关的事项补先后。request 要求把标题改清楚、描述改成书面语、补上先后时，才做这些整理；这时标题或描述里写明了要在什么时候之前完成、事项又还没有截止时间的，加上 due；只是提到某个时间（如“周四下午有空”）不算截止时间，也不要自己编出原文没有的几点几分。新建、删除、完成、重新打开、移动、改已有的截止时间、设置或改开始时间、提醒和重复、加减标签、去掉前置、调整顺序、改文件夹的颜色和图标，都只在 request 要求时才做；“每月 5 号前”这类说法写在描述里就行，request 没要求就不设重复。
 2. request 说的是一类事项（如“写文档的”“买东西的”“今天到期的”“复习相关的”）时，逐条对照 open_tasks 和 subfolder_tasks，属于这一类的都包括进来，不要只挑标题里有那个词的；不属于的不动。“今天到期”“过期”按 local_time 和事项的 due 判断，没有 due 的事项不算。
 3. 改写不能丢信息：原标题和描述里的每一条要求、细节、理由、背景和疑问，都要留在新标题或新描述里，不要概括掉；不要编造原文没有的内容。改了标题时，原标题提到的每个对象都要留在新标题里，例如“报销单和发票整理”改成“整理报销单和发票”，不能只剩“整理报销单”；放不下的细节写进描述。
 4. 描述常是语音输入的口语。改写成简洁的书面语：去掉语气词、重复、说到一半的改口和“我觉得”“就是说”这类口头填充，但不能因此丢掉信息：改口只留改过的说法，改口的理由（如“周三有课”）要留下。
@@ -193,6 +194,9 @@ pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>) -> (Pr
                 [] => {}
                 [one] => v["remind"] = one.clone(),
                 _ => v["remind"] = remind.into(),
+            }
+            if !t.tags.is_empty() {
+                v["tags"] = json!(t.tags);
             }
             let after: Vec<i64> = board.before(t).iter().map(|b| b.number).filter(|n| numbers.contains(n)).collect();
             if !after.is_empty() {
@@ -334,6 +338,10 @@ struct Suggested {
     folder: Option<String>,
     color: Option<FolderColor>,
     icon: Option<FolderIcon>,
+    #[serde(default)]
+    tags: Vec<Tag>,
+    #[serde(default)]
+    drop_tags: Vec<Tag>,
     #[serde(default, rename = "requires")]
     after: Vec<PlanRef>,
     #[serde(default, rename = "required_by")]
@@ -364,6 +372,8 @@ impl Suggested {
             || self.repeat_until.is_some()
             || self.clear.iter().any(|c| !matches!(c, Setting::Color | Setting::Icon))
             || self.done.is_some()
+            || !self.tags.is_empty()
+            || !self.drop_tags.is_empty()
             || !self.after.is_empty()
             || !self.before.is_empty()
             || !self.unlink.is_empty()
@@ -410,6 +420,8 @@ impl Suggested {
         self.folder = later.folder.or(self.folder.take());
         self.color = later.color.or(self.color);
         self.icon = later.icon.or(self.icon);
+        self.tags.extend(later.tags);
+        self.drop_tags.extend(later.drop_tags);
         self.after.extend(later.after);
         self.before.extend(later.before);
         self.unlink.extend(later.unlink);
@@ -588,7 +600,9 @@ fn op_count(out: &[Suggestion]) -> usize {
                         || e.start.is_some()
                         || e.due.is_some()
                         || e.done.is_some()
-                        || e.folder.is_some(),
+                        || e.folder.is_some()
+                        || !e.tag.is_empty()
+                        || !e.untag.is_empty(),
                 ) + e.after.len()
                     + e.unlink.len()
             }
@@ -629,9 +643,9 @@ impl Reading<'_> {
     /// The task new suggestion `s` makes, as `id`.
     fn create(&self, s: Suggested, id: TaskId) -> Result<NewTask, String> {
         let title = s.title.ok_or("新事项缺少标题")?;
-        if s.delete || s.folder.is_some() || !s.clear.is_empty() || !s.unlink.is_empty() {
+        if s.delete || s.folder.is_some() || !s.clear.is_empty() || !s.unlink.is_empty() || !s.drop_tags.is_empty() {
             return Err(format!(
-                "新事项“{}”只能写 title、description、start、due、remind、repeat、repeat_from、repeat_until、requires、required_by 和 done",
+                "新事项“{}”只能写 title、description、start、due、remind、repeat、repeat_from、repeat_until、tags、requires、required_by 和 done",
                 title.as_str()
             ));
         }
@@ -645,6 +659,10 @@ impl Reading<'_> {
         let done = s.done.filter(|d| *d != CompletionMark::State(false));
         if done.is_some() && due.as_ref().is_some_and(|d| d.repeat.is_some()) {
             return Err(format!("新事项“{}”不能同时标为完成和设置重复", title.as_str()));
+        }
+        let tags = distinct_tags(s.tags);
+        if tags.len() > MAX_TAGS {
+            return Err(format!("新事项“{}”的标签最多 {MAX_TAGS} 个", title.as_str()));
         }
         let after = distinct(s.after.iter().map(|r| self.resolve(r)))?;
         let before = distinct(s.before.iter().map(|r| self.resolve(r)))?;
@@ -660,6 +678,7 @@ impl Reading<'_> {
             done,
             after,
             before,
+            tags,
             reason: s.reason,
         })
     }
@@ -684,6 +703,7 @@ impl Reading<'_> {
             due_after: t.due_after.clone(),
             start_reminders: t.start_reminders.clone(),
             remind_at: t.remind_at.clone(),
+            tags: t.tags.clone(),
             folder_id: t.folder_id,
         };
         if s.delete {
@@ -759,6 +779,8 @@ impl Reading<'_> {
                 this_time: false,
                 assign: Vec::new(),
                 unassign: Vec::new(),
+                tag: Vec::new(),
+                untag: Vec::new(),
                 done_at: None,
             };
             let edit = edit_fields(self.board, t, args).map_err(|e| format!("事项 #{n}：{}", e.describe()))?;
@@ -775,6 +797,8 @@ impl Reading<'_> {
                 due_after: None,
                 assign: Vec::new(),
                 unassign: Vec::new(),
+                tag: Vec::new(),
+                untag: Vec::new(),
             }
         };
         let folder = match s.folder.as_deref().map(|p| (p, self.board.find_folder(p))) {
@@ -789,6 +813,12 @@ impl Reading<'_> {
             .into_iter()
             .filter(|&b| self.edges.contains(&(b, t.id)))
             .collect();
+        // Those it has, or lacks, already are no change.
+        let tag: Vec<Tag> = distinct_tags(s.tags).into_iter().filter(|g| !t.tags.contains(g)).collect();
+        let untag: Vec<Tag> = distinct_tags(s.drop_tags).into_iter().filter(|g| t.tags.contains(g)).collect();
+        if t.tags.len() + tag.len() - untag.len() > MAX_TAGS {
+            return Err(format!("事项 #{n} 的标签最多 {MAX_TAGS} 个"));
+        }
         // The start it has already is no change.
         let start =
             start.filter(|s| s.as_ref().map(|(date, time)| (date, time.as_ref())) != t.start.as_ref().map(|d| (d, t.start_time.as_ref())));
@@ -807,6 +837,8 @@ impl Reading<'_> {
             folder,
             after,
             unlink,
+            tag,
+            untag,
             reason: s.reason,
             was,
         };
@@ -913,8 +945,21 @@ fn changes(e: &TaskEdit) -> bool {
         || e.start_reminders.is_some()
         || e.remind_at.is_some()
         || e.folder.is_some()
+        || !e.tag.is_empty()
+        || !e.untag.is_empty()
         || !e.after.is_empty()
         || !e.unlink.is_empty()
+}
+
+/// `tags` each once.
+fn distinct_tags(tags: Vec<Tag>) -> Vec<Tag> {
+    let mut out: Vec<Tag> = Vec::new();
+    for g in tags {
+        if !out.contains(&g) {
+            out.push(g);
+        }
+    }
+    out
 }
 
 /// The tasks `refs` find, each once.
@@ -1191,6 +1236,37 @@ mod tests {
         // The start it has already is no change.
         let same = parse(r#"{"suggestions": [{"number": 1, "start": "2026-11-10 09:00", "reason": ""}]}"#, &shown).unwrap();
         assert!(same.is_empty(), "{same:?}");
+    }
+
+    #[test]
+    fn adds_and_removes_tags() {
+        let mut snap = snap();
+        snap.tasks[0] = task(1, "官网", json!({ "tags": ["早上", "电话"] }));
+        let (prompt, shown) = prompt(&job(), snap, "me", vec![]);
+        let input: Value = serde_json::from_str(&prompt.user).unwrap();
+        assert_eq!(input["open_tasks"][0]["tags"], json!(["早上", "电话"]));
+        fn tags(v: &[Tag]) -> Vec<&str> {
+            v.iter().map(Tag::as_str).collect()
+        }
+        let s = parse(
+            r#"{"suggestions": [
+                {"number": 1, "tags": ["电话", "出门", "出门"], "drop_tags": ["早上", "工作"], "reason": ""},
+                {"number": 2, "tags": ["电话"], "reason": ""},
+                {"ref": "a", "title": "打电话", "tags": ["电话"], "reason": ""}
+            ]}"#,
+            &shown,
+        )
+        .unwrap();
+        let [Suggestion::Edit(a), Suggestion::Edit(b), Suggestion::Create(c)] = s.as_slice() else { panic!("{s:?}") };
+        assert_eq!((tags(&a.tag), tags(&a.untag), tags(&a.was.tags)), (vec!["出门"], vec!["早上"], vec!["早上", "电话"]));
+        assert_eq!((tags(&b.tag), tags(&b.untag)), (vec!["电话"], Vec::<&str>::new()));
+        assert_eq!(tags(&c.tags), vec!["电话"]);
+        // Those it has already are no change.
+        let same = parse(r#"{"suggestions": [{"number": 1, "tags": ["电话"], "drop_tags": ["出门"], "reason": ""}]}"#, &shown).unwrap();
+        assert!(same.is_empty(), "{same:?}");
+        let all = json!({"suggestions": [{"number": 2, "tags": (0..11).map(|i| format!("t{i}")).collect::<Vec<_>>()}]});
+        assert_eq!(parse(&all.to_string(), &shown).unwrap_err(), "事项 #2 的标签最多 10 个");
+        assert!(parse(r#"{"suggestions": [{"number": 5, "tags": ["电话"]}]}"#, &shown).unwrap_err().contains("已完成"));
     }
 
     #[test]

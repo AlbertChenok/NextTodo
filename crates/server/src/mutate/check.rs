@@ -1,6 +1,6 @@
 //! Rules a task and its people are checked against, as an operation leaves them.
 
-use nexttodo_core::model::{Date, Due, DueAfter, MAX_REMINDERS, Remind, RemindAt, Task};
+use nexttodo_core::model::{Date, Due, DueAfter, MAX_REMINDERS, MAX_TAGS, Remind, RemindAt, Tag, Task};
 
 use crate::error::ApiError;
 
@@ -47,6 +47,9 @@ pub(super) fn check_task(t: &Task) -> Result<(), ApiError> {
     {
         return Err(ApiError::invalid(format!("“{}”的{m}", t.title.as_str()), Some("due".into())));
     }
+    if t.tags.len() > MAX_TAGS {
+        return Err(ApiError::invalid(format!("“{}”的标签最多 {MAX_TAGS} 个", t.title.as_str()), Some("tags".into())));
+    }
     if t.reminder_count() > MAX_REMINDERS {
         return Err(ApiError::invalid(format!("“{}”的提醒最多 {MAX_REMINDERS} 个", t.title.as_str()), Some("remind".into())));
     }
@@ -77,6 +80,17 @@ pub(super) fn check_task(t: &Task) -> Result<(), ApiError> {
         return Err(ApiError::invalid(format!("“{}”的开始时间不能晚于截止时间", t.title.as_str()), Some("start_time".into())));
     }
     Ok(())
+}
+
+/// Tags `tags` with `add` after them and `remove` taken off, each once.
+pub(super) fn retag(tags: &[Tag], add: &[Tag], remove: &[Tag]) -> Vec<Tag> {
+    let mut kept: Vec<Tag> = Vec::new();
+    for t in tags.iter().chain(add) {
+        if !kept.contains(t) && !remove.contains(t) {
+            kept.push(t.clone());
+        }
+    }
+    kept
 }
 
 /// The people `users` may be assigned to a task in `space`: some of those it is shared with.

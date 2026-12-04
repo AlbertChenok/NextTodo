@@ -2,8 +2,10 @@
 import type { Accent } from "./Accent";
 import type { AddTo } from "./AddTo";
 import type { DefaultReminders } from "./DefaultReminders";
+import type { Filters } from "./Filters";
 import type { FolderId } from "./FolderId";
 import type { KeepDone } from "./KeepDone";
+import type { TagStyles } from "./TagStyles";
 import type { TidyPrompts } from "./TidyPrompts";
 import type { TimeZone } from "./TimeZone";
 import type { WeekStart } from "./WeekStart";
@@ -54,6 +56,14 @@ calendar_only_mine?: Array<FolderId>,
  * The requests a tidying can be started with, picked by name (docs/ai.md#整理文件夹).
  */
 tidy_prompts?: TidyPrompts, 
+/**
+ * The user's colours and marks for tags (docs/design/tags.md#颜色和日历标记).
+ */
+tag_styles?: TagStyles, 
+/**
+ * The filters kept to be picked by name (docs/design/tags.md#保存的筛选).
+ */
+filters?: Filters, 
 /**
  * Where the device last opened is, for email reminders to come on time (docs/design/email.md#什么时候发).
  */

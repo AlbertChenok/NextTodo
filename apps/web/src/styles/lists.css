@@ -55,6 +55,27 @@
 .task.done .task-title, .task.dropped .task-title { color: var(--outline); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--outline), transparent 40%); }
 .task-meta { display: flex; gap: 10px; margin-top: 2px; font-size: 13px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; }
 .task-meta > span { display: inline-flex; align-items: center; gap: 3px; }
+/* The tags, last, give way first (docs/design/tags.md#显示): they shrink before the folder's path does. */
+.task-meta > .m-tags { display: block; min-width: 0; flex-shrink: 100; overflow: hidden; text-overflow: ellipsis; }
+.m-tag.fc { color: var(--fc-accent); }
+/* A tag's colour as a dot, a ring for none; in a row, as wide as an icon. */
+.tag-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1.5px var(--outline); }
+.tag-dot.fc { background: var(--fc-accent); box-shadow: none; }
+.tag-rows .row-inner { min-height: 48px; }
+.tag-rows .row-inner > .tag-dot { margin: 0 6px; }
+.tag-rows .add-row:disabled > .row-inner { color: var(--on-surface-variant); font-weight: 400; cursor: default; }
+/* A task's tags in its details, on as many lines as they take, a long name cut short. */
+.prop .row-value.tag-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; white-space: normal; }
+.tag-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 10px; border-radius: 8px; background: var(--surface-highest); color: var(--on-surface); font-size: 14px; }
+.tag-chip .tag-dot { width: 8px; height: 8px; }
+.tag-chip > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A tag's panel in the settings: its parts apart as the colours are from its name. */
+.modal .tag-kept { margin: 8px 32px 0; }
+.group:is(.tag-mark, .tag-delete) { margin-top: 18px; }
+/* Completing a tag written in the quick add bar. */
+.menu.suggest.tag-suggest { width: min(240px, var(--radix-popover-trigger-width)); }
+.menu.suggest.tag-suggest .menu-item { display: flex; align-items: center; gap: 8px; }
+.tag-suggest .menu-item > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .m-path { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex-shrink: 1; display: inline-block !important; }
 .overdue { color: var(--error); }
 .today { color: var(--warn); }
@@ -298,6 +319,13 @@ label.row { cursor: pointer; }
 .next-filter { height: 32px; max-width: min(180px, 40vw); border-radius: 16px; padding: 0 12px 0 10px; display: inline-flex; align-items: center; gap: 6px; background: var(--secondary-container); color: var(--on-secondary-container); font-size: 14px; font-weight: 500; white-space: nowrap; transition: opacity .15s; }
 .next-filter:active { opacity: .7; }
 .next-filter span { overflow: hidden; text-overflow: ellipsis; }
+/* The phone's calendar has only its icon, tinted while it filters. */
+.icon-btn.filtering { background: var(--secondary-container); color: var(--on-secondary-container); }
+/* The filters kept (docs/design/tags.md#保存的筛选), scrolling sideways; saving and editing them stay at
+   the end. */
+.kept-filters { display: flex; align-items: center; gap: 8px; margin: 0 16px; }
+.kept-scroll { flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.kept-filters .chip { flex: none; }
 /* Its words start where the text above does. */
 .empty .text-btn { margin-top: 4px; padding-left: 0; }
 .fab { position: absolute; z-index: 4; right: 16px; bottom: calc(var(--tabbar-h) + 16px); height: 56px; border-radius: 16px; padding: 0 20px 0 16px; display: inline-flex; align-items: center; gap: 8px;

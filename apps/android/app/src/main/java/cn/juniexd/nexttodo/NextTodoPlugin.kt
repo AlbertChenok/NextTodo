@@ -21,6 +21,7 @@ import androidx.core.view.WindowInsetsCompat
 import cn.juniexd.nexttodo.reminders.Card
 import cn.juniexd.nexttodo.reminders.Reminders
 import cn.juniexd.nexttodo.widget.Agenda
+import cn.juniexd.nexttodo.widget.Filter
 import cn.juniexd.nexttodo.widget.Look
 import cn.juniexd.nexttodo.widget.Widget
 import com.getcapacitor.JSObject
@@ -234,9 +235,9 @@ class NextTodoPlugin : Plugin() {
         // Not `getLong`: that gives nothing for a number small enough to arrive as an Int.
         val seq = call.data.takeIf { it.has("seq") }?.getLong("seq")
         val nextStart = call.getString("nextStart")
-        val folders = call.getString("folders")
+        val filter = Filter(call.getString("folders"), call.getString("tags"))
         work(call, "更新小组件") {
-            Widget.show(context, tasks, seq, nextStart, folders)
+            Widget.show(context, tasks, seq, nextStart, filter)
             JSObject()
         }
     }

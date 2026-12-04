@@ -1,7 +1,7 @@
 // A task's details: title, folder, who is to do it, due date, description, attachments, what it
 // waits for and what waits for it.
 
-import { ArrowUpRight, Bell, Calendar, CalendarCheck, CalendarClock, Folder as FolderIcon, KeyRound, type LucideIcon, Plus, Repeat, Timer, User, Users, X } from "lucide-react";
+import { ArrowUpRight, Bell, Calendar, CalendarCheck, CalendarClock, Folder as FolderIcon, KeyRound, Tag as TagIcon, type LucideIcon, Plus, Repeat, Timer, User, Users, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Attachment } from "../api/types/Attachment";
@@ -33,12 +33,13 @@ import { FolderPicker, TaskPicker } from "./pickers";
 import { ReminderRow } from "./remind";
 import { dueClass } from "./rows";
 import { AssigneePicker, Avatars, namesOf } from "./share";
+import { TagChips, TagPicker } from "./tags";
 import { startTipSeen } from "./start-tip";
 import { source, Title, DescriptionSection, DescriptionView } from "./detail-text";
 
 const STATUS = { ready: "可做", waiting: "等待中", done: "已完成", dropped: "已放弃" };
 
-type Panel = "folder" | "assignees" | "start" | "due" | "pred" | "succ" | "completions" | "doneAt" | null;
+type Panel = "folder" | "tags" | "assignees" | "start" | "due" | "pred" | "succ" | "completions" | "doneAt" | null;
 
 /** Who made a change, followed by a space before the Chinese. */
 const who = (board: Board, user: string, via: string | null) => {
@@ -148,6 +149,13 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
               </Tip>
             )
           }
+        />
+        <Prop
+          icon={TagIcon}
+          label="标签"
+          value={t.tags?.length ? <TagChips tags={t.tags} /> : viewing ? "无" : "添加标签"}
+          cls={t.tags?.length ? "tag-chips" : "muted"}
+          onClick={viewing ? undefined : () => setPanel("tags")}
         />
         {shared && (
           <Prop
@@ -317,6 +325,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           onClose={() => setPanel(null)}
         />
       )}
+      {panel === "tags" && <TagPicker tasks={[t]} onTag={(name, on) => !!update(on ? { tag: [name] } : { untag: [name] })} onClose={() => setPanel(null)} />}
       {panel === "assignees" && shared && (
         <AssigneePicker
           folder={shared}

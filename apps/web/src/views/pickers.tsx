@@ -68,8 +68,7 @@ export function FolderPicker({
   );
 }
 
-/** Ticks folders, each with the folders inside it; the root is all of them. A folder inside one ticked
- * is ticked with it, and can't be on its own. The folders others share with the user follow, apart. */
+/** Ticks folders in a panel of its own, as `FolderCheckRows`. */
 export function FolderChecks({
   title,
   chosen,
@@ -81,6 +80,16 @@ export function FolderChecks({
   onChange(to: (FolderId | null)[]): void;
   onClose(): void;
 }) {
+  return (
+    <Modal title={title} onClose={onClose}>
+      <FolderCheckRows chosen={chosen} onChange={onChange} />
+    </Modal>
+  );
+}
+
+/** Ticks folders, each with the folders inside it; the root is all of them. A folder inside one ticked
+ * is ticked with it, and can't be on its own. The folders others share with the user follow, apart. */
+export function FolderCheckRows({ chosen, onChange }: { chosen: (FolderId | null)[]; onChange(to: (FolderId | null)[]): void }) {
   const { board } = useView();
   const row = (f: FolderId | null) => {
     const on = chosen.includes(f);
@@ -104,7 +113,7 @@ export function FolderChecks({
   const tree = board.folderTree();
   const theirs = tree.filter((f) => board.ownerOf(f) !== board.me);
   return (
-    <Modal title={title} onClose={onClose}>
+    <>
       <div className="group picker">{tree.filter((f) => board.ownerOf(f) === board.me).map(row)}</div>
       {theirs.length > 0 && (
         <>
@@ -112,7 +121,7 @@ export function FolderChecks({
           <div className="group picker">{theirs.map(row)}</div>
         </>
       )}
-    </Modal>
+    </>
   );
 }
 
