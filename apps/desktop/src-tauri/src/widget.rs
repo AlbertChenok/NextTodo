@@ -6,6 +6,7 @@ use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, LogicalPosition, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window};
@@ -65,10 +66,10 @@ impl Default for Kept {
 impl Kept {
     fn add(&mut self, frame: Frame) -> Result<String, String> {
         if self.widgets.len() >= LIMIT {
-            return Err("最多可放 6 个桌面小组件".into());
+            return Err(tr!("最多可放 {{count}} 个桌面小组件", count = LIMIT));
         }
         let id = self.next_id;
-        self.next_id = id.checked_add(1).ok_or("桌面小组件编号已用完")?;
+        self.next_id = id.checked_add(1).ok_or_else(|| tr!("桌面小组件编号已用完"))?;
         let widget = Widget { id, frame: Some(frame), pinned: false };
         let label = widget.label();
         self.widgets.push(widget);
@@ -101,14 +102,14 @@ static TURN: Mutex<()> = Mutex::new(());
 static FILE: Mutex<()> = Mutex::new(());
 
 fn file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_config_dir().map_err(|e| for_user("查找 App 的配置目录", &e))?.join("widget.json"))
+    Ok(app.path().app_config_dir().map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("widget.json"))
 }
 
 fn kept(app: &AppHandle) -> Result<Kept, String> {
     match std::fs::read(file(app)?) {
-        Ok(json) => serde_json::from_slice::<OnDisk>(&json).map(Kept::from).map_err(|e| for_user("读取桌面小组件的设置", &e)),
+        Ok(json) => serde_json::from_slice::<OnDisk>(&json).map(Kept::from).map_err(|e| for_user(&tr!("读取桌面小组件的设置"), &e)),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(Kept::default()),
-        Err(e) => Err(for_user("读取桌面小组件的设置", &e)),
+        Err(e) => Err(for_user(&tr!("读取桌面小组件的设置"), &e)),
     }
 }
 
@@ -122,7 +123,7 @@ fn update<T>(app: &AppHandle, change: impl FnOnce(&mut Kept) -> Result<T, String
     std::fs::create_dir_all(file.parent().expect("in the config directory"))
         .and_then(|()| std::fs::write(&part, serde_json::to_vec(&kept).expect("plain data")))
         .and_then(|()| std::fs::rename(&part, &file))
-        .map_err(|e| for_user("保存桌面小组件的设置", &e))?;
+        .map_err(|e| for_user(&tr!("保存桌面小组件的设置"), &e))?;
     Ok(result)
 }
 
@@ -165,7 +166,7 @@ pub async fn add_widget(app: AppHandle, page: String) -> Result<(), String> {
     let label = update(&app, |kept| kept.add(frame))?;
     if let Err(e) = build(&app, &label, frame, false, Some(&page)) {
         forget(&app, &label)?;
-        return Err(for_user("打开桌面小组件", &e));
+        return Err(for_user(&tr!("打开桌面小组件"), &e));
     }
     changed(&app, None)
 }
@@ -175,10 +176,10 @@ pub async fn add_widget(app: AppHandle, page: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn remove_widget(app: AppHandle, label: String) -> Result<(), String> {
     if !is_widget(&label) {
-        return Err("这不是桌面小组件".into());
+        return Err(tr!("这不是桌面小组件"));
     }
     if app.get_webview_window(&label).is_some() {
-        return app.emit_to(label.as_str(), REMOVE, ()).map_err(|e| for_user("移除桌面小组件", &e));
+        return app.emit_to(label.as_str(), REMOVE, ()).map_err(|e| for_user(&tr!("移除桌面小组件"), &e));
     }
     let _turn = TURN.lock().unwrap();
     forget(&app, &label)?;
@@ -191,10 +192,10 @@ pub async fn close_widget(widget: WebviewWindow) -> Result<(), String> {
     let app = widget.app_handle();
     let _turn = TURN.lock().unwrap();
     if !is_widget(widget.label()) {
-        return Err("这不是桌面小组件".into());
+        return Err(tr!("这不是桌面小组件"));
     }
     forget(app, widget.label())?;
-    widget.destroy().map_err(|e| for_user("关闭桌面小组件", &e))?;
+    widget.destroy().map_err(|e| for_user(&tr!("关闭桌面小组件"), &e))?;
     changed(app, Some(widget.label()))
 }
 
@@ -204,7 +205,7 @@ pub async fn pin_widget(widget: WebviewWindow, pinned: bool) -> Result<(), Strin
     // Another at once would otherwise leave the window as one says and the file as the other.
     let _turn = TURN.lock().unwrap();
     if !is_widget(widget.label()) {
-        return Err("这不是桌面小组件".into());
+        return Err(tr!("这不是桌面小组件"));
     }
     update(widget.app_handle(), |kept| {
         if let Some(kept) = kept.widgets.iter_mut().find(|w| w.label() == widget.label()) {
@@ -218,7 +219,7 @@ pub async fn pin_widget(widget: WebviewWindow, pinned: bool) -> Result<(), Strin
     } else {
         widget.set_always_on_top(false).and_then(|()| widget.set_always_on_bottom(true))
     };
-    layered.map_err(|e| for_user("置顶桌面小组件", &e))
+    layered.map_err(|e| for_user(&tr!("置顶桌面小组件"), &e))
 }
 
 fn forget(app: &AppHandle, label: &str) -> Result<(), String> {
@@ -229,7 +230,7 @@ fn forget(app: &AppHandle, label: &str) -> Result<(), String> {
 }
 
 fn changed(app: &AppHandle, removed: Option<&str>) -> Result<(), String> {
-    app.emit_to("main", CHANGED, removed).map_err(|e| for_user("通知主窗口小组件有变动", &e))
+    app.emit_to("main", CHANGED, removed).map_err(|e| for_user(&tr!("通知主窗口小组件有变动"), &e))
 }
 
 pub fn moved(window: &Window) {

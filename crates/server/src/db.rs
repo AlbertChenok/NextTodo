@@ -5,10 +5,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use anyhow::{Context, anyhow, bail};
+use anyhow::{anyhow, bail};
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 use crate::error::ApiError;
+use crate::error::{Said, Say};
+use nexttodo_core::tr;
 
 pub(crate) const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/001_init.sql"),
@@ -67,7 +69,7 @@ pub(crate) struct Newer;
 
 impl std::fmt::Display for Newer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("数据来自更新版本的 NextTodo，请先更新 App")
+        f.write_str(&tr!("数据来自更新版本的 NextTodo，请先更新 App"))
     }
 }
 
@@ -76,7 +78,7 @@ impl std::error::Error for Newer {}
 /// The migrations a database at `version` still needs; an error when it is not one of ours, or
 /// `Newer`.
 pub(crate) fn pending(version: i64) -> anyhow::Result<&'static [&'static str]> {
-    let Ok(done) = usize::try_from(version) else { bail!("数据库损坏") };
+    let Ok(done) = usize::try_from(version) else { bail!(Said::new(tr!("数据库损坏"))) };
     MIGRATIONS.get(done..).ok_or_else(|| Newer.into())
 }
 
@@ -89,7 +91,7 @@ impl Db {
                 .and_then(|c| c.pragma_query_value(None, "user_version", |r| r.get(0)))
                 .map_err(|e| {
                     tracing::error!(error = %e, "database unreadable");
-                    anyhow!("数据库损坏")
+                    anyhow!(Said::new(tr!("数据库损坏")))
                 })?;
             pending(version)?;
         }
@@ -258,9 +260,9 @@ fn schema(c: &Connection) -> rusqlite::Result<Vec<(String, String, Option<String
 pub fn restore(db: &Path, from: &Path, now_ms: i64) -> anyhow::Result<Option<PathBuf>> {
     // Read-only: a mistyped path is not made into an empty database.
     let source =
-        Connection::open_with_flags(from, OpenFlags::SQLITE_OPEN_READ_ONLY).with_context(|| format!("无法打开 {}", from.display()))?;
+        Connection::open_with_flags(from, OpenFlags::SQLITE_OPEN_READ_ONLY).said(|| tr!("无法打开 {{path}}", path = from.display()))?;
     if !ours(&source)? {
-        bail!("这不是 NextTodo 的数据库，或者文件已损坏");
+        bail!(Said::new(tr!("这不是 NextTodo 的数据库，或者文件已损坏")));
     }
     let part = db.with_extension("db.restore");
     // Left by a restore cut short: VACUUM INTO won't write over it.
@@ -327,13 +329,13 @@ fn replaced_seq(db: &Path) -> anyhow::Result<i64> {
     match read {
         Ok((seq, 0)) => Ok(seq),
         // A reader in another program: its -wal would go with frames not taken in.
-        Ok(_) => bail!("数据库正被其他程序使用"),
+        Ok(_) => bail!(Said::new(tr!("数据库正被其他程序使用"))),
         // Unknown is SQLITE_ERROR: here, no table to read.
         Err(e) if matches!(e.sqlite_error_code(), Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase | ErrorCode::Unknown)) => {
             tracing::warn!(error = %e, "database replaced damaged, numbered on from the time");
             Ok(0)
         }
-        Err(e) => Err(e).context("无法读取现在的数据库"),
+        Err(e) => Err(e).said(|| tr!("无法读取现在的数据库")),
     }
 }
 

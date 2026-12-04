@@ -8,14 +8,16 @@ use std::fs::File;
 use std::io::{ErrorKind, Read, Seek};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, bail};
+use anyhow::bail;
 use nexttodo_core::model::{AttachmentId, BACKUP_FORMAT, FileSize, MAX_FILE_SIZE};
 use rusqlite::Connection;
 use uuid::Uuid;
 
 use crate::auth::TokenKind;
+use crate::error::{Said, Say};
 use crate::files::{self, Files};
 use crate::{Clock, db, drive, local};
+use nexttodo_core::tr;
 
 /// A backup being prepared; not committed yet.
 const PART: &str = "restore.part";
@@ -28,7 +30,9 @@ const COPY: &str = "backup.part";
 /// What a backup is, first in it: `{"format": 1}`.
 const MANIFEST: &str = "backup.json";
 
-pub(crate) const NOT_OURS: &str = "这不是 NextTodo 的备份，或者文件已损坏";
+pub(crate) fn not_ours() -> String {
+    tr!("这不是 NextTodo 的备份，或者文件已损坏")
+}
 
 /// Writes a backup of the data in `dir` to `to`, replacing what is there in one step: a tar of the
 /// files a consistent copy of the database lists, `files/<id>`, and of the copy, `nexttodo.db`.
@@ -51,7 +55,7 @@ pub(crate) fn write(dir: &Path, files: &Files, to: &Path) -> anyhow::Result<()> 
 
 /// Writes to `to` a tar of the database in `data`, copied to `copy` first, and of its files.
 fn pack(data: &Path, files: &Files, copy: &Path, to: &Path) -> anyhow::Result<()> {
-    let name = copy.to_str().context("数据目录的路径无效")?;
+    let name = copy.to_str().said(|| tr!("数据目录的路径无效"))?;
     Connection::open(data.join(DB_FILE))?.execute("VACUUM INTO ?1", [name])?;
     // Not the AI settings synced through a drive, their key as given: a backup may be handed on, to a
     // server as it is imported say (docs/local/backup.md#备份). Vacuumed, not even in the free space.
@@ -74,12 +78,12 @@ pub(crate) fn tar(copy: &Path, files: &Files, to: &Path) -> anyhow::Result<()> {
     append(&mut tar, MANIFEST, &manifest)?;
     for (id, size, unused) in listed {
         // Syncing through a drive, another device's may not be here yet.
-        files.fetch(id, size).context("部分附件的文件尚未从网盘下载，请稍后重试")?;
-        match files.here(id).with_context(|| format!("无法读取附件的文件 {id}"))? {
+        files.fetch(id, size).said(|| tr!("部分附件的文件尚未从网盘下载，请稍后重试"))?;
+        match files.here(id).said(|| tr!("无法读取附件的文件 {{id}}", id = id))? {
             Some(bytes) => append(&mut tar, &format!("{}/{id}", files::DIR), &bytes)?,
             // Deleted by the daily clearing since the copy was taken: no one used it then already.
             None if unused => {}
-            None => bail!("无法读取附件的文件 {id}"),
+            None => bail!(Said::new(tr!("无法读取附件的文件 {{id}}", id = id))),
         }
     }
     // Last, so that a backup cut short at an entry's end, which reads as a whole tar, has none.
@@ -100,7 +104,7 @@ fn append(tar: &mut tar::Builder<File>, name: &str, bytes: &[u8]) -> std::io::Re
 pub fn prepare(dir: &Path, from: &Path) -> anyhow::Result<()> {
     if drive::setup::configured(dir) {
         // Its data is not the history the drive's goes on with (docs/local/drive.md#停止).
-        bail!("借网盘同步开着时不能恢复备份，请先停止同步");
+        bail!(Said::new(tr!("借网盘同步开着时不能恢复备份，请先停止同步")));
     }
     prepared(dir, |part| unpack(from, part).and_then(|files| convert(&part.join(DB_FILE), files)))
 }
@@ -130,10 +134,10 @@ pub(crate) fn prepared(dir: &Path, fill: impl FnOnce(&Path) -> anyhow::Result<()
 /// else in it, returning the files' sizes; or a database alone, as backups were before there were
 /// attachments. One a newer version of the app wrote is `db::Newer`.
 fn unpack(from: &Path, part: &Path) -> anyhow::Result<Option<HashMap<AttachmentId, u64>>> {
-    let mut backup = File::open(from).context("无法读取备份文件")?;
+    let mut backup = File::open(from).said(|| tr!("无法读取备份文件"))?;
     let mut head = [0; 16];
     if backup.read_exact(&mut head).is_ok() && &head == b"SQLite format 3\0" {
-        std::fs::copy(from, part.join(DB_FILE)).context("无法读取备份文件")?;
+        std::fs::copy(from, part.join(DB_FILE)).said(|| tr!("无法读取备份文件"))?;
         return Ok(None);
     }
     backup.rewind()?;
@@ -141,10 +145,10 @@ fn unpack(from: &Path, part: &Path) -> anyhow::Result<Option<HashMap<AttachmentI
     std::fs::create_dir(&dir)?;
     let (mut database, mut sizes) = (false, HashMap::new());
     let mut archive = tar::Archive::new(backup);
-    let mut entries = archive.entries().context(NOT_OURS)?;
-    let mut manifest = entries.next().context(NOT_OURS)?.context(NOT_OURS)?;
-    if manifest.path().context(NOT_OURS)?.to_str() != Some(MANIFEST) || manifest.size() > 1024 {
-        bail!(NOT_OURS);
+    let mut entries = archive.entries().said(not_ours)?;
+    let mut manifest = entries.next().said(not_ours)?.said(not_ours)?;
+    if manifest.path().said(not_ours)?.to_str() != Some(MANIFEST) || manifest.size() > 1024 {
+        bail!(Said::new(not_ours()));
     }
     #[derive(serde::Deserialize)]
     struct Manifest {
@@ -152,22 +156,22 @@ fn unpack(from: &Path, part: &Path) -> anyhow::Result<Option<HashMap<AttachmentI
     }
     let mut bytes = Vec::new();
     manifest.read_to_end(&mut bytes)?;
-    if serde_json::from_slice::<Manifest>(&bytes).context(NOT_OURS)?.format > BACKUP_FORMAT {
+    if serde_json::from_slice::<Manifest>(&bytes).said(not_ours)?.format > BACKUP_FORMAT {
         return Err(db::Newer.into());
     }
     for entry in entries {
-        let mut entry = entry.context(NOT_OURS)?;
-        let name = entry.path().context(NOT_OURS)?.to_str().context(NOT_OURS)?.to_owned();
+        let mut entry = entry.said(not_ours)?;
+        let name = entry.path().said(not_ours)?.to_str().said(not_ours)?.to_owned();
         let id = match name.strip_prefix(&format!("{}/", files::DIR)) {
             None if name == DB_FILE && !database => None,
             Some(id) if entry.size() <= u64::from(MAX_FILE_SIZE) => {
                 let id = id.parse::<Uuid>().ok().and_then(|u| AttachmentId::try_from(u).ok());
-                Some(id.filter(|id| !sizes.contains_key(id)).context(NOT_OURS)?)
+                Some(id.filter(|id| !sizes.contains_key(id)).said(not_ours)?)
             }
-            _ => bail!(NOT_OURS),
+            _ => bail!(Said::new(not_ours())),
         };
         if !entry.header().entry_type().is_file() {
-            bail!(NOT_OURS);
+            bail!(Said::new(not_ours()));
         }
         let mut file = File::create(id.map_or_else(|| part.join(DB_FILE), |id| dir.join(id.to_string())))?;
         let size = std::io::copy(&mut entry, &mut file)?;
@@ -178,7 +182,7 @@ fn unpack(from: &Path, part: &Path) -> anyhow::Result<Option<HashMap<AttachmentI
         }
     }
     if !database {
-        bail!(NOT_OURS);
+        bail!(Said::new(not_ours()));
     }
     sync_dir(&dir)?;
     Ok(Some(sizes))
@@ -189,12 +193,12 @@ fn unpack(from: &Path, part: &Path) -> anyhow::Result<Option<HashMap<AttachmentI
 pub(crate) fn convert(copy: &Path, files: Option<HashMap<AttachmentId, u64>>) -> anyhow::Result<()> {
     let mut c = Connection::open(copy)?;
     if !db::ours(&c)? {
-        bail!(NOT_OURS);
+        bail!(Said::new(not_ours()));
     }
     match c.query_row("SELECT count(*) FROM users", [], |r| r.get::<_, i64>(0))? {
         1 => {}
-        0 => bail!("备份里没有数据"),
-        _ => bail!("备份里有多个用户，不能在本机使用"),
+        0 => bail!(Said::new(tr!("备份里没有数据"))),
+        _ => bail!(Said::new(tr!("备份里有多个用户，不能在本机使用"))),
     }
     c.pragma_update(None, "foreign_keys", true)?;
     db::migrate(&mut c)?;
@@ -225,11 +229,11 @@ fn listed(c: &Connection, mut files: HashMap<AttachmentId, u64>) -> anyhow::Resu
         match files.remove(&id) {
             Some(got) if got == u64::from(size) => {}
             None if !used => {}
-            _ => bail!(NOT_OURS),
+            _ => bail!(Said::new(not_ours())),
         }
     }
     if !files.is_empty() {
-        bail!(NOT_OURS);
+        bail!(Said::new(not_ours()));
     }
     Ok(())
 }

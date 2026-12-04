@@ -6,6 +6,7 @@ pub mod board;
 pub mod calendar;
 pub mod dag;
 pub mod holidays;
+pub mod i18n;
 pub mod lunar;
 pub mod model;
 pub mod ops;

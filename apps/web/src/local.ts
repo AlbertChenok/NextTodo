@@ -4,7 +4,6 @@
 // session's token are kept by the page nowhere.
 
 import { Preferences } from "@capacitor/preferences";
-import { invoke } from "@tauri-apps/api/core";
 import { NextTodo } from "./mobile";
 import { ApiError, api, app, connectLocal, connectedLocally, dropSession, holdLocal, phoneApp, serverUrl, syncToken } from "./api/http";
 import type { DriveChange } from "./api/types/DriveChange";
@@ -16,6 +15,7 @@ import { Session } from "./session";
 import { forgetSynced, unsent, unsentOfOthers } from "./sync/persist";
 import type { Store } from "./sync/store";
 import { UserError, sentences, tr } from "./i18n";
+import { NativeError, invoke } from "./native";
 
 /** The epoch of the database the local user's data on this device came from. Kept on leaving local
  * mode, as the data is, for coming back. Should it be lost, the data is downloaded again. */
@@ -55,9 +55,6 @@ export interface Started {
   epoch: string;
 }
 
-/** How the app's native part says the server did not start, or cannot be reached. */
-type Rejected = { message: string; code?: string; locked?: boolean };
-
 /** What the app's native part does for local mode: `apps/desktop/src-tauri/src/local.rs`, and
  * `NextTodoPlugin` in `apps/android` and `apps/ios`. */
 const shell = phoneApp
@@ -66,7 +63,6 @@ const shell = phoneApp
         mode: async () => (await Preferences.get({ key: "mode" })).value === "local",
         setMode: (on: boolean) => NextTodo.setLocalMode({ on }),
         start: () => NextTodo.openLocal(),
-        reason: (e: Rejected): StartFailed["reason"] => (e.code === "locked" || e.code === "blocked" ? e.code : null),
         backup: async (name: string) => (await NextTodo.backupLocal({ name })).saved ?? null,
         prepareRestore: async () => (await NextTodo.prepareRestore()).picked,
         commitRestore: () => NextTodo.commitRestore(),
@@ -76,7 +72,6 @@ const shell = phoneApp
         mode: () => invoke<boolean>("local_mode"),
         setMode: (on: boolean) => invoke<void>("set_local_mode", { on }),
         start: (renew: boolean) => invoke<Started>("start_local", { renew }),
-        reason: (e: Rejected): StartFailed["reason"] => (e.locked ? "locked" : null),
         backup: (name: string) => invoke<string | null>("backup_local", { name }),
         prepareRestore: () => invoke<boolean>("prepare_restore"),
         commitRestore: () => invoke<void>("commit_restore"),
@@ -101,7 +96,7 @@ async function setMode(on: boolean) {
 /** The server did not start, or the page may not reach it: `locked` while an earlier process of the app
  * still has its data, `blocked` while the system keeps the app off the network (Android). Trying again
  * may help with either. */
-export class StartFailed extends Error {
+export class StartFailed extends UserError {
   constructor(
     message: string,
     readonly reason: "locked" | "blocked" | null,
@@ -116,8 +111,8 @@ async function start(renew: boolean): Promise<Started> {
   try {
     return await shell.start(renew);
   } catch (e) {
-    const rejected = e as Rejected;
-    throw new StartFailed(rejected.message, shell.reason(rejected));
+    if (!(e instanceof NativeError)) throw e;
+    throw new StartFailed(e.message, e.code === "locked" || e.code === "blocked" ? e.code : null);
   }
 }
 
@@ -195,7 +190,7 @@ function sent(store: Store): Promise<boolean> {
  * The changes made here are in it. */
 export async function backup(store: Store): Promise<string | null> {
   if (!(await sent(store))) throw new UserError(tr("备份失败：还有改动尚未保存，请稍后重试"));
-  return shell.backup(`NextTodo-备份-${isoDate(new Date())}.tar`);
+  return shell.backup(tr("NextTodo-备份-{{date}}.tar", { date: isoDate(new Date()) }));
 }
 
 /** How long turning syncing on or off may take: checking the drive, or downloading its data, or the

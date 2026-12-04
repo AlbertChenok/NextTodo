@@ -6,6 +6,7 @@ use axum::extract::{FromRequest, Request};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use nexttodo_core::model::{MutationId, TaskId};
+use nexttodo_core::tr;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -146,37 +147,86 @@ impl ApiError {
     }
 }
 
-/// What to tell the user of `e`, which made `what` fail, as docs/ui.md#文案 has it: `what` failed,
-/// then why in words for them: the messages in `e` written for the user, in Chinese as all such are
-/// (AGENTS.md), and what the system's own words after them mean, for the common failures of files.
-/// Without any, that it may be tried again. The system's words go to the log, where they help: to
-/// the user they mean little.
-pub fn for_user(what: &str, e: &(dyn std::error::Error + 'static)) -> String {
-    let chain = || std::iter::successors(Some(e), |e| e.source());
-    tracing::warn!("{what}：{}", chain().map(ToString::to_string).collect::<Vec<_>>().join(": "));
-    let mut why: Vec<String> = chain().map(ToString::to_string).take_while(|m| chinese(m)).collect();
-    why.extend(chain().filter(|e| !chinese(&e.to_string())).find_map(meaning).map(str::to_owned));
-    if why.is_empty() { format!("{what}失败，请稍后重试") } else { format!("{what}失败：{}", why.join("：")) }
+/// Words for the user about a failure, in their language (docs/design/languages.md#实现): what
+/// `for_user` tells them, the rest of a failure going only to the log.
+#[derive(Debug)]
+pub struct Said {
+    words: String,
+    cause: Option<anyhow::Error>,
 }
 
-fn chinese(s: &str) -> bool {
-    s.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
+impl Said {
+    pub fn new(words: String) -> Self {
+        Said { words, cause: None }
+    }
+}
+
+impl std::fmt::Display for Said {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.words)
+    }
+}
+
+impl std::error::Error for Said {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.cause.as_ref().map(|cause| cause.as_ref() as _)
+    }
+}
+
+/// Puts words for the user on a failure, as `anyhow::Context` puts others.
+pub trait Say<T> {
+    fn said(self, words: impl FnOnce() -> String) -> anyhow::Result<T>;
+}
+
+impl<T, E: Into<anyhow::Error>> Say<T> for Result<T, E> {
+    fn said(self, words: impl FnOnce() -> String) -> anyhow::Result<T> {
+        self.map_err(|cause| Said { words: words(), cause: Some(cause.into()) }.into())
+    }
+}
+
+impl<T> Say<T> for Option<T> {
+    fn said(self, words: impl FnOnce() -> String) -> anyhow::Result<T> {
+        self.ok_or_else(|| Said::new(words()).into())
+    }
+}
+
+/// What to tell the user of `e`, which made `what` fail, as docs/ui.md#文案 has it: `what` failed,
+/// then why in words for them: those `e` says to them (`Said`, `ApiError`, `db::Newer`), and what the system's own words after them mean,
+/// for the common failures of files. Without any, that it may be tried again. The system's words go to
+/// the log, where they help: to the user they mean little.
+pub fn for_user(what: &str, e: &(dyn std::error::Error + 'static)) -> String {
+    let chain = || std::iter::successors(Some(e), |e| e.source());
+    tracing::warn!("{what}: {}", chain().map(ToString::to_string).collect::<Vec<_>>().join(": "));
+    let said = chain().filter_map(|e| {
+        if let Some(said) = e.downcast_ref::<Said>() {
+            Some(said.words.clone())
+        } else if let Some(api) = e.downcast_ref::<ApiError>() {
+            Some(api.message.clone())
+        } else {
+            e.downcast_ref::<crate::db::Newer>().map(ToString::to_string)
+        }
+    });
+    let why: Vec<String> = said.chain(chain().find_map(meaning)).collect();
+    match why.is_empty() {
+        true => tr!("{{what}}失败，请稍后重试", what = what),
+        false => tr!("{{what}}失败：{{why}}", what = what, why = why.join(&tr!("："))),
+    }
 }
 
 /// What a failure of files means, in words for the user.
-fn meaning(e: &(dyn std::error::Error + 'static)) -> Option<&'static str> {
+fn meaning(e: &(dyn std::error::Error + 'static)) -> Option<String> {
     use std::io::ErrorKind;
     if let Some(e) = e.downcast_ref::<std::io::Error>() {
         return match e.kind() {
-            ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => Some("没有权限访问这个位置"),
-            ErrorKind::StorageFull | ErrorKind::QuotaExceeded => Some("存储空间不足"),
-            ErrorKind::NotFound => Some("文件不存在"),
+            ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => Some(tr!("没有权限访问这个位置")),
+            ErrorKind::StorageFull | ErrorKind::QuotaExceeded => Some(tr!("存储空间不足")),
+            ErrorKind::NotFound => Some(tr!("文件不存在")),
             _ => None,
         };
     }
     match e.downcast_ref::<rusqlite::Error>()?.sqlite_error_code()? {
-        rusqlite::ErrorCode::DiskFull => Some("存储空间不足"),
-        rusqlite::ErrorCode::ReadOnly | rusqlite::ErrorCode::PermissionDenied => Some("没有权限访问这个位置"),
+        rusqlite::ErrorCode::DiskFull => Some(tr!("存储空间不足")),
+        rusqlite::ErrorCode::ReadOnly | rusqlite::ErrorCode::PermissionDenied => Some(tr!("没有权限访问这个位置")),
         _ => None,
     }
 }
@@ -292,12 +342,11 @@ mod tests {
     #[test]
     fn tells_the_user_ours_not_the_systems() {
         let denied = || std::io::Error::new(std::io::ErrorKind::PermissionDenied, "Permission denied (os error 13)");
-        let ours = anyhow::Error::from(denied()).context("备份失败");
-        let told = for_user("恢复", ours.as_ref());
-        assert!(told.starts_with("恢复失败：备份失败：") && !told.contains("os error"), "{told}");
+        let ours = Err::<(), _>(denied()).said(|| "备份失败".into()).unwrap_err();
+        assert_eq!(for_user("恢复", ours.as_ref()), "恢复失败：备份失败：没有权限访问这个位置");
         let bare = for_user("读取备份", &std::io::Error::other("unexpected end of file"));
-        assert!(bare.starts_with("读取备份失败") && !bare.contains("unexpected"), "{bare}");
-        let written = anyhow::anyhow!("这不是 NextTodo 的备份，或者文件已损坏");
-        assert_eq!(for_user("读取备份", written.as_ref()), format!("读取备份失败：{written}"));
+        assert_eq!(bare, "读取备份失败，请稍后重试");
+        let written = anyhow::Error::new(Said::new("这不是 NextTodo 的备份，或者文件已损坏".into()));
+        assert_eq!(for_user("读取备份", written.as_ref()), "读取备份失败：这不是 NextTodo 的备份，或者文件已损坏");
     }
 }

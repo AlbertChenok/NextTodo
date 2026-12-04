@@ -7,13 +7,13 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use android_logger::Config;
-use anyhow::Context;
 use jni::objects::{JClass, JString};
 use jni::strings::JNIString;
 use jni::{Env, EnvUnowned, jni_str};
 use nexttodo_core::model::FileName;
+use nexttodo_core::{i18n, tr};
 use nexttodo_server::backup;
-use nexttodo_server::error::for_user;
+use nexttodo_server::error::{Said, Say, for_user};
 use nexttodo_server::local::{Local, StartError};
 use serde_json::json;
 
@@ -48,7 +48,7 @@ fn server() -> Option<Arc<Local>> {
 
 /// Runs `f` on the server started.
 fn running<T>(f: impl FnOnce(&Local) -> anyhow::Result<T>) -> anyhow::Result<T> {
-    f(server().context("本机模式没有在运行")?.as_ref())
+    f(server().said(|| tr!("本机模式没有在运行"))?.as_ref())
 }
 
 /// Starts the server on the data directory `dir`, the first time: `{url, user, epoch}` as JSON, or
@@ -56,7 +56,7 @@ fn running<T>(f: impl FnOnce(&Local) -> anyhow::Result<T>) -> anyhow::Result<T> 
 #[allow(unsafe_code, reason = "JNI finds a native method by its unmangled name")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_start<'a>(env: EnvUnowned<'a>, _: JClass<'a>, dir: JString<'a>) -> JString<'a> {
-    run(env, "启动本机模式", |env| {
+    run(env, &tr!("启动本机模式"), |env| {
         // As the app's own, tagged NextTodo; at the level a server logs at.
         android_logger::init_once(Config::default().with_tag("NextTodo").with_max_level(log::LevelFilter::Info));
         let dir = path(env, &dir)?;
@@ -80,7 +80,7 @@ pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_start<'a>(env: EnvUn
 #[allow(unsafe_code, reason = "JNI finds a native method by its unmangled name")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_session<'a>(env: EnvUnowned<'a>, _: JClass<'a>) -> JString<'a> {
-    run(env, "登录本机模式", |env| {
+    run(env, &tr!("登录本机模式"), |env| {
         let token = running(|local| Ok(RUNTIME.block_on(local.session())?))?;
         Ok(JString::from_str(env, token)?)
     })
@@ -92,7 +92,7 @@ pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_session<'a>(env: Env
 #[allow(unsafe_code, reason = "JNI finds a native method by its unmangled name")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_pull<'a>(env: EnvUnowned<'a>, _: JClass<'a>, wait_ms: i64) {
-    run(env, "同步", |_| {
+    run(env, &tr!("同步"), |_| {
         if let Some(local) = server() {
             RUNTIME.block_on(local.pull(Duration::from_millis(wait_ms.try_into()?)));
         }
@@ -105,7 +105,7 @@ pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_pull<'a>(env: EnvUno
 #[allow(unsafe_code, reason = "JNI finds a native method by its unmangled name")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_syncing<'a>(env: EnvUnowned<'a>, _: JClass<'a>) -> bool {
-    run(env, "读取同步的状态", |_| {
+    run(env, &tr!("读取同步的状态"), |_| {
         Ok(match server() {
             Some(local) => RUNTIME.block_on(local.syncing()),
             None => false,
@@ -117,7 +117,7 @@ pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_syncing<'a>(env: Env
 #[allow(unsafe_code, reason = "JNI finds a native method by its unmangled name")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_backup<'a>(env: EnvUnowned<'a>, _: JClass<'a>, to: JString<'a>) {
-    run(env, "备份", |env| {
+    run(env, &tr!("备份"), |env| {
         let to = path(env, &to)?;
         running(|local| RUNTIME.block_on(local.backup(to)))
     })
@@ -133,7 +133,7 @@ pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_prepare<'a>(
     dir: JString<'a>,
     from: JString<'a>,
 ) {
-    run(env, "读取备份", |env| backup::prepare(&path(env, &dir)?, &path(env, &from)?))
+    run(env, &tr!("读取备份"), |env| backup::prepare(&path(env, &dir)?, &path(env, &from)?))
 }
 
 /// What an attachment called `name` is called as a file (docs/desktop.md#附件), to open or save.
@@ -144,9 +144,20 @@ pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_fileName<'a>(
     _: JClass<'a>,
     name: JString<'a>,
 ) -> JString<'a> {
-    run(env, "读取附件名称", |env| {
-        let name = FileName::try_from(name.try_to_string(env)?).map_err(anyhow::Error::msg)?;
+    run(env, &tr!("读取附件名称"), |env| {
+        let name = FileName::try_from(name.try_to_string(env)?).map_err(Said::new)?;
         Ok(JString::from_str(env, name.on_disk())?)
+    })
+}
+
+/// Speaks `language`, the app's, from now on (docs/design/languages.md#实现): what goes to the user is in
+/// it.
+#[allow(unsafe_code, reason = "JNI finds a native method by its unmangled name")]
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_speak<'a>(env: EnvUnowned<'a>, _: JClass<'a>, language: JString<'a>) {
+    run(env, &tr!("设置语言"), |env| {
+        i18n::speak(i18n::language(&language.try_to_string(env)?).expect("a language the app has words in"));
+        Ok(())
     })
 }
 
@@ -154,5 +165,5 @@ pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_fileName<'a>(
 #[allow(unsafe_code, reason = "JNI finds a native method by its unmangled name")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_commit<'a>(env: EnvUnowned<'a>, _: JClass<'a>, dir: JString<'a>) {
-    run(env, "恢复", |env| backup::commit(&path(env, &dir)?))
+    run(env, &tr!("恢复"), |env| backup::commit(&path(env, &dir)?))
 }

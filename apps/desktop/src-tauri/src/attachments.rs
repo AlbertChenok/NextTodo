@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use nexttodo_core::model::{AttachmentId, FileName};
+use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
 use percent_encoding::percent_decode_str;
 use tauri::ipc::{InvokeBody, Request};
@@ -24,11 +25,12 @@ pub fn clear() {
 
 /// The file in `request`, and what it is called on the disk.
 fn file<'a>(request: &'a Request<'_>) -> Result<(AttachmentId, String, &'a [u8]), String> {
-    let header = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok()).ok_or_else(|| format!("缺少请求头 {name}"));
+    let header =
+        |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok()).ok_or_else(|| tr!("缺少请求头 {{name}}", name = name));
     let id: AttachmentId = serde_json::from_value(header("x-id")?.into()).map_err(|e| e.to_string())?;
     let name = percent_decode_str(header("x-name")?).decode_utf8().map_err(|e| e.to_string())?;
     let name = FileName::try_from(name.into_owned())?;
-    let InvokeBody::Raw(bytes) = request.body() else { return Err("请求体应为文件".into()) };
+    let InvokeBody::Raw(bytes) = request.body() else { return Err(tr!("请求体应为文件")) };
     Ok((id, name.on_disk(), bytes))
 }
 
@@ -37,11 +39,11 @@ fn file<'a>(request: &'a Request<'_>) -> Result<(AttachmentId, String, &'a [u8])
 pub async fn open_attachment(request: Request<'_>) -> Result<(), String> {
     let (id, name, bytes) = file(&request)?;
     let path = dir().join(id.to_string()).join(name);
-    write(&path, bytes).map_err(|e| for_user("打开附件", &e))?;
+    write(&path, bytes).map_err(|e| for_user(&tr!("打开附件"), &e))?;
     tauri::async_runtime::spawn_blocking(move || open::that(path))
         .await
-        .map_err(|e| for_user("打开附件", &e))?
-        .map_err(|_| "没有能打开这种文件的应用".into())
+        .map_err(|e| for_user(&tr!("打开附件"), &e))?
+        .map_err(|_| tr!("没有能打开这种文件的应用"))
 }
 
 fn write(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
@@ -59,8 +61,10 @@ pub async fn save_attachment(app: AppHandle, request: Request<'_>) -> Result<Opt
         dialog = dialog.set_parent(&window);
     }
     let chosen =
-        tauri::async_runtime::spawn_blocking(move || dialog.blocking_save_file()).await.map_err(|e| for_user("选择保存位置", &e))?;
-    let Some(to) = chosen.map(|f| f.into_path()).transpose().map_err(|e| for_user("选择保存位置", &e))? else { return Ok(None) };
-    std::fs::write(&to, bytes).map_err(|e| for_user("保存附件", &e))?;
+        tauri::async_runtime::spawn_blocking(move || dialog.blocking_save_file()).await.map_err(|e| for_user(&tr!("选择保存位置"), &e))?;
+    let Some(to) = chosen.map(|f| f.into_path()).transpose().map_err(|e| for_user(&tr!("选择保存位置"), &e))? else {
+        return Ok(None);
+    };
+    std::fs::write(&to, bytes).map_err(|e| for_user(&tr!("保存附件"), &e))?;
     Ok(Some(to.display().to_string()))
 }

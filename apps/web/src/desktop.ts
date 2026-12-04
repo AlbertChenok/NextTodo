@@ -1,15 +1,16 @@
 // What only the desktop app does: reminders, shown by the app while it runs, the panel of the
 // menu bar or tray icon and its shortcut, and the command line it carries. See docs/desktop.md.
 
-import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { navigate } from "wouter/use-browser-location";
 import { app } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
+import type { Language } from "./api/types/Language";
 import { digestText, digests, reminders } from "./domain/reminders";
 import { isLocked, lockNow, onLock, privacyLock } from "./lock";
 import { dailyDigest, onRemindSettings, telling } from "./remind-settings";
 import type { Store } from "./sync/store";
+import { invoke } from "./native";
 
 /** Changes coming close together are handled once, at most this long after the first: a stream of
  * them does not hold back a reminder. */
@@ -81,6 +82,9 @@ export const inWidget = widgetLabel !== null;
 /** In the menu bar or tray panel (docs/desktop.md#菜单栏小窗), or the desktop widget, which shows the
  * same, rather than the main window. */
 export const inPanel = label === "panel" || inWidget;
+
+/** Tells the native part the interface's language, for the tray and reminders (docs/design/languages.md#用哪种). */
+export const setLanguage = (language: Language) => invoke<void>("set_language", { language });
 
 /** Shows `path` in the main window: the panel's task or page, which it closes for. */
 export const openMain = (path: string) => invoke<void>("open_main", { path });

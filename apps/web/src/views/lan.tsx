@@ -1,7 +1,6 @@
 // Letting other devices connect to the desktop in local mode (docs/local/lan.md): the switch, the port
 // and addresses, pairing a device, and those connected.
 
-import { invoke } from "@tauri-apps/api/core";
 import { Monitor, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api/http";
@@ -13,6 +12,7 @@ import { Icon } from "../ui/icons";
 import { CalendarLinks } from "./ical";
 import { TokenRow, useTokens, used } from "./tokens";
 import { tr } from "../i18n";
+import { invoke } from "../native";
 
 type LanState = { on: boolean; port: number; addresses: string[]; problem: string | null };
 type Pairing = { code: string; until: number; qr: string[] };

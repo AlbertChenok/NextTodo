@@ -5,6 +5,7 @@ use std::path::PathBuf;
 #[cfg(not(target_os = "linux"))]
 use std::process::{Command, Output};
 
+use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
 use serde::Serialize;
 use tauri::AppHandle;
@@ -25,7 +26,7 @@ pub enum Status {
 /// Next to the app's own executable: where `externalBin` puts it on macOS and Linux, and the directory
 /// of it that `resources` makes on Windows.
 fn carried(name: &str) -> Result<PathBuf, String> {
-    Ok(std::env::current_exe().map_err(|e| for_user("查找命令行", &e))?.with_file_name(name))
+    Ok(std::env::current_exe().map_err(|e| for_user(&tr!("查找命令行"), &e))?.with_file_name(name))
 }
 
 #[tauri::command]
@@ -36,7 +37,7 @@ pub fn cli_status(app: AppHandle) -> Result<Status, String> {
 #[tauri::command]
 pub async fn install_cli(app: AppHandle, replace: bool) -> Result<(), String> {
     // Waits on the system's password dialog on macOS: off the thread that runs the app.
-    tauri::async_runtime::spawn_blocking(move || platform::install(&app, replace)).await.map_err(|e| for_user("安装命令行", &e))?
+    tauri::async_runtime::spawn_blocking(move || platform::install(&app, replace)).await.map_err(|e| for_user(&tr!("安装命令行"), &e))?
 }
 
 #[cfg(target_os = "linux")]
@@ -46,7 +47,7 @@ pub use platform::refresh;
 #[cfg(not(target_os = "linux"))]
 fn failed(output: &Output) -> String {
     tracing::warn!("安装命令行：{}", String::from_utf8_lossy(&output.stderr).trim());
-    "安装命令行失败，请稍后重试".into()
+    tr!("安装命令行失败，请稍后重试")
 }
 
 #[cfg(target_os = "macos")]
@@ -65,14 +66,14 @@ mod platform {
 
     pub fn status(_: &AppHandle) -> Result<Status, String> {
         let link = match std::fs::symlink_metadata(LINK) {
-            Ok(m) if m.is_symlink() => std::fs::read_link(LINK).map_err(|e| for_user("读取命令行的状态", &e))?,
-            Ok(_) => return Ok(Status::Taken { by: "是一个文件".into() }),
+            Ok(m) if m.is_symlink() => std::fs::read_link(LINK).map_err(|e| for_user(&tr!("读取命令行的状态"), &e))?,
+            Ok(_) => return Ok(Status::Taken { by: tr!("是一个文件") }),
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Status::Missing),
-            Err(e) => return Err(for_user("读取命令行的状态", &e)),
+            Err(e) => return Err(for_user(&tr!("读取命令行的状态"), &e)),
         };
         Ok(match link == carried("nexttodo")? {
             true => Status::Installed,
-            false => Status::Taken { by: format!("指向 {}", link.display()) },
+            false => Status::Taken { by: tr!("指向 {{path}}", path = link.display()) },
         })
     }
 
@@ -80,23 +81,24 @@ mod platform {
         if let Status::Taken { by } = status(app)?
             && !replace
         {
-            return Err(format!("{LINK} 已存在，{by}"));
+            return Err(tr!("{{path}} 已存在，{{by}}", path = LINK, by = by));
         }
         let carried = carried("nexttodo")?;
         // Opened from the disk image or Downloads, the app runs from a random path that goes away.
         if carried.to_string_lossy().contains("/AppTranslocation/") {
-            return Err("请先把 NextTodo 移到“应用程序”文件夹，再安装命令行".into());
+            return Err(tr!("请先把 NextTodo 移到“应用程序”文件夹，再安装命令行"));
         }
-        let run = |command: &mut Command| command.arg(&carried).output().map_err(|e| for_user("安装命令行", &e));
+        let run = |command: &mut Command| command.arg(&carried).output().map_err(|e| for_user(&tr!("安装命令行"), &e));
         if run(Command::new("/bin/sh").args(["-c", SCRIPT, "sh"]))?.status.success() {
             return Ok(());
         }
         // Only an administrator may write there on most Macs: the system asks for the password.
-        let ask = r#"do shell script "/bin/sh -c " & quoted form of item 1 of argv & " sh " & quoted form of item 2 of argv with prompt "NextTodo 要安装命令行 nexttodo。" with administrator privileges"#;
-        let output = run(Command::new("/usr/bin/osascript").args(["-e", "on run argv", "-e", ask, "-e", "end run", SCRIPT]))?;
+        let ask = r#"do shell script "/bin/sh -c " & quoted form of item 2 of argv & " sh " & quoted form of item 3 of argv with prompt item 1 of argv with administrator privileges"#;
+        let prompt = tr!("NextTodo 要安装命令行 nexttodo。");
+        let output = run(Command::new("/usr/bin/osascript").args(["-e", "on run argv", "-e", ask, "-e", "end run", &prompt, SCRIPT]))?;
         match output.status.success() {
             true => Ok(()),
-            false if String::from_utf8_lossy(&output.stderr).contains("(-128)") => Err("已取消安装命令行".into()),
+            false if String::from_utf8_lossy(&output.stderr).contains("(-128)") => Err(tr!("已取消安装命令行")),
             false => Err(failed(&output)),
         }
     }
@@ -133,7 +135,7 @@ if ($dirs -notcontains $env:NEXTTODO_BIN) {
             Ok(path) => path,
             // ERROR_FILE_NOT_FOUND: no PATH of the user's own yet.
             Err(e) if e.code().0 as u32 == 0x8007_0002 => String::new(),
-            Err(e) => return Err(for_user("读取命令行的状态", &e)),
+            Err(e) => return Err(for_user(&tr!("读取命令行的状态"), &e)),
         };
         let on = path.split(';').any(|dir| dir.trim_end_matches('\\').eq_ignore_ascii_case(&bin.to_string_lossy()));
         Ok(if on { Status::Installed } else { Status::Missing })
@@ -148,7 +150,7 @@ if ($dirs -notcontains $env:NEXTTODO_BIN) {
             .env("NEXTTODO_BIN", carried("bin")?)
             .creation_flags(CREATE_NO_WINDOW)
             .output()
-            .map_err(|e| for_user("安装命令行", &e))?;
+            .map_err(|e| for_user(&tr!("安装命令行"), &e))?;
         if output.status.success() { Ok(()) } else { Err(failed(&output)) }
     }
 }
@@ -170,18 +172,18 @@ mod platform {
     }
 
     fn copy(app: &AppHandle) -> Result<PathBuf, String> {
-        Ok(app.path().app_data_dir().map_err(|e| for_user("查找 App 的数据目录", &e))?.join("bin/nexttodo"))
+        Ok(app.path().app_data_dir().map_err(|e| for_user(&tr!("查找 App 的数据目录"), &e))?.join("bin/nexttodo"))
     }
 
     fn link(app: &AppHandle) -> Result<PathBuf, String> {
-        Ok(app.path().home_dir().map_err(|e| for_user("查找主目录", &e))?.join(".local/bin/nexttodo"))
+        Ok(app.path().home_dir().map_err(|e| for_user(&tr!("查找主目录"), &e))?.join(".local/bin/nexttodo"))
     }
 
     /// The copy as the app carries it, written beside it and moved in place, so that a `nexttodo mcp`
     /// running keeps the one it started with.
     fn write(app: &AppHandle) -> Result<(), String> {
         let (carried, copy) = (carried("nexttodo")?, copy(app)?);
-        let bytes = std::fs::read(&carried).map_err(|e| for_user("读取命令行", &e))?;
+        let bytes = std::fs::read(&carried).map_err(|e| for_user(&tr!("读取命令行"), &e))?;
         if std::fs::read(&copy).is_ok_and(|old| old == bytes) {
             return Ok(());
         }
@@ -190,7 +192,7 @@ mod platform {
             .and_then(|()| std::fs::write(&new, &bytes))
             .and_then(|()| std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755)))
             .and_then(|()| std::fs::rename(&new, &copy))
-            .map_err(|e| for_user("复制命令行", &e))
+            .map_err(|e| for_user(&tr!("复制命令行"), &e))
     }
 
     /// As an AppImage starts: the copy installed, if any, becomes this version's.
@@ -208,14 +210,14 @@ mod platform {
         }
         let link = link(app)?;
         let to = match std::fs::symlink_metadata(&link) {
-            Ok(m) if m.is_symlink() => std::fs::read_link(&link).map_err(|e| for_user("读取命令行的状态", &e))?,
-            Ok(_) => return Ok(Status::Taken { by: "是一个文件".into() }),
+            Ok(m) if m.is_symlink() => std::fs::read_link(&link).map_err(|e| for_user(&tr!("读取命令行的状态"), &e))?,
+            Ok(_) => return Ok(Status::Taken { by: tr!("是一个文件") }),
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Status::Missing),
-            Err(e) => return Err(for_user("读取命令行的状态", &e)),
+            Err(e) => return Err(for_user(&tr!("读取命令行的状态"), &e)),
         };
         let copy = copy(app)?;
         Ok(if to != copy {
-            Status::Taken { by: format!("指向 {}", to.display()) }
+            Status::Taken { by: tr!("指向 {{path}}", path = to.display()) }
         } else if copy.exists() {
             Status::Installed
         } else {
@@ -226,8 +228,8 @@ mod platform {
     pub fn install(app: &AppHandle, replace: bool) -> Result<(), String> {
         let link = link(app)?;
         match status(app)? {
-            Status::Taken { by } if !replace => return Err(format!("{} 已存在，{by}", link.display())),
-            Status::Taken { .. } => std::fs::remove_file(&link).map_err(|e| for_user("替换命令行", &e))?,
+            Status::Taken { by } if !replace => return Err(tr!("{{path}} 已存在，{{by}}", path = link.display(), by = by)),
+            Status::Taken { .. } => std::fs::remove_file(&link).map_err(|e| for_user(&tr!("替换命令行"), &e))?,
             Status::Installed | Status::Missing => {}
         }
         write(app)?;
@@ -237,6 +239,6 @@ mod platform {
                 Err(e) if e.kind() == ErrorKind::AlreadyExists => Ok(()),
                 done => done,
             })
-            .map_err(|e| for_user("安装命令行", &e))
+            .map_err(|e| for_user(&tr!("安装命令行"), &e))
     }
 }

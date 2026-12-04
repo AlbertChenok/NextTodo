@@ -13,4 +13,5 @@ char *nexttodo_backup(const char *to);
 char *nexttodo_prepare(const char *dir, const char *from);
 char *nexttodo_commit(const char *dir);
 char *nexttodo_file_name(const char *name);
+void nexttodo_speak(const char *language);
 void nexttodo_free(char *s);

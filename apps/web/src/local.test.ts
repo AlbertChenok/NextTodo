@@ -118,7 +118,7 @@ test("a restore that did not commit leaves the session open; one that did restar
   const session = await load();
   const local = await import("./local");
   const { syncToken } = await import("./api/http");
-  await expect(local.restore(async () => true, session)).rejects.toBe("磁盘已满");
+  await expect(local.restore(async () => true, session)).rejects.toThrow("磁盘已满");
   expect([syncToken(), app.invoked.includes("restart")]).toEqual(["nt_test", false]);
   app.failing = "";
   await local.restore(async () => true, session);

@@ -86,14 +86,14 @@ object Local {
             Reminders.clear(context)
             prefs.edit().putString(EPOCH, epoch).commit()
         }
-        val token = LocalServer.session()
+        val token = server(context).session()
         if (!prefs.edit().putString("server", started.getString("url")).putString("token", token).commit()) throw UserError(Language.speaking(context).getString(R.string.session_not_saved))
         return JSObject(started.toString()).put("token", token).also { opened = it }
     }
 
     /** Starts the server, the first time: its address, the local user and the epoch. */
     fun start(context: Context): JSONObject {
-        val reply = JSONObject(LocalServer.start(dir(context)))
+        val reply = JSONObject(server(context).start(dir(context)))
         if (reply.has("error")) throw StartFailed(reply.getString("error"), reply.getBoolean("locked"))
         return reply
     }
@@ -105,16 +105,19 @@ object Local {
         if (!edit.commit()) throw UserError(Language.speaking(context).getString(R.string.local_not_switched))
     }
 
-    fun backup(to: File) = LocalServer.backup(to.path)
+    fun backup(context: Context, to: File) = server(context).backup(to.path)
 
-    fun prepare(context: Context, from: File) = LocalServer.prepare(dir(context), from.path)
+    fun prepare(context: Context, from: File) = server(context).prepare(dir(context), from.path)
 
-    fun commit(context: Context) = LocalServer.commit(dir(context))
+    fun commit(context: Context) = server(context).commit(dir(context))
 }
 
 /** What an attachment called `name` is called as a file, to open or save (docs/desktop.md#附件): by
  * the rule the desktop app and the command line follow too. */
-fun fileName(name: String): String = LocalServer.fileName(name)
+fun fileName(context: Context, name: String): String = server(context).fileName(name)
+
+/** The server's library, speaking the app's language: what it throws goes to the user. */
+private fun server(context: Context) = LocalServer.apply { speak(Language.of(context)) }
 
 /** The server's library (`crates/android`), loaded the first time it is used: in local mode, or to
  * name a file. Its methods throw with a message for the user. */
@@ -139,4 +142,6 @@ private object LocalServer {
     @JvmStatic external fun commit(dir: String)
 
     @JvmStatic external fun fileName(name: String): String
+
+    @JvmStatic external fun speak(language: String)
 }

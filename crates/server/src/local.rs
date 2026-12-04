@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use anyhow::Context;
 use axum::extract::Request;
 use axum::middleware::Next;
 use rusqlite::{Connection, params};
@@ -16,7 +15,9 @@ use crate::ai::{Ai, llm::Http};
 use crate::auth::{self, TokenKind};
 use crate::backup::{self, DB_DIR, DB_FILE};
 use crate::error::ApiError;
+use crate::error::{Said, Say};
 use crate::{AppState, app, db, start};
+use nexttodo_core::tr;
 
 const USERNAME: &str = "local";
 const DISPLAY_NAME: &str = "我";
@@ -38,7 +39,7 @@ pub enum StartError {
 impl std::fmt::Display for StartError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            StartError::Locked => f.write_str("NextTodo 的另一个进程还在运行"),
+            StartError::Locked => f.write_str(&tr!("NextTodo 的另一个进程还在运行")),
             StartError::Failed(e) => write!(f, "{e:#}"),
         }
     }
@@ -48,8 +49,8 @@ impl StartError {
     /// What to tell the user (`error::for_user`).
     pub fn for_user(&self) -> String {
         match self {
-            StartError::Locked => format!("启动本机模式失败：{self}"),
-            StartError::Failed(e) => crate::error::for_user("启动本机模式", e.as_ref()),
+            StartError::Locked => tr!("{{what}}失败：{{why}}", what = tr!("启动本机模式"), why = self),
+            StartError::Failed(e) => crate::error::for_user(&tr!("启动本机模式"), e.as_ref()),
         }
     }
 }
@@ -95,7 +96,7 @@ impl Local {
     pub async fn start_at(dir: &Path, port: u16) -> Result<Local, StartError> {
         private_dir(dir)?;
         let lock = lock(&dir.join("lock"), LOCK_WAIT).await?;
-        backup::finish(dir).context("无法完成恢复")?;
+        backup::finish(dir).said(|| tr!("无法完成恢复"))?;
         std::fs::create_dir_all(dir.join(DB_DIR))?;
         let db = dir.join(DB_DIR).join(DB_FILE);
         let now = crate::Clock::system().now();
@@ -164,8 +165,8 @@ impl Local {
     pub async fn backup(&self, to: PathBuf) -> anyhow::Result<()> {
         let (dir, files) = (self.dir.clone(), self.state.files.clone());
         tokio::task::spawn_blocking(move || {
-            if to.parent().context("备份文件的路径无效")?.canonicalize()?.starts_with(dir.canonicalize()?) {
-                anyhow::bail!("备份不能放在 NextTodo 的数据目录里");
+            if to.parent().said(|| tr!("备份文件的路径无效"))?.canonicalize()?.starts_with(dir.canonicalize()?) {
+                anyhow::bail!(Said::new(tr!("备份不能放在 NextTodo 的数据目录里")));
             }
             backup::write(&dir, &files, &to)
         })

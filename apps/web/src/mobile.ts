@@ -30,7 +30,8 @@ import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
 import { type NextFilter, nextFilter, onNextFilter, passes, readyIn } from "./next-filter";
 import { markedRegionOf, prefsOf, weekStartOf } from "./prefs";
-import { UserError, tr } from "./i18n";
+import { tr } from "./i18n";
+import { NativeError } from "./native";
 
 /** A calendar on the device the app may write to; `synced` unless it is on this device alone. */
 export interface DeviceCalendar {
@@ -178,17 +179,6 @@ interface NextTodoPlugin {
   /** Asks where to save the file written and copies it there; `saved` is what the file is called,
    * nothing when the user cancelled. */
   saveAttachment(o: { id: string; name: string; type: string }): Promise<{ saved?: string }>;
-}
-
-/** A failure of the app's native part, which writes them all for the user (`forUser` there), with the
- * kind as `code` (`kind` there). */
-export class NativeError extends UserError {
-  constructor(
-    message: string,
-    readonly code: string | undefined,
-  ) {
-    super(message);
-  }
 }
 
 const plugin = registerPlugin<NextTodoPlugin>("NextTodo");

@@ -28,10 +28,14 @@ impl Home {
         }
     }
 
-    /// The command line in local mode, started from a terminal that sets `proxy` for everything.
+    /// The command line in local mode, started from a Chinese terminal that sets `proxy` for everything.
     fn nexttodo(&self, token: &str, proxy: &str) -> Command {
         let mut c = Command::new(env!("CARGO_BIN_EXE_nexttodo"));
-        c.env("HOME", &self.0).env("APPDATA", &self.0).env("NEXTTODO_URL", "local").env("NEXTTODO_TOKEN", token);
+        c.env("LC_ALL", "zh_CN.UTF-8")
+            .env("HOME", &self.0)
+            .env("APPDATA", &self.0)
+            .env("NEXTTODO_URL", "local")
+            .env("NEXTTODO_TOKEN", token);
         for var in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"] {
             c.env(var, proxy);
         }
@@ -251,7 +255,7 @@ fn a_change_whose_answer_is_lost_is_tried_as_one_and_named_to_send_again() {
         let home = Home::new();
         let (url, keys) = answering(answer);
         let mut command = Command::new(env!("CARGO_BIN_EXE_nexttodo"));
-        command.env("HOME", &home.0).env("NEXTTODO_URL", &url).env("NEXTTODO_TOKEN", "nt_test");
+        command.env("LC_ALL", "zh_CN.UTF-8").env("HOME", &home.0).env("NEXTTODO_URL", &url).env("NEXTTODO_TOKEN", "nt_test");
         for var in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"] {
             command.env_remove(var);
         }

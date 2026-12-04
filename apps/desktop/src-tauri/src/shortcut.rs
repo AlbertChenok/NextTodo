@@ -4,6 +4,7 @@
 use std::io::ErrorKind;
 use std::path::PathBuf;
 
+use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
@@ -18,14 +19,14 @@ pub struct Saved {
 
 /// The file holding it, there only while there is one.
 fn file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_config_dir().map_err(|e| for_user("查找 App 的配置目录", &e))?.join("shortcut"))
+    Ok(app.path().app_config_dir().map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("shortcut"))
 }
 
 fn saved(app: &AppHandle) -> Result<Option<Shortcut>, String> {
     match std::fs::read_to_string(file(app)?) {
-        Ok(keys) => keys.parse().map(Some).map_err(|e| for_user("读取小窗快捷键", &e)),
+        Ok(keys) => keys.parse().map(Some).map_err(|e| for_user(&tr!("读取小窗快捷键"), &e)),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(for_user("读取小窗快捷键", &e)),
+        Err(e) => Err(for_user(&tr!("读取小窗快捷键"), &e)),
     }
 }
 
@@ -57,19 +58,19 @@ pub fn set_shortcut(app: AppHandle, keys: Option<String>) -> Result<(), String> 
         if let Err(e) = std::fs::remove_file(&file)
             && e.kind() != ErrorKind::NotFound
         {
-            return Err(for_user("清除小窗快捷键", &e));
+            return Err(for_user(&tr!("清除小窗快捷键"), &e));
         }
-        return shortcuts.unregister_all().map_err(|e| for_user("停用小窗快捷键", &e));
+        return shortcuts.unregister_all().map_err(|e| for_user(&tr!("停用小窗快捷键"), &e));
     };
-    let shortcut: Shortcut = keys.parse().map_err(|_| "不支持这个按键".to_owned())?;
-    shortcuts.unregister_all().map_err(|e| for_user("停用小窗快捷键", &e))?;
-    shortcuts.register(shortcut).map_err(|_| "该快捷键无法使用，可能已被其他应用占用，请换一个".to_owned())?;
+    let shortcut: Shortcut = keys.parse().map_err(|_| tr!("不支持这个按键"))?;
+    shortcuts.unregister_all().map_err(|e| for_user(&tr!("停用小窗快捷键"), &e))?;
+    shortcuts.register(shortcut).map_err(|_| tr!("该快捷键无法使用，可能已被其他应用占用，请换一个"))?;
     std::fs::create_dir_all(file.parent().expect("in the config directory"))
         .and_then(|()| std::fs::write(&file, shortcut.to_string()))
         .map_err(|e| {
             // Taking one ends with the saved one registered again.
             let _ = shortcuts.unregister_all();
-            for_user("保存小窗快捷键", &e)
+            for_user(&tr!("保存小窗快捷键"), &e)
         })
 }
 
@@ -78,7 +79,7 @@ pub fn set_shortcut(app: AppHandle, keys: Option<String>) -> Result<(), String> 
 #[tauri::command]
 pub fn pause_shortcut(app: AppHandle, paused: bool) -> Result<(), String> {
     match paused {
-        true => app.global_shortcut().unregister_all().map_err(|e| for_user("停用小窗快捷键", &e)),
+        true => app.global_shortcut().unregister_all().map_err(|e| for_user(&tr!("停用小窗快捷键"), &e)),
         false => register(&app),
     }
 }

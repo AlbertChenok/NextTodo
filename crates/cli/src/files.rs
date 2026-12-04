@@ -7,6 +7,7 @@ use anyhow::{Context, anyhow, bail};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::model::{AttachmentId, BACKUP_FORMAT, FileName, MAX_FILE_SIZE};
+use nexttodo_core::tr;
 use serde_json::{Map, Value, json};
 use std::collections::HashSet;
 use std::fs::File;
@@ -18,10 +19,10 @@ use std::time::Duration;
 /// change did, as one array: those made before one failed too.
 pub fn attach(task: &str, files: &[PathBuf], name: Option<String>, out: &Out) -> anyhow::Result<()> {
     if name.is_some() && files.len() > 1 {
-        bail!("--name 只能和一个文件一起给");
+        bail!(tr!("--name 只能和一个文件一起给"));
     }
     if out.request_id.is_some() && files.len() > 1 {
-        bail!("--request-id 只能和一个文件一起给：每个文件是一次改动");
+        bail!(tr!("--request-id 只能和一个文件一起给：每个文件是一次改动"));
     }
     let (mut server, token) = connect()?;
     // 20 MB as base64 over a slow line.
@@ -46,13 +47,13 @@ pub fn attach(task: &str, files: &[PathBuf], name: Option<String>, out: &Out) ->
 fn attach_one(server: &Server, token: &str, task: &str, file: &Path, name: Option<&str>, change: &str) -> anyhow::Result<(String, Value)> {
     // No more than one byte past the limit is read, whatever the file's size.
     let mut bytes = Vec::new();
-    File::open(file).and_then(|f| f.take(u64::from(MAX_FILE_SIZE) + 1).read_to_end(&mut bytes)).context("无法读取")?;
+    File::open(file).and_then(|f| f.take(u64::from(MAX_FILE_SIZE) + 1).read_to_end(&mut bytes)).context(tr!("无法读取"))?;
     if bytes.len() > MAX_FILE_SIZE as usize {
-        bail!("超过 20 MB");
+        bail!(tr!("超过 20 MB"));
     }
     let name = match name {
         Some(n) => n.to_owned(),
-        None => file.file_name().context("文件路径没有文件名")?.to_string_lossy().into_owned(),
+        None => file.file_name().context(tr!("文件路径没有文件名"))?.to_string_lossy().into_owned(),
     };
     let mut args = json!({ "task": task, "name": name, "data": BASE64.encode(&bytes) });
     here(&mut args);
@@ -65,25 +66,28 @@ pub fn download(id: &str, output: Option<PathBuf>, json_out: bool) -> anyhow::Re
     let (mut server, token) = connect()?;
     server.timeout = Duration::from_secs(600);
     let mut res = server.get(&format!("/api/v1/files/{id}"), &token)?;
-    let name = named(&res).context("服务器回复缺少附件的名称")?.map_err(|e| anyhow!("附件的名称无效：{e}"))?;
+    let name = named(&res).context(tr!("服务器回复缺少附件的名称"))?.map_err(|e| anyhow!(tr!("附件的名称无效：{{error}}", error = e)))?;
     let path = match output {
         Some(dir) if dir.is_dir() => dir.join(name.on_disk()),
         Some(p) => p,
         None => PathBuf::from(name.on_disk()),
     };
-    let mut file =
-        std::fs::OpenOptions::new().write(true).create_new(true).open(&path).with_context(|| format!("无法写入 {}", path.display()))?;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .with_context(|| tr!("无法写入 {{path}}", path = path.display()))?;
     let copied = std::io::copy(&mut res.body_mut().as_reader(), &mut file);
     if let Err(e) = copied {
         // Half a file is no use; it is the one just made.
         drop(file);
         let _ = std::fs::remove_file(&path);
-        return Err(anyhow::Error::new(e).context("下载中断"));
+        return Err(anyhow::Error::new(e).context(tr!("下载中断")));
     }
     if json_out {
         println!("{}", serde_json::to_string_pretty(&json!({ "id": id, "name": name.as_str(), "path": path }))?);
     } else {
-        println!("{}", printable(&format!("已下载到 {}", path.display())));
+        println!("{}", printable(&tr!("已下载到 {{path}}", path = path.display())));
     }
     Ok(())
 }
@@ -96,7 +100,9 @@ fn named(res: &ureq::http::Response<ureq::Body>) -> Option<Result<FileName, Stri
 }
 
 /// What to say where local mode has no export or import.
-const LOCAL_BACKUP: &str = "本机模式用 App 设置里的“备份”和“恢复”";
+fn local_backup() -> String {
+    tr!("本机模式用 App 设置里的“备份”和“恢复”")
+}
 
 /// Saves the account's own data as a backup to `file`, or here under the name the server gives it
 /// (docs/local/backup.md#导出); written in full beside it first, and never over a file already there, nor
@@ -104,32 +110,34 @@ const LOCAL_BACKUP: &str = "本机模式用 App 设置里的“备份”和“�
 pub fn export(file: Option<PathBuf>, json_out: bool) -> anyhow::Result<()> {
     let (mut server, token) = connect()?;
     if server.local {
-        bail!(LOCAL_BACKUP);
+        bail!(local_backup());
     }
     server.timeout = TRANSFER_TIMEOUT;
     let mut res = server.get(&format!("/api/v1/export?today={}", chrono::Local::now().format("%Y-%m-%d")), &token)?;
     let path = match file {
         Some(p) => p,
-        None => PathBuf::from(named(&res).context("服务器回复缺少文件名")?.map_err(|e| anyhow!("文件名无效：{e}"))?.on_disk()),
+        None => PathBuf::from(
+            named(&res).context(tr!("服务器回复缺少文件名"))?.map_err(|e| anyhow!(tr!("文件名无效：{{error}}", error = e)))?.on_disk(),
+        ),
     };
     if path.try_exists()? {
-        bail!("{} 已存在", path.display());
+        bail!(tr!("{{path}} 已存在", path = path.display()));
     }
     let mut partial = path.clone().into_os_string();
     partial.push(".partial");
     let partial = PathBuf::from(partial);
     let mut out = match std::fs::OpenOptions::new().write(true).create_new(true).open(&partial) {
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            bail!("{} 已存在：可能另一个导出正在写它，或是上次中断时留下的，确认后删掉再试", partial.display())
+            bail!(tr!("{{path}} 已存在：可能另一个导出正在写它，或是上次中断时留下的，确认后删掉再试", path = partial.display()))
         }
-        opened => opened.with_context(|| format!("无法写入 {}", partial.display()))?,
+        opened => opened.with_context(|| tr!("无法写入 {{path}}", path = partial.display()))?,
     };
-    let written = std::io::copy(&mut res.body_mut().as_reader(), &mut out).context("下载中断").and_then(|_| Ok(out.sync_all()?));
+    let written = std::io::copy(&mut res.body_mut().as_reader(), &mut out).context(tr!("下载中断")).and_then(|_| Ok(out.sync_all()?));
     drop(out);
     let published = written.and_then(|()| {
         // Made meanwhile, by another export say: that one stays.
         if path.try_exists()? {
-            bail!("{} 已存在", path.display());
+            bail!(tr!("{{path}} 已存在", path = path.display()));
         }
         Ok(std::fs::rename(&partial, &path)?)
     });
@@ -141,13 +149,18 @@ pub fn export(file: Option<PathBuf>, json_out: bool) -> anyhow::Result<()> {
     if json_out {
         println!("{}", serde_json::to_string_pretty(&json!({ "path": path }))?);
     } else {
-        println!("{}", printable(&format!("已导出到 {}", path.display())));
+        println!("{}", printable(&tr!("已导出到 {{path}}", path = path.display())));
     }
     Ok(())
 }
 
-const NOT_A_BACKUP: &str = "这不是 NextTodo 的备份，或者文件已损坏";
-const DATABASE_TOO_LARGE: &str = "备份里的数据库超过 20 MB，暂时导入不了";
+fn not_a_backup() -> String {
+    tr!("这不是 NextTodo 的备份，或者文件已损坏")
+}
+
+fn database_too_large() -> String {
+    tr!("备份里的数据库超过 20 MB，暂时导入不了")
+}
 
 /// Checks the backup in `file` whole, as a restore checks it, before anything of it is sent
 /// (docs/local/backup.md#导入): a tar of its manifest, then its attachments' files and database; or, `true`,
@@ -156,40 +169,40 @@ fn check_backup(file: &mut File) -> anyhow::Result<bool> {
     let mut head = [0; 16];
     if file.read_exact(&mut head).is_ok() && &head == b"SQLite format 3\0" {
         if file.metadata()?.len() > u64::from(MAX_FILE_SIZE) {
-            bail!(DATABASE_TOO_LARGE);
+            bail!(database_too_large());
         }
         return Ok(true);
     }
     file.rewind()?;
     let mut archive = tar::Archive::new(file);
     // As they are: long names and extended headers, read in whole otherwise, are not a backup's.
-    let mut entries = archive.entries().context(NOT_A_BACKUP)?.raw(true);
-    let mut manifest = entries.next().context(NOT_A_BACKUP)?.context(NOT_A_BACKUP)?;
+    let mut entries = archive.entries().with_context(not_a_backup)?.raw(true);
+    let mut manifest = entries.next().with_context(not_a_backup)?.with_context(not_a_backup)?;
     let plain = manifest.header().entry_type().is_file();
-    if !plain || manifest.path().context(NOT_A_BACKUP)?.to_str() != Some("backup.json") || manifest.size() > 1024 {
-        bail!(NOT_A_BACKUP);
+    if !plain || manifest.path().with_context(not_a_backup)?.to_str() != Some("backup.json") || manifest.size() > 1024 {
+        bail!(not_a_backup());
     }
     let mut text = String::new();
-    manifest.read_to_string(&mut text).context(NOT_A_BACKUP)?;
-    let format = serde_json::from_str::<Value>(&text).ok().and_then(|m| m["format"].as_i64()).context(NOT_A_BACKUP)?;
+    manifest.read_to_string(&mut text).with_context(not_a_backup)?;
+    let format = serde_json::from_str::<Value>(&text).ok().and_then(|m| m["format"].as_i64()).with_context(not_a_backup)?;
     if format > BACKUP_FORMAT {
-        bail!("备份来自更新版本的 NextTodo，请先更新命令行");
+        bail!(tr!("备份来自更新版本的 NextTodo，请先更新命令行"));
     }
     let (mut files, mut database) = (HashSet::new(), false);
     for entry in entries {
-        let entry = entry.context(NOT_A_BACKUP)?;
-        let name = entry.path().context(NOT_A_BACKUP)?.to_str().context(NOT_A_BACKUP)?.to_owned();
+        let entry = entry.with_context(not_a_backup)?;
+        let name = entry.path().with_context(not_a_backup)?.to_str().with_context(not_a_backup)?.to_owned();
         let size = entry.size();
         match name.strip_prefix("files/") {
-            _ if !entry.header().entry_type().is_file() => bail!(NOT_A_BACKUP),
+            _ if !entry.header().entry_type().is_file() => bail!(not_a_backup()),
             Some(id) if attachment(id).is_some_and(|id| files.insert(id)) && size <= u64::from(MAX_FILE_SIZE) => {}
-            None if name == "nexttodo.db" && !database && size > u64::from(MAX_FILE_SIZE) => bail!(DATABASE_TOO_LARGE),
+            None if name == "nexttodo.db" && !database && size > u64::from(MAX_FILE_SIZE) => bail!(database_too_large()),
             None if name == "nexttodo.db" && !database => database = true,
-            _ => bail!(NOT_A_BACKUP),
+            _ => bail!(not_a_backup()),
         }
     }
     if !database {
-        bail!(NOT_A_BACKUP);
+        bail!(not_a_backup());
     }
     Ok(false)
 }
@@ -202,9 +215,9 @@ fn attachment(id: &str) -> Option<AttachmentId> {
 /// At most `MAX_FILE_SIZE` bytes of `from`: more is not what the backup was checked to have.
 fn read_up_to_limit(from: impl Read) -> anyhow::Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    from.take(u64::from(MAX_FILE_SIZE) + 1).read_to_end(&mut bytes).context(NOT_A_BACKUP)?;
+    from.take(u64::from(MAX_FILE_SIZE) + 1).read_to_end(&mut bytes).with_context(not_a_backup)?;
     if bytes.len() > MAX_FILE_SIZE as usize {
-        bail!(NOT_A_BACKUP);
+        bail!(not_a_backup());
     }
     Ok(bytes)
 }
@@ -215,10 +228,10 @@ fn read_up_to_limit(from: impl Read) -> anyhow::Result<Vec<u8>> {
 pub fn import(file: &Path, out: &Out) -> anyhow::Result<()> {
     let (mut server, token) = connect()?;
     if server.local {
-        bail!(LOCAL_BACKUP);
+        bail!(local_backup());
     }
     server.timeout = TRANSFER_TIMEOUT;
-    let mut opened = File::open(file).context("无法读取备份文件")?;
+    let mut opened = File::open(file).context(tr!("无法读取备份文件"))?;
     let bare = check_backup(&mut opened)?;
     opened.rewind()?;
     let (mut database, mut files) = (None, Map::new());
@@ -236,25 +249,37 @@ pub fn import(file: &Path, out: &Out) -> anyhow::Result<()> {
         upload(None, &read_up_to_limit(&mut opened)?)?;
     } else {
         let mut archive = tar::Archive::new(&mut opened);
-        for entry in archive.entries().context(NOT_A_BACKUP)?.raw(true).skip(1) {
-            let entry = entry.context(NOT_A_BACKUP)?;
-            let name = entry.path().context(NOT_A_BACKUP)?.to_string_lossy().into_owned();
-            let old = name.strip_prefix("files/").map(|id| attachment(id).context(NOT_A_BACKUP)).transpose()?;
+        for entry in archive.entries().with_context(not_a_backup)?.raw(true).skip(1) {
+            let entry = entry.with_context(not_a_backup)?;
+            let name = entry.path().with_context(not_a_backup)?.to_string_lossy().into_owned();
+            let old = name.strip_prefix("files/").map(|id| attachment(id).with_context(not_a_backup)).transpose()?;
             upload(old, &read_up_to_limit(entry)?)?;
         }
     }
     let change = out.change();
-    let body = json!({ "id": change, "database": database.context(NOT_A_BACKUP)?, "files": files });
-    let (status, text) = server
-        .send("/api/v1/import", Some(&token), None, &body)
-        .map_err(|e| anyhow!("{:#}；导入可能已经完成，重发时加上 --request-id {change}，不会重复导入", server.unreachable(e)))?;
+    let body = json!({ "id": change, "database": database.with_context(not_a_backup)?, "files": files });
+    let (status, text) = server.send("/api/v1/import", Some(&token), None, &body).map_err(|e| {
+        anyhow!(tr!(
+            "{{error}}；导入可能已经完成，重发时加上 --request-id {{id}}，不会重复导入",
+            error = format!("{:#}", server.unreachable(e)),
+            id = change
+        ))
+    })?;
     let made = reply(status, &text)?;
     if out.json {
         println!("{}", serde_json::to_string_pretty(&made)?);
     } else {
+        let count = |key: &str| made[key].as_u64().with_context(|| tr!("服务器回复格式错误"));
+        let tasks = tr!("{{count}} 个事项", count = count("tasks")?);
+        let folders = tr!("{{count}} 个文件夹", count = count("folders")?);
         println!(
-            "已导入 {} 个事项、{} 个文件夹，批次 {}；撤销用 nexttodo undo {}",
-            made["tasks"], made["folders"], made["batch"], made["batch"]
+            "{}",
+            tr!(
+                "已导入 {{tasks}}、{{folders}}，批次 {{batch}}；撤销用 nexttodo undo {{batch}}",
+                tasks = tasks,
+                folders = folders,
+                batch = made["batch"]
+            )
         );
     }
     Ok(())

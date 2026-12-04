@@ -114,14 +114,10 @@ text_enum!(
     AccentPreset { Emerald = "emerald", Lime = "lime", Cyan = "cyan", Blue = "blue", Indigo = "indigo", Purple = "purple", Pink = "pink", Gray = "gray" }
 );
 
-/// A language the interface is written in (docs/design/languages.md).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "lowercase")]
-#[ts(export)]
-pub enum Language {
-    Zh,
-    En,
-}
+text_enum!(
+    /// A language the interface is written in (docs/design/languages.md).
+    Language { Zh = "zh", En = "en" }
+);
 
 /// The day the calendars' weeks start on (docs/ui/calendar.md): how they are laid out, not what a week is
 /// in repeats and dates written out, which start on Monday everywhere.

@@ -9,12 +9,16 @@ enum Language {
     /// Its code, as the web app's `Language` has it: `zh`, `en`.
     static var code: String { UserDefaults.standard.string(forKey: KEY) ?? system }
 
-    /// Keeps `code`; whether it changed.
+    /// Keeps `code`, and has local mode's server speak it too; whether it changed.
     static func set(_ code: String) -> Bool {
         guard UserDefaults.standard.string(forKey: KEY) != code else { return false }
         UserDefaults.standard.set(code, forKey: KEY)
+        speak()
         return true
     }
+
+    /// Has local mode's server (`crates/ios`) speak the language: its failures go to the user.
+    static func speak() { code.withCString(nexttodo_speak) }
 
     private static var system: String {
         let code = Locale(identifier: Locale.preferredLanguages.first ?? "en").language.languageCode?.identifier ?? "en"

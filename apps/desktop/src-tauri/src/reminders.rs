@@ -74,18 +74,20 @@ fn notify(app: &AppHandle, r: &Reminder) -> tauri_plugin_notification::Result<()
 
 #[cfg(windows)]
 fn notify(app: &AppHandle, r: &Reminder) -> windows::core::Result<()> {
-    use windows::Data::Xml::Dom::XmlDocument;
+    use windows::Data::Xml::Dom::{XmlDocument, XmlElement};
     use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
-    use windows::core::{HSTRING, h};
-    // The link is an ID's letters, digits and dashes; the title and body are set as text.
+    use windows::core::{HSTRING, Interface, h};
+    // The link is an ID's letters, digits and dashes; the words are set as text and attributes.
     let link = link(r.task.as_deref());
     let toast = XmlDocument::new()?;
     toast.LoadXml(&HSTRING::from(format!(
-        r#"<toast launch="{link}" activationType="protocol"><visual><binding template="ToastGeneric"><text/><text/></binding></visual><actions><action content="打开" arguments="{link}" activationType="protocol"/></actions></toast>"#
+        r#"<toast launch="{link}" activationType="protocol"><visual><binding template="ToastGeneric"><text/><text/></binding></visual><actions><action arguments="{link}" activationType="protocol"/></actions></toast>"#
     )))?;
     let texts = toast.GetElementsByTagName(h!("text"))?;
     texts.Item(0)?.SetInnerText(&HSTRING::from(&r.title))?;
     texts.Item(1)?.SetInnerText(&HSTRING::from(&r.body))?;
+    let open = toast.GetElementsByTagName(h!("action"))?.Item(0)?.cast::<XmlElement>()?;
+    open.SetAttribute(h!("content"), &HSTRING::from(nexttodo_core::tr!("打开")))?;
     let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(&app.config().identifier))?;
     notifier.Show(&ToastNotification::CreateToastNotification(&toast)?)
 }

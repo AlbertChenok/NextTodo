@@ -6,6 +6,7 @@
 mod attachments;
 mod cli;
 mod lan;
+mod language;
 mod local;
 mod panel;
 #[cfg(target_os = "linux")]
@@ -18,6 +19,7 @@ mod widget;
 
 use std::io::IsTerminal;
 
+use nexttodo_core::tr;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::NewWindowResponse;
@@ -86,12 +88,34 @@ fn linked(urls: &[tauri::Url]) -> Option<String> {
     urls.first().map(|url| reminders::page(reminders::task_of(url)))
 }
 
+/// The tray's menu, in the language spoken.
+fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let add = MenuItem::with_id(app, "add", tr!("快速添加"), true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", tr!("打开 NextTodo"), true, None::<&str>)?;
+    let lock = MenuItem::with_id(app, "lock", tr!("锁定"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", tr!("退出"), true, None::<&str>)?;
+    Menu::with_items(app, &[&add, &open, &lock, &PredefinedMenuItem::separator(app)?, &quit])
+}
+
+/// The reminders' button, in the language spoken; a click on a reminder, or on it, opens its task.
+#[cfg(not(windows))]
+fn actions(app: &AppHandle) -> tauri_plugin_notification::Result<()> {
+    let open = Action::builder(reminders::OPEN, tr!("打开")).build();
+    app.notification().register_action_types(vec![ActionType::builder(reminders::KIND).actions(vec![open]).build()])
+}
+
+/// Puts the tray's menu and the reminders' button in the language spoken, as it changes. The page can
+/// say its language before the tray is made, as making the windows pumps messages; it's made in it then.
+fn worded(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        tray.set_menu(Some(menu(app)?))?;
+    }
+    #[cfg(not(windows))]
+    actions(app)?;
+    Ok(())
+}
+
 fn tray(app: &AppHandle) -> tauri::Result<()> {
-    let add = MenuItem::with_id(app, "add", "快速添加", true, None::<&str>)?;
-    let open = MenuItem::with_id(app, "open", "打开 NextTodo", true, None::<&str>)?;
-    let lock = MenuItem::with_id(app, "lock", "锁定", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&add, &open, &lock, &PredefinedMenuItem::separator(app)?, &quit])?;
     // macOS tints a one-colour image to suit the menu bar; the Windows and Linux trays show the app icon.
     #[cfg(target_os = "macos")]
     let icon = tauri::include_image!("icons/tray.png");
@@ -101,7 +125,7 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
         .icon(icon)
         .icon_as_template(true)
         .tooltip("NextTodo")
-        .menu(&menu)
+        .menu(&menu(app)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "add" => panel::open(app),
@@ -165,6 +189,7 @@ pub fn run() {
             panel::hide_panel,
             reminders::set_reminders,
             reminders::clear_reminders,
+            language::set_language,
             updates::update,
             updates::restart,
             #[cfg(target_os = "linux")]
@@ -206,6 +231,7 @@ pub fn run() {
             let start = app.deep_link().get_current()?.as_deref().and_then(linked);
             #[cfg(not(windows))]
             let start = None;
+            language::start(app.handle());
             window(app.handle(), start)?;
             panel::build(app.handle())?;
             widget::start(app.handle());
@@ -213,8 +239,7 @@ pub fn run() {
             // A click on a reminder, or on its button, opens its task; on a daily digest, 接下来.
             #[cfg(not(windows))]
             {
-                let open = Action::builder(reminders::OPEN, "打开").build();
-                app.notification().register_action_types(vec![ActionType::builder(reminders::KIND).actions(vec![open]).build()])?;
+                actions(app.handle())?;
                 let handle = app.handle().clone();
                 app.notification().on_action(move |action| {
                     if !matches!(action.action_id(), "tap" | reminders::OPEN) {

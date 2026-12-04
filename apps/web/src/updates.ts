@@ -4,6 +4,7 @@
 // start. On iOS, newer versions told of, to update in SideStore, always from GitHub (docs/ios.md#更新).
 
 import { getVersion } from "@tauri-apps/api/app";
+// Not `native.ts`'s: these commands fail with a kind (`Failure` there), which `failureText` puts in words.
 import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 import { app, desktopOs, phoneApp, serverUrl } from "./api/http";

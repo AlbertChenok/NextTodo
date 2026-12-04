@@ -26,7 +26,7 @@ use uuid::Uuid;
 
 use crate::attachments::encode;
 use crate::auth::Auth;
-use crate::backup::{self, NOT_OURS};
+use crate::backup;
 use crate::error::{ApiError, Json};
 use crate::mutate::{self, Actor, Applied, Import};
 use crate::{AppState, db, store};
@@ -315,7 +315,7 @@ fn parents_first(folders: Vec<Folder>) -> Option<Vec<Folder>> {
 }
 
 fn not_ours() -> ApiError {
-    ApiError::invalid(NOT_OURS, None)
+    ApiError::invalid(backup::not_ours(), None)
 }
 
 /// What went wrong on the server's side, told as such.

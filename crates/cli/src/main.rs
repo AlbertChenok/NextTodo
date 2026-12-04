@@ -12,6 +12,8 @@ use crate::mcp::mcp;
 use crate::server::{Config, LOCAL, Server, connect, read_config, write_config};
 use anyhow::{Context, anyhow, bail};
 use clap::Parser;
+use nexttodo_core::model::Language;
+use nexttodo_core::{i18n, tr};
 use serde_json::{Map, Value, json};
 use std::io::{IsTerminal, Read, Write};
 use std::path::PathBuf;
@@ -57,17 +59,17 @@ fn call(name: &str, change: Option<&str>, mut args: Value, out: &Out) -> anyhow:
 }
 
 fn login(url: Option<String>, name: String, read_only: bool) -> anyhow::Result<()> {
-    let url = url.or_else(|| read_config().ok().flatten().map(|c| c.url)).context("请用 --url 指定服务器地址")?;
+    let url = url.or_else(|| read_config().ok().flatten().map(|c| c.url)).context(tr!("请用 --url 指定服务器地址"))?;
     if url == LOCAL {
-        bail!("本机模式不用登录：在 App 的设置里生成令牌，设置 NEXTTODO_URL=local 和 NEXTTODO_TOKEN");
+        bail!(tr!("本机模式不用登录：在 App 的设置里生成令牌，设置 NEXTTODO_URL=local 和 NEXTTODO_TOKEN"));
     }
     let server = Server::new(&url);
-    print!("用户名：");
+    print!("{}", tr!("用户名："));
     std::io::stdout().flush()?;
     let mut username = String::new();
     std::io::stdin().read_line(&mut username)?;
     let password = if std::io::stdin().is_terminal() {
-        rpassword::prompt_password("密码：")?
+        rpassword::prompt_password(tr!("密码："))?
     } else {
         let mut line = String::new();
         std::io::stdin().read_line(&mut line)?;
@@ -76,17 +78,17 @@ fn login(url: Option<String>, name: String, read_only: bool) -> anyhow::Result<(
     let session = server.post(
         "/api/v1/auth/login",
         None,
-        &json!({ "username": username.trim(), "password": password, "device": "nexttodo 命令行" }),
+        &json!({ "username": username.trim(), "password": password, "device": tr!("nexttodo 命令行") }),
     )?;
-    let session = session["secret"].as_str().ok_or_else(|| anyhow!("服务器回复中没有会话"))?.to_owned();
+    let session = session["secret"].as_str().ok_or_else(|| anyhow!(tr!("服务器回复中没有会话")))?.to_owned();
     let scope = if read_only { "read" } else { "write" };
     let made = server.post("/api/v1/tokens", Some(&session), &json!({ "name": name, "scope": scope }));
     // The session only existed to make the token.
     server.post("/api/v1/auth/logout", Some(&session), &json!({}))?;
-    let token = made?["secret"].as_str().ok_or_else(|| anyhow!("服务器回复中没有令牌"))?.to_owned();
+    let token = made?["secret"].as_str().ok_or_else(|| anyhow!(tr!("服务器回复中没有令牌")))?.to_owned();
     let path = write_config(&Config { url: server.url.clone(), token })?;
-    println!("{}", printable(&format!("已登录，令牌“{name}”保存在 {}", path.display())));
-    println!("让 agent 学会使用 NextTodo：nexttodo skill install");
+    println!("{}", printable(&tr!("已登录，令牌“{{name}}”保存在 {{path}}", name = name, path = path.display())));
+    println!("{}", tr!("让 agent 学会使用 NextTodo：nexttodo skill install"));
     Ok(())
 }
 
@@ -94,11 +96,11 @@ fn login(url: Option<String>, name: String, read_only: bool) -> anyhow::Result<(
 /// of the agents found here.
 fn install_skill(dirs: Vec<PathBuf>) -> anyhow::Result<()> {
     let dirs = if dirs.is_empty() {
-        let home = std::env::home_dir().context("无法找到用户主目录")?;
+        let home = std::env::home_dir().context(tr!("无法找到用户主目录"))?;
         let found: Vec<PathBuf> =
             [".claude", ".codex"].iter().map(|agent| home.join(agent)).filter(|a| a.is_dir()).map(|a| a.join("skills")).collect();
         if found.is_empty() {
-            bail!("没有找到 ~/.claude 或 ~/.codex，请用 --dir 指定 agent 的 skill 目录");
+            bail!(tr!("没有找到 ~/.claude 或 ~/.codex，请用 --dir 指定 agent 的 skill 目录"));
         }
         found
     } else {
@@ -108,13 +110,13 @@ fn install_skill(dirs: Vec<PathBuf>) -> anyhow::Result<()> {
         let target = dir.join("nexttodo");
         // Linked to a copy kept up to date some other way, such as the repository's.
         if target.is_symlink() {
-            println!("{}", printable(&format!("跳过 {}：它是链接", target.display())));
+            println!("{}", printable(&tr!("跳过 {{path}}：它是链接", path = target.display())));
             continue;
         }
-        std::fs::create_dir_all(&target).with_context(|| format!("无法创建 {}", target.display()))?;
+        std::fs::create_dir_all(&target).with_context(|| tr!("无法创建 {{path}}", path = target.display()))?;
         let file = target.join("SKILL.md");
-        std::fs::write(&file, SKILL).with_context(|| format!("无法写入 {}", file.display()))?;
-        println!("{}", printable(&format!("已装到 {}", file.display())));
+        std::fs::write(&file, SKILL).with_context(|| tr!("无法写入 {{path}}", path = file.display()))?;
+        println!("{}", printable(&tr!("已装到 {{path}}", path = file.display())));
     }
     Ok(())
 }
@@ -124,9 +126,9 @@ fn plan(file: &PathBuf) -> anyhow::Result<Value> {
     if file.as_os_str() == "-" {
         std::io::stdin().read_to_string(&mut text)?;
     } else {
-        text = std::fs::read_to_string(file).with_context(|| format!("无法读取 {}", file.display()))?;
+        text = std::fs::read_to_string(file).with_context(|| tr!("无法读取 {{path}}", path = file.display()))?;
     }
-    serde_saphyr::from_str(&text).map_err(|e| anyhow!("计划不是有效的 YAML：{e}"))
+    serde_saphyr::from_str(&text).map_err(|e| anyhow!(tr!("计划不是有效的 YAML：{{error}}", error = e)))
 }
 
 /// Text for the terminal: control characters, which could clear the screen or fake other output,
@@ -239,7 +241,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                             Some(json!({ "name": name, "folders": folders, "tags": tags }))
                         })
                         .collect::<Option<Vec<_>>>()
-                        .ok_or_else(|| anyhow!("保存的筛选要写成 名字=条件，如 \"工作早上=/工作,#早上\""))
+                        .ok_or_else(|| anyhow!(tr!("保存的筛选要写成 名字=条件，如 \"工作早上=/工作,#早上\"")))
                 })
                 .transpose()?;
             let tidy_prompts = tidy_prompts
@@ -247,7 +249,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                     ps.iter()
                         .map(|p| p.split_once('=').map(|(name, text)| json!({ "name": name, "text": text })))
                         .collect::<Option<Vec<_>>>()
-                        .ok_or_else(|| anyhow!("快捷指令要写成 名字=内容"))
+                        .ok_or_else(|| anyhow!(tr!("快捷指令要写成 名字=内容")))
                 })
                 .transpose()?;
             let mut args = json!({});
@@ -460,11 +462,20 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     }
 }
 
+/// The system's language, as `LC_ALL`, `LC_MESSAGES` and `LANG` give it (docs/design/languages.md#翻译哪些):
+/// one the command line has words in, else English.
+fn system_language() -> Language {
+    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()));
+    let code = locale.as_deref().unwrap_or_default().split(['_', '-', '.', '@']).next().unwrap_or_default();
+    i18n::language(code).unwrap_or(Language::En)
+}
+
 fn main() -> ExitCode {
+    i18n::speak(system_language());
     match run(Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("错误：{}", printable(&format!("{e:#}")));
+            eprintln!("{}", tr!("错误：{{message}}", message = printable(&format!("{e:#}"))));
             ExitCode::FAILURE
         }
     }

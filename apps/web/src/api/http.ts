@@ -5,10 +5,10 @@
 
 import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
-import { invoke } from "@tauri-apps/api/core";
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import type { ErrorBody } from "./types/ErrorBody";
 import { UserError, tr } from "../i18n";
+import { invoke } from "../native";
 
 /** The app this runs in, if any. */
 export const app = Capacitor.isNativePlatform() ? (Capacitor.getPlatform() as "android" | "ios") : "__TAURI_INTERNALS__" in globalThis ? "desktop" : null;

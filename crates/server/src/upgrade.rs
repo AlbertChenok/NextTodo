@@ -26,6 +26,7 @@ use crate::auth::Auth;
 #[cfg(unix)]
 use crate::db;
 use crate::error::{ApiError, Json, for_user};
+use nexttodo_core::tr;
 
 /// Where `deploy/release.sh` publishes the image.
 pub const REGISTRY: &str = "https://ghcr.io";
@@ -150,7 +151,7 @@ impl Failure {
             Failure::Unreachable(_) => "升级失败：无法从 GHCR 下载新版本，请检查服务器的网络，或用命令升级".into(),
             Failure::Invalid(_) => "升级失败：下载的内容不完整，请重试".into(),
             Failure::Unrunnable(_) => "升级失败：新版本无法在这台服务器上运行，请用命令升级".into(),
-            Failure::Storage(e) => for_user("升级", e),
+            Failure::Storage(e) => for_user(&tr!("升级"), e),
         }
     }
 }

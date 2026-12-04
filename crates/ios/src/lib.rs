@@ -8,10 +8,10 @@ use std::sync::{Arc, Mutex, Once};
 use std::thread;
 use std::time::Duration;
 
-use anyhow::Context;
 use nexttodo_core::model::FileName;
+use nexttodo_core::{i18n, tr};
 use nexttodo_server::backup;
-use nexttodo_server::error::for_user;
+use nexttodo_server::error::{Said, Say, for_user};
 use nexttodo_server::local::{Local, StartError};
 use serde_json::{Value, json};
 use tokio::runtime::{Handle, Runtime};
@@ -47,7 +47,7 @@ fn reply(what: &str, f: impl FnOnce() -> anyhow::Result<Value>) -> *mut c_char {
 /// The server, once started, and where to run its work.
 fn running() -> anyhow::Result<(Handle, Arc<Local>)> {
     let server = SERVER.lock().expect("server lock");
-    let (runtime, local) = server.as_ref().context("本机模式没有在运行")?;
+    let (runtime, local) = server.as_ref().said(|| tr!("本机模式没有在运行"))?;
     Ok((runtime.handle().clone(), local.clone()))
 }
 
@@ -101,7 +101,7 @@ pub extern "C" fn nexttodo_stop() {
 #[allow(unsafe_code, reason = "C calls it by its unmangled name")]
 #[unsafe(no_mangle)]
 pub extern "C" fn nexttodo_session() -> *mut c_char {
-    reply("登录本机模式", || {
+    reply(&tr!("登录本机模式"), || {
         let (runtime, local) = running()?;
         Ok(runtime.block_on(local.session())?.into())
     })
@@ -137,7 +137,7 @@ pub extern "C" fn nexttodo_answers() -> bool {
 #[allow(unsafe_code, reason = "C calls it by its unmangled name")]
 #[unsafe(no_mangle)]
 pub extern "C" fn nexttodo_backup(to: *const c_char) -> *mut c_char {
-    reply("备份", || {
+    reply(&tr!("备份"), || {
         let to = PathBuf::from(string(to)?);
         let (runtime, local) = running()?;
         runtime.block_on(local.backup(to))?;
@@ -150,7 +150,7 @@ pub extern "C" fn nexttodo_backup(to: *const c_char) -> *mut c_char {
 #[allow(unsafe_code, reason = "C calls it by its unmangled name")]
 #[unsafe(no_mangle)]
 pub extern "C" fn nexttodo_prepare(dir: *const c_char, from: *const c_char) -> *mut c_char {
-    reply("读取备份", || {
+    reply(&tr!("读取备份"), || {
         backup::prepare(&PathBuf::from(string(dir)?), &PathBuf::from(string(from)?))?;
         Ok(Value::Null)
     })
@@ -160,17 +160,26 @@ pub extern "C" fn nexttodo_prepare(dir: *const c_char, from: *const c_char) -> *
 #[allow(unsafe_code, reason = "C calls it by its unmangled name")]
 #[unsafe(no_mangle)]
 pub extern "C" fn nexttodo_commit(dir: *const c_char) -> *mut c_char {
-    reply("恢复", || {
+    reply(&tr!("恢复"), || {
         backup::commit(&PathBuf::from(string(dir)?))?;
         Ok(Value::Null)
     })
+}
+
+/// Speaks `language`, the app's, from now on (docs/design/languages.md#实现): what goes to the user is in
+/// it.
+#[allow(unsafe_code, reason = "C calls it by its unmangled name")]
+#[unsafe(no_mangle)]
+pub extern "C" fn nexttodo_speak(language: *const c_char) {
+    let code = string(language).expect("UTF-8 from Swift");
+    i18n::speak(i18n::language(&code).expect("a language the app has words in"));
 }
 
 /// What an attachment called `name` is called as a file (docs/desktop.md#附件), to open or save.
 #[allow(unsafe_code, reason = "C calls it by its unmangled name")]
 #[unsafe(no_mangle)]
 pub extern "C" fn nexttodo_file_name(name: *const c_char) -> *mut c_char {
-    reply("读取附件名称", || Ok(FileName::try_from(string(name)?).map_err(anyhow::Error::msg)?.on_disk().into()))
+    reply(&tr!("读取附件名称"), || Ok(FileName::try_from(string(name)?).map_err(Said::new)?.on_disk().into()))
 }
 
 /// Frees a string this library answered with.

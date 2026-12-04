@@ -2,6 +2,7 @@
 
 use crate::printable;
 use anyhow::{Context, anyhow, bail};
+use nexttodo_core::{i18n, tr};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fs::File;
@@ -9,6 +10,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use ureq::http::StatusCode;
+use ureq::middleware::MiddlewareNext;
+use ureq::{Body, SendBody, http};
 
 #[derive(Serialize, Deserialize)]
 pub struct Config {
@@ -19,16 +22,16 @@ pub struct Config {
 fn config_path() -> anyhow::Result<PathBuf> {
     let base = match std::env::var_os("XDG_CONFIG_HOME") {
         Some(dir) => PathBuf::from(dir),
-        None => std::env::home_dir().context("无法找到用户主目录")?.join(".config"),
+        None => std::env::home_dir().context(tr!("无法找到用户主目录"))?.join(".config"),
     };
     Ok(base.join("nexttodo").join("config.json"))
 }
 
 pub fn read_config() -> anyhow::Result<Option<Config>> {
     match std::fs::read_to_string(config_path()?) {
-        Ok(text) => Ok(Some(serde_json::from_str(&text).context("配置文件格式错误")?)),
+        Ok(text) => Ok(Some(serde_json::from_str(&text).context(tr!("配置文件格式错误"))?)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e).context("无法读取配置文件"),
+        Err(e) => Err(e).context(tr!("无法读取配置文件")),
     }
 }
 
@@ -59,14 +62,16 @@ fn create_private(path: &Path) -> std::io::Result<File> {
 /// What `NEXTTODO_URL` is set to for the app on this computer in local mode.
 pub const LOCAL: &str = "local";
 
-const UNREACHABLE: &str = "无法连接本机模式的 NextTodo：App 未运行或正在启动";
+fn local_unreachable() -> String {
+    tr!("无法连接本机模式的 NextTodo：App 未运行或正在启动")
+}
 
 /// The server and token: environment variables first, then the configuration file. In local mode
 /// the token comes from the environment only: the file's is a server's.
 pub fn connect() -> anyhow::Result<(Server, String)> {
     let (url, token) = (std::env::var("NEXTTODO_URL").ok(), std::env::var("NEXTTODO_TOKEN").ok());
     if url.as_deref() == Some(LOCAL) {
-        let token = token.context("本机模式要设置 NEXTTODO_TOKEN：在 App 的设置里生成令牌")?;
+        let token = token.context(tr!("本机模式要设置 NEXTTODO_TOKEN：在 App 的设置里生成令牌"))?;
         return Ok((Server::local()?, token));
     }
     let config = if url.is_some() && token.is_some() { None } else { read_config()? };
@@ -74,7 +79,7 @@ pub fn connect() -> anyhow::Result<(Server, String)> {
     let token = token.or_else(|| config.map(|c| c.token));
     match (url, token) {
         (Some(url), Some(token)) => Ok((Server::new(&url), token)),
-        _ => bail!("尚未登录：请先运行 nexttodo login --url <服务器地址>，或设置 NEXTTODO_URL 和 NEXTTODO_TOKEN"),
+        _ => bail!(tr!("尚未登录：请先运行 nexttodo login --url <服务器地址>，或设置 NEXTTODO_URL 和 NEXTTODO_TOKEN")),
     }
 }
 
@@ -82,14 +87,14 @@ pub fn connect() -> anyhow::Result<(Server, String)> {
 fn local_dir() -> anyhow::Result<PathBuf> {
     const APP: &str = "cn.juniexd.nexttodo";
     if cfg!(target_os = "macos") {
-        Ok(std::env::home_dir().context("无法找到用户主目录")?.join("Library/Application Support").join(APP).join("local"))
+        Ok(std::env::home_dir().context(tr!("无法找到用户主目录"))?.join("Library/Application Support").join(APP).join("local"))
     } else if cfg!(windows) {
-        Ok(PathBuf::from(std::env::var_os("APPDATA").context("没有 APPDATA 环境变量")?).join(APP).join("local"))
+        Ok(PathBuf::from(std::env::var_os("APPDATA").context(tr!("没有 APPDATA 环境变量"))?).join(APP).join("local"))
     } else {
         // Where Tauri puts the app's data on Linux: $XDG_DATA_HOME when absolute, else ~/.local/share.
         let data = match std::env::var_os("XDG_DATA_HOME").map(PathBuf::from) {
             Some(dir) if dir.is_absolute() => dir,
-            _ => std::env::home_dir().context("无法找到用户主目录")?.join(".local/share"),
+            _ => std::env::home_dir().context(tr!("无法找到用户主目录"))?.join(".local/share"),
         };
         Ok(data.join(APP).join("local"))
     }
@@ -116,9 +121,15 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 /// How long an export or import may take: an account's files can be many.
 pub const TRANSFER_TIMEOUT: Duration = Duration::from_secs(3600);
 
+/// Asks for the server's words in the command line's language (docs/design/languages.md#翻译哪些).
+fn in_language(mut request: http::Request<SendBody>, next: MiddlewareNext) -> Result<http::Response<Body>, ureq::Error> {
+    request.headers_mut().insert(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static(i18n::speaking().as_str()));
+    next.handle(request)
+}
+
 impl Server {
     pub fn new(url: &str) -> Self {
-        let config = ureq::Agent::config_builder().http_status_as_error(false).build();
+        let config = ureq::Agent::config_builder().http_status_as_error(false).middleware(in_language).build();
         Server { agent: config.into(), url: url.trim_end_matches('/').to_owned(), local: false, timeout: TIMEOUT }
     }
 
@@ -128,10 +139,10 @@ impl Server {
     fn local() -> anyhow::Result<Self> {
         let path = local_dir()?.join("address");
         let text = match std::fs::read_to_string(&path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => bail!("{UNREACHABLE}"),
-            read => read.with_context(|| format!("无法读取本机模式的地址文件 {}", path.display()))?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => bail!(local_unreachable()),
+            read => read.with_context(|| tr!("无法读取本机模式的地址文件 {{path}}", path = path.display()))?,
         };
-        let bad = || format!("本机模式的地址文件 {} 格式错误", path.display());
+        let bad = || tr!("本机模式的地址文件 {{path}} 格式错误", path = path.display());
         let address: Address = serde_json::from_str(&text).with_context(bad)?;
         // Nothing but the port may vary: no user, path or query.
         let port = address.url.strip_prefix("https://127.0.0.1:").and_then(|p| p.parse::<u16>().ok()).filter(|&p| p != 0);
@@ -140,7 +151,13 @@ impl Server {
         }
         let ca = ureq::tls::Certificate::from_pem(address.ca.as_bytes()).with_context(bad)?;
         let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::new_with_certs(&[ca])).build();
-        let config = ureq::Agent::config_builder().tls_config(tls).proxy(None).max_redirects(0).http_status_as_error(false).build();
+        let config = ureq::Agent::config_builder()
+            .tls_config(tls)
+            .proxy(None)
+            .max_redirects(0)
+            .http_status_as_error(false)
+            .middleware(in_language)
+            .build();
         Ok(Server { agent: config.into(), url: address.url, local: true, timeout: TIMEOUT })
     }
 
@@ -154,9 +171,9 @@ impl Server {
     /// What to say when a request could not be sent, or its reply not read.
     pub fn unreachable(&self, e: ureq::Error) -> anyhow::Error {
         if self.mismatch(&e) {
-            anyhow!("本机 NextTodo 的证书不匹配，App 可能刚重启过")
+            anyhow!(tr!("本机 NextTodo 的证书不匹配，App 可能刚重启过"))
         } else {
-            anyhow::Error::new(e).context(if self.local { UNREACHABLE } else { "无法连接服务器" })
+            anyhow::Error::new(e).context(if self.local { local_unreachable() } else { tr!("无法连接服务器") })
         }
     }
 
@@ -232,7 +249,9 @@ impl Server {
         // The server's answer lost on the way back, or a gateway's in its place: it may have gone in
         // (docs/agent.md#重试).
         let lost = |e: anyhow::Error| match change {
-            Some(id) => anyhow!("{e:#}；改动可能已经生效，重发时加上 --request-id {id}，不会重复生效"),
+            Some(id) => {
+                anyhow!(tr!("{{error}}；改动可能已经生效，重发时加上 --request-id {{id}}，不会重复生效", error = format!("{e:#}"), id = id))
+            }
             None => e,
         };
         let mut attempt = 0;
@@ -242,7 +261,7 @@ impl Server {
                 Err(e) if attempt < 2 && !self.mismatch(&e) => {
                     attempt += 1;
                     std::thread::sleep(Duration::from_millis(500 * attempt));
-                    eprintln!("{}", printable(&format!("连接服务器失败（{e}），第 {attempt} 次重试")));
+                    eprintln!("{}", printable(&tr!("连接服务器失败（{{error}}），第 {{attempt}} 次重试", error = e, attempt = attempt)));
                 }
                 Err(e) => return Err(lost(self.unreachable(e))),
             }
@@ -253,9 +272,9 @@ impl Server {
         match reply(status, &text).map_err(|e| if gateway { lost(e) } else { e })? {
             Value::Object(mut reply) => match (reply.remove("text"), reply.remove("data")) {
                 (Some(Value::String(text)), Some(data)) => Ok((text, data)),
-                _ => bail!("服务器回复缺少 text 或 data"),
+                _ => bail!(tr!("服务器回复缺少 text 或 data")),
             },
-            _ => bail!("服务器回复格式错误"),
+            _ => bail!(tr!("服务器回复格式错误")),
         }
     }
 }
@@ -266,11 +285,11 @@ pub fn reply(status: StatusCode, text: &str) -> anyhow::Result<Value> {
         return Ok(Value::Null);
     }
     if status.is_success() {
-        return serde_json::from_str(text).context("服务器回复不是 JSON");
+        return serde_json::from_str(text).context(tr!("服务器回复不是 JSON"));
     }
     // A proxy in between may answer with a page of its own.
     let reply: Value = serde_json::from_str(text).unwrap_or_default();
-    let message = reply["message"].as_str().map_or_else(|| format!("服务器返回 {status}"), str::to_owned);
+    let message = reply["message"].as_str().map_or_else(|| tr!("服务器返回 {{status}}", status = status), str::to_owned);
     let details = &reply["details"];
     match (details["field"].as_str(), details["mutation_id"].as_str()) {
         (Some(field), _) => bail!("{message}（{field}）"),

@@ -4,19 +4,20 @@
 use std::io::ErrorKind;
 use std::path::PathBuf;
 
+use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
 use tauri::{AppHandle, Manager};
 
 /// The file holding the choice, there only for the main window.
 fn file(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_config_dir().map_err(|e| for_user("查找 App 的配置目录", &e))?.join("tray-click"))
+    Ok(app.path().app_config_dir().map_err(|e| for_user(&tr!("查找 App 的配置目录"), &e))?.join("tray-click"))
 }
 
 fn saved(app: &AppHandle) -> Result<bool, String> {
     match std::fs::read_to_string(file(app)?) {
         Ok(s) => Ok(s == "main"),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(for_user("读取点击图标的设置", &e)),
+        Err(e) => Err(for_user(&tr!("读取点击图标的设置"), &e)),
     }
 }
 
@@ -41,5 +42,5 @@ pub fn set_tray_opens_main(app: AppHandle, main: bool) -> Result<(), String> {
     } else {
         std::fs::remove_file(&file).or_else(|e| if e.kind() == ErrorKind::NotFound { Ok(()) } else { Err(e) })
     };
-    done.map_err(|e| for_user("保存点击图标的设置", &e))
+    done.map_err(|e| for_user(&tr!("保存点击图标的设置"), &e))
 }

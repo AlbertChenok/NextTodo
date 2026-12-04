@@ -532,7 +532,7 @@ class NextTodoPlugin : Plugin() {
         work(call, R.string.backing_up) {
             val file = File.createTempFile("backup-", ".tar", context.cacheDir)
             try {
-                Local.backup(file)
+                Local.backup(context, file)
                 context.contentResolver.openOutputStream(uri, "wt")!!.use { out -> file.inputStream().use { it.copyTo(out) } }
             } finally {
                 file.delete()
@@ -577,7 +577,7 @@ class NextTodoPlugin : Plugin() {
     private fun directory(id: String) = File(context.cacheDir, "$ATTACHMENTS/${UUID.fromString(id)}")
 
     /** The file in it, under the name the attachment goes by. */
-    private fun attachment(id: String, name: String) = File(directory(id), fileName(name))
+    private fun attachment(id: String, name: String) = File(directory(id), fileName(context, name))
 
     /** The attachments opened in the last run go as the page loads: the app's page, not the quick add
      * card's, which would take away a file just handed to another app. */
@@ -623,7 +623,7 @@ class NextTodoPlugin : Plugin() {
     fun saveAttachment(call: PluginCall) {
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType(call.getString("type"))
-            .putExtra(Intent.EXTRA_TITLE, fileName(call.getString("name")!!))
+            .putExtra(Intent.EXTRA_TITLE, fileName(context, call.getString("name")!!))
         startActivityForResult(call, intent, "saveTo")
     }
 

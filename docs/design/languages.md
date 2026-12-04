@@ -59,14 +59,17 @@
 - 新加或改了文案后在 `apps/web` 运行 `pnpm i18n`：把新的中文写进各语言的文件（先照抄中文），列出还没翻译的。`pnpm check`（`check.sh` 也跑）在译文缺了代码里的文案、留着用不到的、或者还有中文时不通过。
 - Android 的原生部分用字符串资源：`values` 是英文（系统语言没有译文时用它），`values-zh` 是中文，单复数用 `plurals`，Android lint 查各语言的条目齐全。网页每次启动用 `setLanguage` 把界面的语言告诉原生部分，小组件、通知和原生的页面都照它说，原生发的请求也带上它（`Accept-Language`）；还没告诉过时按网页的规则取系统的。启动器里小组件的名字、说明和固定的预览图（`drawable-nodpi` 是英文的，`drawable-zh-nodpi` 是中文的），快捷方式和快速设置的名字由系统读，跟系统的语言。
 - iOS 的原生部分用 String Catalog：`Localizable.xcstrings`（英文是源语言，另有 `zh-Hans`），按网页告诉的语言取对应的 `.lproj`（`Language.swift` 的 `tr`），没告诉过时同 Android；系统读的权限说明在 `InfoPlist.xcstrings`，跟系统的语言。
-- 原生部分写给用户的错误用 `UserError`（本机模式的 Rust 库也抛它），网页端把原生插件的失败都当作写给用户的（`NativeError`）。桌面 App 的原生部分是 Rust，和服务端一样。
-- 服务端和命令行用 [rust-i18n](https://github.com/longbridge/rust-i18n)，同样中文原文作键，译文在 `crates/*/locales/`；服务端每个请求的语言放在任务局部变量里，文字生成时就按它写。
+- 原生部分写给用户的错误用 `UserError`（本机模式的 Rust 库也抛它），网页端把原生部分的失败都当作写给用户的（`NativeError`，手机插件和桌面 App 的命令都是）。
+- Rust（服务端、命令行、桌面 App 和手机本机模式的原生部分）共用 `nexttodo_core::i18n`，和网页端同一种写法：中文原文作键，写 `tr!("还有 {{count}} 项", count = n)`，`count` 写在第一个（`pnpm check` 查）；译文在 `crates/core/locales/<语言>.json`，格式同网页端，单复数的规则取自 ICU4X 的 `icu_plurals`。不用 rust-i18n：它不分单复数，还把键里的“.”当成层级。
+- Rust 的文字按当前的语言写：服务端每个请求的语言放在任务局部变量里；别处用进程的语言：桌面 App 由页面告诉，记在配置目录的 `language` 文件里，下次启动在页面告诉它之前先用；手机本机模式的库由原生部分告诉（Android 每次调用前，iOS 启动时和换语言时）；命令行取系统的。
+- Rust 里写给用户的错误放进 `Said`（`said()` 给错误加一层写给用户的话），`for_user` 只把这些和文件、数据库常见失败的意思告诉用户，其余进日志。
+- `pnpm i18n` 同时把 Rust 里新的 `tr!` 写进 `crates/core/locales/`，`pnpm check` 也查这边。
 - 不加哈希：键就是原文。
 
 ## 加一种语言
 
-1. Rust 的语言枚举（账号设置里的 `Language`）加一项，`pnpm gen` 生成类型；`apps/web/src/i18n.ts` 的 `NAMES` 写上它自己的名字（漏了类型检查会报错）。
-2. `apps/web/i18next.config.ts` 的 `locales` 加上它，运行 `pnpm i18n` 生成 `src/locales/<语言>.json`，译完；`pnpm check` 会列出还留着中文的（看有没有汉字：日文这类也用汉字的语言，要给 `scripts/untranslated.js` 另想办法）。
-3. Android 加 `values-<语言>/strings.xml`（`language` 一条写语言代码），App 用这种语言时用 `.demo/widget-previews.sh` 截 `drawable-<语言>-nodpi` 的小组件预览图；iOS 的两份 `.xcstrings` 加这种语言（工程的 `knownRegions` 也加上）；Rust 加 `locales/` 里的译文。
+1. Rust 的语言枚举（账号设置里的 `Language`）加一项，`pnpm gen` 生成类型；`apps/web/src/i18n.ts` 的 `NAMES` 写上它自己的名字，`crates/core/src/i18n.rs` 载入它的译文（漏了这两处编译都会报错）。
+2. `apps/web/i18next.config.ts` 的 `locales` 加上它，运行 `pnpm i18n` 生成网页端的 `src/locales/<语言>.json` 和 Rust 的 `crates/core/locales/<语言>.json`，都译完；`pnpm check` 会列出还留着中文的（看有没有汉字：日文这类也用汉字的语言，要给 `scripts/untranslated.js` 另想办法）。
+3. Android 加 `values-<语言>/strings.xml`（`language` 一条写语言代码），App 用这种语言时用 `.demo/widget-previews.sh` 截 `drawable-<语言>-nodpi` 的小组件预览图；iOS 的两份 `.xcstrings` 加这种语言（工程的 `knownRegions` 也加上）。
 4. `regions.py` 取这种语言的假期名。
 5. 官网、README 和更新日志不用加。

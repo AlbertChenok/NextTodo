@@ -221,6 +221,7 @@
   "NextTodo {{version}} 已发布，在 SideStore 里更新": "NextTodo {{version}} is out; update it in SideStore",
   "NextTodo 会重新启动。": "NextTodo will restart.",
   "NextTodo 已锁定": "NextTodo is locked",
+  "NextTodo-备份-{{date}}.tar": "NextTodo-Backup-{{date}}.tar",
   "OpenAI 兼容": "OpenAI compatible",
   "PIN 已连续错误 {{MAX_TRIES}} 次，请用恢复码{{action}}": "Wrong PIN {{MAX_TRIES}} times in a row. {{action}} with the recovery code",
   "PIN 已连续错误 {{MAX_TRIES}} 次，请用恢复码或账号密码{{action}}": "Wrong PIN {{MAX_TRIES}} times in a row. {{action}} with the recovery code or the account password",

@@ -26,12 +26,10 @@ export function forUser(what: string, e: unknown): string {
   return tr("{{what}}失败，请稍后重试", { what });
 }
 
-/** The message of `e` if it was written for the user: one of this page's or the phone app's native part
- * (`UserError`), or one of the desktop app's, which writes them in Chinese. */
+/** The message of `e` if it was written for the user: one of this page's or of the app's native part
+ * (`UserError`). */
 export function saidToUser(e: unknown): string | null {
-  if (e instanceof UserError) return e.message;
-  const message = typeof e === "string" ? e : (e as { message?: unknown } | null)?.message;
-  return typeof message === "string" && /[\u4e00-\u9fff]/.test(message) ? message : null;
+  return e instanceof UserError ? e.message : null;
 }
 
 /** What went wrong talking to the server, shown at the top of the page. */

@@ -20,8 +20,9 @@ use super::webdav::WebDav;
 use super::worker::{self, read_in, snapshots};
 use super::{Drive, Status, Trouble, WAIT, snapshot};
 use crate::auth::Auth;
-use crate::error::{ApiError, Json};
+use crate::error::{ApiError, Json, Said};
 use crate::{AppState, Db, backup, store};
+use nexttodo_core::tr;
 
 /// Which generation of the drive's folder is the one, written last when it is made.
 pub(crate) const POINTER: &str = "nexttodo.json";
@@ -450,7 +451,7 @@ async fn join(dir: &Path, remote: Arc<dyn Remote>, pointer: Pointer, config: Con
             )?;
             c.execute("INSERT INTO sync_state (id, generation, applied) VALUES (1, ?1, ?2)", params![generation, number])?;
             for (n, body) in (number + 1..).zip(&commits) {
-                let commit = worker::parse(body).map_err(|t| anyhow::anyhow!(t.message()))?;
+                let commit = worker::parse(body).map_err(|t| Said::new(t.message()))?;
                 read_in(&mut c, &user, commit, n, &HashMap::new(), &HashMap::new())?;
             }
             Ok(())
@@ -460,7 +461,7 @@ async fn join(dir: &Path, remote: Arc<dyn Remote>, pointer: Pointer, config: Con
     })
     .await
     .expect("joining panicked")
-    .map_err(|e| ApiError::invalid(crate::error::for_user("加入同步", e.as_ref()), None))?;
+    .map_err(|e| ApiError::invalid(crate::error::for_user(&tr!("加入同步"), e.as_ref()), None))?;
     tracing::info!(snapshot = number, commits = read, "joined a drive");
     Ok(())
 }

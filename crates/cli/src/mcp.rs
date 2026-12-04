@@ -3,6 +3,7 @@
 use crate::here;
 use crate::printable;
 use crate::server::connect;
+use nexttodo_core::tr;
 use serde_json::{Value, json};
 use std::io::Write;
 
@@ -22,7 +23,9 @@ pub fn mcp() -> anyhow::Result<()> {
         let mut message: Value = match serde_json::from_str(&line) {
             Ok(m) => m,
             Err(e) => {
-                answer(&json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": format!("不是 JSON：{e}") } }))?;
+                answer(
+                    &json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": tr!("不是 JSON：{{error}}", error = e) } }),
+                )?;
                 continue;
             }
         };
@@ -44,7 +47,7 @@ pub fn mcp() -> anyhow::Result<()> {
             Ok(None) => {}
             Err(e) => {
                 let e = printable(&format!("{e:#}"));
-                eprintln!("错误：{e}");
+                eprintln!("{}", tr!("错误：{{message}}", message = e));
                 if let Some(id) = message.get("id").filter(|_| message.get("method").is_some()) {
                     answer(&json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32000, "message": e } }))?;
                 }

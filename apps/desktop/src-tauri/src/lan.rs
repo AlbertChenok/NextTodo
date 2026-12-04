@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use nexttodo_core::tr;
 use nexttodo_server::error::for_user;
 use nexttodo_server::lan::{self, Lan};
 use qrcode::{Color, QrCode};
@@ -27,9 +28,9 @@ impl Default for Settings {
 
 fn settings(app: &AppHandle) -> Result<Settings, String> {
     match std::fs::read(dir(app)?.join(SETTINGS)) {
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| for_user("读取连接的设置", &e)),
+        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| for_user(&tr!("读取连接的设置"), &e)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
-        Err(e) => Err(for_user("读取连接的设置", &e)),
+        Err(e) => Err(for_user(&tr!("读取连接的设置"), &e)),
     }
 }
 
@@ -64,8 +65,8 @@ pub async fn apply(app: &AppHandle, running: &mut Running) {
             running.lan.lan = Some(lan);
             None
         }
-        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => Some(format!("端口 {} 已被占用，请换一个", settings.port)),
-        Err(e) => Some(for_user("打开端口", &e)),
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => Some(tr!("端口 {{port}} 已被占用，请换一个", port = settings.port)),
+        Err(e) => Some(for_user(&tr!("打开端口"), &e)),
     };
 }
 
@@ -109,10 +110,10 @@ pub async fn lan(app: AppHandle, server: State<'_, Server>) -> Result<LanState, 
 #[tauri::command]
 pub async fn set_lan(app: AppHandle, server: State<'_, Server>, on: bool, port: u16) -> Result<LanState, String> {
     if port == 0 {
-        return Err("端口须在 1–65535 之间".into());
+        return Err(tr!("端口须在 1–65535 之间"));
     }
     let bytes = serde_json::to_vec(&Settings { on, port }).expect("settings serialize");
-    std::fs::write(dir(&app)?.join(SETTINGS), bytes).map_err(|e| for_user("保存连接的设置", &e))?;
+    std::fs::write(dir(&app)?.join(SETTINGS), bytes).map_err(|e| for_user(&tr!("保存连接的设置"), &e))?;
     let mut running = server.0.lock().await;
     apply(&app, &mut running).await;
     state(&app, &running)
@@ -134,7 +135,7 @@ const IN_QR: usize = 4;
 pub async fn pairing_code(server: State<'_, Server>) -> Result<Pairing, String> {
     let running = server.0.lock().await;
     let (Some(local), Some(lan)) = (&running.local, &running.lan.lan) else {
-        return Err("请先打开“让其他设备连接”".into());
+        return Err(tr!("请先打开“让其他设备连接”"));
     };
     let (code, until) = local.pairing_code();
     let servers: String = addresses(lan.port()).iter().take(IN_QR).map(|a| format!("&server={a}")).collect();

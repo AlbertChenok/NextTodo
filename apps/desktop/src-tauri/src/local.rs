@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use nexttodo_core::tr;
 use nexttodo_server::backup;
 use nexttodo_server::error::for_user;
 use nexttodo_server::local::{Local, StartError};
@@ -33,22 +34,24 @@ pub struct Started {
     epoch: String,
 }
 
-/// Why it did not start; `locked` while an earlier process of the app still has the data.
+/// Why it did not start, as the phone apps say it; the code `locked` while an earlier process of the
+/// app still has the data.
 #[derive(Serialize)]
 pub struct Failed {
     message: String,
-    locked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<&'static str>,
 }
 
 impl From<StartError> for Failed {
     fn from(e: StartError) -> Self {
-        Failed { locked: matches!(e, StartError::Locked), message: e.for_user() }
+        Failed { code: matches!(e, StartError::Locked).then_some("locked"), message: e.for_user() }
     }
 }
 
 /// The data directory, `local/` in the app's.
 pub(crate) fn dir(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(app.path().app_data_dir().map_err(|e| for_user("查找 App 的数据目录", &e))?.join("local"))
+    Ok(app.path().app_data_dir().map_err(|e| for_user(&tr!("查找 App 的数据目录"), &e))?.join("local"))
 }
 
 /// The file that is there while the app is in local mode: writing or removing it is the switch. Not
@@ -58,7 +61,7 @@ const ENABLED: &str = "enabled";
 
 #[tauri::command]
 pub fn local_mode(app: AppHandle) -> Result<bool, String> {
-    dir(&app)?.join(ENABLED).try_exists().map_err(|e| for_user("读取本机模式的设置", &e))
+    dir(&app)?.join(ENABLED).try_exists().map_err(|e| for_user(&tr!("读取本机模式的设置"), &e))
 }
 
 #[tauri::command]
@@ -71,7 +74,7 @@ pub fn set_local_mode(app: AppHandle, on: bool) -> Result<(), String> {
             done => done,
         },
     };
-    done.map_err(|e| for_user("切换本机模式", &e))
+    done.map_err(|e| for_user(&tr!("切换本机模式"), &e))
 }
 
 /// Starts the server the first time, and signs the page in with the session of the app's windows: a
@@ -82,13 +85,13 @@ pub async fn start_local(app: AppHandle, server: State<'_, Server>, renew: bool)
     let mut running = server.0.lock().await;
     let running = &mut *running;
     if running.local.is_none() {
-        running.local = Some(Local::start(&dir(&app).map_err(|message| Failed { message, locked: false })?).await?);
+        running.local = Some(Local::start(&dir(&app).map_err(|message| Failed { message, code: None })?).await?);
         crate::lan::apply(&app, running).await;
     }
     let local = running.local.as_ref().expect("started");
     let token = match &running.token {
         Some(token) if !renew => token.clone(),
-        _ => running.token.insert(local.session().await.map_err(|e| Failed { message: e.describe(), locked: false })?).clone(),
+        _ => running.token.insert(local.session().await.map_err(|e| Failed { message: e.describe(), code: None })?).clone(),
     };
     Ok(Started { url: local.url.clone(), token, user: local.user.clone(), epoch: local.epoch.clone() })
 }
@@ -106,7 +109,7 @@ pub fn focused(app: &AppHandle) {
 
 /// The file dialog, attached to the window, for backups.
 fn dialog(app: &AppHandle) -> FileDialogBuilder<tauri::Wry> {
-    let dialog = app.dialog().file().add_filter("NextTodo 备份", &["db"]);
+    let dialog = app.dialog().file().add_filter(tr!("NextTodo 备份"), &["db"]);
     match app.get_webview_window("main") {
         Some(window) => dialog.set_parent(&window),
         None => dialog,
@@ -117,8 +120,8 @@ fn dialog(app: &AppHandle) -> FileDialogBuilder<tauri::Wry> {
 async fn ask(dialog: FileDialogBuilder<tauri::Wry>, save: bool) -> Result<Option<PathBuf>, String> {
     let chosen = tauri::async_runtime::spawn_blocking(move || if save { dialog.blocking_save_file() } else { dialog.blocking_pick_file() })
         .await
-        .map_err(|e| for_user("选择文件", &e))?;
-    chosen.map(|file| file.into_path().map_err(|e| for_user("选择文件", &e))).transpose()
+        .map_err(|e| for_user(&tr!("选择文件"), &e))?;
+    chosen.map(|file| file.into_path().map_err(|e| for_user(&tr!("选择文件"), &e))).transpose()
 }
 
 /// Asks where to save a backup, offering `name`, and writes it there. Where it went; nothing when the
@@ -127,8 +130,8 @@ async fn ask(dialog: FileDialogBuilder<tauri::Wry>, save: bool) -> Result<Option
 pub async fn backup_local(app: AppHandle, server: State<'_, Server>, name: String) -> Result<Option<String>, String> {
     let Some(to) = ask(dialog(&app).set_file_name(name), true).await? else { return Ok(None) };
     let running = server.0.lock().await;
-    let local = running.local.as_ref().ok_or("本机模式没有在运行")?;
-    local.backup(to.clone()).await.map_err(|e| for_user("备份", e.as_ref()))?;
+    let local = running.local.as_ref().ok_or_else(|| tr!("本机模式没有在运行"))?;
+    local.backup(to.clone()).await.map_err(|e| for_user(&tr!("备份"), e.as_ref()))?;
     Ok(Some(to.display().to_string()))
 }
 
@@ -140,13 +143,13 @@ pub async fn prepare_restore(app: AppHandle) -> Result<bool, String> {
     let dir = dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || backup::prepare(&dir, &from))
         .await
-        .map_err(|e| for_user("读取备份", &e))?
-        .map_err(|e| for_user("读取备份", e.as_ref()))?;
+        .map_err(|e| for_user(&tr!("读取备份"), &e))?
+        .map_err(|e| for_user(&tr!("读取备份"), e.as_ref()))?;
     Ok(true)
 }
 
 /// The user's go-ahead: the backup prepared replaces the data when the app starts next.
 #[tauri::command]
 pub fn commit_restore(app: AppHandle) -> Result<(), String> {
-    backup::commit(&dir(&app)?).map_err(|e| for_user("恢复", e.as_ref()))
+    backup::commit(&dir(&app)?).map_err(|e| for_user(&tr!("恢复"), e.as_ref()))
 }
