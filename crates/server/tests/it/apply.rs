@@ -198,6 +198,9 @@ impl World {
             all("tasks").iter().filter(|t| !t["due"]["repeat"].is_null()).map(|t| self.names[t["id"].as_str().unwrap()].clone()).collect();
         repeating.sort();
         seen.insert("repeating".into(), repeating.into());
+        let prefs = &snap["prefs"];
+        let listed = |key: &str| if prefs[key].is_null() { json!([]) } else { prefs[key].clone() };
+        seen.insert("prefs".into(), json!({ "tag_styles": listed("tag_styles"), "filters": listed("filters") }));
         seen
     }
 }

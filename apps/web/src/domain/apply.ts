@@ -29,7 +29,7 @@ import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import { type Now, cmp, compareCompletion, comesRound, holdsUp } from "./board";
-import { MAX_TAGS, renamedStyles } from "./tags";
+import { MAX_TAG_STYLES, MAX_TAGS, renamedStyles } from "./tags";
 import { MAX_REMINDERS, startInOrder, timesInOrder } from "./dates";
 import { lunarDate } from "./lunar";
 import { movedOn, nextDue, nextStart, occurrence, plus, shifted } from "./repeat";
@@ -1127,15 +1127,19 @@ class Applier {
           if (b.viewers.includes(u) !== became && viewing.includes(u) === became) this.setRole(folder_id, u, role(u));
         }
         // Names are not undone, nor are settings (docs/ui/settings.md#跟着账号的设置), but for what renaming
-        // or deleting a tag changed in the tag styles and kept filters, as long as they are as it left them.
+        // or deleting a tag changed in the tag styles and kept filters, each as long as it is as it left it.
+        // Put back beside those set since, the styles may be too many; the filters are never taken away.
       } else if (e.kind === "prefs") {
         const cur = this.d.prefs;
         if (!cur || !e.before || !e.after) continue;
         const prefs = {
           ...cur,
-          tag_styles: same(cur.tag_styles, e.after.tag_styles) ? e.before.tag_styles : cur.tag_styles,
-          filters: same(cur.filters, e.after.filters) ? e.before.filters : cur.filters,
+          tag_styles: putBack(cur.tag_styles, e.before.tag_styles, e.after.tag_styles, (s) => s.name),
+          filters: putBack(cur.filters, e.before.filters, e.after.filters, (f) => f.name),
         };
+        if ((prefs.tag_styles?.length ?? 0) > MAX_TAG_STYLES) {
+          throw new Rejected("conflict", tr("最多给 {{MAX_TAG_STYLES}} 个标签设颜色和标记", { MAX_TAG_STYLES }));
+        }
         if (!same(cur, prefs)) this.push({ kind: "prefs", before: cur, after: prefs });
       } else if (e.kind === "person") {
         continue;
@@ -1316,6 +1320,20 @@ function checkTask(t: Task) {
 function was(j: AiJob, now: number): AiJob {
   const { apply: _, ...rest } = j.state === "running" ? { ...j, state: "failed" as const, error: "已撤销" } : j;
   return { ...rest, updated_at: now };
+}
+
+/** As `put_back` in crates/core/src/model/prefs.rs: `now`, with what a change made of `before` into `after`
+ * put back entry by entry, told apart by `key`: each it changed that is still as it left it. One it took
+ * away comes back at the end. None stand for an empty list. */
+function putBack<T>(now: T[] | undefined, before: T[] | undefined, after: T[] | undefined, key: (x: T) => string): T[] | undefined {
+  const find = (list: T[] | undefined, k: string) => list?.find((x) => key(x) === k);
+  let back = now ?? [];
+  for (const k of new Set([...(before ?? []), ...(after ?? [])].map(key))) {
+    const [b, a] = [find(before, k), find(after, k)];
+    if (same(b, a) || !same(find(now, k), a)) continue;
+    back = b === undefined ? back.filter((x) => key(x) !== k) : find(back, k) ? back.map((x) => (key(x) === k ? b : x)) : [...back, b];
+  }
+  return same(back, now ?? []) ? now : back;
 }
 
 function same(a: unknown, b: unknown): boolean {

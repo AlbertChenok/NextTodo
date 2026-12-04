@@ -98,9 +98,15 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
     if (to === null || to === name) return;
     const r = commit([{ op: "tag.rename", from: name, to }]);
     if (!r) return;
-    retagFilter(board.me, name, to);
+    const back = retagFilter(board.me, name, to);
     onRename(to);
-    snack({ text: tr("已改名为“#{{to}}”", { to }), action: tr("撤销"), onAction: () => undo(r.id) });
+    snack({
+      text: tr("已改名为“#{{to}}”", { to }),
+      action: tr("撤销"),
+      onAction: () => {
+        if (undo(r.id)) back();
+      },
+    });
   };
   const remove = async () => {
     if (!(await confirm({ title: tr("从所有事项上去掉“#{{name}}”？", { name }), body: kept ? tr("只能看的文件夹里的 {{count}} 项不变。可撤销。", { count: kept }) : tr("可撤销。"), ok: tr("删除"), danger: true }))) return;

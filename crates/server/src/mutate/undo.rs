@@ -399,17 +399,11 @@ impl Cx<'_> {
                     }
                 }
                 // What renaming or deleting a tag changed in the user's tag styles and kept filters goes
-                // back with it, as long as they are as it left them (docs/design/tags.md#颜色和日历标记).
+                // back with it, each as long as it is as it left it (docs/design/tags.md#颜色和日历标记).
                 Effect::Prefs(Updated { before: b, after: a }) if !settings_only => {
                     let cur = store::prefs(self.c, self.user)?;
-                    let mut p = cur.clone();
-                    if cur.tag_styles == a.tag_styles {
-                        p.tag_styles.clone_from(&b.tag_styles);
-                    }
-                    if cur.filters == a.filters {
-                        p.filters.clone_from(&b.filters);
-                    }
-                    self.set_prefs(cur, p)?;
+                    let back = cur.put_back(&b, &a).map_err(ApiError::conflict)?;
+                    self.set_prefs(cur, back)?;
                 }
                 // Starting, failing and retrying are the job's own course, not undone; nor are names and
                 // the other settings (docs/ui/settings.md#跟着账号的设置).

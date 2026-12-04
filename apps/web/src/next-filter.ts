@@ -47,11 +47,17 @@ export function setNextFilter(user: string, { folders, tags }: Partial<NextFilte
 }
 
 /** On this device, a tag renamed keeps its place in the filter under its new name `to`; one deleted stays,
- * with no tasks (docs/design/tags.md#筛选). */
-export function retagFilter(user: string, from: Tag, to: Tag) {
-  const tags = JSON.parse(stored(user)[1] ?? "[]") as Tag[];
-  if (!tags.includes(from)) return;
+ * with no tasks (docs/design/tags.md#筛选). Returns how to put the filter back as it was, as the renaming
+ * is undone, unless it has been changed since. */
+export function retagFilter(user: string, from: Tag, to: Tag): () => void {
+  const was = stored(user)[1];
+  const tags = JSON.parse(was ?? "[]") as Tag[];
+  if (!tags.includes(from)) return () => {};
   setNextFilter(user, { tags: [...new Set(tags.map((g) => (g === from ? to : g)))] });
+  const renamed = JSON.stringify(stored(user));
+  return () => {
+    if (JSON.stringify(stored(user)) === renamed) keep(TAGS + user, was);
+  };
 }
 
 export const narrows = (f: NextFilter) => !f.folders.includes(null) || f.tags.length > 0;

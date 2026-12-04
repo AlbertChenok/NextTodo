@@ -12,6 +12,9 @@ import { checkTag, endsTag } from "./text";
 /** The most tags a task may have, as `MAX_TAGS` in the core. */
 export const MAX_TAGS = 10;
 
+/** The most tags given a color or mark, as `MAX_TAG_STYLES` in the core. */
+export const MAX_TAG_STYLES = 200;
+
 const blank = (c: string | undefined) => c !== undefined && /\p{White_Space}/u.test(c);
 
 /** `text` without the tags written in it, trimmed, and those tags, each once, in order. A tag goes

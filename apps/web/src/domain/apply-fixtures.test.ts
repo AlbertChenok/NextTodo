@@ -101,6 +101,7 @@ const seen = (d: Data) => ({
   completions: Object.fromEntries([...d.tasks.values()].map((t) => [t.id, t.completions ?? null])),
   records: [...d.completions.values()].map((c) => [c.task_id, c.due, c.again, c.done]).sort((a,b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
   repeating: [...d.tasks.values()].filter((t) => t.due?.repeat).map((t) => t.id).toSorted(),
+  prefs: { tag_styles: d.prefs?.tag_styles ?? [], filters: d.prefs?.filters ?? [] },
 });
 
 test.each(cases as Case[])("changes go as the fixtures say: $name", (c) => {

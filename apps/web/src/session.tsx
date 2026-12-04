@@ -517,11 +517,13 @@ export function useSetPrefs() {
   };
 }
 
-/** Undoes a change and says so. */
+/** Undoes a change and says so; whether it could be undone. */
 export function useUndo() {
   const commit = useCommit();
   const { snack } = useFeedback();
   return (id: MutationId, said = tr("已撤销")) => {
-    if (commit([{ op: "undo", mutation: id }])) snack(said);
+    const undone = commit([{ op: "undo", mutation: id }]) !== null;
+    if (undone) snack(said);
+    return undone;
   };
 }

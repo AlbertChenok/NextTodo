@@ -407,6 +407,7 @@
   "内容不能超过 10000 个字": "Text can't be longer than 10000 characters",
   "再输一遍": "Enter it again",
   "最多保存 {{MAX_FILTERS}} 个筛选": "Up to {{MAX_FILTERS}} saved filters",
+  "最多给 {{MAX_TAG_STYLES}} 个标签设颜色和标记": "Up to {{MAX_TAG_STYLES}} tags can have colors and marks",
   "写入 App 新建的“NextTodo”日历，仅存于这台手机。": "Written to a “NextTodo” calendar the app creates, on this phone only.",
   "写入的文件夹": "Folders written",
   "写进 ~/.zshrc 等 shell 配置": "Put in ~/.zshrc or another shell config",
