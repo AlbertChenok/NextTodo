@@ -544,6 +544,7 @@ class Applier {
           week_start: to(was.week_start, op.week_start),
           time_grid: to(was.time_grid, op.time_grid),
           holidays: to(was.holidays, op.holidays),
+          holiday_region: to(was.holiday_region, op.holiday_region),
           lunar: to(was.lunar, op.lunar),
           task_colors: to(was.task_colors, op.task_colors),
           countdown: to(was.countdown, op.countdown),

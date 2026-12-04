@@ -11,11 +11,12 @@ import { sizeLimit, tooLarge } from "./attach";
 import type { FolderId } from "./api/types/FolderId";
 import type { Mutation } from "./api/types/Mutation";
 import type { Task } from "./api/types/Task";
+import type { Region } from "./api/types/Region";
 import type { WeekStart } from "./api/types/WeekStart";
 import { type Board, nowOf } from "./domain/board";
 import { agenda, endedBetween } from "./domain/calendar";
 import { day as parseDay, isoDate, monthGrid } from "./domain/dates";
-import { dayLabel, holiday } from "./domain/holidays";
+import { dayLabel, holidayIn } from "./domain/holidays";
 import { type Telling, digests, reminders } from "./domain/reminders";
 import { type Digest, dailyDigest, onRemindSettings, telling } from "./remind-settings";
 import type { Started } from "./local";
@@ -27,7 +28,7 @@ import { blockTones, folderColor } from "./domain/folder-color";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
 import { type NextFilter, nextFilter, onNextFilter, passes, readyIn } from "./next-filter";
-import { prefsOf, weekStartOf } from "./prefs";
+import { markedRegionOf, prefsOf, weekStartOf } from "./prefs";
 
 /** A calendar on the device the app may write to; `synced` unless it is on this device alone. */
 export interface DeviceCalendar {
@@ -325,18 +326,18 @@ function nativeColors(board: Board) {
   return { ...nativePalettes(accentOf(prefs.accent)), folders: Object.fromEntries(folders) };
 }
 
-/** How the settings have the calendars: with 休 and 班 (`marks`), with the lunar days and solar terms, and
- * the day their weeks start on. */
-type Calendars = { marks: boolean; lunar: boolean; week_start: WeekStart };
+/** How the settings have the calendars: with the days off of `region`, with the lunar days and solar
+ * terms, and the day their weeks start on. */
+type Calendars = { region?: Region; lunar: boolean; week_start: WeekStart };
 
-/** What the widgets write with each day (docs/design/repeat.md#节日和放假), `from` on: its festival, solar term
- * or lunar day, and with `marks`, whether it is a day off or a made-up working day. */
-function widgetDays(from: string, { marks, lunar, week_start }: Calendars) {
+/** What the widgets write with each day (docs/design/repeat.md#节日和放假), `from` on: its holiday,
+ * festival, solar term or lunar day, and whether it is a day off or a made-up working day in `region`. */
+function widgetDays(from: string, { region, lunar, week_start }: Calendars) {
   const start = parseDay(from);
   const days = Array.from({ length: LABELLED }, (_, i) => {
     const date = isoDate(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
-    const { text, note } = dayLabel(date, lunar);
-    const h = marks ? holiday(date) : undefined;
+    const { text, note } = dayLabel(date, lunar, region);
+    const h = region && holidayIn(date, region);
     return { text, ...(note && { note }), ...(h && { holiday: h }) };
   });
   return { from, week_start, days };
@@ -437,7 +438,7 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
       await NextTodo.updateWidget({ tasks: JSON.stringify(widgetTasks(board, filter)), seq, nextStart, folders, tags });
       await NextTodo.updateAgenda({ agenda: JSON.stringify(widgetAgenda(board, filter)), seq });
       const prefs = prefsOf(board);
-      const calendars: Calendars = { marks: prefs.holidays !== false, lunar: prefs.lunar !== false, week_start: weekStartOf(prefs) };
+      const calendars: Calendars = { region: markedRegionOf(prefs), lunar: prefs.lunar !== false, week_start: weekStartOf(prefs) };
       const from = labelledFrom(board.now.today, calendars.week_start);
       const days = JSON.stringify({ from, ...calendars });
       // Not the quick add card, whose copy may be behind the app's: the days last the widgets 400 days.

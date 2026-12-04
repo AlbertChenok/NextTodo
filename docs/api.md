@@ -73,7 +73,8 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `reminders` | `{timed, dated}`：有具体时间的事项默认带的提醒 `[{before}]`，只有日期的 `[{days, time}]`，写法同事项的[提醒](data-model.md#tasks) | 都不带 |
 | `accent` | 预设的 `emerald`、`lime`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`gray`，或 `#rrggbb` | `emerald` |
 | `week_start` | 日历里一周从哪天开始：`monday`、`sunday` | `monday` |
-| `time_grid`、`holidays`、`lunar` | 日历有没有时间轴视图、标不标放假和补班、写不写农历日子和节气（节日照常写） | `true` |
+| `time_grid`、`holidays`、`lunar` | 日历有没有时间轴视图、标不标[节假日](design/repeat.md#节日和放假)、写不写农历日子和节气（节日照常写） | `true` |
+| `holiday_region` | 标哪里的[节假日](design/repeat.md#其他地区)，也是之后设的每个法定工作日按的地区：`CN`（中国大陆）、`HK`、`MO`、`TW`、`SG`、`MY`、`JP`、`KR`、`TH`、`VN`、`ID`、`PH`、`IN`、`AE`、`US`、`CA`、`MX`、`BR`、`GB`、`IE`、`FR`、`DE`、`IT`、`ES`、`NL`、`CH`、`SE`、`RU`、`AU`、`NZ` | `CN` |
 | `task_colors` | 事项的勾选圆圈和日历里的事项块用不用所在文件夹的颜色 | `true` |
 | `countdown` | [倒数日](ui.md#事项行)：事项的截止写不写成还有几天 | `false` |
 | `keep_done` | 0–20 | 0 |
@@ -116,7 +117,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
   // 按开始时间算的提醒，写法同 due 的 reminders（提前多久的要有 start_time），只能在有 start 时设；排法不同：按日子的在前、提前多久的在后，各自按到点的先后排，不随 start_time 变；remind_at 是指定时间的提醒，
   // 按时刻先后排、不重复，只响一次，按设备上的钟点算（同 due），服务端不检查是否已过。都可省略，没有时不写出。它们和 due（或 due_after）的 reminders 加起来最多 100 个，见 design/dates.md#提醒
   "due": { "date": "2026-11-02", "time": "18:00", "reminders": [{ "days": 1, "time": "20:00" }, { "before": 60 }], "repeat": { "every": 1, "unit": "week", "from": "due" } },
-  // 没有截止时间时为 null；time、reminders、repeat 可省略；reminders 是按截止时间算的提醒：{"before": 分钟} 提前多久（0 是截止时，要有 time，最多 43200），{"days": 天数, "time": "20:00"} 截止那天（0）或提前几天（最多 30）的几点，按到点的先后排、不重复，最多 100 个；旧版本写的 remind_before（提前多少分钟）读入时换成一个提前多久的提醒，不再写出；按周的 repeat 可以带 "days": [1, 3, 5]，在周几（1 是周一，7 是周日）；每个法定工作日是 every 1、unit week、days [1, 2, 3, 4, 5]、不按农历，再带 "legal": true，别的组合带它报错；不是的不写 legal；按月的 days 是几号（1–31）。每年是 every 12、unit month。repeat 可以带 "until": "2026-12-19"，重复到哪天（含这天）。from 是 due 的 repeat 可以带 "moved_from": "2026-12-15"，这一次[只改这一次](design/repeat.md#重复)以前的日子，下一次从它往后推；from 是 done 时带它报错。按农历的按月 repeat 带 "lunar": true，这时一定有 days，是农历的几号（1–30，初一到三十），见[重复](design/repeat.md#重复)
+  // 没有截止时间时为 null；time、reminders、repeat 可省略；reminders 是按截止时间算的提醒：{"before": 分钟} 提前多久（0 是截止时，要有 time，最多 43200），{"days": 天数, "time": "20:00"} 截止那天（0）或提前几天（最多 30）的几点，按到点的先后排、不重复，最多 100 个；旧版本写的 remind_before（提前多少分钟）读入时换成一个提前多久的提醒，不再写出；按周的 repeat 可以带 "days": [1, 3, 5]，在周几（1 是周一，7 是周日）；每个法定工作日是 every 1、unit week、days [1, 2, 3, 4, 5]、不按农历，再带 "legal": true，别的组合带它报错；不是的不写 legal；按中国大陆以外的[地区](design/repeat.md#其他地区)的再带 "region": "HK"（地区代码同[跟着账号的设置](#跟着账号的设置)的 `holiday_region`），中国大陆的不写，没有 legal 时带它报错；按月的 days 是几号（1–31）。每年是 every 12、unit month。repeat 可以带 "until": "2026-12-19"，重复到哪天（含这天）。from 是 due 的 repeat 可以带 "moved_from": "2026-12-15"，这一次[只改这一次](design/repeat.md#重复)以前的日子，下一次从它往后推；from 是 done 时带它报错。按农历的按月 repeat 带 "lunar": true，这时一定有 days，是农历的几号（1–30，初一到三十），见[重复](design/repeat.md#重复)
   "due_after": { "days": 30, "time": "18:00", "reminders": [{ "before": 60 }] }, "unlocked_on": "2026-11-24",
   // 前置完成后几天内截止的才有，见下面的[前置完成后的截止](#前置完成后的截止)：due_after 同 due 去掉 date 和 repeat，days 是 0–365；
   // unlocked_on 是前置都完成的那天，没完成时没有这一项，这时 due 为 null

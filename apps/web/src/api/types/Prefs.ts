@@ -5,6 +5,7 @@ import type { DefaultReminders } from "./DefaultReminders";
 import type { Filters } from "./Filters";
 import type { FolderId } from "./FolderId";
 import type { KeepDone } from "./KeepDone";
+import type { Region } from "./Region";
 import type { TagStyles } from "./TagStyles";
 import type { TidyPrompts } from "./TidyPrompts";
 import type { TimeZone } from "./TimeZone";
@@ -26,6 +27,11 @@ time_grid?: boolean,
  * Whether calendars mark days off and made-up working days.
  */
 holidays?: boolean, 
+/**
+ * Whose days off calendars mark while `holidays` is on (docs/design/repeat.md#其他地区); mainland
+ * China's unless set.
+ */
+holiday_region?: Region, 
 /**
  * Whether calendars write the lunar days and the solar terms, festivals aside (docs/design/repeat.md#农历).
  */

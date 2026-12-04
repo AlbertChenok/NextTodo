@@ -5,7 +5,8 @@ import type { Occurrence } from "../api/types/Occurrence";
 import type { Repeat } from "../api/types/Repeat";
 import type { Task } from "../api/types/Task";
 import { formatDue } from "./dates";
-import { holiday } from "./holidays";
+import type { Region } from "../api/types/Region";
+import { holidayIn, regionName } from "./holidays";
 import { dayName, dayOf, lunarDate, monthName, monthOf, monthOn } from "./lunar";
 
 /** Midnight UTC of a day, years before 100 included (`Date.UTC` takes them for 19xx). */
@@ -20,10 +21,10 @@ const daysIn = (y: number, m: number) => utc(y, m + 1, 0).getUTCDate();
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
 const iso = (t: Date) => `${pad(t.getUTCFullYear(), 4)}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`;
 
-/** Whether `day` is worked as the State Council sets it: Monday to Friday unless it is a day off, or a
+/** Whether `day` is worked in `region`: Monday to Friday unless it is a day off, or in mainland China, a
  * weekend day worked to make up for one. Past the table, Monday to Friday. */
-function legalWorkday(day: Date): boolean {
-  const h = holiday(iso(day));
+function legalWorkday(day: Date, region: Region): boolean {
+  const h = holidayIn(iso(day), region);
   return h ? h === "work" : day.getUTCDay() % 6 !== 0;
 }
 
@@ -88,7 +89,7 @@ export function nextDue(r: Repeat, due: string, today: string): string | null {
   const onLegalWorkdays = () => {
     for (let i = 1; ; i++) {
       const day = utc(y, m, d + i);
-      if (counts(day) && legalWorkday(day)) return day;
+      if (counts(day) && legalWorkday(day, r.region ?? "CN")) return day;
     }
   };
   const next = r.legal
@@ -161,7 +162,10 @@ export function shifted(date: string, from: string, to: string): string {
   return iso(new Date(utcDay(date) + utcDay(to) - utcDay(from)));
 }
 
-/** `每天`, `每 2 周`, `每 3 个月`, `每个工作日`, `每个法定工作日`, `每 2 周的周二、四`, `每月 1、15 号`, `每年`; by the lunar
+/** 每个法定工作日 by `region`'s days off, which it names when not mainland China's. */
+export const legalLabel = (region: Region) => (region === "CN" ? "每个法定工作日" : `每个法定工作日（${regionName(region)}）`);
+
+/** `每天`, `每 2 周`, `每 3 个月`, `每个工作日`, `每个法定工作日`, `每个法定工作日（香港）`, `每 2 周的周二、四`, `每月 1、15 号`, `每年`; by the lunar
  * calendar `农历每月初一、十五`, `每年农历八月十五`, its month that of the task `due`. As the command
  * line has them too. */
 export function repeatLabel(r: Repeat, due: string): string {
@@ -174,7 +178,7 @@ export function repeatLabel(r: Repeat, due: string): string {
     if (r.every === 12) return `每年农历${month}${days}`;
     return r.every % 12 === 0 ? `每 ${r.every / 12} 年的农历${month}${days}` : `农历每 ${r.every} 个月的${days}`;
   }
-  if (r.legal) return "每个法定工作日";
+  if (r.legal) return legalLabel(r.region ?? "CN");
   if (r.days && r.unit === "week") {
     if (r.every === 1 && r.days.join() === WORKDAYS.join()) return "每个工作日";
     const names = r.days.map((d) => "一二三四五六日"[d - 1]).join("、");

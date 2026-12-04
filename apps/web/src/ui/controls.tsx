@@ -135,9 +135,10 @@ export function Seg<T extends string>({
   );
 }
 
-/** One of `items`, too many for a `Seg`, from a menu like the "…" button's, the current one ticked. A
- * `row` of settings, `label` on the left and the value on the right; `text`, the value and ▾ among the
- * buttons of a title row; or a box like a text field's, labelled above by the field. */
+/** One of `items`, too many for a `Seg`, from a menu like the "…" button's, the current one ticked; a
+ * line between those `null` parts. A `row` of settings, `label` on the left and the value on the right;
+ * `text`, the value and ▾ among the buttons of a title row; or a box like a text field's, labelled above
+ * by the field. */
 export function Select<T extends string>({
   label,
   look,
@@ -148,7 +149,7 @@ export function Select<T extends string>({
 }: {
   label: string;
   look?: "row" | "text";
-  items: [T, string][];
+  items: ([T, string] | null)[];
   value: T;
   onChange(v: T): void;
   disabled?: boolean;
@@ -156,7 +157,7 @@ export function Select<T extends string>({
   const root = useContext(RootContext);
   const [open, setOpen] = useState(false);
   useBack("dialog", open ? () => setOpen(false) : null);
-  const text = items.find(([v]) => v === value)![1];
+  const text = items.find((i) => i?.[0] === value)![1];
   const chevron = <Icon of={ChevronsUpDown} size={16} />;
   return (
     <Choice.Root value={value} onValueChange={(v) => onChange(v as T)} open={open} onOpenChange={setOpen} disabled={disabled}>
@@ -183,14 +184,18 @@ export function Select<T extends string>({
       <Choice.Portal container={root}>
         <Choice.Content className="menu choose" position="popper" align={look ? "end" : "start"} sideOffset={4}>
           <Choice.Viewport>
-            {items.map(([v, text]) => (
-              <Choice.Item key={v} value={v} className="menu-item">
-                <Choice.ItemText>{text}</Choice.ItemText>
-                <Choice.ItemIndicator className="tick">
-                  <Icon of={CheckIcon} size={18} />
-                </Choice.ItemIndicator>
-              </Choice.Item>
-            ))}
+            {items.map((i, n) =>
+              i ? (
+                <Choice.Item key={i[0]} value={i[0]} className="menu-item">
+                  <Choice.ItemText>{i[1]}</Choice.ItemText>
+                  <Choice.ItemIndicator className="tick">
+                    <Icon of={CheckIcon} size={18} />
+                  </Choice.ItemIndicator>
+                </Choice.Item>
+              ) : (
+                <Choice.Separator key={n} className="menu-sep" />
+              ),
+            )}
           </Choice.Viewport>
         </Choice.Content>
       </Choice.Portal>

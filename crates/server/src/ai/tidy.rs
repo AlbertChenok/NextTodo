@@ -297,7 +297,7 @@ fn with_references(was: &Description, new: Description) -> Result<Description, S
 /// `1d`, `2w`, `3m`, `1w:1,3,5`, `1m:1,15`, `12lm:15`, `workdays`, as the tools take a repeat.
 pub fn repeat_text(r: &Repeat) -> String {
     let (unit, days) = match r.period {
-        Period::LegalWorkdays => return LEGAL_WORKDAYS.to_owned(),
+        Period::LegalWorkdays(_) => return LEGAL_WORKDAYS.to_owned(),
         Period::Day => ("d", None),
         Period::Week(days) => ("w", days.map(Vec::from)),
         Period::Month(days) => ("m", days.map(Vec::from)),
@@ -650,7 +650,7 @@ impl Reading<'_> {
             ));
         }
         let remind = s.remind.or_else(|| self.shown.default_reminders(s.due.as_ref())).unwrap_or_default();
-        let repeat = RepeatGiven { rule: s.repeat, from: s.repeat_from, until: s.repeat_until };
+        let repeat = RepeatGiven { rule: s.repeat, from: s.repeat_from, until: s.repeat_until, region: self.shown.snap.prefs.region() };
         let failed = |e: ApiError| format!("新事项“{}”：{}", title.as_str(), e.describe());
         let start = s.start.map(|s| when(s, &self.shown.now, None, "start")).transpose().map_err(failed)?;
         let starts = start.as_ref().map(|(date, time)| (date, time.as_ref()));

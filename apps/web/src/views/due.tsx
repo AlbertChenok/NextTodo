@@ -6,12 +6,13 @@ import { type ReactNode, useContext, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import type { Due } from "../api/types/Due";
 import type { DueAfter } from "../api/types/DueAfter";
+import type { Region } from "../api/types/Region";
 import type { Repeat } from "../api/types/Repeat";
 import type { RepeatFrom } from "../api/types/RepeatFrom";
 import type { RepeatUnit } from "../api/types/RepeatUnit";
 import { MAX_REMINDERS, day, formatDue, inOrder, isoDate, monthGrid, nextFive, parseTime, startLabel, weekdays } from "../domain/dates";
 import { dayName, lunarDate, lunarText } from "../domain/lunar";
-import { WORKDAYS, daysBefore, nextDue, plus, repeatLabel, usual } from "../domain/repeat";
+import { WORKDAYS, daysBefore, legalLabel, nextDue, plus, repeatLabel, usual } from "../domain/repeat";
 import { defaultReminders } from "../remind-settings";
 import { useView, useWeekStart } from "../session";
 import { useBack } from "../ui/back";
@@ -21,7 +22,7 @@ import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { composing } from "../ui/keys";
 import { useSwipeTurn } from "../ui/swipe";
-import { DayNote, daySpoken, useDayShown, useHolidayMarks } from "./daynote";
+import { DayNote, daySpoken, useDayShown, useMarkedRegion } from "./daynote";
 
 const UNITS: [RepeatUnit, string][] = [
   ["day", "天"],
@@ -43,6 +44,7 @@ const sameRule = (a: Repeat, b: Repeat) =>
   a.days?.join() === b.days?.join() &&
   !a.lunar === !b.lunar &&
   !a.legal === !b.legal &&
+  a.region === b.region &&
   a.until === b.until;
 
 export function DueEditor({
@@ -88,8 +90,9 @@ export function DueEditor({
   // due date's lunar day.
   const [days, setDays] = useState(was?.days ?? null);
   const [lunar, setLunar] = useState(was?.lunar ?? false);
-  // Every statutory working day: weekly, Monday to Friday, by the days off and worked.
-  const [legal, setLegal] = useState(was?.legal ?? false);
+  // Every statutory working day: weekly, Monday to Friday, by the days off of a region, the one the task
+  // has, or once it is picked, the one the settings have (docs/design/repeat.md#其他地区).
+  const [legal, setLegal] = useState<Region | null>(was?.legal ? (was.region ?? "CN") : null);
   // The last day it falls on, or none: on and on.
   const [until, setUntil] = useState(was?.until ?? null);
   const on = kind === "custom" ? unit : kind;
@@ -105,7 +108,7 @@ export function DueEditor({
           from,
           ...(picked && { days: picked }),
           ...(lunar && { lunar }),
-          ...(legal && { legal }),
+          ...(legal && { legal: true, ...(legal !== "CN" && { region: legal }) }),
           ...(until && { until }),
         };
   // The day the repeat goes by: the one this time was moved from, while the date and the rule are as they were.
@@ -117,7 +120,8 @@ export function DueEditor({
   const named = repeat?.days && !workdays ? repeatLabel(repeat, ruled) : null;
   const menu = legal ? "legal" : workdays ? "workdays" : named ? "days" : kind;
   // Offered where the days off are marked, or kept as the task has it (docs/design/repeat.md#节日和放假).
-  const marks = useHolidayMarks();
+  const marked = useMarkedRegion();
+  const legalRegion = legal ?? marked;
   // Said once saving is tried, until it is put right.
   const [tried, setTried] = useState(false);
   const early = Boolean(startTime && time && (after ? afterDays === 0 : date === start) && time < startTime);
@@ -220,7 +224,7 @@ export function DueEditor({
             ["off", endedAs ? `${endedAs}的事项不能重复` : "不重复"],
             ["day", "每天"],
             ["workdays", "每个工作日"],
-            ...(marks || menu === "legal" ? [["legal", "每个法定工作日"] satisfies [typeof menu, string]] : []),
+            ...(legalRegion ? [["legal", legalLabel(legalRegion)] satisfies [typeof menu, string]] : []),
             ["week", "每周"],
             ...(named ? [["days", named] satisfies [typeof menu, string]] : []),
             ["month", "每月"],
@@ -235,7 +239,7 @@ export function DueEditor({
             setKind(k === "workdays" || k === "legal" ? "week" : k);
             setDays(k === "workdays" || k === "legal" ? WORKDAYS : null);
             setLunar(false);
-            setLegal(k === "legal");
+            setLegal(k === "legal" ? (legalRegion ?? null) : null);
           }}
         />}
         {kind === "custom" && (

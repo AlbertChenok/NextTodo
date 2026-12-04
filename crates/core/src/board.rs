@@ -129,6 +129,7 @@ pub struct Board<'a> {
     rank: HashMap<Option<FolderId>, usize>,
     completions: &'a [Completion],
     /// The shared folders whose others' tasks the user keeps off their calendars.
+    prefs: &'a Prefs,
     only_mine: &'a [FolderId],
 }
 
@@ -200,6 +201,7 @@ impl<'a> Board<'a> {
             contents,
             rank,
             completions: &s.completions,
+            prefs: &s.prefs,
             only_mine: s.prefs.calendar_only_mine.as_deref().unwrap_or_default(),
         }
     }
@@ -207,6 +209,11 @@ impl<'a> Board<'a> {
     /// The times repeating tasks were done.
     pub fn completions(&self) -> &'a [Completion] {
         self.completions
+    }
+
+    /// The user's settings that go with the account.
+    pub fn prefs(&self) -> &'a Prefs {
+        self.prefs
     }
 
     pub fn now(&self) -> &Now {

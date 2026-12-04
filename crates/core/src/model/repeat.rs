@@ -1,6 +1,7 @@
 //! How a task repeats, and the times it was done.
 
 use super::{Date, TaskId};
+use crate::holidays::Region;
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU32;
 use ts_rs::TS;
@@ -51,22 +52,22 @@ impl std::fmt::Display for Misfit {
 
 /// What `every` counts: days; weeks, on some days of the week or the due date's; months, on some days
 /// of the month or the due date's; lunar months, always on some days of them, the 1st to the 30th. A
-/// year is 12 months. Or every week, Monday to Friday as the State Council sets the days around public
-/// holidays: those off taken out, the weekends worked to make up for them put in.
+/// year is 12 months. Or every week, Monday to Friday as a region has its public holidays: those off
+/// taken out, and in mainland China, the weekends worked to make up for them put in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Period {
     Day,
     Week(Option<Weekdays>),
     Month(Option<Monthdays>),
     LunarMonth(Monthdays),
-    LegalWorkdays,
+    LegalWorkdays(Region),
 }
 
 impl Period {
     pub fn unit(self) -> RepeatUnit {
         match self {
             Period::Day => RepeatUnit::Day,
-            Period::Week(_) | Period::LegalWorkdays => RepeatUnit::Week,
+            Period::Week(_) | Period::LegalWorkdays(_) => RepeatUnit::Week,
             Period::Month(_) | Period::LunarMonth(_) => RepeatUnit::Month,
         }
     }
@@ -89,11 +90,14 @@ pub struct RepeatFields {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     lunar: bool,
-    /// Whether one every week, Monday to Friday, goes by the days off and worked the State Council
-    /// sets: 每个法定工作日.
+    /// Whether one every week, Monday to Friday, goes by a region's days off: 每个法定工作日.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     legal: bool,
+    /// Whose, when not mainland China's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    region: Option<Region>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     until: Option<Date>,
@@ -109,12 +113,21 @@ impl TryFrom<RepeatFields> for Repeat {
         if f.moved_from.is_some() && f.from == RepeatFrom::Done {
             return Err("从完成那天算的重复不用只改这一次");
         }
+        if f.region.is_some() && !f.legal {
+            return Err("只有每个法定工作日要选地区");
+        }
         if f.legal {
             let workdays = f.days.map(Weekdays::try_from).transpose()? == Some(Weekdays::WORKDAYS);
             if f.unit != RepeatUnit::Week || f.every.get() != 1 || f.lunar || !workdays {
                 return Err("每个法定工作日只能整组用，不能自选周几、每隔几周或按农历");
             }
-            return Ok(Repeat { every: f.every, period: Period::LegalWorkdays, from: f.from, until: f.until, moved_from: f.moved_from });
+            return Ok(Repeat {
+                every: f.every,
+                period: Period::LegalWorkdays(f.region.unwrap_or(Region::CHINA)),
+                from: f.from,
+                until: f.until,
+                moved_from: f.moved_from,
+            });
         }
         let period = match (f.unit, f.days, f.lunar) {
             (RepeatUnit::Day, Some(_), _) => return Err("按天重复不能选周几或几号"),
@@ -136,11 +149,24 @@ impl From<Repeat> for RepeatFields {
             Period::Week(days) => days.map(Vec::from),
             Period::Month(days) => days.map(Vec::from),
             Period::LunarMonth(days) => Some(Vec::from(days)),
-            Period::LegalWorkdays => Some(Vec::from(Weekdays::WORKDAYS)),
+            Period::LegalWorkdays(_) => Some(Vec::from(Weekdays::WORKDAYS)),
         };
         let lunar = matches!(r.period, Period::LunarMonth(_));
-        let legal = r.period == Period::LegalWorkdays;
-        RepeatFields { every: r.every, unit: r.period.unit(), from: r.from, days, lunar, legal, until: r.until, moved_from: r.moved_from }
+        let region = match r.period {
+            Period::LegalWorkdays(region) => Some(region),
+            _ => None,
+        };
+        RepeatFields {
+            every: r.every,
+            unit: r.period.unit(),
+            from: r.from,
+            days,
+            lunar,
+            legal: region.is_some(),
+            region: region.filter(|&r| r != Region::CHINA),
+            until: r.until,
+            moved_from: r.moved_from,
+        }
     }
 }
 
@@ -355,8 +381,14 @@ mod tests {
     fn every_statutory_working_day_is_monday_to_friday_every_week() {
         let workdays = json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5], "legal": true });
         let r = from_value::<Repeat>(workdays.clone()).unwrap();
-        assert_eq!((r.period, to_value(&r).unwrap()), (Period::LegalWorkdays, workdays));
+        assert_eq!((r.period, to_value(&r).unwrap()), (Period::LegalWorkdays(Region::CHINA), workdays));
+        let hong_kong = json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5], "legal": true, "region": "HK" });
+        let r = from_value::<Repeat>(hong_kong.clone()).unwrap();
+        let hk = Region::try_from("HK".to_owned()).unwrap();
+        assert_eq!((r.period, to_value(&r).unwrap()), (Period::LegalWorkdays(hk), hong_kong));
         for wrong in [
+            json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5], "region": "HK" }),
+            json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5], "legal": true, "region": "XX" }),
             json!({ "every": 2, "unit": "week", "from": "due", "days": [1, 2, 3, 4, 5], "legal": true }),
             json!({ "every": 1, "unit": "week", "from": "due", "days": [1, 3, 5], "legal": true }),
             json!({ "every": 1, "unit": "week", "from": "due", "legal": true }),

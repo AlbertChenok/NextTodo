@@ -1,6 +1,7 @@
 //! Dates, reminders and repeats as tools and models write them, made into a task's (docs/design/dates.md).
 
 use nexttodo_core::board::Now;
+use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     Date, Due, DueAfter, Every, Misfit, Monthdays, Period, Remind, RemindAt, RemindBefore, RemindOn, Repeat, RepeatFrom, Time,
 };
@@ -60,6 +61,8 @@ pub(crate) struct RepeatGiven {
     pub rule: Option<RepeatText>,
     pub from: Option<RepeatFrom>,
     pub until: Option<Date>,
+    /// The account's, for 每个法定工作日.
+    pub region: Region,
 }
 
 /// A new task's due date as a plan gives it: a date, or some days after its prerequisites are done.
@@ -74,7 +77,7 @@ pub(crate) fn new_due(
     let said = due_text.as_ref().and_then(WhenText::lunar_day);
     let days = repeat_given.rule.and_then(|r| match r.period {
         PeriodText::Is(period) => lunar_days(r.every, period),
-        PeriodText::LunarDueDay => None,
+        PeriodText::LunarDueDay | PeriodText::LegalWorkdays => None,
     });
     let monthly = days.map(|days| Monthly { days, start });
     let due_at = due_text.map(|d| when(d, now, monthly, "due")).transpose()?;
@@ -123,7 +126,7 @@ pub(super) fn repeating_after() -> ApiError {
 /// The repeat given, from the due date and on and on unless said, of a task due on `due`, a date and
 /// the day of the lunar month it was given as, if it was: 三十 in a month of 29 days is still 三十.
 pub(super) fn repeat(given: RepeatGiven, due: Option<(&Date, Option<u32>)>) -> Result<Option<Repeat>, ApiError> {
-    let RepeatGiven { rule, from, until } = given;
+    let RepeatGiven { rule, from, until, region } = given;
     let r = match (rule, from, &until) {
         (None, Some(_), _) => return Err(ApiError::invalid("repeat_from 只能和 repeat 一起给", Some("repeat_from".into()))),
         (None, _, Some(_)) => return Err(ApiError::invalid("repeat_until 只能和 repeat 一起给", Some("repeat_until".into()))),
@@ -132,6 +135,7 @@ pub(super) fn repeat(given: RepeatGiven, due: Option<(&Date, Option<u32>)>) -> R
     };
     let period = match r.period {
         PeriodText::Is(period) => period,
+        PeriodText::LegalWorkdays => Period::LegalWorkdays(region),
         PeriodText::LunarDueDay => {
             let (date, said) = due.ok_or_else(no_due_to_repeat)?;
             let off = || ApiError::invalid(Misfit::OffTable.to_string(), Some("repeat".into()));

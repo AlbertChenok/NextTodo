@@ -1,9 +1,11 @@
-// Festivals, solar terms, and the days off and made-up working days the State Council sets around
-// public holidays (docs/design/repeat.md#节日和放假): a twin of `crates/core/src/holidays.rs`, reading the same
-// tables; both are checked against `fixtures/holidays.json`.
+// Festivals, solar terms, the days off and made-up working days the State Council sets around public
+// holidays (docs/design/repeat.md#节日和放假), and other regions' public holidays (#其他地区): a twin of
+// `crates/core/src/holidays.rs`, reading the same tables; both are checked against `fixtures/holidays.json`.
 
 import arrangements from "../../../../crates/core/src/holidays.json";
+import regions from "../../../../crates/core/src/regions.json";
 import terms from "../../../../crates/core/src/terms.json";
+import type { Region } from "../api/types/Region";
 import { lunarDate, lunarLabel } from "./lunar";
 
 /** A day the State Council has set: off, or worked to make up for one. */
@@ -59,6 +61,25 @@ export function solarTerm(date: string): string | undefined {
   return i === undefined ? undefined : TERM_NAMES[i];
 }
 
+/** Each region's holidays but mainland China's, by day: their Chinese names
+ * (docs/design/repeat.md#其他地区). */
+const REGION_DAYS = new Map(Object.entries(regions).map(([code, r]) => [code, new Map(r.days.map(([date, name]) => [date, name]))]));
+
+/** The regions there are, in the order the settings list them. */
+export const REGIONS: Region[] = ["CN", ...Object.keys(regions)];
+
+const REGION_NAMES = new Map(Object.entries(regions).map(([code, r]) => [code, r.name]));
+
+/** A region's name, as the settings write it: 中国大陆, 香港. */
+export const regionName = (region: Region): string => REGION_NAMES.get(region) ?? "中国大陆";
+
+/** Whether `date` is a day off in `region`, or, in mainland China, a made-up working day. */
+export const holidayIn = (date: string, region: Region): Holiday | undefined =>
+  region === "CN" ? holiday(date) : REGION_DAYS.get(region)?.has(date) ? "off" : undefined;
+
+/** The name of the holiday `region` has on `date`; mainland China's are festivals. */
+export const holidayName = (date: string, region: Region): string | undefined => REGION_DAYS.get(region)?.get(date);
+
 /** Whether `date` is a day off or a made-up working day, as the State Council has set it. */
 export function holiday(date: string): Holiday | undefined {
   for (const a of arrangements) {
@@ -74,9 +95,10 @@ export function shownTerm(date: string, lunar: boolean): string | undefined {
   return lunar || term === "清明" ? term : undefined;
 }
 
-/** What a calendar writes under day `date`: its festival or solar term, as a `note`, or else its lunar
- * day (on the 1st, its month); with `lunar` off, only its festival; nothing outside the tables. */
-export function dayLabel(date: string, lunar: boolean): { text: string; note: boolean } {
-  const note = festival(date) ?? shownTerm(date, lunar);
+/** What a calendar writes under day `date`: the name of the holiday `region` has on it, its festival or
+ * solar term, as a `note`, or else its lunar day (on the 1st, its month); with `lunar` off, only a holiday
+ * or festival; nothing outside the tables. */
+export function dayLabel(date: string, lunar: boolean, region: Region | undefined): { text: string; note: boolean } {
+  const note = (region && holidayName(date, region)) ?? festival(date) ?? shownTerm(date, lunar);
   return note ? { text: note, note: true } : { text: lunar ? lunarLabel(date) : "", note: false };
 }

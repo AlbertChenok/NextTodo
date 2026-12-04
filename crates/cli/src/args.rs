@@ -218,8 +218,10 @@ pub struct PrefsArgs {
     pub week_start: Option<String>,
     #[arg(long, value_name = "true|false", help = "日历里有没有时间轴视图")]
     pub time_grid: Option<bool>,
-    #[arg(long, value_name = "true|false", help = "日历里标不标放假和补班")]
+    #[arg(long, value_name = "true|false", help = "日历里标不标节假日")]
     pub holidays: Option<bool>,
+    #[arg(long, value_name = "地区代码", help = "标哪里的节假日，如 CN（中国大陆，默认）、HK、US，列表见 agent 文档")]
+    pub holiday_region: Option<String>,
     #[arg(long, value_name = "true|false", help = "日历里写不写农历日子和节气")]
     pub lunar: Option<bool>,
     #[arg(long, value_name = "true|false", help = "事项的勾选圆圈和日历里的事项块用不用所在文件夹的颜色")]

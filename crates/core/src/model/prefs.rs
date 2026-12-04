@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use super::{DefaultReminders, FolderColor, FolderId, JobText, Tag, line};
+use crate::holidays::Region;
 
 /// What the user has set: anything not set is the app's default.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -31,6 +32,11 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub holidays: Option<bool>,
+    /// Whose days off calendars mark while `holidays` is on (docs/design/repeat.md#其他地区); mainland
+    /// China's unless set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub holiday_region: Option<Region>,
     /// Whether calendars write the lunar days and the solar terms, festivals aside (docs/design/repeat.md#农历).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -76,6 +82,16 @@ pub struct Prefs {
 }
 
 impl Prefs {
+    /// Whose days off a 每个法定工作日 set now goes by (docs/design/repeat.md#其他地区).
+    pub fn region(&self) -> Region {
+        self.holiday_region.unwrap_or(Region::CHINA)
+    }
+
+    /// Whose days off calendars mark, unless they mark none.
+    pub fn marked_region(&self) -> Option<Region> {
+        (self.holidays != Some(false)).then(|| self.region())
+    }
+
     /// The user's quick instructions, or until they change them, the one the app comes with.
     pub fn tidy_prompts(&self) -> &[TidyPrompt] {
         static BUILT_IN: LazyLock<TidyPrompts> =

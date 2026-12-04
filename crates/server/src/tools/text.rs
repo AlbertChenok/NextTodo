@@ -1,6 +1,7 @@
 //! Text output: short Chinese lines meant for people and agents alike. See `docs/agent.md`.
 
 use nexttodo_core::board::{Board, Status};
+use nexttodo_core::holidays::Region;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
     AiJob, Date, DefaultReminders, Due, DueAfter, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Tag, TagStyle, Task,
@@ -101,7 +102,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         format!("主题色：{accent}"),
         format!("一周的第一天：{}", if p.week_start == Some(WeekStart::Sunday) { "周日" } else { "周一" }),
         format!("时间轴视图：{}", words(on(p.time_grid))),
-        format!("放假和补班：{}", words(on(p.holidays))),
+        format!("节假日：{}", p.marked_region().map_or("不标", Region::name)),
         format!("农历：{}", words(on(p.lunar))),
         format!("事项用文件夹的颜色：{}", words(on(p.task_colors))),
         format!("倒数日：{}", words(p.countdown == Some(true))),
@@ -128,6 +129,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "week_start": p.week_start.unwrap_or(WeekStart::Monday),
         "time_grid": on(p.time_grid),
         "holidays": on(p.holidays),
+        "holiday_region": p.region(),
         "lunar": on(p.lunar),
         "task_colors": on(p.task_colors),
         "countdown": p.countdown == Some(true),
@@ -205,7 +207,8 @@ pub fn repeat(r: &Repeat, due: &Date) -> String {
             }
         }
         (1, Period::Week(Some(Weekdays::WORKDAYS))) => "每个工作日".to_owned(),
-        (_, Period::LegalWorkdays) => "每个法定工作日".to_owned(),
+        (_, Period::LegalWorkdays(Region::CHINA)) => "每个法定工作日".to_owned(),
+        (_, Period::LegalWorkdays(region)) => format!("每个法定工作日（{}）", region.name()),
         (n, Period::Week(Some(days))) => {
             let names: Vec<&str> =
                 (0..7).filter(|&i| days.has(i)).map(|i| ["一", "二", "三", "四", "五", "六", "日"][i as usize]).collect();

@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 
 use nexttodo_core::board::Snapshot;
+use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, Completion, Completions, Date, Dependency, Due, Every, FileSize, Folder, FolderId, Holder,
     MediaType, Monthdays, NoteText, Period, Person, Prefs, Remind, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId,
@@ -19,7 +20,7 @@ const ATTACHMENTS: &str =
     "SELECT a.id, a.task_id, a.job_id, a.name, f.type, f.size, a.created_at FROM attachments a JOIN files f ON f.id = a.id";
 macro_rules! task_columns {
     () => {
-        "id, number, folder_id, title, description, done_at, due_date, due_time, reminders, sort_key, created_at, updated_at, created_via, updated_via, repeat_every, repeat_unit, repeat_from, repeat_days, completion_count, last_completed, repeat_monthdays, start_date, created_by, updated_by, start_time, repeat_until, repeat_lunar, due_after, unlocked_on, dropped, repeat_legal, start_reminders, remind_at, repeat_moved_from, tags"
+        "id, number, folder_id, title, description, done_at, due_date, due_time, reminders, sort_key, created_at, updated_at, created_via, updated_via, repeat_every, repeat_unit, repeat_from, repeat_days, completion_count, last_completed, repeat_monthdays, start_date, created_by, updated_by, start_time, repeat_until, repeat_lunar, due_after, unlocked_on, dropped, repeat_legal, start_reminders, remind_at, repeat_moved_from, tags, repeat_region"
     };
 }
 const TASK_COLUMNS: &str = task_columns!();
@@ -64,7 +65,7 @@ fn task_row(r: &Row) -> rusqlite::Result<Task> {
         (Some(every), Some(unit), Some(from)) => {
             let period = match unit {
                 RepeatUnit::Day => Period::Day,
-                RepeatUnit::Week if r.get(30)? => Period::LegalWorkdays,
+                RepeatUnit::Week if r.get(30)? => Period::LegalWorkdays(r.get::<_, Option<Region>>(35)?.unwrap_or(Region::CHINA)),
                 RepeatUnit::Week => Period::Week(r.get(17)?),
                 RepeatUnit::Month if r.get(26)? => Period::LunarMonth(r.get(20)?),
                 RepeatUnit::Month => Period::Month(r.get(20)?),
@@ -204,17 +205,17 @@ type DueColumns<'a> = (
     Option<Monthdays>,
     Option<&'a Date>,
     bool,
-    bool,
+    Option<Region>,
     Option<&'a Date>,
 );
 
 fn due_columns(due: &Option<Due>) -> DueColumns<'_> {
-    let Some(d) = due else { return (None, None, None, None, None, None, None, None, None, false, false, None) };
+    let Some(d) = due else { return (None, None, None, None, None, None, None, None, None, false, None, None) };
     let at = d.at.as_ref();
     let r = d.repeat.as_ref();
     let (days, monthdays) = match r.map(|r| r.period) {
         Some(Period::Week(days)) => (days, None),
-        Some(Period::LegalWorkdays) => (Some(Weekdays::WORKDAYS), None),
+        Some(Period::LegalWorkdays(_)) => (Some(Weekdays::WORKDAYS), None),
         Some(Period::Month(days)) => (None, days),
         Some(Period::LunarMonth(days)) => (None, Some(days)),
         _ => (None, None),
@@ -222,7 +223,10 @@ fn due_columns(due: &Option<Due>) -> DueColumns<'_> {
     let (every, unit, from) = (r.map(|r| r.every), r.map(|r| r.period.unit()), r.map(|r| r.from));
     let until = r.and_then(|r| r.until.as_ref());
     let lunar = r.is_some_and(|r| matches!(r.period, Period::LunarMonth(_)));
-    let legal = r.is_some_and(|r| r.period == Period::LegalWorkdays);
+    let legal = r.and_then(|r| match r.period {
+        Period::LegalWorkdays(region) => Some(region),
+        _ => None,
+    });
     let reminders = d.reminders();
     let reminders = (!reminders.is_empty()).then(|| serde_json::to_string(&reminders).expect("reminders are JSON"));
     let moved_from = r.and_then(|r| r.moved_from.as_ref());
@@ -352,7 +356,7 @@ pub fn insert_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()
     let (date, time, remind, every, unit, from, days, monthdays, until, lunar, legal, moved_from) = due_columns(&t.due);
     c.execute(
         &format!(
-            "INSERT INTO tasks (owner_id, {TASK_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36)"
+            "INSERT INTO tasks (owner_id, {TASK_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37)"
         ),
         params![
             owner,
@@ -386,11 +390,12 @@ pub fn insert_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()
             due_after(t),
             t.unlocked_on,
             t.dropped,
-            legal,
+            legal.is_some(),
             json_column(&t.start_reminders),
             json_column(&t.remind_at),
             moved_from,
-            json_column(&t.tags)
+            json_column(&t.tags),
+            legal.filter(|&r| r != Region::CHINA)
         ],
     )?;
     set_assignees(c, t)
@@ -404,7 +409,7 @@ pub fn update_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()
          repeat_from = ?14, repeat_days = ?15, completion_count = ?16, last_completed = ?17, repeat_monthdays = ?18,
          start_date = ?19, updated_by = ?20, owner_id = ?21, number = ?22, start_time = ?23, repeat_until = ?24, repeat_lunar = ?25,
          due_after = ?26, unlocked_on = ?27, dropped = ?28, repeat_legal = ?29, start_reminders = ?30, remind_at = ?31,
-         repeat_moved_from = ?32, tags = ?33 WHERE id = ?1",
+         repeat_moved_from = ?32, tags = ?33, repeat_region = ?34 WHERE id = ?1",
         params![
             t.id,
             t.folder_id,
@@ -434,11 +439,12 @@ pub fn update_task(c: &Connection, owner: &str, t: &Task) -> rusqlite::Result<()
             due_after(t),
             t.unlocked_on,
             t.dropped,
-            legal,
+            legal.is_some(),
             json_column(&t.start_reminders),
             json_column(&t.remind_at),
             moved_from,
-            json_column(&t.tags)
+            json_column(&t.tags),
+            legal.filter(|&r| r != Region::CHINA)
         ],
     )?;
     set_assignees(c, t)

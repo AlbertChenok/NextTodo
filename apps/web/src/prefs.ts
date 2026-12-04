@@ -3,6 +3,7 @@
 // before the update, or from a server too old to keep them (docs/design/updates.md).
 
 import type { Prefs } from "./api/types/Prefs";
+import type { Region } from "./api/types/Region";
 import type { WeekStart } from "./api/types/WeekStart";
 import type { Board } from "./domain/board";
 import { keep } from "./kept";
@@ -45,6 +46,12 @@ export const prefsOf = (board: Board): Prefs => board.snapshot.prefs ?? devicePr
 
 /** The day the calendars' weeks start on. */
 export const weekStartOf = (p: Prefs): WeekStart => p.week_start ?? "monday";
+
+/** Whose days off a 每个法定工作日 set now goes by (docs/design/repeat.md#其他地区). */
+export const regionOf = (p: Prefs): Region => p.holiday_region ?? "CN";
+
+/** Whose days off calendars mark, unless they mark none. */
+export const markedRegionOf = (p: Prefs): Region | undefined => (p.holidays === false ? undefined : regionOf(p));
 
 type Following = Pick<Session, "store" | "user">;
 

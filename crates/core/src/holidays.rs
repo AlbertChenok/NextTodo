@@ -3,9 +3,11 @@
 //! `apps/web/src/domain/holidays.ts`; both read `terms.json` and `holidays.json` and are checked
 //! against `fixtures/holidays.json`.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::lunar::LunarDate;
 use crate::model::Date;
@@ -29,6 +31,68 @@ struct Arrangement {
 
 static ARRANGEMENTS: LazyLock<Vec<Arrangement>> =
     LazyLock::new(|| serde_json::from_str(include_str!("holidays.json")).expect("the table is valid"));
+
+/// Where calendars mark the days off (docs/design/repeat.md#其他地区): mainland China, by the State
+/// Council's notices, or one of the regions in `regions.json`, by its code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(try_from = "String", into = "String")]
+#[ts(export, type = "string")]
+pub struct Region([u8; 2]);
+
+impl Region {
+    pub const CHINA: Region = Region(*b"CN");
+
+    /// Its code: CN, HK.
+    pub fn code(&self) -> &str {
+        std::str::from_utf8(&self.0).expect("codes are letters")
+    }
+
+    /// Its name, as the settings write it: 中国大陆, 香港.
+    pub fn name(self) -> &'static str {
+        REGIONS.get(self.code()).map_or("中国大陆", |r| r.name.as_str())
+    }
+}
+
+impl TryFrom<String> for Region {
+    type Error = &'static str;
+
+    fn try_from(code: String) -> Result<Self, Self::Error> {
+        match code.as_bytes().try_into() {
+            Ok(bytes) if code == Region::CHINA.code() || REGIONS.contains_key(&code) => Ok(Region(bytes)),
+            _ => Err("没有这个地区的节假日"),
+        }
+    }
+}
+
+impl From<Region> for String {
+    fn from(r: Region) -> Self {
+        r.code().to_owned()
+    }
+}
+
+#[cfg(feature = "sql")]
+impl rusqlite::ToSql for Region {
+    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
+        Ok(self.code().into())
+    }
+}
+
+#[cfg(feature = "sql")]
+impl rusqlite::types::FromSql for Region {
+    fn column_result(v: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Self> {
+        Region::try_from(v.as_str()?.to_owned()).map_err(|e| rusqlite::types::FromSqlError::Other(e.into()))
+    }
+}
+
+/// A region's public holidays: each day off, in order, with its Chinese and English names.
+#[derive(Deserialize)]
+struct RegionDays {
+    name: String,
+    days: Vec<(Date, String, String)>,
+}
+
+static REGIONS: LazyLock<BTreeMap<String, RegionDays>> =
+    LazyLock::new(|| serde_json::from_str(include_str!("regions.json")).expect("the table is valid"));
 
 /// For each year from 1900 to 2100, the day of the month of its solar terms, two digits each.
 static TERMS: LazyLock<Vec<&str>> = LazyLock::new(|| serde_json::from_str(include_str!("terms.json")).expect("the table is valid"));
@@ -71,6 +135,24 @@ impl Date {
         let days = TERMS.get(y.checked_sub(1900)? as usize)?;
         let i = (2 * m as usize - 2..2 * m as usize).find(|&i| days[2 * i..2 * i + 2].parse() == Ok(d))?;
         Some(TERM_NAMES[i])
+    }
+
+    /// Whether this is a day off in `region`, or, in mainland China, a made-up working day.
+    pub fn holiday_in(&self, region: Region) -> Option<Holiday> {
+        if region == Region::CHINA {
+            return self.holiday();
+        }
+        self.region_holiday(region).map(|_| Holiday::Off)
+    }
+
+    /// The name of the holiday `region` has on this day; mainland China's are festivals.
+    pub fn holiday_name(&self, region: Region) -> Option<&'static str> {
+        self.region_holiday(region).map(|(_, name, _)| name.as_str())
+    }
+
+    fn region_holiday(&self, region: Region) -> Option<&'static (Date, String, String)> {
+        let days = &REGIONS.get(region.code())?.days;
+        days.binary_search_by(|(d, ..)| d.cmp(self)).ok().map(|i| &days[i])
     }
 
     /// Whether this is a day off or a made-up working day, as the State Council has set it.

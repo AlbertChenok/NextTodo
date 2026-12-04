@@ -500,6 +500,7 @@ impl Cx<'_> {
                 week_start,
                 time_grid,
                 holidays,
+                holiday_region,
                 lunar,
                 task_colors,
                 countdown,
@@ -519,6 +520,7 @@ impl Cx<'_> {
                 set(&mut p.week_start, week_start, *if_unset);
                 set(&mut p.time_grid, time_grid, *if_unset);
                 set(&mut p.holidays, holidays, *if_unset);
+                set(&mut p.holiday_region, holiday_region, *if_unset);
                 set(&mut p.lunar, lunar, *if_unset);
                 set(&mut p.task_colors, task_colors, *if_unset);
                 set(&mut p.countdown, countdown, *if_unset);

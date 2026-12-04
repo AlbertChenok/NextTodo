@@ -131,6 +131,17 @@ async fn agenda_says_the_festivals_and_the_days_off() {
         "这些文件夹里今天起 2 天没有截止的事项，也没有逾期的。\n2027-02-04（今天，立春）\n2027-02-05（明天，除夕，放假）"
     );
     assert_eq!((&work["data"]["days"], work["data"]["marks"].as_array().unwrap().len()), (&json!([]), 2), "whatever the folders");
+
+    // Another region's, by name; none at all once the user marks none, the festivals still said.
+    t.ok(&s, "set_prefs", json!({ "holiday_region": "US" })).await;
+    let us = t.ok(&s, "agenda", json!({ "today": "2027-07-04", "days": 2 })).await;
+    assert!(text(&us).ends_with("\n2027-07-04（今天，独立日，放假）\n2027-07-05（明天，独立日补假，放假）"), "{}", text(&us));
+    t.ok(&s, "set_prefs", json!({ "holiday_region": "HK" })).await;
+    let hk = t.ok(&s, "agenda", json!({ "today": "2027-02-06", "days": 2 })).await;
+    assert_eq!(hk["data"]["marks"], json!([{ "date": "2027-02-06", "name": "春节", "holiday": "off" }]), "no 补班 nor days off around it");
+    t.ok(&s, "set_prefs", json!({ "holidays": false })).await;
+    let off = t.ok(&s, "agenda", json!({ "today": "2027-02-06", "days": 1 })).await;
+    assert_eq!(off["data"]["marks"], json!([{ "date": "2027-02-06", "festival": "春节" }]));
 }
 
 #[tokio::test]

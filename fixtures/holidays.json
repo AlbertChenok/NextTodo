@@ -54,5 +54,11 @@
   { "date": "2028-06-27" },
   { "date": "2084-03-20", "term": "春分" },
   { "date": "2100-12-22", "term": "冬至" },
-  { "date": "2101-01-05" }
+  { "date": "2101-01-05" },
+  { "date": "2027-02-14", "region": "US" },
+  { "date": "2027-07-04", "region": "US", "holiday": "off", "name": "独立日" },
+  { "date": "2027-07-05", "region": "US", "holiday": "off", "name": "独立日补假" },
+  { "date": "2026-02-17", "region": "SG", "festival": "春节", "holiday": "off", "name": "春节" },
+  { "date": "2027-10-10", "region": "TW", "holiday": "off", "name": "双十节" },
+  { "date": "2027-01-03", "region": "SE" }
 ]

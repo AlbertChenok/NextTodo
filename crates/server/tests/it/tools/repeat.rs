@@ -311,6 +311,17 @@ async fn every_statutory_working_day_skips_the_days_off_and_takes_the_weekends_w
     assert!(text(&done).starts_with("顺延 #1 写日报 → 2027-02-14"), "{}", text(&done));
     let skipped = t.ok(&s, "skip", json!({ "tasks": [1], "today": "2027-02-14" })).await;
     assert!(text(&skipped).starts_with("顺延 #1 写日报 → 2027-02-15"), "{}", text(&skipped));
+
+    // By the region set when it is set, which it keeps (docs/design/repeat.md#其他地区): Hong Kong has
+    // 年初三 and 年初四 off, and no weekend worked.
+    t.ok(&s, "set_prefs", json!({ "holiday_region": "HK" })).await;
+    t.ok(&s, "add", json!({ "title": "交周报", "due": "2027-02-05", "repeat": "workdays" })).await;
+    t.ok(&s, "set_prefs", json!({ "holiday_region": null })).await;
+    let shown = t.ok(&s, "show", json!({ "task": 2 })).await;
+    assert!(text(&shown).contains("截止：2027-02-05，每个法定工作日（香港）"), "{}", text(&shown));
+    assert_eq!(shown["data"]["due"]["repeat"]["region"], "HK");
+    let done = t.ok(&s, "done", json!({ "tasks": [2], "today": "2027-02-05" })).await;
+    assert!(text(&done).starts_with("顺延 #2 交周报 → 2027-02-10"), "{}", text(&done));
 }
 
 #[tokio::test]

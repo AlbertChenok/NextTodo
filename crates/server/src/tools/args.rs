@@ -1,6 +1,7 @@
 //! Tool arguments. Descriptions are written for the agents that read the tool list.
 
 use nexttodo_core::board::Now;
+use nexttodo_core::holidays::Region;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
     Accent, AttachmentId, Date, Description, DueAfter, Every, FileName, FilterName, FolderColor, FolderIcon, KeepDone, MediaType,
@@ -463,8 +464,14 @@ pub struct SetPrefsArgs {
     pub week_start: Option<WeekStart>,
     #[schemars(description = "日历里有没有时间轴视图，默认 true")]
     pub time_grid: Option<bool>,
-    #[schemars(description = "日历里标不标国家规定的放假和补班，默认 true")]
+    #[schemars(description = "日历里标不标节假日（放假，中国大陆还有补班），默认 true")]
     pub holidays: Option<bool>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(
+        with = "Option<String>",
+        description = "标哪里的节假日，也是“每个法定工作日”重复按的放假：地区代码 CN（中国大陆，默认）、HK、MO、TW、SG、MY、JP、KR、TH、VN、ID、PH、IN、AE、US、CA、MX、BR、GB、IE、FR、DE、IT、ES、NL、CH、SE、RU、AU、NZ；null 改回默认；不给就不改"
+    )]
+    pub holiday_region: Option<Option<Region>>,
     #[schemars(description = "日历里写不写农历日子和节气（节日照常写），默认 true")]
     pub lunar: Option<bool>,
     #[schemars(description = "事项的勾选圆圈和日历里的事项块用不用所在文件夹的颜色，默认 true")]
@@ -961,6 +968,8 @@ pub struct RepeatText {
 pub enum PeriodText {
     Is(Period),
     LunarDueDay,
+    /// By the days off of the region set in the settings.
+    LegalWorkdays,
 }
 
 impl TryFrom<String> for RepeatText {
@@ -973,7 +982,7 @@ impl TryFrom<String> for RepeatText {
             )
         };
         if s.trim() == LEGAL_WORKDAYS {
-            return Ok(RepeatText { every: 1.try_into()?, period: PeriodText::Is(Period::LegalWorkdays) });
+            return Ok(RepeatText { every: 1.try_into()?, period: PeriodText::LegalWorkdays });
         }
         let (interval, days) = s.trim().split_once(':').map_or((s.trim(), None), |(i, d)| (i, Some(d)));
         let Some(unit) = interval.chars().last() else { return Err(wrong()) };

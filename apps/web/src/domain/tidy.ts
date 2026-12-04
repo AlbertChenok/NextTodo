@@ -51,6 +51,7 @@ const sameDue = (a: Due | null, b: Due | null) =>
   a?.repeat?.days?.join() === b?.repeat?.days?.join() &&
   !a?.repeat?.lunar === !b?.repeat?.lunar &&
   !a?.repeat?.legal === !b?.repeat?.legal &&
+  a?.repeat?.region === b?.repeat?.region &&
   a?.repeat?.until === b?.repeat?.until;
 
 /** The same start date and time, none being as many as unset. */

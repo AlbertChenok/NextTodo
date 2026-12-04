@@ -215,11 +215,14 @@ fn tagged(t: &Task, tags: &[Tag]) -> bool {
 /// How many days `agenda` lists, unless told otherwise.
 const AGENDA_DAYS: u32 = 7;
 
-/// A day's festival, solar term, and whether it is a day off or a made-up working day
-/// (docs/design/repeat.md#节日和放假), whatever the folders asked for.
+/// A day's festival, solar term, and whether it is a day off or a made-up working day where the user
+/// has them marked, with the name of the region's holiday (docs/design/repeat.md#其他地区), whatever
+/// the folders asked for.
 #[derive(Serialize)]
 struct Mark {
     date: Date,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     festival: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -266,10 +269,20 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     // The days asked for, which stop at the last date there is.
     let mut dates: Vec<Date> = (0..days).map(|i| from.plus(i)).collect();
     dates.dedup();
+    let region = b.prefs().marked_region();
     let marks: Vec<Mark> = dates
         .iter()
         .cloned()
-        .map(|date| Mark { festival: date.festival(), term: date.solar_term(), holiday: date.holiday(), date })
+        .map(|date| {
+            let name = region.and_then(|r| date.holiday_name(r));
+            Mark {
+                name,
+                festival: date.festival().filter(|&f| Some(f) != name),
+                term: date.solar_term(),
+                holiday: region.and_then(|r| date.holiday_in(r)),
+                date,
+            }
+        })
         .filter(|m| m.festival.is_some() || m.term.is_some() || m.holiday.is_some())
         .collect();
     let mut lines = Vec::new();
@@ -294,7 +307,10 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
             _ => None,
         };
         let holiday = mark.and_then(|m| m.holiday).map(|h| if h == Holiday::Off { "放假" } else { "补班" });
-        let notes: Vec<&str> = [when, mark.and_then(|m| m.festival), mark.and_then(|m| m.term), holiday].into_iter().flatten().collect();
+        let notes: Vec<&str> = [when, mark.and_then(|m| m.name), mark.and_then(|m| m.festival), mark.and_then(|m| m.term), holiday]
+            .into_iter()
+            .flatten()
+            .collect();
         let notes = if notes.is_empty() { String::new() } else { format!("（{}）", notes.join("，")) };
         lines.push(format!("{}{notes}{}", date.as_str(), if list.is_some() || done.is_some() { "：" } else { "" }));
         lines.extend(list.into_iter().flatten().map(|d| line(d.task, d.later)));

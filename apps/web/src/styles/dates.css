@@ -7,7 +7,7 @@
 @media (hover: hover) { .cal-title:hover { background: var(--press); } }
 .cal-week, .cal-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .cal-week span { height: 28px; display: grid; place-items: center; font-size: 12px; color: var(--outline); }
-.cal-days button { height: 46px; display: grid; place-items: center; font-size: 15px; font-variant-numeric: tabular-nums; outline: none; }
+.cal-days button { height: 46px; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; font-size: 15px; font-variant-numeric: tabular-nums; outline: none; }
 /* The day, and under it the lunar day (docs/design/repeat.md#农历). */
 .cal-days span { position: relative; width: 100%; max-width: 42px; height: 42px; border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; transition: background-color .15s, color .15s; }
 .cal-days small { font-size: 10px; color: var(--on-surface-variant); }
@@ -59,7 +59,7 @@
 .main-head .cal-bar { margin-top: 18px; }
 .cal-page .cal-week, .cal-grid { margin: 0 12px; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.cal-grid button { height: 56px; display: grid; place-items: center; font-variant-numeric: tabular-nums; outline: none; }
+.cal-grid button { height: 56px; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; font-variant-numeric: tabular-nums; outline: none; }
 /* The whole cell takes a click; the day in it is a tile with room around it, so that tinted ones don't
    run together. Outlines, as they draw over the tint. */
 .cal-grid button > span { position: relative; width: min(100% - 6px, 48px); height: 50px; display: flex; flex-direction: column; align-items: center; padding-top: 4px; border-radius: 12px; outline: 1px solid transparent; outline-offset: -1px; transition: outline-color .15s, outline-width .15s, outline-offset .15s; }
@@ -67,7 +67,12 @@
 .cal-grid .cal-num { line-height: 22px; }
 /* With the lunar calendar off most days have nothing under their number: the line stays, the days line up. */
 :is(.cal-grid, .cal-days, .cal-titled, .tg-day) small:empty::before { content: "\00a0"; }
+/* One line, however long another region's holidays are named (docs/design/repeat.md#其他地区). */
+:is(.cal-grid, .cal-days, .cal-titled, .tg-day) small { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cal-grid small { font-size: 10px; line-height: 1.3; color: var(--on-surface-variant); }
+/* As wide as the cell, past its tile where a computer's cells are wider. */
+.cal-grid button { container-type: inline-size; }
+.cal-grid small { max-width: calc(100cqi - 4px); }
 .cal-dots { display: flex; gap: 3px; height: 4px; margin-top: 4px; }
 .cal-dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--primary); }
 .cal-dots i.overdue { background: var(--error); }
@@ -113,7 +118,6 @@
 /* A task marked on the day (docs/design/tags.md#颜色和日历标记), in its tag's colour, cut short where it
    doesn't fit. */
 :is(.cal-grid, .tg-day, .cal-titled) small.day-note.fc { color: var(--fc-accent); }
-:is(.cal-grid, .tg-day) small.day-title { max-width: 100%; white-space: nowrap; overflow: hidden; }
 /* In a circle of its colour: the letter alone, coloured, is easily missed. Over the tile's corner, as a
    badge: inside it, it would cover two figures in a narrow tile. */
 .day-mark { position: absolute; top: -3px; right: -3px; width: 13px; height: 13px; border-radius: 50%; display: grid; place-items: center; font-size: 9px; line-height: 1; font-weight: 700; font-style: normal; }
@@ -142,7 +146,7 @@
 .cal-titled-day { display: flex; flex-direction: column; align-items: center; padding: 0 3px; min-width: 0; outline: none; font-variant-numeric: tabular-nums; }
 .cal-titled-day:focus-visible { box-shadow: inset 0 0 0 2px var(--primary); border-radius: 4px; }
 .cal-titled .cal-num { font-size: 13px; line-height: 18px; font-weight: 600; }
-.cal-titled small { max-width: 100%; font-size: 10px; line-height: 12px; color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; }
+.cal-titled small { font-size: 10px; line-height: 12px; color: var(--on-surface-variant); }
 .cal-titled.today .cal-num { min-width: 18px; padding: 0 4px; border-radius: 9px; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); font-weight: 700; }
 .cal-titled.out { color: var(--outline); }
 .cal-titled.out small { color: inherit; }

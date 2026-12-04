@@ -325,7 +325,7 @@ fn build_plan(b: &Board, folder: &str, tasks: Vec<PlannedTask>, number: &dyn Fn(
             Some((date, time)) => (Some(date), time),
             None => (None, None),
         };
-        let repeat = RepeatGiven { rule: repeat_text, from: repeat_from, until: repeat_until };
+        let repeat = RepeatGiven { rule: repeat_text, from: repeat_from, until: repeat_until, region: b.prefs().region() };
         let remind = remind.unwrap_or_default();
         let (start_reminders, remind_at) = others(remind.start, remind.at, start.as_ref().map(|s| (s, start_time.as_ref())), b.now())?;
         let (due, due_after) = new_due(due_text, due_after, remind.due, repeat, start.as_ref(), b.now())?;
@@ -517,7 +517,8 @@ pub(crate) fn edit_fields(b: &Board, t: &Task, a: EditArgs) -> Result<Edit, ApiE
             Some(at) => at.as_ref().map(|(date, _)| (date, said)),
             None => current.map(|c| (&c.date, None)),
         };
-        Some(repeat(RepeatGiven { rule: a.repeat.flatten(), from: a.repeat_from, until: a.repeat_until }, date)?)
+        let given = RepeatGiven { rule: a.repeat.flatten(), from: a.repeat_from, until: a.repeat_until, region: b.prefs().region() };
+        Some(repeat(given, date)?)
     } else {
         None
     };
@@ -935,6 +936,7 @@ pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
             week_start: None,
             time_grid: None,
             holidays: None,
+            holiday_region: None,
             lunar: None,
             task_colors: None,
             countdown: None,
@@ -961,6 +963,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         a.week_start.is_some(),
         a.time_grid.is_some(),
         a.holidays.is_some(),
+        a.holiday_region.is_some(),
         a.lunar.is_some(),
         a.task_colors.is_some(),
         a.countdown.is_some(),
@@ -1035,6 +1038,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         week_start: a.week_start.map(Some),
         time_grid: a.time_grid.map(Some),
         holidays: a.holidays.map(Some),
+        holiday_region: a.holiday_region,
         lunar: a.lunar.map(Some),
         task_colors: a.task_colors.map(Some),
         countdown: a.countdown.map(Some),

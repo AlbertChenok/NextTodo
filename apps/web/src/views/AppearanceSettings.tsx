@@ -1,6 +1,7 @@
 // The look (docs/ui/settings.md): the theme, the accent colour, tasks in their folder's, the calendar and,
 // in the phone apps the app icon, in the desktop app the zoom.
 
+import type { Region } from "../api/types/Region";
 import type { WeekStart } from "../api/types/WeekStart";
 import { usePrefs, useSetPrefs, useView, useWeekStart } from "../session";
 import { useEffect, useState } from "react";
@@ -12,9 +13,10 @@ import { type AppIcon, type IconBase, NextTodo } from "../mobile";
 import { type Theme, setTheme, startOwn, tuneAccent, useAccent, useDark, useTheme } from "../theme";
 import { type Zoom, type Zoomed, setZoom, useZoom } from "../zoom";
 import { ColorPicker } from "../ui/color-picker";
-import { Seg, Swatch, Switch } from "../ui/controls";
+import { REGIONS, regionName } from "../domain/holidays";
+import { Select, Seg, Swatch, Switch } from "../ui/controls";
 import { useTimeGridOn } from "./calendar";
-import { useHolidayMarks } from "./daynote";
+import { useMarkedRegion } from "./daynote";
 import { forUser, useFeedback } from "../ui/feedback";
 
 const THEMES: [Theme, string][] = [
@@ -26,6 +28,12 @@ const THEMES: [Theme, string][] = [
 const WEEK_STARTS: [WeekStart, string][] = [
   ["monday", "周一"],
   ["sunday", "周日"],
+];
+
+/** Whose days off calendars mark, or none (docs/design/repeat.md#其他地区), a line before each area's. */
+const HOLIDAYS: ([Region | "none", string] | null)[] = [
+  ["none", "不标"],
+  ...REGIONS.flatMap((r): ([Region, string] | null)[] => [...(["CN", "HK", "SG", "US", "GB", "AU"].includes(r) ? [null] : []), [r, regionName(r)]]),
 ];
 
 const ACCENTS: ["emerald" | Preset, string][] = [
@@ -46,7 +54,7 @@ let resting: number | undefined;
 export function Appearance() {
   const theme = useTheme();
   const grid = useTimeGridOn();
-  const marks = useHolidayMarks();
+  const region = useMarkedRegion();
   const weekStart = useWeekStart();
   const prefs = usePrefs();
   const taskColors = prefs.task_colors !== false;
@@ -120,7 +128,13 @@ export function Appearance() {
           </div>
         </div>
         <Switch label="农历" sub="在日历中写出农历日子和节气" on={lunar} onChange={(on) => setPrefs({ lunar: on })} />
-        <Switch label="放假和补班" sub="在日历中标出国家规定的放假和补班" on={marks} onChange={(on) => setPrefs({ holidays: on })} />
+        <Select<Region | "none">
+          look="row"
+          label="节假日"
+          items={HOLIDAYS}
+          value={region ?? "none"}
+          onChange={(r) => setPrefs(r === "none" ? { holidays: false } : { holidays: null, holiday_region: r === "CN" ? null : r })}
+        />
         <Switch label="时间轴视图" sub="在日历中按小时查看一周的事项" on={grid} onChange={(on) => setPrefs({ time_grid: on })} />
       </div>
     </>

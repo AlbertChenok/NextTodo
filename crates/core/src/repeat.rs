@@ -2,7 +2,7 @@
 //! days it takes. The web app has a TypeScript twin, `apps/web/src/domain/repeat.ts`; both are checked
 //! against `fixtures/repeat.json`.
 
-use crate::holidays::Holiday;
+use crate::holidays::{Holiday, Region};
 use crate::lunar;
 use crate::model::{Date, Period, Repeat, RepeatFrom, days_in_month};
 
@@ -48,7 +48,7 @@ impl Repeat {
             Period::Month(Some(days)) => (0..)
                 .flat_map(|k: u32| (1..=31).filter(move |&d| days.has(d)).map(move |d| in_month(k * every, d)))
                 .find(|&n| n > start && n >= today),
-            Period::LegalWorkdays => (start + 1..).find(|&n| n >= today && legal_workday(n)),
+            Period::LegalWorkdays(region) => (start + 1..).find(|&n| n >= today && legal_workday(n, region)),
             Period::LunarMonth(days) => {
                 let month = lunar::Month::of(start)?;
                 (0..)
@@ -95,11 +95,11 @@ impl Date {
     }
 }
 
-/// Whether day `n` is worked as the State Council sets it: Monday to Friday unless it is a day off, or
-/// a weekend day worked to make up for one. Past the table, Monday to Friday.
-fn legal_workday(n: i64) -> bool {
+/// Whether day `n` is worked in `region`: Monday to Friday unless it is a day off, or in mainland
+/// China, a weekend day worked to make up for one. Past the table, Monday to Friday.
+fn legal_workday(n: i64, region: Region) -> bool {
     let (y, m, d) = civil(n);
-    match Date::try_from(format!("{y:04}-{m:02}-{d:02}")).ok().and_then(|d| d.holiday()) {
+    match Date::try_from(format!("{y:04}-{m:02}-{d:02}")).ok().and_then(|d| d.holiday_in(region)) {
         Some(Holiday::Off) => false,
         Some(Holiday::Work) => true,
         // 1970-01-01 was a Thursday.
