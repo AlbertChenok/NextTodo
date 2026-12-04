@@ -63,7 +63,7 @@ pub async fn update(app: AppHandle, downloaded: State<'_, Downloaded>, manifest:
     let (client, updater) = (reqwest::Client::builder(), app.updater_builder());
     #[cfg(target_os = "linux")]
     let (client, updater) = match crate::proxy::for_url(manifest).await.map_err(|e| Failure::Offline.logged("finding the proxy", e))? {
-        Some(proxy) => (client.proxy(reqwest::Proxy::all(proxy.clone()).expect("an http proxy")), updater.proxy(proxy)),
+        Some(proxy) => (client.proxy(reqwest::Proxy::all(proxy.clone()).expect("a proxy reqwest takes")), updater.proxy(proxy)),
         None => (client, updater),
     };
     let client = client.build().map_err(|e| Failure::Unavailable.logged("checking for updates", e))?;

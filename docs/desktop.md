@@ -220,7 +220,7 @@ Tauri 构建前先运行 `apps/desktop/cli.sh`（`beforeBuildCommand`、`beforeD
 | [命令行](#命令行) | deb、rpm 装在 `/usr/bin`；AppImage 在设置里安装到 `~/.local/bin` |
 | [更新](#更新) | AppImage 当场替换文件，它所在的目录要可写；deb、rpm 点了“重启”才用 `pkexec` 安装 |
 | 根证书 | HTTP 插件认系统的根证书（`rustls-tls-native-roots`），和 WebView 一样，自己装进系统的 CA 也认；macOS、Windows 用内置的 Mozilla 根证书：Windows 的根证书要用到时才由系统下载，本机存着的不全 |
-| 代理 | reqwest 在 Linux 上只读代理环境变量，不读 GNOME、KDE 设置里的代理；WebView 的请求（同步的 WebSocket、图片）经 gio 按设置走。所以 HTTP 插件发给服务器的请求和检查、下载更新，都先经 gio 查一次设置里的代理（`src/proxy.rs`），是 HTTP 代理就带上，直连和 SOCKS 代理照旧交给环境变量。本机模式照旧[直连](local.md#页面直连) |
+| 代理 | reqwest 在 Linux 上只读代理环境变量，不读 GNOME、KDE 设置里的代理；WebView 的请求（同步的 WebSocket、图片）经 gio 按设置走。所以 HTTP 插件发给服务器的请求和检查、下载更新，都先经 gio 查一次设置里的代理（`src/proxy.rs`），有代理就带上：HTTP 的，和 SOCKS 的（gio 的 SOCKS 5 由代理解析域名，交给 reqwest 时写成 `socks5h://`；GNOME 设置里的 `socks://` 同 GLib 先按 SOCKS 5 试）；直连照旧交给环境变量。本机模式照旧[直连](local.md#页面直连) |
 | AppImage 的标题栏 | linuxdeploy 的 GTK 钩子把 GTK 主题固定为 Adwaita，系统主题名里带 dark 时用深色：标题栏只有关闭按钮，只开了 GNOME 的深色模式时标题栏仍是浅色，页面照样跟着变深 |
 | AppImage 的根证书 | 包里的 GnuTLS 只认 Debian 系的根证书文件 `/etc/ssl/certs/ca-certificates.crt`，没有环境变量能改。Fedora、openSUSE 没有这个文件，WebView 验证不了任何证书，同步连不上 HTTPS 的服务器；HTTP 插件的请求不受影响，登录照常。这两个发行版用 rpm |
 | 换用安装包 | AppImage 自带的 WebKitGTK 可能比系统的旧，打不开新版写下的页面数据（IndexedDB）：用过 deb 再换 AppImage，页面会停在“打开本机数据失败”。退出后删掉数据目录（`~/.local/share/cn.juniexd.nexttodo`）下的 `databases/` 再打开就好，连服务器时没同步上去的改动随之丢失。反过来换没有问题 |

@@ -5,13 +5,19 @@
 use gio::prelude::*;
 use tauri::Url;
 
-/// The HTTP proxy the settings give for `url`, as the WebView gets it from gio; nothing for a direct
-/// connection. A SOCKS proxy is left to the environment too: the HTTP plugin has no SOCKS.
+/// The proxy the settings give for `url`, as the WebView gets it from gio; nothing for a direct
+/// connection, which is left to the environment.
 pub async fn for_url(url: String) -> Result<Option<Url>, gio::glib::Error> {
     let found = tauri::async_runtime::spawn_blocking(move || gio::ProxyResolver::default().lookup(&url, gio::Cancellable::NONE))
         .await
         .expect("looking up a proxy doesn't panic")?;
-    Ok(found.iter().find_map(|p| Url::parse(p).ok().filter(|u| matches!(u.scheme(), "http" | "https"))))
+    Ok(found.iter().filter_map(|p| Url::parse(p).ok()).find_map(|mut u| match u.scheme() {
+        "http" | "https" | "socks4" | "socks4a" | "socks5h" => Some(u),
+        // GLib's SOCKS 5 names the host to the proxy, which is reqwest's `socks5h`; a bare `socks`, as
+        // GNOME's settings give it, GLib tries as SOCKS 5 first.
+        "socks" | "socks5" => u.set_scheme("socks5h").is_ok().then_some(u),
+        _ => None,
+    }))
 }
 
 /// [`for_url`] for the page, which gives it to the HTTP plugin.

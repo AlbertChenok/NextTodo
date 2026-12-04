@@ -3235,6 +3235,7 @@ dependencies = [
  "open",
  "percent-encoding",
  "qrcode",
+ "reqwest 0.13.5",
  "rustls",
  "serde",
  "serde_json",
