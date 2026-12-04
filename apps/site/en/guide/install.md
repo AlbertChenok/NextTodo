@@ -1,0 +1,145 @@
+# Download and install
+
+NextTodo has Android, iOS, macOS, Windows and Linux apps. Connected to your own server, you can also use the web version in a browser. The download links below are always the latest version.
+
+## Android
+
+Requires Android 8.0 or later.
+
+1. Open [NextTodo-android.apk](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-android.apk) in the phone's browser to download the installer.
+2. Open it when it's downloaded. The first time you install an app downloaded by the browser, the system says it isn't allowed to install unknown apps: tap "Settings", turn on "Allow from this source", go back and install. The wording differs a little between brands.
+3. Open NextTodo and [choose how to use it](./#modes).
+
+For reminders on time, open the app's "Settings → Reminders" and allow "Notifications" and "Exact reminders" as it asks; to change the sound and vibration, tap "Open settings" on the "Sound and vibration" row of the same page. On Xiaomi, Redmi and other phones running HyperOS, also tap "Open settings" on the "Autostart and battery" row in "Settings → System", allow autostart, and set the battery saver to "No restrictions"; for reminders to pop up at the top of the screen, go into the notification settings and turn on floating notifications for "Reminders". With "Pop-up reminders" on in "Settings → Reminders", a card pops up at the bottom of the screen on time; it needs "Display over other apps" (on HyperOS, floating windows).
+
+<img src="../../../../docs/images/guide-reminders.webp" width="270" alt="Settings → Reminders, with Open settings on the right of the Sound and vibration row">
+
+If notifications come without sound or a banner, the phone most likely made a newly installed app's notifications silent; see the [FAQ](./faq#silent).
+
+Home screen widgets: long-press an empty spot on the home screen, choose "Widgets", find NextTodo and drag one onto the home screen. There are five:
+
+- **Next**: lists what you can do, to check off right there; the + at the top right opens the add box with the keyboard. Offline, what you check off is kept and sent once online. It starts at 4×2 and can be resized by dragging its edges, down to 1 cell: under 3 cells tall each task takes one line without its folder, to fit more; taller, each takes two lines, the second with its folder.
+- **Agenda**: tasks due in the 7 days from today, by day, overdue ones first; later times of repeating tasks are listed on their days too, marked "A later time". It's for looking: tap a task to open its details, the title "Agenda" to open the calendar.
+- **Week**: pick a day to see what's due then; tap a circle to complete a task, + to add one on the day picked.
+- **Timeline**: the week's tasks by the hour; tap an empty slot to add a task at that hour, a day at the top to open that day's timeline in the app.
+- **Month**: what's due each day, by month, done tasks struck through; ‹ › go to the previous month and the next two, "Today" back to this month.
+
+Next and Agenda can shrink to 1 cell, dropping the check circles and buttons when too small. Widgets follow the app's accent color, and with "Tasks in folder colors" on, tasks take their folder's color. The background color, opacity, text color and size, the title bar, and whether Week starts today or on the first day of the week are set in the app's "Settings → Widgets".
+
+To jot something down without opening the app, long-press NextTodo's icon and choose "Quick add", or add the "Quick add" tile to the quick settings: the add box pops up at the bottom of the screen. Sharing text, images or files from another app to "NextTodo" adds them here too. After sending, the add box closes and a line at the bottom tells you what happened: which folder it went in, "Sent to AI to add" for AI, or that it will be added later if it hasn't reached the server yet.
+
+To open the add box with gestures, a floating ball, a voice assistant or an automation tool: where you can choose a shortcut, choose NextTodo's "Quick add"; where you can open a link, open `nexttodo://add`, adding `?text=what to remember` to fill in text (URL-encoded, which most tools do for you), then tap send yourself; where you can only pick a page (Activity) of an app, pick `cn.juniexd.nexttodo.QuickAddActivity`.
+
+Writing to the system calendar: turn on "Add to system calendar" in "Settings → System" and allow access to the calendar; open tasks with a due date then show in the phone's calendar, those with only a date as all-day events. By default they go into a "NextTodo" calendar on this phone only; on the same row you can switch to a Google, Xiaomi or other account's calendar, and the events then sync to the cloud with the account. Events follow their tasks, and those done or deleted leave the calendar. The "NextTodo" calendar is read-only; in an account's calendar, an event changed or deleted there is written back from the task next time. Events carry no reminders: NextTodo still sends those. Signing out or switching to a server deletes the events written.
+
+## iOS
+
+Requires iOS 16.4 or later (iPhone 8 and later models).
+
+NextTodo isn't on the App Store; install it with [SideStore](https://sidestore.io), which signs the app with your own Apple ID, at no cost and without jailbreaking.
+
+1. Set up SideStore as its [installation guide](https://docs.sidestore.io/docs/installation/prerequisites) shows. It needs a computer once, and installs the LocalDevVPN it uses too. From then on, open LocalDevVPN first whenever SideStore installs, updates or refreshes apps.
+2. Open SideStore on the iPhone, go to "Sources", tap +, and add this address:
+
+   ```
+   https://github.com/JunieXD/NextTodo/releases/latest/download/sidestore.json
+   ```
+
+3. Find NextTodo in this source and install it.
+4. Open NextTodo and [choose how to use it](./#modes).
+
+Apps signed with a free Apple ID expire after 7 days: they won't open until refreshed, but their data stays. SideStore refreshes them in the background; to be safe, open LocalDevVPN and SideStore every few days and tap "Refresh All" on "My Apps". A free Apple ID can have only 3 apps signed this way at a time, SideStore itself being one.
+
+Reminders: the first time you set a reminder, the app asks to send notifications; tap "Allow". Notifications show on time even with the app closed; long-press one to mark the task done, or snooze it 15 minutes, 1 hour or 3 hours. If you tapped "Don't Allow", tap "Allow" in the app's "Settings → Reminders" and turn on "Allow Notifications" in the system settings that open.
+
+## macOS
+
+Requires macOS 14 or later.
+
+1. Download the installer and double-click it:
+   - Apple silicon (M1 and later): [NextTodo-macos-arm64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-arm64.dmg)
+   - Intel: [NextTodo-macos-x64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-x64.dmg)
+
+   Not sure which? Open the Apple menu at the top left → "About This Mac": a "Chip" row with something like Apple M1 means Apple silicon, a "Processor" row with Intel means Intel.
+2. Drag NextTodo in the window into the "Applications" folder. Don't open it from that window, or the command line can't be installed later.
+3. Open the "Applications" folder and double-click NextTodo. The first time, the system says it can't verify the developer:
+   1. Click "Done" to close the message.
+   2. Open "System Settings → Privacy & Security", find the note about NextTodo near the bottom, click "Open Anyway", and enter your login password.
+   3. From then on it opens normally, without asking again.
+
+   The message appears because NextTodo isn't notarized by Apple, which costs money; it doesn't mean anything is wrong with it.
+
+4. [Choose how to use it](./#modes).
+
+With the window closed, NextTodo stays in the menu bar, syncing and reminding. Click its menu bar icon to pop up the mini window: it shows what's next, and the name at the top switches to "Agenda", "Week", "Month", "Timeline" or a folder; check off tasks and quick add without opening the main window. Right-click the icon and choose "Quit" to quit. If you'd rather the icon opened the main window, set "Clicking the menu bar icon" to "Open main window" in "Settings → System", and open the mini window with "Quick add" in the right-click menu. In "Settings → System" you can also set a "Mini window shortcut" to pop up the mini window from any app. To start NextTodo when you log in, turn on "Launch at login" in "Settings → System". If the text is too big or small, pick an "Interface size" for the main window and the mini window in "Settings → Appearance". To keep Next, the calendar or a folder on the desktop, click "Add widget" in "Settings → Widgets" and choose "Next", "Agenda", "Week", "Month" or "Timeline"; up to 6, each showing its own. Desktop widgets can check off tasks and quick add too; click the name at the top to switch views, drag the top row to move one and its edges to resize it; to keep one above other windows, tick "Always on top" in its view menu. To remove one, click the remove button on its row in the settings, or choose "Remove this widget" at the end of its view menu.
+
+## Windows
+
+Requires Windows 10 or 11, x64.
+
+1. Download [NextTodo-windows-x64-setup.exe](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-setup.exe) and double-click it.
+2. When "Windows protected your PC" appears, click "More info", then "Run anyway". As on macOS, the installer isn't signed, which costs money.
+3. Follow the installer. A double-click installs for the current user only, without administrator rights; to install for every user of the computer, right-click the installer and choose "Run as administrator", and updates will ask for administrator rights too. An app installed already keeps updating the way it was installed; to switch, first uninstall it in Windows Settings. If the system lacks WebView2, it's downloaded automatically.
+4. [Choose how to use it](./#modes).
+
+With the window closed, NextTodo stays in the tray at the bottom right of the taskbar, syncing and reminding. Click the tray icon to pop up the mini window, used as on macOS; to have the tray icon open the main window instead, set "Clicking the tray icon" to "Open main window" in "Settings → System". Right-click the tray icon and choose "Quit" to quit. The mini window shortcut is in "Settings → System" too. To start NextTodo when you log in, turn on "Launch at login" in "Settings → System". The interface size is in "Settings → Appearance", and desktop widgets are added in "Settings → Widgets", as on macOS.
+
+## Linux
+
+Requires x86_64. There are three kinds of installer; pick one by distribution:
+
+- **deb**: Ubuntu 22.04, Debian 12 or later, and distributions based on them. Download [NextTodo-linux-x64.deb](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.deb), open a terminal in the download folder, and run:
+
+  ```sh
+  sudo apt install ./NextTodo-linux-x64.deb
+  ```
+
+  Then open NextTodo from the app list. To uninstall, run `sudo apt remove next-todo`.
+
+- **rpm**: Fedora 38, openSUSE Tumbleweed or later. Download [NextTodo-linux-x64.rpm](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.rpm) and open a terminal in the download folder. On Fedora, run:
+
+  ```sh
+  sudo dnf install ./NextTodo-linux-x64.rpm
+  ```
+
+  On openSUSE, run:
+
+  ```sh
+  sudo zypper install --allow-unsigned-rpm ./NextTodo-linux-x64.rpm
+  ```
+
+  Then open NextTodo from the app list. To uninstall, run `sudo dnf remove next-todo` or `sudo zypper remove next-todo`.
+
+- **AppImage**: other distributions (such as Arch), with glibc 2.39 or later, which most released from 2024 on have. Download [NextTodo-linux-x64.AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage), put it in a folder it will stay in, whose path has no spaces (such as `~/Applications`), open a terminal there, and run:
+
+  ```sh
+  chmod +x NextTodo-linux-x64.AppImage
+  ./NextTodo-linux-x64.AppImage
+  ```
+
+  From then on, double-click it to open it. It needs no installing: deleting the file uninstalls it.
+
+Use one kind only: the AppImage's web component may be older than the system's, and after the deb or rpm, the AppImage can't read the data they left. On Fedora and openSUSE please use the rpm: there the AppImage can't reach HTTPS servers.
+
+Then [choose how to use it](./#modes).
+
+With the window closed, NextTodo stays in the system tray, syncing and reminding. Click the tray icon for its menu: "Quick add" pops up the mini window, used as on macOS; "Open NextTodo" brings back the main window; "Quit" quits. Ubuntu and KDE show the tray icon as they are; Fedora and other plain GNOME need the "AppIndicator and KStatusNotifierItem Support" extension first, and without it, opening NextTodo again also brings back the main window. To start NextTodo when you log in, turn on "Launch at login" in "Settings → System"; if you moved the AppImage, open it from the new place, then close and open it again. The interface size is in "Settings → Appearance". Linux has no mini window shortcut or desktop widgets.
+
+## Web
+
+Only with a server: open the server's address in a browser and sign in.
+
+The web version can be installed as a window of its own: in Chrome and Edge, click the "Install" icon on the right of the address bar; in Safari on iPhone and iPad, tap "Share → Add to Home Screen". The web version doesn't pop up reminders; use the app for those.
+
+## Updates
+
+The Android and computer apps check for updates themselves:
+
+- **Connected to a server**: the app updates from the server, following it as it upgrades. Android usually updates only the interface part, taking effect the next time it opens, and tells you when a new installer is needed; computers download in the background and ask you to "Restart".
+- **Used on the device**: the app updates from GitHub and tells you of a new version: on Android, tap "Download and install" for each new installer; computers download in the background and ask you to "Restart" too.
+
+The Linux app updates from GitHub either way. The deb and rpm ask for the administrator password to install when you click "Restart"; the AppImage replaces its own file, so its folder must be writable.
+
+The iOS app can't update itself: it tells you of a new version, to update on SideStore's "My Apps".
+
+The version is in "Settings → About". Tap "App version" to check for updates now; the result shows below it, including when the server or GitHub can't be reached. Android connected to a server rarely needs a new installer, so the installer's version is often older than the app version; when they differ, the installer's is written below "App version" too.

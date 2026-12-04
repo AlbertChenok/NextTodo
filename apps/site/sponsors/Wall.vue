@@ -1,6 +1,9 @@
 <!-- The thanks on the sponsor page (docs/deploy.md#赞助页): the more given, the bigger the avatar. -->
 <script setup lang="ts">
+import { useData } from "vitepress";
 import data from "./sponsors.json";
+
+const { lang } = useData();
 
 const urls = import.meta.glob<string>("./avatars/*", { eager: true, query: "?url", import: "default" });
 const people = data.people.map((p) => ({ ...p, url: urls[`./avatars/${p.avatar}`] }));
@@ -15,8 +18,14 @@ const rows = [3, 2, 1].map((size) => people.filter((p) => p.size === size)).filt
       <span>{{ p.name }}</span>
     </li>
   </ul>
-  <p v-if="data.unnamed" class="more">{{ people.length ? "还有" : "已有" }} {{ data.unnamed }} 位没留名字的朋友，一并谢过。</p>
-  <p v-if="!people.length && !data.unnamed" class="more">第一位赞助的朋友会出现在这里。</p>
+  <template v-if="lang.startsWith('zh')">
+    <p v-if="data.unnamed" class="more">{{ people.length ? "还有" : "已有" }} {{ data.unnamed }} 位没留名字的朋友，一并谢过。</p>
+    <p v-if="!people.length && !data.unnamed" class="more">第一位赞助的朋友会出现在这里。</p>
+  </template>
+  <template v-else>
+    <p v-if="data.unnamed" class="more">{{ people.length ? "And" : "So far" }} {{ data.unnamed }} {{ data.unnamed === 1 ? "friend" : "friends" }} who left no name: thank you all.</p>
+    <p v-if="!people.length && !data.unnamed" class="more">The first sponsor will appear here.</p>
+  </template>
 </template>
 
 <style scoped>

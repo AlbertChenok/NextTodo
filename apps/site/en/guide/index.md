@@ -1,0 +1,50 @@
+# Get started
+
+NextTodo is a to-do app. Unlike most, its tasks can come before one another: "Write the website's docs" only after "Build the website". From that, NextTodo lists in Next only what you can do now; finish one, and the tasks it unlocks appear right away.
+
+## 1. Install the app
+
+| Platform | Download | Requires |
+|---|---|---|
+| Android | [NextTodo-android.apk](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-android.apk) | Android 8.0 or later |
+| iOS | Install with SideStore, see [Download and install](./install#ios) | iOS 16.4 or later |
+| macOS | [NextTodo-macos-arm64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-arm64.dmg) | Apple silicon, macOS 14 or later |
+| macOS | [NextTodo-macos-x64.dmg](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-macos-x64.dmg) | Intel, macOS 14 or later |
+| Windows | [NextTodo-windows-x64-setup.exe](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-windows-x64-setup.exe) | Windows 10 or 11, x64 |
+| Linux | [NextTodo-linux-x64.deb](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.deb) | Ubuntu 22.04, Debian 12 or later, x86_64 |
+| Linux | [NextTodo-linux-x64.rpm](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.rpm) | Fedora 38, openSUSE Tumbleweed or later, x86_64 |
+| Linux | [NextTodo-linux-x64.AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage) | Other distributions with glibc 2.39 or later, x86_64 |
+
+The links always download the latest version. The system may block the first launch; see [Download and install](./install) for what to do.
+
+## 2. Choose how to use it {#modes}
+
+The first time the app opens, pick one of two ways:
+
+| | Use on this device | Connect to a server |
+|---|---|---|
+| Good for | Trying it out, or not running a server | Real-time sync between devices, the web version, or sharing folders with others |
+| Needs | Only the app | A server of your own; with access over the internet, ideally an HTTPS certificate too |
+| Account | None | A username and password |
+| Several devices | Sync through a cloud drive, arriving within tens of seconds; or connect phones to the app on a computer, in real time | Real-time sync |
+| Where the data is | On the device, with backup and restore; with cloud drive sync, also on the drive | On your server, with a copy on each device |
+
+- **Use on this device**: tap "Use on this device" to start, good for trying it out. Devices can sync through a cloud drive like Jianguoyun, or phones can connect to the app on a computer. See [Use on this device](./local).
+- **Connect to a server**: set up a server as [Deploy a server](./server) shows, then tap "Connect to a server" and sign in with the server's address, a username and password.
+
+The two keep their data apart. You can start on the device and move to a server later; the data doesn't move by itself, but a backup file can carry it over, see [Moving to a server and back](./local#move).
+
+## 3. Start
+
+1. Write something to do in the add box and press Enter. The add box is at the bottom of the screen on phones, and under the title on computers.
+2. Open it, and pick the tasks that come first under "Prerequisites".
+3. Go back to Next, which lists only what you can do now.
+
+See [The basics](./basics).
+
+## 4. More
+
+- [FAQ](./faq): questions people often ask, like syncing through Jianguoyun, finding a task, or reminders without sound.
+- [Shared folders](./share): split up a project between several people, each seeing only their own tasks.
+- [AI](./ai): hand a long note to AI to turn it into tasks in order.
+- [Connect agents](./agent): let AI assistants like Claude Code and Codex manage your tasks.

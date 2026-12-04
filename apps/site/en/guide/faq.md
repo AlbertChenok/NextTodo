@@ -1,0 +1,183 @@
+# FAQ
+
+The questions asked most in the QQ group. Each answer comes first; follow the links for the steps.
+
+## Download and install
+
+### There are many files on the release page. Which do I download? {#which-file}
+
+| Device | Download |
+|---|---|
+| Android phone | `NextTodo-android.apk` |
+| Windows computer | `NextTodo-windows-x64-setup.exe` |
+| Linux computer (Ubuntu, Debian and the like) | `NextTodo-linux-x64.deb` |
+| Linux computer (Fedora, openSUSE) | `NextTodo-linux-x64.rpm` |
+| Linux computer (other distributions) | `NextTodo-linux-x64.AppImage` |
+| Mac (Apple silicon) | `NextTodo-macos-arm64.dmg` |
+| Mac (Intel) | `NextTodo-macos-x64.dmg` |
+| iPhone | Not downloaded directly: install it with SideStore, see [iOS](./install#ios) |
+
+The ones starting with a lowercase `nexttodo-` are the [command line](./agent#cli) for agents, not the app; the `.tar.gz` and `.json` files are for the apps' automatic updates. Most people need neither.
+
+### Does it work on iPhone? {#iphone}
+
+Yes, though it isn't on the App Store: install it with SideStore, signed with your own Apple ID, at no cost and without jailbreaking. Apps signed with a free Apple ID expire after 7 days, so they need refreshing every few days. See [iOS](./install#ios) for the steps. Apps with similar names on the App Store aren't it.
+
+### Does it work on Huawei's HarmonyOS? {#harmonyos}
+
+Huawei phones on HarmonyOS 4 and earlier can install the Android installer: follow the [Android](./install#android) steps. HarmonyOS 5 and 6 don't take Android installers directly, and whether NextTodo works in compatibility apps like Zhuoyitong hasn't been tried; connected to your own server, you can use the [web version](./install#web) in a browser. There's no HarmonyOS version.
+
+### Does it work on Linux? {#linux}
+
+Yes. For x86_64 computers there are deb, rpm and AppImage installers, see [Linux](./install#linux). ARM Linux computers have no desktop app; connected to a server, they can use the [web version](./install#web) in a browser. `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, not the app.
+
+## The two ways to use it, and syncing
+
+### With just a phone and a computer, do I need a server? {#need-server}
+
+No. There are two ways:
+
+- Choose "Use on this device" on both, and sync them through a cloud drive like Jianguoyun: changes reach the other within tens of seconds.
+- Turn on "[Let other devices connect](./local#lan)" on the computer, and scan its code with the phone to connect, syncing in real time. The phone and the computer must be on the same network (or a mesh network like Tailscale), and the computer must be on.
+
+You need a server only to sync in real time across networks, or to share folders with others. For how the two ways differ, see [Choose how to use it](./#modes).
+
+### Jianguoyun says "Drive authentication failed (HTTP 401)" {#jianguoyun-401}
+
+Most likely the password is wrong: it must be Jianguoyun's **app password**, not the one you sign in to Jianguoyun with. App passwords are made on Jianguoyun's website, see [Jianguoyun's app password](./local#jianguoyun-s-app-password).
+
+<img src="../../../../docs/images/guide-drive-sync.webp" width="560" alt="Settings → Local mode → Sync through a cloud drive, with a Jianguoyun username and app password filled in">
+
+An app password can read and write your files on Jianguoyun: don't post screenshots of it in the group. If you already have, delete it in Jianguoyun's third-party app management and make a new one.
+
+### Signing in with Jianguoyun's address says "Server error (501)" {#jianguoyun-501}
+
+Syncing through a cloud drive needs no signing in. Tap "Use on this device" at the bottom of the sign-in page, then fill in Jianguoyun in "Settings → Local mode → Sync through a cloud drive" in the app, see [Sync through a cloud drive](./local#drive). "Connect to a server" is for people who deployed a NextTodo server of their own, and Jianguoyun isn't one.
+
+### What happens to a second device's data when it turns on cloud drive sync? {#second-device}
+
+When the drive already has data, the device turning it on later asks first, then replaces all its data with the drive's; the two aren't merged. So turn it on first on the device with the most data, then have the others join.
+
+### Does cloud drive sync happen by itself? {#auto-sync}
+
+Yes. Changes reach other devices within tens of seconds, and the app syncs once right away when it comes back to the foreground. To sync now: on phones, tap the line with the sync time under the large title of Next; on computers, the sync button at the right end of that line at the bottom left of the left column.
+
+### Is Jianguoyun's free plan enough? {#free-plan}
+
+For tasks alone, yes. The free plan limits requests and monthly traffic, and several devices together stay within it; attachments and images use the most traffic.
+
+### Can I use Baidu Netdisk or OneDrive? {#other-drives}
+
+No. A drive must support WebDAV or S3 to sync through, like Jianguoyun (WebDAV), object storage like Qiniu (S3), or WebDAV on a NAS. See [Sync through a cloud drive](./local#drive) for what to fill in.
+
+### Can I sync the data file directly with a tool like Syncthing? {#syncthing}
+
+No. When both devices have changed things, syncing the data file keeps only one side's, losing the other's changes. Cloud drive sync keeps batches of changes on the drive, which each device merges into its own data in order, never replacing one device's data with another's whole. When two devices change the same thing in the same task (like its title), the one synced later wins, and the earlier text can be found in [History](./basics#log).
+
+To sync a phone and a computer only on your home network, "[Let other devices connect](./local#lan)" on the computer is simpler than syncing files.
+
+### Can I share folders with others while syncing through a cloud drive? {#share-with-drive}
+
+No. Shared folders need a [server](./server), with everyone using accounts on the same one; see [Shared folders](./share).
+
+## Next and start times
+
+### A task I added isn't in Next {#missing}
+
+Most likely it has a start time. Tasks whose start time hasn't come aren't in Next: in their folder they're gray, marked with a time like "starts Tomorrow 07:30", and they appear when it comes. Tasks still waiting for prerequisites are the same, marked "Waits for 2", appearing once those are all done or dropped. When AI adds a task whose start time hasn't come, the bar says so, like "AI is done: added “Order the cake”, starts Tomorrow 07:30".
+
+<img src="../../../../docs/images/guide-start-time.webp" width="560" alt="In a folder, tasks whose start time hasn't come and tasks waiting for prerequisites are gray; the start time setting says that before it, the task isn't shown in Next or widgets">
+
+To note only when something must be done by, a due time is enough. A start time means "can't be done before this", like a contest whose sign-up hasn't opened, or a coupon you can claim only on the 1st of each month; see [Start time](./basics#start-time).
+
+### I want to see what's coming up in the next few days {#upcoming}
+
+Next lists only what you can do now. For the next few days, see the [calendar](./basics#calendar): tasks sit on the days they're due, including those whose start time hasn't come and those waiting for prerequisites, in gray.
+
+## Reminders
+
+### On Android, notifications come on time but silently, without popping up at the top of the screen {#silent}
+
+Many Android phones make a newly installed app's notifications silent, or without banners, by default. Open the app's "Settings → Reminders", tap "Open settings" on the "Sound and vibration" row, and turn on sound, vibration and banners (called floating notifications on some phones) in the system settings. When the system has turned these notifications down, the row says "The system has turned down “Reminders” notifications; they may not sound or pop up on time". On Xiaomi, Redmi and other phones running HyperOS, also allow autostart and set the battery saver to "No restrictions", see [Android](./install#android).
+
+<img src="../../../../docs/images/guide-reminders.webp" width="270" alt="Settings → Reminders, with Open settings on the right of the Sound and vibration row">
+
+### In Android's notification settings, how do "Reminders" and "Reminders (with the card)" differ? {#two-channels}
+
+Both are NextTodo's reminders. With "Pop-up reminders" on, a card pops up at the bottom of the screen on time, and the notification then goes through "Reminders (with the card)": it sounds and vibrates as usual, but no banner pops up at the top, so the same reminder doesn't show twice. The two can have different sounds.
+
+### On Android, reminders stop soon after the app goes to the background {#background}
+
+On time, the system wakes the app to send a reminder. When the system freezes the app or won't let it start by itself, reminders are held back until the app is opened again. In the app's "Settings → System", tap "Open settings" on the "Autostart and battery" row, allow autostart, and set the battery saver to "No restrictions" (on Xiaomi, Redmi and other HyperOS phones, autostart alone, or adding the app to the battery optimization whitelist alone, isn't enough). When the server you're connected to can send email, you can also turn on [email reminders](./basics#email) in "Settings → Reminders", to see them in your inbox even if the phone stayed quiet.
+
+### No reminders on the computer {#desktop-reminders}
+
+The computer app must be running. Closing its window is fine: it's still in the menu bar or tray; after "Quit" in the icon's right-click menu, it no longer reminds you. To have it run when you log in, turn on "Launch at login" in "Settings → System". The web version doesn't pop up reminders; [email reminders](./basics#email) can stand in.
+
+## AI
+
+### Do I have to host the AI myself? {#ai-setup}
+
+No. It uses an API key you get from a provider like DeepSeek: fill it in the app's settings, and the provider charges by usage. How to get one and fill it in: see [AI](./ai).
+
+<img src="../../../../docs/images/guide-ai-config.webp" width="270" alt="Settings → AI → Add setup, with DeepSeek as the provider">
+
+### How do AI and "Agents" differ? {#ai-vs-agent}
+
+AI is a feature in the app: write a passage, and the model you set up turns it into tasks. Agents are AI coding assistants on your computer like Claude Code and Codex, managing your tasks through the command line or MCP; see [Connect agents](./agent). If you don't use such tools, you can ignore "Agents" in the settings.
+
+### It says "The model didn't return valid JSON" {#not-json}
+
+The model didn't answer in the format asked, which happens with models that are too small, or with relay services that change the model's answers. Some relays add a passage after the JSON code block, which is now read correctly; if it still says so, switch to another model or provider, and try it first with "Test" in the setup.
+
+### A model on my local network or computer can't be reached {#local-model}
+
+Used on the device, the app reaches the model itself; connected to a server, the server does, and the admin must allow internal network addresses first. See [Models on your own computer](./ai#ollama) for the address to write.
+
+## Moving in and adding
+
+### How do I bring over tasks from TickTick or a calendar app? {#import}
+
+They can't be imported directly. Copy the lists as text, or take screenshots, and hand them to [AI](./ai) a batch at a time: it fills in due times, repeats and dependencies. For screenshots, the model must read images ("Read images" on in the setup).
+
+From Outlook, Google Calendar and others that export .ics files, open the exported file in a text editor and copy its contents to AI a part at a time: up to 10,000 characters each time, in several goes for many events. Where nothing can be exported (like a phone's own calendar), take screenshots of the event list and hand them over.
+
+### Can I add tasks straight from WeChat? {#wechat}
+
+Long-press a message to copy it, and paste it into the add box. When a passage holds several things to do, tap ✦ in the add box to switch to AI add, and let it split them up. On Android, sharing text, images or files from another app to "NextTodo" adds them too.
+
+### Can I make a process a template to reuse? {#template}
+
+Yes. Put the process's tasks and dependencies in a folder; to use it, tap "…" at the top of the folder page and choose "Copy…" to copy it with its subfolders, attachments and dependencies, then rename the copy; see [Folders](./basics#folders).
+
+## Servers
+
+### Can a NAS at home be the server? Do I need a domain? {#nas}
+
+Yes. Any NAS that runs Docker, like Synology, will do: follow [Deploy a server](./server). Used only on your home network, or in a mesh network like Tailscale or ZeroTier, it needs no domain: write the NAS's IP and port in the app, see [Plain HTTP](./server#http). To reach it directly from the internet, better give it a domain and an HTTPS certificate.
+
+### create-admin didn't ask for a password and failed {#create-admin}
+
+The command lacks `-it`. Deployed with Portainer or a NAS's container screen, run it with `docker exec -it` and the container's name, see step 3 of [Deploy a server](./server#account). You can also do without the command: on the first start, the container's log has a setup code; open NextTodo in a browser to create the admin, see the same step.
+
+### How do I delete users or reset someone's password? {#accounts}
+
+The admin goes to the "Users" group in "Settings → Server", clicks "…" on the right of the person, and chooses "Reset password" or "Delete account". On the server there are commands too; when the admin forgets their own password, use `reset-password`, see [Manage accounts](./server#accounts).
+
+## Other
+
+### Can widgets be made transparent or resized? {#widgets}
+
+Yes. On Android, drag a widget's edges to resize it; its background color, opacity and text size are set in the app's "Settings → Widgets". On computers, drag a widget's edges or corners to resize it and its top row to move it; tick "Always on top" in its view menu to keep it above other windows.
+
+### Can a widget be 2×2? {#widget-size}
+
+Next and Agenda can shrink to 1 cell. A widget is placed at its default size: once it's on the home screen, long-press it and drag its edges to shrink it. Week, Timeline and Month lay out 7 days, so they're at least 4 cells wide and 3 tall.
+
+### Can I see my tasks in the iPhone's calendar or Google Calendar? {#calendar-apps}
+
+Yes. Make a subscription link in "Settings → System → Calendar subscription" and add it to the calendar app, and due dates show there; see [Subscribe in other calendar apps](./basics#ical). They can only be looked at there, not changed. On Android you can also write tasks with due times into the system calendar from "Settings → System".
+
+### Can I count on local mode's backups? {#backup}
+
+A backup is a `.tar` file with all tasks, folders, attachments and history, which the app's "Restore" puts back whole; see [Backup](./local#backup). It isn't text for people to read, and it doesn't include the AI setup.

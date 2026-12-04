@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs every check, as before each commit (AGENTS.md#开发效率): the Rust workspace, the TypeScript
 # types made from it, the web app, the desktop app's shell, a Cargo workspace of its own, the Android
-# app's native part, and the links into the docs. They don't depend on one another and run at once; the
-# output of those that fail is shown.
+# app's native part, the links into the docs and between the site's pages, and that the changelogs in
+# both languages have the same versions. They don't depend on one another and run at once; the output of
+# those that fail is shown.
 set -euo pipefail
 
 cd "$(dirname "$0")"
@@ -61,6 +62,12 @@ links() {
   # Not the Android app's native part: a change there raises its native version (docs/android.md#更新),
   # so its links are put right with the next change it has anyway, which .githooks/pre-commit checks.
   node docs/links.mjs -- . ':!apps/android' ':!apps/web/capacitor.config.ts'
+  node apps/site/links.mjs
+}
+
+changelogs() {
+  # The same versions on the same days in both (docs/design/languages.md#官网readme-和更新日志).
+  diff <(grep '^## ' CHANGELOG.md) <(grep '^## ' CHANGELOG.en.md)
 }
 
 # For the desktop app's shell and the Android app, which carry it: once, before they run at once.
@@ -68,7 +75,7 @@ links() {
 
 # Each check in a process group of its own: interrupted, all stop with what they started.
 set -m
-checks=(rust web desktop android links)
+checks=(rust web desktop android links changelogs)
 pids=()
 stop() {
   kill -TERM -- "${pids[@]/#/-}" 2>/dev/null || true
