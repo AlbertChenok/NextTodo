@@ -20,8 +20,8 @@ use crate::{AppState, app, db, start};
 use nexttodo_core::tr;
 
 const USERNAME: &str = "local";
-const DISPLAY_NAME: &str = "我";
-/// The app's session's name: to the devices that connect to it, the one they connect to.
+/// The app's session's name: to the devices that connect to it, the one they connect to. Kept as it
+/// is, to find it by; `device` says it in the language spoken.
 const SESSION: &str = "主机";
 
 /// How long starting waits for an earlier process of the app to let go of the data directory.
@@ -221,6 +221,12 @@ impl Local {
     }
 }
 
+/// A device session's name as said: in local mode, the app's in the language spoken. A server's
+/// sessions are named by their devices, 主机 too.
+pub(crate) fn device(local_mode: bool, name: String) -> String {
+    if local_mode && name == SESSION { tr!("主机") } else { name }
+}
+
 /// Makes `dir` and the directories above it that are missing, writable by the user alone: the
 /// address file in it says where agents send their token, and the data goes in and out by renames.
 pub(crate) fn private_dir(dir: &Path) -> std::io::Result<()> {
@@ -251,7 +257,7 @@ pub(crate) fn local_user(c: &mut Connection, now: i64) -> Result<String, ApiErro
     let users: Vec<(String, bool)> =
         tx.prepare("SELECT id, password_hash = '' FROM users")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
     let id = match users.as_slice() {
-        [] => auth::create_user(&tx, USERNAME, DISPLAY_NAME, "", false, now)?,
+        [] => auth::create_user(&tx, USERNAME, &tr!("我"), "", false, now)?,
         [(id, true)] => id.clone(),
         [(id, false)] => {
             // A server's: its devices signed in there. Here only the app does, and the devices it pairs.
@@ -263,7 +269,7 @@ pub(crate) fn local_user(c: &mut Connection, now: i64) -> Result<String, ApiErro
     // No password verifies against an empty hash: no one signs in, and nothing needs a password.
     tx.execute(
         "UPDATE users SET username = ?1, display_name = ?2, password_hash = '', is_admin = 0 WHERE id = ?3",
-        params![USERNAME, DISPLAY_NAME, id],
+        params![USERNAME, tr!("我"), id],
     )?;
     tx.execute("DELETE FROM invites", [])?;
     // Sealed with a server's key, which the app doesn't have.

@@ -1,12 +1,12 @@
-//! Text output: short Chinese lines meant for people and agents alike. See `docs/agent.md`.
+//! Text output: short lines meant for people and agents alike, in the account's language. See `docs/agent.md`.
 
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
-use nexttodo_core::lunar;
 use nexttodo_core::model::{
     AiJob, Date, DefaultReminders, Due, DueAfter, Language, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Tag,
     TagStyle, Task, Time, WeekStart, Weekdays,
 };
+use nexttodo_core::{i18n, lunar, tr};
 
 use super::args::remind_text;
 use serde_json::{Value, json};
@@ -16,15 +16,16 @@ pub(super) const SHORT: usize = 30;
 
 /// `[可做]`, `[等 2 项]`, `[2026-11-14 09:30 开始]`, both `[等 2 项，2026-11-14 开始]`, `[已完成]` or `[已放弃]`.
 pub fn status_tag(b: &Board, t: &Task) -> String {
-    let start = || format!("{} 开始", start(t).expect("a start to wait for"));
-    match b.status(t) {
-        Status::Ready => "[可做]".into(),
-        Status::Waiting { on, not_started: false } => format!("[等 {on} 项]"),
-        Status::Waiting { on: 0, not_started: true } => format!("[{}]", start()),
-        Status::Waiting { on, not_started: true } => format!("[等 {on} 项，{}]", start()),
-        Status::Done => "[已完成]".into(),
-        Status::Dropped => "[已放弃]".into(),
-    }
+    let start = || start(t).expect("a start to wait for");
+    let tag = match b.status(t) {
+        Status::Ready => tr!("可做"),
+        Status::Waiting { on, not_started: false } => tr!("等 {{count}} 项", count = on),
+        Status::Waiting { on: 0, not_started: true } => tr!("{{when}} 开始", when = start()),
+        Status::Waiting { on, not_started: true } => tr!("等 {{count}} 项，{{when}} 开始", count = on, when = start()),
+        Status::Done => tr!("已完成"),
+        Status::Dropped => tr!("已放弃"),
+    };
+    format!("[{}]", i18n::upper_first(&tag))
 }
 
 /// When it starts, `2026-11-14` or `2026-11-14 09:30`, if it has a start.
@@ -40,23 +41,32 @@ pub fn moment(date: &Date, time: Option<&Time>) -> String {
 /// A reminder by the due as the app writes it: `截止时`, `提前 90 分钟`, `提前 3 小时`, `提前 2 天`,
 /// `当天 09:00`, `前一天 20:00`, `提前 3 天 09:00`.
 pub fn remind(r: &Remind) -> String {
-    anchored(r, "截止时", "提前", "")
+    match r {
+        Remind::Before(RemindBefore { before: 0 }) => tr!("截止时"),
+        Remind::Before(RemindBefore { before }) => tr!("提前 {{amount}}", amount = amount(*before)),
+        Remind::On(RemindOn { days: 0, time }) => tr!("当天 {{time}}", time = time.as_str()),
+        Remind::On(RemindOn { days: 1, time }) => tr!("前一天 {{time}}", time = time.as_str()),
+        Remind::On(RemindOn { days, time }) => tr!("提前 {{count}} 天 {{time}}", count = *days, time = time.as_str()),
+    }
 }
 
 /// One by the start: `开始时`, `开始前 90 分钟`, `开始当天 09:00`, `开始前一天 20:00`, `开始前 3 天 09:00`.
 pub fn start_remind(r: &Remind) -> String {
-    anchored(r, "开始时", "开始前", "开始")
+    match r {
+        Remind::Before(RemindBefore { before: 0 }) => tr!("开始时"),
+        Remind::Before(RemindBefore { before }) => tr!("开始前 {{amount}}", amount = amount(*before)),
+        Remind::On(RemindOn { days: 0, time }) => tr!("开始当天 {{time}}", time = time.as_str()),
+        Remind::On(RemindOn { days: 1, time }) => tr!("开始前一天 {{time}}", time = time.as_str()),
+        Remind::On(RemindOn { days, time }) => tr!("开始前 {{count}} 天 {{time}}", count = *days, time = time.as_str()),
+    }
 }
 
-fn anchored(r: &Remind, at: &str, before: &str, day: &str) -> String {
-    match r {
-        Remind::Before(RemindBefore { before: 0 }) => at.into(),
-        Remind::Before(RemindBefore { before: m }) if m % 1440 == 0 => format!("{before} {} 天", m / 1440),
-        Remind::Before(RemindBefore { before: m }) if m % 60 == 0 => format!("{before} {} 小时", m / 60),
-        Remind::Before(RemindBefore { before: m }) => format!("{before} {m} 分钟"),
-        Remind::On(RemindOn { days: 0, time }) => format!("{day}当天 {}", time.as_str()),
-        Remind::On(RemindOn { days: 1, time }) => format!("{day}前一天 {}", time.as_str()),
-        Remind::On(RemindOn { days, time }) => format!("{before} {days} 天 {}", time.as_str()),
+/// `90 分钟`, `3 小时`, `2 天`: `minutes` in the largest unit that holds it whole.
+fn amount(minutes: u32) -> String {
+    match minutes {
+        m if m % 1440 == 0 => tr!("{{count}} 天", count = m / 1440),
+        m if m % 60 == 0 => tr!("{{count}} 小时", count = m / 60),
+        m => tr!("{{count}} 分钟", count = m),
     }
 }
 
@@ -66,10 +76,11 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     let defaults = p.reminders.clone().unwrap_or_else(|| DefaultReminders::new(Vec::new(), Vec::new()).expect("none"));
     let timed: Vec<Remind> = defaults.timed().iter().cloned().map(Remind::Before).collect();
     let dated: Vec<Remind> = defaults.dated().iter().cloned().map(Remind::On).collect();
-    let listed = |rs: &[Remind]| if rs.is_empty() { "不提醒".to_owned() } else { rs.iter().map(remind).collect::<Vec<_>>().join("、") };
+    let listed = |rs: &[Remind]| if rs.is_empty() { tr!("不提醒") } else { rs.iter().map(remind).collect::<Vec<_>>().join(&tr!("、")) };
     let accent = p.accent.map_or_else(|| "emerald".to_owned(), String::from);
     let on = |v: Option<bool>| v.unwrap_or(true);
-    let words = |v: bool| if v { "开" } else { "关" };
+    let words = |v: bool| if v { tr!("开") } else { tr!("关") };
+    let none_or = |list: Vec<String>, by: String| if list.is_empty() { tr!("无") } else { list.join(&by) };
     let keep_done = p.keep_done.map_or(0, u8::from);
     // A folder fixed and since deleted or no longer shared: there is no path to it.
     let gone = p.add_to.as_ref().is_some_and(|a| a.folder.is_some_and(|id| b.folder(id).is_none()));
@@ -89,46 +100,41 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         .collect();
     let styles = p.tag_styles.as_ref().map_or(&[][..], |s| s.get());
     let style_text = |s: &TagStyle| {
-        let parts: Vec<String> = s.color.map(String::from).into_iter().chain(s.mark.then(|| "在月历上标出".to_owned())).collect();
-        format!("#{}（{}）", s.name.as_str(), parts.join("，"))
+        let parts: Vec<String> = s.color.map(String::from).into_iter().chain(s.mark.then(|| tr!("在月历上标出"))).collect();
+        tr!("{{v1}}（{{v2}}）", v1 = format!("#{}", s.name.as_str()), v2 = parts.join(&tr!("，")))
     };
     let filter_text = |(name, folders, tags): &(&str, Vec<String>, &[Tag])| {
         let parts: Vec<String> = folders.iter().cloned().chain(tags.iter().map(|t| format!("#{}", t.as_str()))).collect();
-        format!("{name}（{}）", parts.join("、"))
+        tr!("{{v1}}（{{v2}}）", v1 = name, v2 = parts.join(&tr!("、")))
+    };
+    let language = match p.language {
+        None => tr!("跟随系统"),
+        // Each in its own name, as the settings write them.
+        Some(Language::Zh) => "简体中文".to_owned(),
+        Some(Language::En) => "English".to_owned(),
+    };
+    let adding = match (gone, &add_to) {
+        (true, _) => tr!("固定的文件夹已不在，改用默认位置"),
+        (false, Some(path)) => path.clone(),
+        (false, None) => tr!("上次选的文件夹"),
     };
     let lines = vec![
-        format!(
-            "语言：{}",
-            match p.language {
-                None => "跟随系统",
-                Some(Language::Zh) => "简体中文",
-                Some(Language::En) => "English",
-            }
-        ),
-        format!("有具体时间的事项默认提醒：{}", listed(&timed)),
-        format!("只有日期的事项默认提醒：{}", listed(&dated)),
-        format!("主题色：{accent}"),
-        format!("一周的第一天：{}", if p.week_start == Some(WeekStart::Sunday) { "周日" } else { "周一" }),
-        format!("时间轴视图：{}", words(on(p.time_grid))),
-        format!("节假日：{}", p.marked_region().map_or("不标", Region::name)),
-        format!("农历：{}", words(on(p.lunar))),
-        format!("事项用文件夹的颜色：{}", words(on(p.task_colors))),
-        format!("倒数日：{}", words(p.countdown == Some(true))),
-        format!("保留最近完成的事项：{keep_done} 项"),
-        format!("快速添加到：{}", if gone { "固定的文件夹已不在，改用默认位置" } else { add_to.as_deref().unwrap_or("上次选的文件夹") }),
-        format!("日历里只列我的事项的共享文件夹：{}", if only_mine.is_empty() { "无".to_owned() } else { only_mine.join("、") }),
-        format!(
-            "AI 整理的快捷指令：{}",
-            if tidy.is_empty() { "无".to_owned() } else { tidy.iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join("、") }
-        ),
-        format!(
-            "保存的筛选：{}",
-            if filters.is_empty() { "无".to_owned() } else { filters.iter().map(filter_text).collect::<Vec<_>>().join("；") }
-        ),
-        format!(
-            "标签的颜色和标记：{}",
-            if styles.is_empty() { "无".to_owned() } else { styles.iter().map(style_text).collect::<Vec<_>>().join("、") }
-        ),
+        tr!("语言：{{language}}", language = language),
+        tr!("有具体时间的事项默认提醒：{{reminders}}", reminders = listed(&timed)),
+        tr!("只有日期的事项默认提醒：{{reminders}}", reminders = listed(&dated)),
+        tr!("主题色：{{accent}}", accent = accent),
+        tr!("一周的第一天：{{day}}", day = if p.week_start == Some(WeekStart::Sunday) { tr!("周日") } else { tr!("周一") }),
+        tr!("时间轴视图：{{on}}", on = words(on(p.time_grid))),
+        tr!("节假日：{{region}}", region = p.marked_region().map_or_else(|| tr!("不标"), Region::name)),
+        tr!("农历：{{on}}", on = words(on(p.lunar))),
+        tr!("事项用文件夹的颜色：{{on}}", on = words(on(p.task_colors))),
+        tr!("倒数日：{{on}}", on = words(p.countdown == Some(true))),
+        tr!("保留最近完成的事项：{{count}} 项", count = keep_done),
+        tr!("快速添加到：{{folder}}", folder = adding),
+        tr!("日历里只列我的事项的共享文件夹：{{folders}}", folders = none_or(only_mine.clone(), tr!("、"))),
+        tr!("AI 整理的快捷指令：{{prompts}}", prompts = none_or(tidy.iter().map(|t| t.name.as_str().to_owned()).collect(), tr!("、"))),
+        tr!("保存的筛选：{{filters}}", filters = none_or(filters.iter().map(filter_text).collect(), tr!("；"))),
+        tr!("标签的颜色和标记：{{styles}}", styles = none_or(styles.iter().map(style_text).collect(), tr!("、"))),
     ];
     let mut data = json!({
         "language": p.language,
@@ -166,25 +172,28 @@ pub fn reminders(t: &Task) -> Vec<String> {
 /// `2026-12-18，每月（只改这一次，原为 2026-12-15）`; by the lunar calendar with the lunar date too,
 /// `2027-09-15（农历八月十五），每年农历八月十五`.
 pub fn due(d: &Due) -> String {
-    let mut s = d.date.as_str().to_owned();
-    if let Some(at) = &d.at {
-        s += &format!(" {}", at.time.as_str());
-    }
+    let mut s = moment(&d.date, d.at.as_ref().map(|at| &at.time));
     if let Some(r) = &d.repeat {
         if matches!(r.period, Period::LunarMonth(_)) {
-            s += &format!("（农历{}）", d.date.lunar().expect("a lunar repeat's due date is in the table"));
+            s = tr!("{{v1}}（{{v2}}）", v1 = s, v2 = lunar_date(&d.date));
         }
-        s += &format!("，{}", repeat(r, d.usual()));
+        s = tr!("{{due}}，{{repeat}}", due = s, repeat = repeat(r, d.usual()));
         if let Some(from) = &r.moved_from {
-            s += &format!("（只改这一次，原为 {}）", from.as_str());
+            s = tr!("{{v1}}（{{v2}}）", v1 = s, v2 = tr!("只改这一次，原为 {{date}}", date = from.as_str()));
         }
     }
     s
 }
 
+/// `农历八月十五`: the lunar date, whose names are written in Chinese in every language
+/// (docs/design/languages.md#翻译哪些).
+fn lunar_date(date: &Date) -> String {
+    tr!("农历{{v1}}", v1 = date.lunar().expect("a lunar repeat's due date is in the table"))
+}
+
 /// `前置完成后 3 天内`, `前置完成当天 18:00`.
 pub fn due_after(a: &DueAfter) -> String {
-    let days = if a.days == 0 { "前置完成当天".to_owned() } else { format!("前置完成后 {} 天内", a.days) };
+    let days = if a.days == 0 { tr!("前置完成当天") } else { tr!("前置完成后 {{count}} 天内", count = a.days) };
     a.at.as_ref().map_or(days.clone(), |at| format!("{days} {}", at.time.as_str()))
 }
 
@@ -192,7 +201,7 @@ pub fn due_after(a: &DueAfter) -> String {
 /// prerequisites gave it the date, `前置完成后 30 天内` before.
 pub fn deadline(t: &Task) -> Option<String> {
     match (&t.due, &t.due_after) {
-        (Some(d), Some(a)) => Some(format!("{}（{}）", due(d), due_after(a))),
+        (Some(d), Some(a)) => Some(tr!("{{v1}}（{{v2}}）", v1 = due(d), v2 = due_after(a))),
         (Some(d), None) => Some(due(d)),
         (None, Some(a)) => Some(due_after(a)),
         (None, None) => None,
@@ -206,44 +215,45 @@ pub fn repeat(r: &Repeat, due: &Date) -> String {
     let every = match (r.every.get(), r.period) {
         (n, Period::LunarMonth(days)) => {
             let days: Vec<String> = Vec::from(days).into_iter().map(|d| lunar::day_name(d.into())).collect();
-            let days = days.join("、");
+            let days = days.join(&tr!("、"));
             let month = || lunar::month_name(due.lunar().expect("a lunar repeat's due date is in the table").month);
             match n {
-                1 => format!("农历每月{days}"),
-                12 => format!("每年农历{}{days}", month()),
-                n if n % 12 == 0 => format!("每 {} 年的农历{}{days}", n / 12, month()),
-                n => format!("农历每 {n} 个月的{days}"),
+                1 => tr!("农历每月{{days}}", days = days),
+                12 => tr!("每年农历{{month}}{{days}}", month = month(), days = days),
+                n if n % 12 == 0 => tr!("每 {{count}} 年的农历{{month}}{{days}}", count = n / 12, month = month(), days = days),
+                n => tr!("农历每 {{count}} 个月的{{days}}", count = n, days = days),
             }
         }
-        (1, Period::Week(Some(Weekdays::WORKDAYS))) => "每个工作日".to_owned(),
-        (_, Period::LegalWorkdays(Region::CHINA)) => "每个法定工作日".to_owned(),
-        (_, Period::LegalWorkdays(region)) => format!("每个法定工作日（{}）", region.name()),
+        (1, Period::Week(Some(Weekdays::WORKDAYS))) => tr!("每个工作日"),
+        (_, Period::LegalWorkdays(Region::CHINA)) => tr!("每个法定工作日"),
+        (_, Period::LegalWorkdays(region)) => tr!("每个法定工作日（{{region}}）", region = region.name()),
         (n, Period::Week(Some(days))) => {
-            let names: Vec<&str> =
-                (0..7).filter(|&i| days.has(i)).map(|i| ["一", "二", "三", "四", "五", "六", "日"][i as usize]).collect();
-            let names = names.join("、");
-            if n == 1 { format!("每周{names}") } else { format!("每 {n} 周的周{names}") }
+            let names = (0..7).filter(|&i| days.has(i)).map(i18n::weekday).collect::<Vec<_>>().join(&tr!("、"));
+            if n == 1 { tr!("每周{{names}}", names = names) } else { tr!("每 {{count}} 周的周{{names}}", count = n, names = names) }
         }
         (n, Period::Month(Some(days))) => {
-            let days: Vec<String> = Vec::from(days).iter().map(u8::to_string).collect();
-            let days = days.join("、");
-            if n == 1 { format!("每月 {days} 号") } else { format!("每 {n} 个月的 {days} 号") }
+            let days = Vec::from(days).iter().map(u8::to_string).collect::<Vec<_>>().join(&tr!("、"));
+            if n == 1 {
+                tr!("每月 {{days}} 号", days = days)
+            } else {
+                tr!("每 {{count}} 个月的 {{days}} 号", count = n, days = days)
+            }
         }
-        (12, Period::Month(None)) => "每年".to_owned(),
-        (n, Period::Month(None)) if n % 12 == 0 => format!("每 {} 年", n / 12),
-        (1, Period::Day) => "每天".to_owned(),
-        (1, Period::Week(None)) => "每周".to_owned(),
-        (1, Period::Month(None)) => "每月".to_owned(),
-        (n, Period::Day) => format!("每 {n} 天"),
-        (n, Period::Week(None)) => format!("每 {n} 周"),
-        (n, Period::Month(None)) => format!("每 {n} 个月"),
+        (12, Period::Month(None)) => tr!("每年"),
+        (n, Period::Month(None)) if n % 12 == 0 => tr!("每 {{count}} 年", count = n / 12),
+        (1, Period::Day) => tr!("每天"),
+        (1, Period::Week(None)) => tr!("每周"),
+        (1, Period::Month(None)) => tr!("每月"),
+        (n, Period::Day) => tr!("每 {{count}} 天", count = n),
+        (n, Period::Week(None)) => tr!("每 {{count}} 周", count = n),
+        (n, Period::Month(None)) => tr!("每 {{count}} 个月", count = n),
     };
     let every = match r.from {
         RepeatFrom::Due => every,
-        RepeatFrom::Done => format!("{every}，从完成那天算"),
+        RepeatFrom::Done => tr!("{{repeat}}，从完成那天算", repeat = every),
     };
     match &r.until {
-        Some(until) => format!("{every}，到 {}", until.as_str()),
+        Some(until) => tr!("{{repeat}}，到 {{until}}", repeat = every, until = until.as_str()),
         None => every,
     }
 }
@@ -260,27 +270,27 @@ pub fn task_line(b: &Board, t: &Task, folder: bool, status: bool, step: Option<(
         line += &format!(" · {}", b.path(t.folder_id));
     }
     if !t.assignees.is_empty() {
-        line += &format!(" · 负责 {}", usernames(b, &t.assignees).join("、"));
+        line += &format!(" · {}", tr!("负责 {{names}}", names = usernames(b, &t.assignees).join(&tr!("、"))));
     }
     if let Some(d) = deadline(t) {
-        line += &format!(" · 截止 {d}");
+        line += &format!(" · {}", tr!("截止 {{when}}", when = d));
     }
     if let Some((n, of)) = step {
-        line += &format!(" · 第 {n}/{of} 步");
+        line += &format!(" · {}", tr!("第 {{n}}/{{of}} 步", n = n, of = of));
     }
     match b.unlocks(t).len() {
         0 => {}
-        n => line += &format!(" · 解锁 {n} 项"),
+        n => line += &format!(" · {}", tr!("解锁 {{count}} 项", count = n)),
     }
     if !t.tags.is_empty() {
-        line += &format!(" · 标签 {}", tag_names(&t.tags));
+        line += &format!(" · {}", tr!("标签 {{tags}}", tags = tag_names(&t.tags)));
     }
     line
 }
 
 /// `早上、电话`.
 pub fn tag_names(tags: &[Tag]) -> String {
-    tags.iter().map(Tag::as_str).collect::<Vec<_>>().join("、")
+    tags.iter().map(Tag::as_str).collect::<Vec<_>>().join(&tr!("、"))
 }
 
 /// ` · 后续 #12 写报告 2026-11-30 18:00 截止`, or ` · 截止晚于后续 #12 写报告（2026-11-30 18:00）`: the
@@ -288,7 +298,12 @@ pub fn tag_names(tags: &[Tag]) -> String {
 pub fn due_by(b: &Board, t: &Task, (by, d): (&Task, &Due)) -> String {
     let when = moment(&d.date, d.at.as_ref().map(|at| &at.time));
     let what = format!("{} {}", b.label(by), excerpt(by.title.as_str(), SHORT));
-    if t.due.is_some() { format!(" · 截止晚于后续 {what}（{when}）") } else { format!(" · 后续 {what} {when} 截止") }
+    let said = if t.due.is_some() {
+        tr!("截止晚于后续 {{what}}（{{when}}）", what = what, when = when)
+    } else {
+        tr!("后续 {{what}} {{when}} 截止", what = what, when = when)
+    };
+    format!(" · {said}")
 }
 
 /// The data of the deadline `d` of `by`, which the task before it is to make.
@@ -380,28 +395,31 @@ pub fn excerpt(s: &str, max: usize) -> String {
     if short.len() < s.len() { format!("{short}…") } else { short }
 }
 
-/// A count of tokens as read in Chinese: in 万 and 亿 once that large, to one decimal place.
+/// A count of tokens, as the web app's `AiUsage` writes it: in Chinese in 万 and 亿 once that large,
+/// elsewhere in thousands, millions and billions, `31.2K`; to one decimal place.
 pub fn count(n: i64) -> String {
-    let (unit, of) = match n {
-        ..10_000 => return n.to_string(),
-        10_000..100_000_000 => (10_000.0, "万"),
-        _ => (100_000_000.0, "亿"),
+    let units: &[(f64, &str)] = match i18n::speaking() {
+        Language::Zh => &[(1e8, " 亿"), (1e4, " 万")],
+        Language::En => &[(1e9, "B"), (1e6, "M"), (1e3, "K")],
     };
+    let Some(&(unit, of)) = units.iter().find(|(unit, _)| n as f64 >= *unit) else { return n.to_string() };
     let x = format!("{:.1}", n as f64 / unit);
-    format!("{} {of}", x.strip_suffix(".0").unwrap_or(&x))
+    format!("{}{of}", x.strip_suffix(".0").unwrap_or(&x))
 }
 
 /// Someone the user's data no longer knows: no longer sharing a folder with them, or deleted
 /// (docs/design.md#账号).
-pub const LEFT: &str = "已离开的成员";
+pub fn left() -> String {
+    tr!("已离开的成员")
+}
 
 /// How long ago, without needing the reader's time zone.
 pub fn ago(now: i64, then: i64) -> String {
     match (now - then).max(0) / 1000 {
-        s if s < 60 => "刚刚".into(),
-        s if s < 3600 => format!("{} 分钟前", s / 60),
-        s if s < 86_400 => format!("{} 小时前", s / 3600),
-        s => format!("{} 天前", s / 86_400),
+        s if s < 60 => tr!("刚刚"),
+        s if s < 3600 => tr!("{{count}} 分钟前", count = s / 60),
+        s if s < 86_400 => tr!("{{count}} 小时前", count = s / 3600),
+        s => tr!("{{count}} 天前", count = s / 86_400),
     }
 }
 
@@ -420,11 +438,13 @@ fn duration(ms: i64) -> Option<String> {
     if m < 1 {
         return None;
     }
-    let and = |n: i64, unit: &str| if n == 0 { String::new() } else { format!(" {n} {unit}") };
+    let and = |first: String, then: Option<String>| then.map_or(first.clone(), |then| format!("{first} {then}"));
+    let minutes = |n: i64| tr!("{{count}} 分钟", count = n);
+    let hours = |n: i64| tr!("{{count}} 小时", count = n);
     Some(match m {
-        ..60 => format!("{m} 分钟"),
-        60..1440 => format!("{} 小时{}", m / 60, and(m % 60, "分钟")),
-        _ => format!("{} 天{}", m / 1440, and(m / 60 % 24, "小时")),
+        ..60 => minutes(m),
+        60..1440 => and(hours(m / 60), (m % 60 > 0).then(|| minutes(m % 60))),
+        _ => and(tr!("{{count}} 天", count = m / 1440), (m / 60 % 24 > 0).then(|| hours(m / 60 % 24))),
     })
 }
 

@@ -69,3 +69,62 @@ async fn an_agent_is_answered_in_the_accounts_language() {
     let reply: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(reply["result"]["content"][0]["text"], "There is no task #99", "{reply}");
 }
+
+/// Whether `text` has Chinese in it, its characters or its punctuation.
+fn chinese(text: &str) -> bool {
+    text.chars().any(|c| matches!(c, '\u{4e00}'..='\u{9fff}' | '\u{3000}'..='\u{303f}' | '\u{ff00}'..='\u{ffef}'))
+}
+
+#[tokio::test]
+async fn an_english_accounts_tools_write_no_chinese() {
+    let t = TestApp::new();
+    t.admin().await;
+    // Signed in on a device named in English: its name is the user's.
+    let login = json!({ "username": "alice", "password": "correct horse", "device": "Phone" });
+    let s = t.call("POST", "/auth/login", None, Some(login)).await.body["secret"].as_str().unwrap().to_owned();
+    t.mutate(&s, json!([{ "op": "prefs.set", "language": "en", "time_zone": "Asia/Shanghai" }])).await;
+    let today = json!("2025-11-01");
+    let mut said = Vec::new();
+    for (name, args) in [
+        (
+            "add",
+            json!({ "title": "Draft", "folder": "/Work", "start": "2025-11-01", "due": "2025-11-03 18:00", "remind": ["30m", "1d"], "tags": ["call"] }),
+        ),
+        ("add", json!({ "title": "Review", "folder": "/Work", "due": "2025-11-10", "repeat": "1w", "repeat_until": "2026-03-01" })),
+        ("dep_add", json!({ "before": 1, "after": 2 })),
+        ("tag", json!({ "name": "call", "color": "blue", "mark": true })),
+        ("done", json!({ "tasks": [1], "today": today })),
+        ("copy", json!({ "folder": "/Work" })),
+        ("undo", json!({ "batch": 6 })),
+        ("tree", json!({})),
+        ("list", json!({ "folder": "/Work", "all": true })),
+        ("next", json!({ "today": today })),
+        ("agenda", json!({ "days": 140, "done": true, "today": today })),
+        ("show", json!({ "task": 1 })),
+        ("show", json!({ "task": 2 })),
+        ("search", json!({ "query": "r" })),
+        ("graph", json!({ "folder": "/Work" })),
+        ("log", json!({})),
+        ("log", json!({ "batch": 5 })),
+        ("tags", json!({})),
+        ("prefs", json!({})),
+        ("jobs", json!({})),
+        ("ai_usage", json!({})),
+    ] {
+        said.push((name, t.ok(&s, name, args).await["text"].as_str().unwrap().to_owned()));
+    }
+    for (name, text) in said {
+        assert!(!chinese(&text), "{name}:\n{text}");
+    }
+}
+
+#[tokio::test]
+async fn a_name_the_user_gave_is_not_translated() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.mutate(&s, json!([{ "op": "prefs.set", "language": "en" }])).await;
+    // 主机 is what the app calls its own session in local mode only.
+    t.call("POST", "/tokens", Some(&s), Some(json!({ "name": "主机", "scope": "read" }))).await;
+    let tokens = t.call("GET", "/tokens", Some(&s), None).await.body;
+    assert!(tokens.as_array().unwrap().iter().any(|t| t["name"] == "主机"), "{tokens}");
+}

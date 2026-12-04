@@ -23,7 +23,7 @@ fn days_have_the_festivals_terms_and_holidays_the_fixtures_say() {
         let region = c.region.unwrap_or(Region::CHINA);
         let holiday = c.date.holiday_in(region).map(|h| if h == Holiday::Off { "off" } else { "work" });
         assert_eq!(
-            (c.date.festival(), c.date.solar_term(), holiday, c.date.holiday_name(region)),
+            (c.date.festival().as_deref(), c.date.solar_term().as_deref(), holiday, c.date.holiday_name(region)),
             (c.festival.as_deref(), c.term.as_deref(), c.holiday.as_deref(), c.name.as_deref()),
             "{}",
             c.date.as_str()

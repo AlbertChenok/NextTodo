@@ -8,7 +8,7 @@ use ts_rs::TS;
 
 use super::{DefaultReminders, FolderColor, FolderId, JobText, Tag, line};
 use crate::holidays::Region;
-use crate::tr;
+use crate::{i18n, tr};
 
 /// What the user has set: anything not set is the app's default.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
@@ -102,11 +102,22 @@ impl Prefs {
         (self.holidays != Some(false)).then(|| self.region())
     }
 
-    /// The user's quick instructions, or until they change them, the one the app comes with.
+    /// The user's quick instructions, or until they change them, the one the app comes with, in the
+    /// language spoken.
     pub fn tidy_prompts(&self) -> &[TidyPrompt] {
-        static BUILT_IN: LazyLock<TidyPrompts> =
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct BuiltIn {
+            zh: TidyPrompts,
+            en: TidyPrompts,
+        }
+        static BUILT_IN: LazyLock<BuiltIn> =
             LazyLock::new(|| serde_json::from_str(include_str!("tidy-prompts.json")).expect("the built-in ones are valid"));
-        &self.tidy_prompts.as_ref().unwrap_or(&BUILT_IN).0
+        let built_in = match i18n::speaking() {
+            Language::Zh => &BUILT_IN.zh,
+            Language::En => &BUILT_IN.en,
+        };
+        &self.tidy_prompts.as_ref().unwrap_or(built_in).0
     }
 }
 

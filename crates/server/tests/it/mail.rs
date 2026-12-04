@@ -40,11 +40,33 @@ fn take(t: &TestApp) -> Vec<(String, String, String)> {
                 }
             }
         }
-        assert_eq!(header("Content-Transfer-Encoding"), "base64");
-        sent.push((header("To"), subject, decode(body).replace("\r\n", "\n")));
+        let body = match header("Content-Transfer-Encoding").as_str() {
+            "base64" => decode(body),
+            // As text that is mostly ASCII goes.
+            "quoted-printable" => unquote(body),
+            other => panic!("{other}"),
+        };
+        sent.push((header("To"), subject, body.replace("\r\n", "\n")));
     }
     sent.sort();
     sent
+}
+
+/// Quoted-printable text, decoded.
+fn unquote(text: &str) -> String {
+    let text = text.replace("=\n", "");
+    let mut bytes = Vec::new();
+    let mut rest = text.as_bytes();
+    while let Some((&b, tail)) = rest.split_first() {
+        if b == b'=' {
+            bytes.push(u8::from_str_radix(std::str::from_utf8(&tail[..2]).unwrap(), 16).unwrap());
+            rest = &tail[2..];
+        } else {
+            bytes.push(b);
+            rest = tail;
+        }
+    }
+    String::from_utf8(bytes).unwrap()
 }
 
 /// The code in the one message sent since the last time, to `address`.
@@ -201,4 +223,21 @@ async fn reminders_go_out_once_as_they_come_by_the_users_clock_while_not_too_lat
     t.advance(60_000);
     send_due(&t.state).await;
     assert_eq!(take(&t), []);
+}
+
+#[tokio::test]
+async fn a_reminder_is_written_in_its_users_language() {
+    let t = TestApp::with_mail();
+    let alice = t.admin().await;
+    verify(&t, &alice, "alice@example.com").await;
+    let prefs = json!([{ "op": "prefs.set", "language": "en", "time_zone": "Asia/Shanghai" }]);
+    assert_eq!(t.mutate(&alice, prefs).await.status, StatusCode::OK);
+    t.ok(&alice, "mkdir", json!({ "path": "/Work" })).await;
+    t.ok(&alice, "add", json!({ "title": "Report", "folder": "/Work", "due": "2025-11-01 20:30", "remind": 0 })).await;
+    t.ok(&alice, "add", json!({ "title": "Visa", "due": "2025-11-20", "remind": "19d 20:30" })).await;
+    t.advance(4 * 60_000);
+    send_due(&t.state).await;
+    let footer = "Turn email reminders off in NextTodo under “Settings → Reminders”.";
+    let sent = |title: &str, body: &str| ("alice@example.com".to_owned(), title.to_owned(), format!("{body}\n\n{footer}"));
+    assert_eq!(take(&t), [sent("Report", "Due today 20:30 · Work"), sent("Visa", "Due Nov 20")]);
 }

@@ -48,9 +48,13 @@ pub fn accounts(c: &Connection) -> rusqlite::Result<Vec<Account>> {
 
 /// `bob（Bob），管理员，3 天前注册，刚刚用过`, for the `users` command.
 pub fn describe(a: &Account, now: i64) -> String {
-    let admin = if a.is_admin { "，管理员" } else { "" };
-    let used = a.last_used_at.map(|at| format!("，{}用过", ago(now, at))).unwrap_or_default();
-    format!("{}（{}）{admin}，{}注册{used}", a.username, a.display_name, ago(now, a.created_at))
+    let parts = [
+        Some(tr!("{{v1}}（{{v2}}）", v1 = a.username, v2 = a.display_name)),
+        a.is_admin.then(|| tr!("管理员")),
+        Some(tr!("{{when}}注册", when = ago(now, a.created_at))),
+        a.last_used_at.map(|at| tr!("{{when}}用过", when = ago(now, at))),
+    ];
+    parts.into_iter().flatten().collect::<Vec<_>>().join(&tr!("，"))
 }
 
 /// Deletes account `user` with all that is theirs. What they attached to others' tasks stays with those

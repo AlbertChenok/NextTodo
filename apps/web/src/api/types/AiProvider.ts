@@ -3,7 +3,11 @@ import type { AiFormat } from "./AiFormat";
 import type { AiJsonMode } from "./AiJsonMode";
 import type { AiThinkingParam } from "./AiThinkingParam";
 
-export type AiProvider = { id: string, name: string, 
+export type AiProvider = { id: string, 
+/**
+ * In the language spoken.
+ */
+name: string, 
 /**
  * Empty for one of the user's own.
  */

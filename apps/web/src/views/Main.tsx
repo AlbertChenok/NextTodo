@@ -24,6 +24,7 @@ import { BatchProvider } from "./batch";
 import { Card } from "./Card";
 import { WhatsNew } from "./Changelog";
 import { Desktop } from "./Desktop";
+import { AI_ACTOR, actorName } from "./detail-text";
 import { MarksProvider } from "./marks";
 import { Panel } from "./Panel";
 import { Phone } from "./Phone";
@@ -74,9 +75,6 @@ export function Main({ session, onSignedOut }: { session: Session; onSignedOut(n
   );
 }
 
-/** Who the server's changes for AI jobs are by (`crates/server/src/ai/mod.rs`). */
-const AI_ACTOR = tr("AI 整理");
-
 /** How long ago an agent's change may be to still be announced when it arrives. */
 const RECENT_MS = 2 * 60_000;
 
@@ -103,7 +101,7 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
         for (const e of entries.filter((e) => e.created_at > Date.now() - RECENT_MS).reverse()) {
           if (e.user === board.me) {
             if (e.actor === null || !told(e)) continue;
-            return snack({ text: describe(e, board), action: tr("撤销"), onAction: () => undo(e.id), ms: 8000 });
+            return snack({ text: describe(e, e.actor, board), action: tr("撤销"), onAction: () => undo(e.id), ms: 8000 });
           }
           const notice = concerning(e, board);
           if (notice) return snack({ text: notice.text, action: tr("查看"), onAction: () => (notice.open ? select(notice.open) : navigate("/")), ms: 8000 });
@@ -197,7 +195,7 @@ function ServerVersions({ admin }: { admin: boolean }) {
  * assigning them a task, or completing tasks that leave some of the user's ready; and the task to
  * open, when it is one. */
 function concerning(entry: LogEntry, board: Board): { text: string; open: TaskId | null } | null {
-  const who = entry.actor ? tr("{{v1}} 的 {{actor}}", { v1: board.name(entry.user), actor: entry.actor }) : board.name(entry.user);
+  const who = entry.actor ? tr("{{v1}} 的 {{actor}}", { v1: board.name(entry.user), actor: actorName(entry.actor) }) : board.name(entry.user);
   const changed = entry.effects.flatMap((x) => (x.kind === "task" && x.after ? [{ before: x.before, after: x.after }] : []));
   /** `“装灯具”`, or ` 3 项`; in English, after a space either way. */
   const which = (tasks: Task[]) => (tasks.length > 1 ? tr(" {{count}} 项", { count: tasks.length }) : tr("“{{title}}”", { title: tasks[0].title }));
@@ -221,11 +219,12 @@ function concerning(entry: LogEntry, board: Board): { text: string; open: TaskId
   return { text, open: open(unlocked) };
 }
 
-/** `Claude Code 在“求职”中添加了 4 项` */
-function describe(entry: LogEntry, board: Board): string {
+/** `Claude Code 在“求职”中添加了 4 项`, of a change the user made `through`. */
+function describe(entry: LogEntry, through: string, board: Board): string {
+  const actor = actorName(through);
   const tasks = entry.effects.filter((e) => e.kind === "task");
   const created = tasks.filter((e) => !e.before).map((e) => e.after!);
-  if (entry.actor === AI_ACTOR && created.length) {
+  if (through === AI_ACTOR && created.length) {
     // One with a start to come stays out of 接下来 and looks never added: say when it shows.
     const later = created.filter((t) => board.notStarted(t));
     const [t] = later;
@@ -236,11 +235,11 @@ function describe(entry: LogEntry, board: Board): string {
     const folders = new Set(created.map((t) => t.folder_id));
     const [only] = folders;
     const where = folders.size > 1 ? "" : tr("在“{{v1}}”中", { v1: only ? (board.folder(only)?.name ?? tr("文件夹", { context: "single" })) : board.folderName(null) });
-    return tr("{{actor}} {{where}}添加了 {{count}} 项", { actor: entry.actor, where, count: created.length });
+    return tr("{{actor}} {{where}}添加了 {{count}} 项", { actor, where, count: created.length });
   }
   const ended = tasks.filter((e) => e.before && e.after && e.before.done_at === null && e.after.done_at !== null);
   const [dropped, done] = [ended.filter((e) => e.after!.dropped), ended.filter((e) => !e.after!.dropped)];
-  if (done.length && done.length === tasks.length) return tr("{{actor}} 完成了 {{count}} 项", { actor: entry.actor, count: done.length });
-  if (dropped.length && dropped.length === tasks.length) return tr("{{actor}} 放弃了 {{count}} 项", { actor: entry.actor, count: dropped.length });
-  return tr("{{actor}} 进行了 {{count}} 处改动", { actor: entry.actor, count: entry.effects.length });
+  if (done.length && done.length === tasks.length) return tr("{{actor}} 完成了 {{count}} 项", { actor, count: done.length });
+  if (dropped.length && dropped.length === tasks.length) return tr("{{actor}} 放弃了 {{count}} 项", { actor, count: dropped.length });
+  return tr("{{actor}} 进行了 {{count}} 处改动", { actor, count: entry.effects.length });
 }

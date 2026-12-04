@@ -11,6 +11,7 @@ use ts_rs::TS;
 use crate::model::{
     AiJob, Attachment, Completion, Date, Dependency, Due, Folder, FolderId, Holder, Person, Prefs, Share, SortKey, Task, TaskId, Time,
 };
+use crate::tr;
 
 /// All a user can see: their own data and the folders shared with them, where a folder someone else
 /// shares has no parent (docs/design/sharing.md).
@@ -431,11 +432,14 @@ impl<'a> Board<'a> {
     }
 
     /// Where a folder is, as people read it: `学习 / 毕业论文`, or `Alice 的装修 / 水电` in a folder Alice
-    /// shares, as the web app has it.
+    /// shares, as the web app has it (`place` in apps/web/src/domain/board.ts).
     pub fn place(&self, f: FolderId) -> String {
         let names = self.names(Some(f)).join(" / ");
         match self.share(Some(f)).filter(|sh| sh.owner != self.me) {
-            Some(sh) => format!("{} 的{names}", self.person(&sh.owner).map_or(sh.owner.as_str(), |p| p.display_name.as_str())),
+            Some(sh) => {
+                let owner = self.person(&sh.owner).map_or(sh.owner.as_str(), |p| p.display_name.as_str());
+                format!("{}{names}", tr!("{{v1}} 的", v1 = owner))
+            }
             None => names,
         }
     }

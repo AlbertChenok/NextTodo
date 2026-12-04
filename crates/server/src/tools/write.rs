@@ -94,7 +94,9 @@ pub(crate) fn earlier(c: &Connection, actor: &Actor, id: MutationId) -> Result<O
         // Past the retention period, sent by an app rather than through a tool, or made through a
         // drive with this app stopped before it was written here. Only the receipt is given: the old
         // effects cannot be read against today's folders.
-        None => Output { text: format!("批次 {} 已保存，本次未重复生效", done.seq), data: json!({ "batch": done.seq }) },
+        None => {
+            Output { text: tr!("批次 {{batch}} 已保存，本次未重复生效", batch = done.seq), data: json!({ "batch": done.seq }) }
+        }
     }))
 }
 
@@ -157,18 +159,18 @@ fn rendered(c: &Connection, user: &str, now: i64, local: Option<Now>, batch: Opt
 fn report(b: &Board, mut names: Names, batch: Option<i64>, effects: &[Effect]) -> Output {
     let mut lines = Vec::new();
     if batch.is_none() {
-        lines.push("预览（未保存）：".to_owned());
+        lines.push(tr!("预览（未保存）："));
     }
     let (said, changes) = log::changes(effects, &mut names, 20);
     lines.extend(said);
     // Settings, which are not undone: as they are now.
     if let [Effect::Prefs(Updated { after, .. })] = effects {
-        lines.push("设置改好了，现在是：".into());
+        lines.push(tr!("设置改好了，现在是："));
         lines.extend(text::prefs(after, b).0);
         return Output { text: lines.join("\n"), data: json!({ "batch": batch, "changes": changes }) };
     }
     if effects.is_empty() {
-        lines.push("没有变化".into());
+        lines.push(tr!("没有变化"));
     }
     let mut unlocked: Vec<&Task> = Vec::new();
     for e in effects {
@@ -188,14 +190,17 @@ fn report(b: &Board, mut names: Names, batch: Option<i64>, effects: &[Effect]) -
     let mut data = json!({ "batch": batch, "changes": changes });
     match unlocked.as_slice() {
         [] => {}
-        [t] => lines.push(format!("解锁 {}", text::item(b, t))),
-        list => lines.push(format!("解锁 {} 项：{}", list.len(), list.iter().map(|t| text::item(b, t)).collect::<Vec<_>>().join("、"))),
+        [t] => lines.push(tr!("解锁 {{task}}", task = text::item(b, t))),
+        list => {
+            let tasks = list.iter().map(|t| text::item(b, t)).collect::<Vec<_>>().join(&tr!("、"));
+            lines.push(tr!("解锁 {{count}} 项：{{tasks}}", count = list.len(), tasks = tasks));
+        }
     }
     if !unlocked.is_empty() {
         data["unlocked"] = unlocked.iter().map(|t| task_view(b, t)).collect();
     }
     if let Some(batch) = batch {
-        lines.push(format!("批次 {batch}，可撤销"));
+        lines.push(tr!("批次 {{batch}}，可撤销", batch = batch));
     }
     Output { text: lines.join("\n"), data }
 }
@@ -1066,14 +1071,14 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
 }
 
 /// What a copy of a folder named `name` is called where `taken` says which names are in use: its
-/// own name, else "名字 副本", "名字 副本 2" and on (docs/design.md#文件夹). As `copyName` in
-/// apps/web/src/domain/copy.ts.
+/// own name, else "名字 副本", "名字 副本 2" and on, in the language spoken (docs/design.md#文件夹). As
+/// `copyName` in apps/web/src/domain/copy.ts.
 pub(crate) fn copy_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
     // A long name is cut short to leave room for what tells the copy apart.
     let copy = |mark: String| name.chars().take(MAX_NAME - mark.chars().count()).chain(mark.chars()).collect::<String>();
-    [name.to_owned(), copy(" 副本".into())]
+    [name.to_owned(), copy(format!(" {}", tr!("副本")))]
         .into_iter()
-        .chain((2..).map(|n| copy(format!(" 副本 {n}"))))
+        .chain((2..).map(|n| copy(format!(" {}", tr!("副本 {{n}}", n = n)))))
         .find(|n| !taken(n))
         .expect("endless")
 }

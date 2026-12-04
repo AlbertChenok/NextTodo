@@ -42,26 +42,31 @@ fn limit(limit: Option<u32>) -> Result<usize, ApiError> {
 /// Task lines, and the last one saying how many more there are when `total` is more than shown.
 fn listed(mut lines: Vec<String>, shown: usize, total: usize) -> Vec<String> {
     if total > shown {
-        lines.push(format!("另有 {} 项未列出，可调大 limit", total - shown));
+        lines.push(tr!("另有 {{count}} 项未列出，可调大 limit", count = total - shown));
     }
     lines
 }
 
-/// `（待办 3，可做 1）` for the tasks in a folder and its subfolders, and the same as data.
-fn counts(b: &Board, f: Option<FolderId>) -> (String, usize, usize) {
+/// `工作（待办 3，可做 1）`, folder `f` by its `name` with the tasks in it and its subfolders, and the
+/// counts as data.
+fn counts(b: &Board, f: Option<FolderId>, name: &str) -> (String, usize, usize) {
     let tasks = b.within(f);
     let pending = tasks.iter().filter(|t| t.done_at.is_none()).count();
     let ready = tasks.iter().filter(|t| b.status(t) == Status::Ready).count();
-    let text = if pending == 0 { "（无待办）".to_owned() } else { format!("（待办 {pending}，可做 {ready}）") };
-    (text, pending, ready)
+    let said = if pending == 0 { tr!("无待办") } else { tr!("待办 {{pending}}，可做 {{ready}}", pending = pending, ready = ready) };
+    (tr!("{{v1}}（{{v2}}）", v1 = name, v2 = said), pending, ready)
 }
 
 /// Who shares a folder with whom, in words and data.
 fn shared(b: &Board, share: &Share) -> (String, Value) {
     let owner = usernames(b, std::slice::from_ref(&share.owner))[0];
     let (members, viewers) = (usernames(b, &share.members), usernames(b, &share.viewers));
-    let listed: Vec<String> = members.iter().map(|m| if viewers.contains(m) { format!("{m}（只能看）") } else { m.to_string() }).collect();
-    (format!("共享人 {owner}，成员 {}", listed.join("、")), json!({ "owner": owner, "members": members, "viewers": viewers }))
+    let listed: Vec<String> = members
+        .iter()
+        .map(|m| if viewers.contains(m) { tr!("{{v1}}（{{v2}}）", v1 = m, v2 = tr!("只能看")) } else { m.to_string() })
+        .collect();
+    let said = tr!("共享人 {{owner}}，成员 {{members}}", owner = owner, members = listed.join(&tr!("、")));
+    (said, json!({ "owner": owner, "members": members, "viewers": viewers }))
 }
 
 pub fn tree(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
@@ -72,7 +77,9 @@ pub fn tree(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
         let folder = f.and_then(|id| b.folder(id));
         let name = folder.map_or("/", |f| f.name.as_str());
         let depth = std::iter::successors(f, |id| b.folder(*id).and_then(|f| f.parent_id)).count();
-        let (text, pending, ready) = counts(&b, f);
+        // Those shared with the user go by their path, which says whose they are.
+        let foreign = b.shared_with_me().iter().any(|s| Some(s.id) == f);
+        let (text, pending, ready) = counts(&b, f, &if foreign { b.path(f) } else { name.to_owned() });
         let mut v = json!({ "path": b.path(f), "name": name, "depth": depth, "pending": pending, "ready": ready });
         if let Some(color) = folder.and_then(|f| f.color) {
             v["color"] = json!(color);
@@ -80,9 +87,7 @@ pub fn tree(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
         if let Some(icon) = folder.and_then(|f| f.icon) {
             v["icon"] = json!(icon);
         }
-        // Those shared with the user go by their path, which says whose they are.
-        let foreign = b.shared_with_me().iter().any(|s| Some(s.id) == f);
-        let mut line = format!("{}{}{text}", "  ".repeat(depth), if foreign { b.path(f) } else { name.to_owned() });
+        let mut line = format!("{}{text}", "  ".repeat(depth));
         if let Some(share) = b.share(f).filter(|s| Some(s.folder_id) == f) {
             let (said, share) = shared(&b, share);
             line += &format!(" · {said}");
@@ -112,25 +117,28 @@ pub fn list(c: &Connection, cx: &Cx, a: ListArgs) -> Result<Output, ApiError> {
     // The AI jobs here: an agent reading the folder sees that more is on its way, or failed.
     let mut jobs = serde_json::Map::new();
     let mut said = Vec::new();
-    for (state, word) in
-        [(JobState::Waiting, "等待"), (JobState::Running, "整理中"), (JobState::Failed, "失败"), (JobState::Ready, "建议待确认")]
-    {
+    for state in [JobState::Waiting, JobState::Running, JobState::Failed, JobState::Ready] {
         match snap.ai_jobs.iter().filter(|j| j.folder_id == f && j.state == state).count() {
             0 => {}
             n => {
                 jobs.insert(state.as_str().into(), n.into());
-                said.push(format!("{word} {n}"));
+                said.push(match state {
+                    JobState::Waiting => tr!("等待 {{count}}", count = n),
+                    JobState::Running => tr!("整理中 {{count}}", count = n),
+                    JobState::Failed => tr!("失败 {{count}}", count = n),
+                    JobState::Ready => tr!("建议待确认 {{count}}", count = n),
+                });
             }
         }
     }
     if !jobs.is_empty() {
-        lines.push(format!("  AI 整理：{}（用 jobs 查看）", said.join("、")));
+        lines.push(format!("  {}", tr!("AI 整理：{{jobs}}（用 jobs 查看）", jobs = said.join(&tr!("、")))));
         data["jobs"] = jobs.into();
     }
     let mut folders = Vec::new();
     for sub in b.subfolders(f) {
-        let (text, pending, ready) = counts(&b, Some(sub.id));
-        lines.push(format!("  {}/{text}", sub.name.as_str()));
+        let (text, pending, ready) = counts(&b, Some(sub.id), &format!("{}/", sub.name.as_str()));
+        lines.push(format!("  {text}"));
         folders.push(json!({ "path": b.path(Some(sub.id)), "name": sub.name, "pending": pending, "ready": ready }));
     }
     let mut tasks: Vec<&Task> = b.tasks_in(f).into_iter().filter(|t| a.all || t.done_at.is_none()).collect();
@@ -138,7 +146,7 @@ pub fn list(c: &Connection, cx: &Cx, a: ListArgs) -> Result<Output, ApiError> {
     tasks.truncate(limit);
     lines.extend(tasks.iter().map(|t| format!("  {}", task_line(&b, t, false, true, None))));
     if lines.len() == 1 {
-        lines.push("  （空）".into());
+        lines.push(format!("  {}", tr!("（空）")));
     }
     data["folders"] = folders.into();
     data["tasks"] = tasks.iter().map(|t| task_view(&b, t)).collect();
@@ -161,12 +169,11 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     tasks.truncate(limit);
     let text = if tasks.is_empty() {
         match (a.folders.is_some(), a.tags.is_empty()) {
-            (true, true) => "这些文件夹里暂无可做的事项。",
-            (true, false) => "这些文件夹里暂无带这些标签的可做事项。",
-            (false, false) => "暂无带这些标签的可做事项。",
-            (false, true) => "暂无可做的事项。",
+            (true, true) => tr!("这些文件夹里暂无可做的事项。"),
+            (true, false) => tr!("这些文件夹里暂无带这些标签的可做事项。"),
+            (false, false) => tr!("暂无带这些标签的可做事项。"),
+            (false, true) => tr!("暂无可做的事项。"),
         }
-        .to_owned()
     } else {
         let lines = tasks
             .iter()
@@ -225,9 +232,9 @@ struct Mark {
     #[serde(skip_serializing_if = "Option::is_none")]
     name: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    festival: Option<&'static str>,
+    festival: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    term: Option<&'static str>,
+    term: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     holiday: Option<Holiday>,
 }
@@ -258,12 +265,12 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
     // A later time is not one to do yet: what holds up the time now says nothing of it.
     let line = |t: &Task, later: bool| {
         let line = task_line(&b, t, t.folder_id.is_some(), !later, None);
-        if later { format!("  {line} · 以后的一次") } else { format!("  {line}") }
+        if later { format!("  {line} · {}", tr!("以后的一次")) } else { format!("  {line}") }
     };
     let done_line = |d: &DoneOn| {
         let line = task_line(&b, d.task, d.task.folder_id.is_some(), d.record.is_none(), None);
         match d.record {
-            Some(r) => format!("  {line} · 这一次 {} 完成", r.done.as_str()),
+            Some(r) => format!("  {line} · {}", tr!("这一次 {{date}} 完成", date = r.done.as_str())),
             None => format!("  {line}"),
         }
     };
@@ -278,7 +285,7 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
             let name = region.and_then(|r| date.holiday_name(r));
             Mark {
                 name,
-                festival: date.festival().filter(|&f| Some(f) != name),
+                festival: date.festival().filter(|f| Some(f.as_str()) != name),
                 term: date.solar_term(),
                 holiday: region.and_then(|r| date.holiday_in(r)),
                 date,
@@ -288,11 +295,15 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
         .collect();
     let mut lines = Vec::new();
     if agenda.overdue.is_empty() && agenda.days.is_empty() && ended.is_empty() {
-        let since = if from == *today { "今天".to_owned() } else { format!("{} ", from.as_str()) };
-        lines.push(format!("{}{since}起 {days} 天没有截止的事项，也没有逾期的。", if a.folders.is_some() { "这些文件夹里" } else { "" }));
+        lines.push(match (a.folders.is_some(), from == *today) {
+            (false, true) => tr!("今天起 {{count}} 天没有截止的事项，也没有逾期的。", count = days),
+            (false, false) => tr!("{{from}} 起 {{count}} 天没有截止的事项，也没有逾期的。", count = days, from = from.as_str()),
+            (true, true) => tr!("这些文件夹里今天起 {{count}} 天没有截止的事项，也没有逾期的。", count = days),
+            (true, false) => tr!("这些文件夹里{{from}} 起 {{count}} 天没有截止的事项，也没有逾期的。", count = days, from = from.as_str()),
+        });
     }
     if !agenda.overdue.is_empty() {
-        lines.push("已逾期：".to_owned());
+        lines.push(tr!("已逾期："));
         lines.extend(agenda.overdue.iter().map(|t| line(t, false)));
     }
     for date in &dates {
@@ -302,18 +313,28 @@ pub fn agenda(c: &Connection, cx: &Cx, a: AgendaArgs) -> Result<Output, ApiError
             continue;
         }
         let when = match date.days_after(today) {
-            -1 => Some("昨天"),
-            0 => Some("今天"),
-            1 => Some("明天"),
+            -1 => Some(tr!("昨天")),
+            0 => Some(tr!("今天")),
+            1 => Some(tr!("明天")),
             _ => None,
         };
-        let holiday = mark.and_then(|m| m.holiday).map(|h| if h == Holiday::Off { "放假" } else { "补班" });
-        let notes: Vec<&str> = [when, mark.and_then(|m| m.name), mark.and_then(|m| m.festival), mark.and_then(|m| m.term), holiday]
-            .into_iter()
-            .flatten()
-            .collect();
-        let notes = if notes.is_empty() { String::new() } else { format!("（{}）", notes.join("，")) };
-        lines.push(format!("{}{notes}{}", date.as_str(), if list.is_some() || done.is_some() { "：" } else { "" }));
+        let holiday = mark.and_then(|m| m.holiday).map(|h| if h == Holiday::Off { tr!("放假") } else { tr!("补班") });
+        let notes: Vec<String> = [
+            when,
+            mark.and_then(|m| m.name).map(str::to_owned),
+            mark.and_then(|m| m.festival.clone()),
+            mark.and_then(|m| m.term.clone()),
+            holiday,
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let head = if notes.is_empty() {
+            date.as_str().to_owned()
+        } else {
+            tr!("{{v1}}（{{v2}}）", v1 = date.as_str(), v2 = notes.join(&tr!("，")))
+        };
+        lines.push(if list.is_some() || done.is_some() { tr!("{{v1}}：", v1 = head) } else { head });
         lines.extend(list.into_iter().flatten().map(|d| line(d.task, d.later)));
         lines.extend(done.into_iter().flatten().map(done_line));
     }
@@ -362,53 +383,62 @@ pub fn show(c: &Connection, cx: &Cx, a: ShowArgs) -> Result<Output, ApiError> {
     let snap = store::snapshot(c, cx.user)?;
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let t = find_task(&b, &a.task)?;
-    let mut lines = vec![format!("{} {} {}", b.label(t), status_tag(&b, t), t.title.as_str()), format!("文件夹：{}", b.path(t.folder_id))];
+    let mut lines =
+        vec![format!("{} {} {}", b.label(t), status_tag(&b, t), t.title.as_str()), tr!("文件夹：{{path}}", path = b.path(t.folder_id))];
     if !t.assignees.is_empty() {
-        lines.push(format!("负责：{}", usernames(&b, &t.assignees).join("、")));
+        lines.push(tr!("负责：{{names}}", names = usernames(&b, &t.assignees).join(&tr!("、"))));
     }
     if !t.tags.is_empty() {
-        lines.push(format!("标签：{}", text::tag_names(&t.tags)));
+        lines.push(tr!("标签：{{tags}}", tags = text::tag_names(&t.tags)));
     }
     if let Some(s) = text::start(t) {
-        lines.push(format!("开始：{s}"));
+        lines.push(tr!("开始：{{when}}", when = s));
     }
     if let Some(deadline) = text::deadline(t) {
-        lines.push(format!("截止：{deadline}"));
+        lines.push(tr!("截止：{{when}}", when = deadline));
     }
     let reminders = text::reminders(t);
     if !reminders.is_empty() {
-        lines.push(format!("提醒：{}", reminders.join("、")));
+        lines.push(tr!("提醒：{{reminders}}", reminders = reminders.join(&tr!("、"))));
     }
     if let Some(done_at) = t.done_at {
-        let took = text::took(t).map(|s| format!("，用时 {s}")).unwrap_or_default();
-        lines.push(format!("{}：{}{took}", if t.dropped { "放弃" } else { "完成" }, ago(cx.now, done_at)));
+        let when = ago(cx.now, done_at);
+        lines.push(match (t.dropped, text::took(t)) {
+            (true, _) => tr!("放弃：{{when}}", when = when),
+            (false, None) => tr!("完成：{{when}}", when = when),
+            (false, Some(took)) => tr!("完成：{{when}}，用时 {{took}}", when = when, took = took),
+        });
     }
     if let Some(c) = &t.completions {
-        lines.push(format!("完成次数：{}，最近 {}", c.count, c.last.as_str()));
+        lines.push(tr!("完成次数：{{count}}，最近 {{last}}", count = c.count.get(), last = c.last.as_str()));
     }
     let mut records: Vec<&Completion> = snap.completions.iter().filter(|r| r.task_id == t.id).collect();
     records.sort_by(|a, b| (&b.done, &b.due).cmp(&(&a.done, &a.due)));
     records.truncate(SHOWN_RECORDS);
     if !records.is_empty() {
-        lines.push("最近的完成记录：".into());
-        lines.extend(records.iter().map(|r| format!("  {} 完成，截止 {}，{}", r.done.as_str(), r.due.as_str(), lateness(r))));
+        lines.push(tr!("最近的完成记录："));
+        lines.extend(records.iter().map(|r| {
+            let record =
+                tr!("{{done}} 完成，截止 {{due}}，{{lateness}}", done = r.done.as_str(), due = r.due.as_str(), lateness = lateness(r));
+            format!("  {record}")
+        }));
     }
     let (before, after) = (b.before(t), b.after(t));
-    for (label, list) in [("前置", &before), ("后续", &after)] {
+    for (label, list) in [(tr!("前置："), &before), (tr!("后续："), &after)] {
         if !list.is_empty() {
-            lines.push(format!("{label}："));
+            lines.push(label);
             lines.extend(list.iter().map(|l| format!("  {}", mention(&b, l, l.folder_id != t.folder_id))));
         }
     }
     let attachments = b.attachments(t);
     if !attachments.is_empty() {
-        lines.push("附件：".into());
+        lines.push(tr!("附件："));
         lines.extend(attachments.iter().map(|a| format!("  {} {}", a.id, attachment_line(a))));
     }
     let source = |by: &str, via: &Option<String>| who(&b, by, via.as_deref());
-    lines.push(format!("创建：{}，{}", ago(cx.now, t.created_at), source(&t.created_by, &t.created_via)));
+    lines.push(tr!("创建：{{when}}，{{who}}", when = ago(cx.now, t.created_at), who = source(&t.created_by, &t.created_via)));
     if t.updated_at != t.created_at {
-        lines.push(format!("修改：{}，{}", ago(cx.now, t.updated_at), source(&t.updated_by, &t.updated_via)));
+        lines.push(tr!("修改：{{when}}，{{who}}", when = ago(cx.now, t.updated_at), who = source(&t.updated_by, &t.updated_via)));
     }
     if !t.description.as_str().is_empty() {
         lines.push(String::new());
@@ -450,15 +480,15 @@ const SHOWN_RECORDS: usize = 5;
 /// `按时`, `晚 3 天`, `提前 2 天`: when a repeating task was done, against when it was due.
 fn lateness(r: &Completion) -> String {
     match r.done.days_after(&r.due) {
-        0 => "按时".into(),
-        late if late > 0 => format!("晚 {late} 天"),
-        early => format!("提前 {} 天", -early),
+        0 => tr!("按时"),
+        late if late > 0 => tr!("晚 {{count}} 天", count = late),
+        early => tr!("提前 {{count}} 天", count = -early),
     }
 }
 
 /// `图片 1.png（image/png，182 KB）`
 fn attachment_line(a: &Attachment) -> String {
-    format!("{}（{}，{}）", a.name.as_str(), a.media_type.as_str(), text::size(a.size.get()))
+    tr!("{{v1}}（{{v2}}）", v1 = a.name.as_str(), v2 = [a.media_type.as_str().to_owned(), text::size(a.size.get())].join(&tr!("，")))
 }
 
 fn attachment_view(a: &Attachment) -> Value {
@@ -476,13 +506,13 @@ pub fn attachment(c: &Connection, cx: &Cx, a: AttachmentArgs) -> Result<Output, 
     let at = snap.attachments.iter().find(|x| x.id == a.id).ok_or_else(|| ApiError::not_found(tr!("附件不存在")))?;
     let of = match at.holder {
         Holder::Task(t) => text::item(&b, b.task(t).expect("the snapshot has the tasks of its attachments")),
-        Holder::Job(_) => "AI 整理请求的附件".into(),
+        Holder::Job(_) => tr!("AI 整理请求的附件"),
     };
-    let mut lines = vec![format!("{}，{of}", attachment_line(at))];
+    let mut lines = vec![[attachment_line(at), of].join(&tr!("，"))];
     let mut data = attachment_view(at);
     if showable_image(at) {
         data["image"] = BASE64.encode(cx.files.read(at.id, at.size)?).into();
-        lines.push("图片随结果返回".into());
+        lines.push(tr!("图片随结果返回"));
     } else if is_text(at)
         && at.size.get() <= MAX_TEXT
         && let Ok(content) = String::from_utf8(cx.files.read(at.id, at.size)?)
@@ -491,7 +521,7 @@ pub fn attachment(c: &Connection, cx: &Cx, a: AttachmentArgs) -> Result<Output, 
         lines.push(content.clone());
         data["text"] = content.into();
     } else {
-        lines.push("这个文件不能在这里查看，命令行可以用 download 下载".into());
+        lines.push(tr!("这个文件不能在这里查看，命令行可以用 download 下载"));
     }
     Ok(Output { text: lines.join("\n"), data })
 }
@@ -510,9 +540,9 @@ pub fn search(c: &Connection, cx: &Cx, a: SearchArgs) -> Result<Output, ApiError
     let total = found.len();
     found.truncate(limit);
     let text = match total {
-        0 => format!("未找到符合“{}”的事项。", a.query.trim()),
+        0 => tr!("未找到符合“{{query}}”的事项。", query = a.query.trim()),
         _ => {
-            let lines = std::iter::once(format!("找到 {total} 项："))
+            let lines = std::iter::once(tr!("找到 {{count}} 项：", count = total))
                 .chain(found.iter().map(|t| task_line(&b, t, t.folder_id.is_some(), true, None)));
             listed(lines.collect(), found.len(), total).join("\n")
         }
@@ -540,7 +570,7 @@ pub fn graph(c: &Connection, cx: &Cx, a: GraphArgs) -> Result<Output, ApiError> 
     let edges: Vec<(&Task, &Task)> =
         nodes.iter().flat_map(|&t| b.before(t).into_iter().filter(|p| seen.contains(&p.id)).map(move |p| (p, t))).collect();
     let text = if nodes.is_empty() {
-        "暂无待办事项。".to_owned()
+        tr!("暂无待办事项。")
     } else if a.mermaid {
         mermaid(&b, &nodes, &edges, scope)
     } else {
@@ -591,16 +621,16 @@ fn mermaid(b: &Board, nodes: &[&Task], edges: &[(&Task, &Task)], scope: Option<F
 pub fn jobs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     let snap = store::snapshot(c, cx.user)?;
     if snap.ai_jobs.is_empty() {
-        return Ok(Output { text: "没有 AI 整理请求。".into(), data: json!([]) });
+        return Ok(Output { text: tr!("没有 AI 整理请求。"), data: json!([]) });
     }
     let b = Board::new(&snap, cx.local.clone(), cx.user);
     let (mut lines, mut data) = (Vec::new(), Vec::new());
     for j in &snap.ai_jobs {
         let state = match j.state {
-            JobState::Waiting => "等待整理".to_owned(),
-            JobState::Running => "正在整理".to_owned(),
-            JobState::Failed => format!("整理失败：{}", j.error.as_deref().unwrap_or_default()),
-            JobState::Ready => format!("{} 条建议待用户确认", j.suggestions.as_ref().map_or(0, Vec::len)),
+            JobState::Waiting => tr!("等待整理"),
+            JobState::Running => tr!("正在整理"),
+            JobState::Failed => tr!("整理失败：{{error}}", error = j.error.as_deref().unwrap_or_default()),
+            JobState::Ready => tr!("{{count}} 条建议待用户确认", count = j.suggestions.as_ref().map_or(0, Vec::len)),
         };
         let folder = b.path(j.folder_id);
         lines.push(format!("{} · {folder} · {state} · {}", job_item(j), ago(cx.now, j.updated_at)));
@@ -617,39 +647,48 @@ pub fn jobs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
 /// What the user's calls to their models took (docs/ai.md#用量): all added up, then a page of them.
 pub fn ai_usage(c: &Connection, cx: &Cx, a: UsageArgs) -> Result<Output, ApiError> {
     let u = usage::usage(c, cx.user, cx.now, &a)?;
-    let asked: Vec<&str> = a.kind.map(usage::Kind::name).into_iter().chain(a.model.as_deref()).collect();
-    let of = if asked.is_empty() { String::new() } else { format!("（{}）", asked.join(" · ")) };
+    let asked: Vec<String> = a.kind.map(usage::Kind::name).into_iter().chain(a.model.clone()).collect();
+    let days = a.days();
     let t = &u.total;
+    let sum = |calls: String| {
+        if asked.is_empty() {
+            tr!("近 {{count}} 天{{calls}}", count = days, calls = calls)
+        } else {
+            tr!("近 {{count}} 天（{{of}}）{{calls}}", count = days, of = asked.join(" · "), calls = calls)
+        }
+    };
     let mut lines = vec![if t.calls == 0 {
-        format!("近 {} 天{of}没有调用。", a.days())
+        sum(tr!("没有调用。"))
     } else {
-        let failed = if t.failed > 0 { format!("（失败 {}）", t.failed) } else { String::new() };
-        format!(
-            "近 {} 天{of}调用 {} 次{failed}，输入 {}，输出 {} token。",
-            a.days(),
-            t.calls,
-            text::count(t.input_tokens),
-            text::count(t.output_tokens)
-        )
+        let (input, output) = (text::count(t.input_tokens), text::count(t.output_tokens));
+        sum(if t.failed > 0 {
+            tr!(
+                "调用 {{count}} 次（失败 {{failed}}），输入 {{input}}，输出 {{output}} token。",
+                count = t.calls,
+                failed = t.failed,
+                input = input,
+                output = output
+            )
+        } else {
+            tr!("调用 {{count}} 次，输入 {{input}}，输出 {{output}} token。", count = t.calls, input = input, output = output)
+        })
     }];
     for call in &u.calls {
-        let n = |n: Option<i64>, of: Option<i64>, which| match (n, of) {
+        let n = |n: Option<i64>, of: Option<i64>, which: fn(i64) -> String| match (n, of) {
             (None, _) => "—".to_owned(),
-            (Some(n), Some(of)) if of > 0 => format!("{n}（{which} {of}）"),
+            (Some(n), Some(of)) if of > 0 => tr!("{{v1}}（{{v2}}）", v1 = n, v2 = which(of)),
             (Some(n), _) => n.to_string(),
         };
-        let secs = |ms: i64| format!("{:.1} 秒", ms as f64 / 1000.0);
+        let secs = |ms: i64| tr!("{{seconds}} 秒", seconds = format!("{:.1}", ms as f64 / 1000.0));
         let mut line = format!("{} · {} · {} · {}", ago(cx.now, call.at), call.kind.name(), call.model, secs(call.total_ms));
         if let Some(error) = &call.error {
-            line += &format!(" · 失败：{error}");
+            line += &format!(" · {}", tr!("失败：{{error}}", error = error));
         }
-        line += &format!(
-            " · 输入 {} · 输出 {}",
-            n(call.input_tokens, call.cached_tokens, "缓存"),
-            n(call.output_tokens, call.reasoning_tokens, "思考")
-        );
+        let input = n(call.input_tokens, call.cached_tokens, |n| tr!("缓存 {{count}}", count = n));
+        let output = n(call.output_tokens, call.reasoning_tokens, |n| tr!("思考 {{count}}", count = n));
+        line += &format!(" · {} · {}", tr!("输入 {{input}}", input = input), tr!("输出 {{output}}", output = output));
         if let Some(first) = call.first_ms {
-            line += &format!(" · 首字 {}", secs(first));
+            line += &format!(" · {}", tr!("首字 {{time}}", time = secs(first)));
         }
         if let Some(tps) = call.tps {
             line += &format!(" · {tps} TPS");
@@ -657,7 +696,7 @@ pub fn ai_usage(c: &Connection, cx: &Cx, a: UsageArgs) -> Result<Output, ApiErro
         lines.push(line);
     }
     if let (true, Some(last)) = (u.more, u.calls.last()) {
-        lines.push(format!("还有更早的：before 用 {}。", last.id));
+        lines.push(tr!("还有更早的：before 用 {{id}}。", id = last.id));
     }
     Ok(Output { text: lines.join("\n"), data: serde_json::to_value(&u).expect("usage serializes") })
 }
@@ -672,20 +711,20 @@ pub fn tags(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     let mut data = Vec::new();
     for (name, Uses { all, open }) in used(&snap.tasks, styles) {
         let style = styles.iter().find(|s| s.name == *name);
-        let mut line = format!("{} · {open} 项待办，共 {all} 项", name.as_str());
+        let mut line = format!("{} · {}", name.as_str(), tr!("{{open}} 项待办，共 {{count}} 项", count = all, open = open));
         let mut v = json!({ "name": name, "open": open, "all": all });
         if let Some(color) = style.and_then(|s| s.color) {
-            line += &format!(" · 颜色 {}", String::from(color));
+            line += &format!(" · {}", tr!("颜色 {{color}}", color = String::from(color)));
             v["color"] = json!(color);
         }
         if style.is_some_and(|s| s.mark) {
-            line += " · 在月历上标出";
+            line += &format!(" · {}", tr!("在月历上标出"));
             v["mark"] = true.into();
         }
         lines.push(line);
         data.push(v);
     }
-    let text = if lines.is_empty() { "还没有标签。".to_owned() } else { lines.join("\n") };
+    let text = if lines.is_empty() { tr!("还没有标签。") } else { lines.join("\n") };
     Ok(Output { text, data: json!({ "tags": data }) })
 }
 
@@ -732,7 +771,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
             r.get(0)?,
             r.get(1)?,
             r.get(2)?,
-            name.filter(|_| kind.as_deref() == Some("session")),
+            name.filter(|_| kind.as_deref() == Some("session")).map(|name| crate::local::device(cx.local_mode, name)),
             r.get::<_, String>(5)?,
             r.get::<_, String>(6)?,
             r.get(7)?,
@@ -752,7 +791,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         });
     }
     if rows.is_empty() {
-        return Ok(Output { text: "暂无改动记录。".into(), data: json!([]) });
+        return Ok(Output { text: tr!("暂无改动记录。"), data: json!([]) });
     }
     let is_undone = undone(c, cx.user, rows[rows.len() - 1].seq)?;
     let snap = store::snapshot(c, cx.user)?;
@@ -777,28 +816,32 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         // In full only for the one batch asked for; the names are stepped back over it once, below.
         let detail = a.batch.is_some().then(|| log::items(&r.effects, &mut names.clone()));
         let changes = log::changes(&r.effects, &mut names, items).0;
-        let mut summary = if changes.is_empty() { "没有变化".into() } else { changes.join("；") };
+        let mut summary = if changes.is_empty() { tr!("没有变化") } else { changes.join(&tr!("；")) };
         // As the apps undo: one batch, alone. Several, or along with other changes, read as changes.
         let undoes = match r.ops.as_slice() {
             [Op::Undo { mutation }] => {
                 let undoes: Option<i64> = c.query_row("SELECT seq FROM mutations WHERE id = ?1", [mutation], |r| r.get(0)).optional()?;
-                summary = format!("撤销{}：{summary}", undoes.map_or(String::new(), |s| format!("批次 {s}")));
+                summary = match undoes {
+                    Some(batch) => tr!("撤销批次 {{batch}}：{{summary}}", batch = batch, summary = summary),
+                    None => tr!("撤销：{{summary}}", summary = summary),
+                };
                 undoes
             }
             _ => None,
         };
         let source = match (&r.device, r.user == cx.user) {
-            (Some(device), true) if r.actor.is_none() => format!("本人（{device}）"),
-            (_, true) => r.actor.clone().unwrap_or_else(|| "本人".into()),
+            (Some(device), true) if r.actor.is_none() => tr!("{{v1}}（{{v2}}）", v1 = tr!("本人"), v2 = device),
+            (_, true) => r.actor.as_deref().map_or_else(|| tr!("本人"), actor),
             (_, false) => source(&names.person(&r.user), r.actor.as_deref()),
         };
         let undone = is_undone(&r.id);
-        lines.push(format!("批次 {} · {} · {source}{}", r.seq, ago(cx.now, r.created_at), if undone { " · 已撤销" } else { "" }));
+        let marked = if undone { format!(" · {}", tr!("已撤销")) } else { String::new() };
+        lines.push(format!("{} · {} · {source}{marked}", tr!("批次 {{batch}}", batch = r.seq), ago(cx.now, r.created_at)));
         match &detail {
             Some(detail) => {
-                lines.extend(undoes.map(|s| format!("  撤销批次 {s}")));
+                lines.extend(undoes.map(|s| format!("  {}", tr!("撤销批次 {{batch}}", batch = s))));
                 if detail.is_empty() {
-                    lines.push("  没有变化".into());
+                    lines.push(format!("  {}", tr!("没有变化")));
                 }
                 lines.extend(detail.iter().flat_map(|item| item.lines()).map(|l| format!("  {l}")));
             }
@@ -922,15 +965,21 @@ fn undone(c: &Connection, user: &str, from: i64) -> Result<impl Fn(&str) -> bool
 /// `Bob 的 Claude Code`.
 fn who(b: &Board, user: &str, via: Option<&str>) -> String {
     if user == b.me() {
-        return via.unwrap_or("本人").to_owned();
+        return via.map_or_else(|| tr!("本人"), actor);
     }
-    source(b.person(user).map_or(text::LEFT, |p| p.display_name.as_str()), via)
+    source(&b.person(user).map_or_else(text::left, |p| p.display_name.clone()), via)
 }
 
 /// Someone else's change, by name: `Bob`, or by their token: `Bob 的 Claude Code`.
 fn source(name: &str, via: Option<&str>) -> String {
     match via {
-        Some(token) => format!("{name} 的 {token}"),
+        Some(via) => tr!("{{v1}} 的 {{actor}}", v1 = name, actor = actor(via)),
         None => name.to_owned(),
     }
+}
+
+/// What a change was made through, as kept: a token's name, or AI organizing's, which is said in the
+/// language spoken.
+fn actor(via: &str) -> String {
+    if via == crate::ai::ACTOR { tr!("AI 整理") } else { via.to_owned() }
 }

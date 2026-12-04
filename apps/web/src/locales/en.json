@@ -454,6 +454,8 @@
   "前置完成当天": "Day prerequisites are done",
   "前置尚未完成": "Prerequisites not done",
   "前置都完成的那天起算，0 是当天": "Counted from the day all prerequisites are done; 0 is that day",
+  "副本": "copy",
+  "副本 {{n}}": "copy {{n}}",
   "加入": "Join",
   "加载更多": "Load more",
   "劳动节": "Labor Day",

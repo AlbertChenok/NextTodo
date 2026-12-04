@@ -44,11 +44,12 @@ impl Kind {
         }
     }
 
-    pub fn name(self) -> &'static str {
+    /// In the language spoken, as the settings name it.
+    pub fn name(self) -> String {
         match self {
-            Kind::Organize => "AI 添加",
-            Kind::Tidy => "AI 整理事项",
-            Kind::Test => "测试",
+            Kind::Organize => tr!("AI 添加"),
+            Kind::Tidy => tr!("AI 整理事项"),
+            Kind::Test => tr!("测试"),
         }
     }
 }

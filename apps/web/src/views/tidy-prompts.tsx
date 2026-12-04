@@ -9,10 +9,11 @@ import { MAX_TIDY_PROMPTS, blank, checkPromptName, checkPromptText } from "../do
 import { usePrefs, useSetPrefs } from "../session";
 import { Modal } from "../ui/feedback";
 import { Icon } from "../ui/icons";
-import { tr } from "../i18n";
+import { language, tr } from "../i18n";
 
-/** The user's quick instructions, or until they change them, the one the app comes with. */
-const useTidyPrompts = (): TidyPrompt[] => usePrefs().tidy_prompts ?? builtIn;
+/** The user's quick instructions, or until they change them, the one the app comes with, in the
+ * interface's language. */
+const useTidyPrompts = (): TidyPrompt[] => usePrefs().tidy_prompts ?? builtIn[language];
 
 const sameList = (a: TidyPrompt[], b: TidyPrompt[]) => a.length === b.length && a.every((p, i) => p.name === b[i].name && p.text === b[i].text);
 

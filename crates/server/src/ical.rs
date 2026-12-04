@@ -77,7 +77,7 @@ fn event(out: &mut String, b: &Board, task: &Task, date: &Date, done: bool, reco
     let mut title = if done { format!("✓ {}", task.title.as_str()) } else { task.title.as_str().to_owned() };
     if !b.mine(task) && !task.assignees.is_empty() {
         let names: Vec<&str> = task.assignees.iter().map(|id| b.person(id).map_or(id.as_str(), |p| p.display_name.as_str())).collect();
-        title.push_str(&format!("（{}）", names.join("、")));
+        title = tr!("{{v1}}（{{v2}}）", v1 = title, v2 = names.join(&tr!("、")));
     }
     put(out, "BEGIN:VEVENT");
     put(out, &format!("UID:{uid}@nexttodo"));

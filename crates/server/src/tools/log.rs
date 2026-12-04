@@ -3,12 +3,14 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use nexttodo_core::board::{Now, Snapshot};
+use nexttodo_core::i18n::upper_first;
 use nexttodo_core::model::{Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person, Task, TaskId};
+use nexttodo_core::tr;
 use serde::Serialize;
 use serde_json::{Value, json};
 use ts_rs::TS;
 
-use super::text::{LEFT, SHORT, due_after, excerpt, job_item, moment, reminders, repeat, start};
+use super::text::{SHORT, due_after, excerpt, job_item, moment, reminders, repeat, start};
 
 /// Folder paths, task numbers and people as they were at one point in the change log, for the user
 /// `me`.
@@ -69,7 +71,7 @@ impl Names {
 
     /// Someone's display name.
     pub fn person(&self, id: &str) -> String {
-        self.people.get(id).map_or_else(|| LEFT.to_owned(), |p| p.display_name.clone())
+        self.people.get(id).map_or_else(super::text::left, |p| p.display_name.clone())
     }
 
     /// A task's number in data, with whose it is when it is someone else's.
@@ -126,7 +128,7 @@ impl Names {
         let Some(id) = f else { return "/".into() };
         match self.folders.get(&id) {
             Some((parent, name)) => self.path_of(id, *parent, name),
-            None => "已删除的文件夹".into(),
+            None => tr!("已删除的文件夹"),
         }
     }
 
@@ -147,13 +149,13 @@ impl Names {
     fn holder(&self, h: Holder) -> (String, Value) {
         match h {
             Holder::Task(t) => (self.number(t), self.tasks.get(&t).map_or(Value::Null, |(n, _)| (*n).into())),
-            Holder::Job(_) => ("AI 整理请求".into(), Value::Null),
+            Holder::Job(_) => (tr!("AI 整理请求"), Value::Null),
         }
     }
 
     fn number(&self, id: TaskId) -> String {
         match self.tasks.get(&id) {
-            None => "已删除的事项".into(),
+            None => tr!("已删除的事项"),
             Some((n, None)) => format!("#{n}"),
             Some((n, Some(owner))) => format!("@{owner}#{n}"),
         }
@@ -214,39 +216,77 @@ enum Kind {
 }
 
 impl Kind {
-    /// How one change reads, how several read, and what they are counted in.
-    fn words(self) -> (&'static str, &'static str, &'static str) {
+    /// How one change reads, before what it changed; in English starting in lower case, as it may
+    /// follow another's. In the change log's own words: a command's help may say the same Chinese
+    /// otherwise.
+    fn one(self) -> String {
         match self {
-            Kind::FolderCreated => ("新建文件夹", "新建", "个文件夹"),
-            Kind::FolderRenamed => ("文件夹改名", "改名", "个文件夹"),
-            Kind::FolderMoved => ("移动文件夹", "移动", "个文件夹"),
-            Kind::FolderSorted => ("调整文件夹顺序", "调整顺序", "个文件夹"),
-            Kind::FolderStyled => ("改文件夹的颜色和图标", "改颜色和图标", "个文件夹"),
-            Kind::FolderDeleted => ("删除文件夹", "删除", "个文件夹"),
-            Kind::TaskCreated => ("添加", "添加", "项"),
-            Kind::TaskDone => ("完成", "完成", "项"),
-            Kind::TaskDropped => ("放弃", "放弃", "项"),
-            Kind::TaskReopened => ("重新打开", "重新打开", "项"),
-            Kind::TaskRepeated => ("顺延", "顺延", "项"),
-            Kind::TaskMoved => ("移动", "移动", "项"),
-            Kind::TaskEdited => ("修改", "修改", "项"),
-            Kind::TaskDeleted => ("删除", "删除", "项"),
-            Kind::DepAdded => ("添加依赖", "添加", "条依赖"),
-            Kind::DepRemoved => ("删除依赖", "删除", "条依赖"),
-            Kind::AttachmentAdded => ("添加附件", "添加", "个附件"),
-            Kind::AttachmentRenamed => ("附件改名", "改名", "个附件"),
-            Kind::AttachmentMoved => ("移动附件", "移动", "个附件"),
-            Kind::AttachmentDeleted => ("删除附件", "删除", "个附件"),
-            Kind::JobCreated => ("提交 AI 整理", "提交 AI 整理", "条"),
-            Kind::JobStarted => ("开始 AI 整理", "开始 AI 整理", "条"),
-            Kind::JobFailed => ("AI 整理失败", "AI 整理失败", "条"),
-            Kind::JobReady => ("AI 整理建议就绪", "AI 整理建议就绪", "条"),
-            Kind::JobRetried => ("重试 AI 整理", "重试 AI 整理", "条"),
-            Kind::JobDeleted => ("移除 AI 整理请求", "移除 AI 整理请求", "条"),
-            Kind::MemberAdded => ("添加成员", "添加成员", "人"),
-            Kind::MemberRemoved => ("移除成员", "移除成员", "人"),
-            Kind::MemberRole => ("改成员的权限", "改权限", "人"),
-            Kind::PersonRenamed => ("用户改名", "改名", "人"),
+            Kind::FolderCreated => tr!("新建文件夹", context = "log"),
+            Kind::FolderRenamed => tr!("文件夹改名", context = "log"),
+            Kind::FolderMoved => tr!("移动文件夹", context = "log"),
+            Kind::FolderSorted => tr!("调整文件夹顺序", context = "log"),
+            Kind::FolderStyled => tr!("改文件夹的颜色和图标", context = "log"),
+            Kind::FolderDeleted => tr!("删除文件夹", context = "log"),
+            Kind::TaskCreated => tr!("添加", context = "log"),
+            Kind::TaskDone => tr!("完成", context = "log"),
+            Kind::TaskDropped => tr!("放弃", context = "log"),
+            Kind::TaskReopened => tr!("重新打开", context = "log"),
+            Kind::TaskRepeated => tr!("顺延", context = "log"),
+            Kind::TaskMoved => tr!("移动", context = "log"),
+            Kind::TaskEdited => tr!("修改", context = "log"),
+            Kind::TaskDeleted => tr!("删除", context = "log"),
+            Kind::DepAdded => tr!("添加依赖", context = "log"),
+            Kind::DepRemoved => tr!("删除依赖", context = "log"),
+            Kind::AttachmentAdded => tr!("添加附件", context = "log"),
+            Kind::AttachmentRenamed => tr!("附件改名", context = "log"),
+            Kind::AttachmentMoved => tr!("移动附件", context = "log"),
+            Kind::AttachmentDeleted => tr!("删除附件", context = "log"),
+            Kind::JobCreated => tr!("提交 AI 整理", context = "log"),
+            Kind::JobStarted => tr!("开始 AI 整理", context = "log"),
+            Kind::JobFailed => tr!("AI 整理失败", context = "log"),
+            Kind::JobReady => tr!("AI 整理建议就绪", context = "log"),
+            Kind::JobRetried => tr!("重试 AI 整理", context = "log"),
+            Kind::JobDeleted => tr!("移除 AI 整理请求", context = "log"),
+            Kind::MemberAdded => tr!("添加成员", context = "log"),
+            Kind::MemberRemoved => tr!("移除成员", context = "log"),
+            Kind::MemberRole => tr!("改成员的权限", context = "log"),
+            Kind::PersonRenamed => tr!("用户改名", context = "log"),
+        }
+    }
+
+    /// How `count` changes read, before a list of what they changed.
+    fn many(self, count: usize) -> String {
+        match self {
+            Kind::FolderCreated => tr!("新建 {{count}} 个文件夹", count = count),
+            Kind::FolderRenamed => tr!("改名 {{count}} 个文件夹", count = count),
+            Kind::FolderMoved => tr!("移动 {{count}} 个文件夹", count = count),
+            Kind::FolderSorted => tr!("调整顺序 {{count}} 个文件夹", count = count),
+            Kind::FolderStyled => tr!("改颜色和图标 {{count}} 个文件夹", count = count),
+            Kind::FolderDeleted => tr!("删除 {{count}} 个文件夹", count = count),
+            Kind::TaskCreated => tr!("添加 {{count}} 项", count = count),
+            Kind::TaskDone => tr!("完成 {{count}} 项", count = count),
+            Kind::TaskDropped => tr!("放弃 {{count}} 项", count = count),
+            Kind::TaskReopened => tr!("重新打开 {{count}} 项", count = count),
+            Kind::TaskRepeated => tr!("顺延 {{count}} 项", count = count),
+            Kind::TaskMoved => tr!("移动 {{count}} 项", count = count),
+            Kind::TaskEdited => tr!("修改 {{count}} 项", count = count),
+            Kind::TaskDeleted => tr!("删除 {{count}} 项", count = count),
+            Kind::DepAdded => tr!("添加 {{count}} 条依赖", count = count),
+            Kind::DepRemoved => tr!("删除 {{count}} 条依赖", count = count),
+            Kind::AttachmentAdded => tr!("添加 {{count}} 个附件", count = count),
+            Kind::AttachmentRenamed => tr!("改名 {{count}} 个附件", count = count),
+            Kind::AttachmentMoved => tr!("移动 {{count}} 个附件", count = count),
+            Kind::AttachmentDeleted => tr!("删除 {{count}} 个附件", count = count),
+            Kind::JobCreated => tr!("提交 AI 整理 {{count}} 条", count = count),
+            Kind::JobStarted => tr!("开始 AI 整理 {{count}} 条", count = count),
+            Kind::JobFailed => tr!("AI 整理失败 {{count}} 条", count = count),
+            Kind::JobReady => tr!("AI 整理建议就绪 {{count}} 条", count = count),
+            Kind::JobRetried => tr!("重试 AI 整理 {{count}} 条", count = count),
+            Kind::JobDeleted => tr!("移除 AI 整理请求 {{count}} 条", count = count),
+            Kind::MemberAdded => tr!("添加成员 {{count}} 人", count = count),
+            Kind::MemberRemoved => tr!("移除成员 {{count}} 人", count = count),
+            Kind::MemberRole => tr!("改权限 {{count}} 人", count = count),
+            Kind::PersonRenamed => tr!("改名 {{count}} 人", count = count),
         }
     }
 
@@ -464,7 +504,11 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
         Effect::Attachment(Change::Created(a) | Change::Deleted(a)) => {
             let kind = if matches!(e, Effect::Attachment(Change::Created(_))) { Kind::AttachmentAdded } else { Kind::AttachmentDeleted };
             let (of, task) = n.holder(a.holder);
-            vec![(kind, format!("{}（{of}）", a.name.as_str()), json!({ "attachment": a.id, "name": a.name, "task": task }))]
+            vec![(
+                kind,
+                tr!("{{v1}}（{{v2}}）", v1 = a.name.as_str(), v2 = of),
+                json!({ "attachment": a.id, "name": a.name, "task": task }),
+            )]
         }
         Effect::Attachment(Change::Updated { before, after }) => {
             let mut found = Vec::new();
@@ -495,14 +539,15 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             let mut found = Vec::new();
             for (kind, people, other) in [(Kind::MemberAdded, after, before), (Kind::MemberRemoved, before, after)] {
                 for u in people.iter().filter(|u| !other.contains(u)) {
-                    found.push((kind, format!("{}（{path}）", n.person(u)), json!({ "folder": path, "user": n.username(u) })));
+                    let text = tr!("{{v1}}（{{v2}}）", v1 = n.person(u), v2 = path);
+                    found.push((kind, text, json!({ "folder": path, "user": n.username(u) })));
                 }
             }
             for u in after.iter().filter(|u| before.contains(u) && viewed.contains(u) != viewing.contains(u)) {
-                let (role, words) = if viewing.contains(u) { ("view", "只能看") } else { ("edit", "可编辑") };
+                let (role, words) = if viewing.contains(u) { ("view", tr!("只能看")) } else { ("edit", tr!("可编辑")) };
                 found.push((
                     Kind::MemberRole,
-                    format!("{} 改为{words}（{path}）", n.person(u)),
+                    tr!("{{person}} 改为{{role}}（{{path}}）", person = n.person(u), role = words, path = path),
                     json!({ "folder": path, "user": n.username(u), "role": role }),
                 ));
             }
@@ -521,7 +566,7 @@ fn describe(e: &Effect, n: &Names) -> Vec<(Kind, String, Value)> {
             JobState::Running => (Kind::JobStarted, job_item(j), json!({ "job": j.id })),
             JobState::Failed => {
                 let error = j.error.as_deref().unwrap_or_default();
-                (Kind::JobFailed, format!("{}（{error}）", job_item(j)), json!({ "job": j.id, "error": error }))
+                (Kind::JobFailed, tr!("{{v1}}（{{v2}}）", v1 = job_item(j), v2 = error), json!({ "job": j.id, "error": error }))
             }
             JobState::Waiting => (Kind::JobRetried, job_item(j), json!({ "job": j.id })),
             JobState::Ready => (Kind::JobReady, job_item(j), json!({ "job": j.id })),
@@ -582,7 +627,7 @@ pub fn changes(effects: &[Effect], names: &mut Names, limit: usize) -> (Vec<Stri
         let found = match edit {
             Some((b, a)) => vec![(
                 Kind::TaskEdited,
-                format!("{} 的完成日期", n.mention(a.task_id)),
+                tr!("{{task}} 的完成日期", task = n.mention(a.task_id)),
                 json!({
                     "number": number(e, n), "fields": ["completion"], "due": a.due, "again": a.again, "before": b.done, "done": a.done
                 }),
@@ -605,12 +650,12 @@ pub fn changes(effects: &[Effect], names: &mut Names, limit: usize) -> (Vec<Stri
         .map(|(kind, mut items)| {
             items.sort_by_key(|(number, _)| *number);
             let items: Vec<String> = items.into_iter().map(|(_, item)| item).collect();
-            let (one, many, unit) = kind.words();
             match items.as_slice() {
-                [only] => format!("{one} {only}"),
+                [only] => upper_first(&format!("{} {only}", kind.one())),
                 _ => {
-                    let more = if items.len() > limit { " 等" } else { "" };
-                    format!("{many} {} {unit}：{}{more}", items.len(), items[..items.len().min(limit)].join("、"))
+                    let listed = items[..items.len().min(limit)].join(&tr!("、"));
+                    let listed = if items.len() > limit { tr!("{{items}} 等", items = listed) } else { listed };
+                    tr!("{{what}}：{{items}}", what = kind.many(items.len()), items = listed)
                 }
             }
         })
@@ -662,7 +707,7 @@ impl LogField {
     /// a description by its start.
     fn line(&self, change: LogChange) -> String {
         let value = |v: &Option<String>| match (v, self.field) {
-            (None, _) => "无".into(),
+            (None, _) => tr!("无"),
             (Some(v), ChangedField::Description) => excerpt(&v.split_whitespace().collect::<Vec<_>>().join(" "), SHORT),
             (Some(v), ChangedField::DoneAt) => {
                 let at: i64 = v.parse().expect("a timestamp");
@@ -676,10 +721,12 @@ impl LogField {
             (Some(v), _) => v.clone(),
         };
         match change {
-            _ if self.field == ChangedField::Order => "调整了顺序".into(),
-            LogChange::Created => format!("{}：{}", self.name, value(&self.after)),
-            LogChange::Deleted => format!("{}：{}", self.name, value(&self.before)),
-            LogChange::Updated => format!("{}：{} → {}", self.name, value(&self.before), value(&self.after)),
+            _ if self.field == ChangedField::Order => tr!("调整了顺序"),
+            LogChange::Created => tr!("{{field}}：{{value}}", field = self.name, value = value(&self.after)),
+            LogChange::Deleted => tr!("{{field}}：{{value}}", field = self.name, value = value(&self.before)),
+            LogChange::Updated => {
+                tr!("{{field}}：{{before}} → {{after}}", field = self.name, before = value(&self.before), after = value(&self.after))
+            }
         }
     }
 }
@@ -710,27 +757,27 @@ pub enum ChangedField {
 }
 
 impl ChangedField {
-    fn name(self) -> &'static str {
+    fn name(self) -> String {
         match self {
-            ChangedField::Title => "标题",
-            ChangedField::Description => "描述",
-            ChangedField::Folder => "所在文件夹",
-            ChangedField::Number => "编号",
-            ChangedField::Start => "开始",
-            ChangedField::Due => "截止",
-            ChangedField::Reminders => "提醒",
-            ChangedField::Repeat => "重复",
-            ChangedField::Assignees => "负责人",
-            ChangedField::Tags => "标签",
-            ChangedField::Completions => "完成次数",
-            ChangedField::DoneAt => "完成时间",
-            ChangedField::CompletionDate => "完成日期",
-            ChangedField::Order => "顺序",
-            ChangedField::Name => "名称",
-            ChangedField::Parent => "位置",
-            ChangedField::Color => "颜色",
-            ChangedField::Icon => "图标",
-            ChangedField::Holder => "所属",
+            ChangedField::Title => tr!("标题", context = "log"),
+            ChangedField::Description => tr!("描述", context = "log"),
+            ChangedField::Folder => tr!("所在文件夹", context = "log"),
+            ChangedField::Number => tr!("编号", context = "log"),
+            ChangedField::Start => tr!("开始", context = "log"),
+            ChangedField::Due => tr!("截止", context = "log"),
+            ChangedField::Reminders => tr!("提醒", context = "log"),
+            ChangedField::Repeat => tr!("重复", context = "log"),
+            ChangedField::Assignees => tr!("负责人", context = "log"),
+            ChangedField::Tags => tr!("标签", context = "log"),
+            ChangedField::Completions => tr!("完成次数", context = "log"),
+            ChangedField::DoneAt => tr!("完成时间", context = "log"),
+            ChangedField::CompletionDate => tr!("完成日期", context = "log"),
+            ChangedField::Order => tr!("顺序", context = "log"),
+            ChangedField::Name => tr!("名称", context = "log"),
+            ChangedField::Parent => tr!("位置", context = "log"),
+            ChangedField::Color => tr!("颜色", context = "log"),
+            ChangedField::Icon => tr!("图标", context = "log"),
+            ChangedField::Holder => tr!("所属", context = "log"),
         }
     }
 }
@@ -739,11 +786,11 @@ impl ChangedField {
 pub fn items(effects: &[Effect], names: &mut Names) -> Vec<LogItem> {
     step(effects, names, |e, n, edit| match edit {
         Some((b, a)) => vec![LogItem {
-            text: format!("修改 {} 的完成记录（截止 {}）", n.mention(a.task_id), a.due.as_str()),
+            text: tr!("修改 {{task}} 的完成记录（截止 {{due}}）", task = n.mention(a.task_id), due = a.due.as_str()),
             change: LogChange::Updated,
             fields: vec![LogField {
                 field: ChangedField::CompletionDate,
-                name: ChangedField::CompletionDate.name().into(),
+                name: ChangedField::CompletionDate.name(),
                 before: Some(b.done.as_str().into()),
                 after: Some(a.done.as_str().into()),
             }],
@@ -766,28 +813,31 @@ fn detail(e: &Effect, n: &Names) -> Vec<LogItem> {
             format!("{} {}", n.label(t), t.title.as_str())
         }
         Effect::Attachment(Change::Created(a) | Change::Updated { after: a, .. } | Change::Deleted(a)) => {
-            format!("{}（{}）", a.name.as_str(), n.holder(a.holder).0)
+            tr!("{{v1}}（{{v2}}）", v1 = a.name.as_str(), v2 = n.holder(a.holder).0)
         }
         Effect::Dependency(Link::Added(d) | Link::Removed(d)) => format!("{} → {}", n.mention(d.before), n.mention(d.after)),
         // What their lines say is all there is to them.
         Effect::AiJob(_) | Effect::Share(_) | Effect::Person(_) | Effect::Completion(_) | Effect::Prefs(_) => {
             return found
                 .into_iter()
-                .map(|(kind, text, _)| LogItem { text: format!("{} {text}", kind.words().0), change: kind.change(), fields: Vec::new() })
+                .map(|(kind, text, _)| LogItem {
+                    text: upper_first(&format!("{} {text}", kind.one())),
+                    change: kind.change(),
+                    fields: Vec::new(),
+                })
                 .collect();
         }
     };
     // What one change does to one thing is all of a kind: adding it, deleting it, or changing it.
     let Some(&(kind, ..)) = found.first() else { return Vec::new() };
-    let verbs: Vec<&str> = found.iter().map(|(kind, ..)| kind.words().0).collect();
-    vec![LogItem { text: format!("{} {subject}", verbs.join("、")), change: kind.change(), fields: fields(e, n) }]
+    let verbs: Vec<String> = found.iter().map(|(kind, ..)| kind.one()).collect();
+    vec![LogItem { text: upper_first(&format!("{} {subject}", verbs.join(&tr!("、")))), change: kind.change(), fields: fields(e, n) }]
 }
 
 /// The fields a change changed; of what it added or deleted, those it had, its name aside, which the
 /// line has.
 fn fields(e: &Effect, n: &Names) -> Vec<LogField> {
-    let field =
-        |field: ChangedField, before: Option<String>, after: Option<String>| LogField { field, name: field.name().into(), before, after };
+    let field = |field: ChangedField, before: Option<String>, after: Option<String>| LogField { field, name: field.name(), before, after };
     let had = |values: Vec<(ChangedField, Option<String>)>, added: bool| {
         values
             .into_iter()
@@ -849,15 +899,15 @@ fn task_values(t: &Task, n: &Names) -> Vec<(ChangedField, Option<String>)> {
         (
             ChangedField::Due,
             match (due.map(|d| moment(&d.date, d.at.as_ref().map(|at| &at.time))), &t.due_after) {
-                (Some(m), Some(a)) => Some(format!("{m}（{}）", due_after(a))),
+                (Some(m), Some(a)) => Some(tr!("{{v1}}（{{v2}}）", v1 = m, v2 = due_after(a))),
                 (m, a) => m.or_else(|| a.as_ref().map(due_after)),
             },
         ),
-        (ChangedField::Reminders, (!reminders.is_empty()).then(|| reminders.join("、"))),
+        (ChangedField::Reminders, (!reminders.is_empty()).then(|| reminders.join(&tr!("、")))),
         (ChangedField::Repeat, due.and_then(|d| d.repeat.as_ref().map(|r| repeat(r, d.usual())))),
-        (ChangedField::Assignees, (!people.is_empty()).then(|| people.join("、"))),
+        (ChangedField::Assignees, (!people.is_empty()).then(|| people.join(&tr!("、")))),
         (ChangedField::Tags, (!t.tags.is_empty()).then(|| super::text::tag_names(&t.tags))),
-        (ChangedField::Completions, t.completions.as_ref().map(|c| format!("{} 次", c.count))),
+        (ChangedField::Completions, t.completions.as_ref().map(|c| tr!("{{count}} 次", count = c.count.get()))),
     ]
 }
 

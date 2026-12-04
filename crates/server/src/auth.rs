@@ -718,18 +718,20 @@ pub struct TokenInfo {
 
 pub async fn list_tokens(State(st): State<AppState>, auth: Auth) -> Result<Json<Vec<TokenInfo>>, ApiError> {
     auth.require_session()?;
+    let local_mode = st.local.is_some();
     st.db
         .call(move |c| {
             let mut stmt = c.prepare(
                 "SELECT id, kind, name, scope, created_at, last_used_at FROM tokens WHERE user_id = ?1 ORDER BY created_at DESC",
             )?;
             let tokens = stmt.query_map([&auth.user_id], |r| {
-                let id: String = r.get(0)?;
+                let (id, kind): (String, TokenKind) = (r.get(0)?, r.get(1)?);
+                let name = r.get(2)?;
                 Ok(TokenInfo {
                     current: id == auth.token_id,
                     id,
-                    kind: r.get(1)?,
-                    name: r.get(2)?,
+                    kind,
+                    name: if kind == TokenKind::Session { crate::local::device(local_mode, name) } else { name },
                     scope: r.get(3)?,
                     created_at: r.get(4)?,
                     last_used_at: r.get(5)?,

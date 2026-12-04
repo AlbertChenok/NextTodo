@@ -1,8 +1,9 @@
 // Writes the Chinese of the Rust parts' `tr!` into crates/core/locales/<language>.json for each language the
 // web app is translated into, as i18next-cli does for the web app's: what is translated stays, what the code
-// no longer says goes, a new one starts as its Chinese (docs/design/languages.md#实现). With `--ci`, writes
-// nothing and fails if it would change anything. Fails on a `tr!` whose `count` is not its first argument,
-// which the macro would take as a plain one.
+// no longer says goes, a new one starts as its Chinese (docs/design/languages.md#实现); one with a `context`
+// goes by `key_context`. With `--ci`, writes nothing and fails if it would change anything. Fails on a `tr!`
+// whose `count` or `context` is not its first argument, or that has both, which the macro would take as a
+// plain one.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -95,7 +96,7 @@ function closing(list, open) {
   return list.length;
 }
 
-// The key of each `tr!`, and whether it takes a count.
+// The key of each `tr!`, with its context, and its Chinese and whether it takes a count.
 const keys = new Map();
 const errors = [];
 for (const file of sources) {
@@ -108,14 +109,21 @@ for (const file of sources) {
     else if (at(i, "tr", "!", "(") && list[i + 3]?.string !== undefined) {
       const end = closing(list, i + 2) - 1;
       const names = [];
+      let context;
       for (let k = i + 4, depth = 0; k < end; k++) {
         if ("([{".includes(list[k].punct ?? "x")) depth++;
         else if (")]}".includes(list[k].punct ?? "x")) depth--;
-        else if (depth === 0 && list[k].punct === "," && list[k + 1]?.word && at(k + 2, "=") && !at(k + 3, "=")) names.push(list[k + 1].word);
+        else if (depth === 0 && list[k].punct === "," && list[k + 1]?.word && at(k + 2, "=") && !at(k + 3, "=")) {
+          names.push(list[k + 1].word);
+          if (list[k + 1].word === "context") context = list[k + 3]?.string;
+        }
       }
       const key = list[i + 3].string;
-      if (names.indexOf("count") > 0) errors.push(`${relative(root, file)}：tr!("${key}") 的 count 要写在第一个`);
-      keys.set(key, names[0] === "count" || keys.get(key) === true);
+      const where = `${relative(root, file)}：tr!("${key}")`;
+      if (names.indexOf("count") > 0) errors.push(`${where} 的 count 要写在第一个`);
+      if (names.includes("context") && (names.indexOf("context") > 0 || context === undefined)) errors.push(`${where} 的 context 要是字符串，写在第一个，不能和 count 一起`);
+      const full = context === undefined ? key : `${key}_${context}`;
+      keys.set(full, { chinese: key, counted: names[0] === "count" || keys.get(full)?.counted === true });
     }
   }
 }
@@ -132,7 +140,7 @@ for (const file of readdirSync(new URL("../src/locales", import.meta.url))) {
   const before = existsSync(path) ? readFileSync(path, "utf8") : "";
   const old = before ? JSON.parse(before) : {};
   const forms = new Intl.PluralRules(language).resolvedOptions().pluralCategories;
-  const entries = [...keys].flatMap(([key, counted]) => (counted ? forms.map((form) => `${key}_${form}`) : [key]).map((k) => [k, old[k] ?? key]));
+  const entries = [...keys].flatMap(([key, { chinese, counted }]) => (counted ? forms.map((form) => `${key}_${form}`) : [key]).map((k) => [k, old[k] ?? chinese]));
   entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const after = `${JSON.stringify(Object.fromEntries(entries), null, 2)}\n`;
   if (after === before) continue;

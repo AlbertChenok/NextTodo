@@ -6,9 +6,11 @@ use std::collections::{HashMap, HashSet};
 
 use nexttodo_core::board::{Board, Now, Snapshot};
 use nexttodo_core::dag::find_path;
+use nexttodo_core::i18n;
 use nexttodo_core::model::{
-    AiJob, CompletionMark, Date, DefaultReminders, Description, Folder, FolderColor, FolderIcon, FolderId, FolderLook, MAX_REMINDERS,
-    MAX_TAGS, NewTask, Period, Reorder, Repeat, RepeatFrom, Restyle, Suggestion, Tag, Task, TaskDeletion, TaskEdit, TaskId, Title, Was,
+    AiJob, CompletionMark, Date, DefaultReminders, Description, Folder, FolderColor, FolderIcon, FolderId, FolderLook, Language,
+    MAX_REMINDERS, MAX_TAGS, NewTask, Period, Reorder, Repeat, RepeatFrom, Restyle, Suggestion, Tag, Task, TaskDeletion, TaskEdit, TaskId,
+    Title, Was,
 };
 use nexttodo_core::ops::MAX_OPS;
 use nexttodo_core::tr;
@@ -89,7 +91,7 @@ pub const SYSTEM: &str = r#"你负责按用户的要求整理一个文件夹里�
 8. 已经做完的事项标为完成（done），不要删除；删除只用于不再需要做的事项。合并重复的事项时，留下一项，把另一项的信息并进它的标题或描述，再删除另一项；删掉的那项有前置或后续的，转到留下的那项上（后续写在后续自己的 requires 里），先后不能因合并而丢。
 9. description_omitted 为 true 的事项和 done_tasks 里的事项，不要写 title 和 description：没看到描述，改标题可能丢掉信息。
 10. 已经清楚的事项不要列出，不要为改而改：标题已经以动作开头、意思清楚的（如“交周报”“买牛奶”），不要换个同义的说法，如“交”改“提交”、“查”改“查阅”、“写”改“撰写”；没有要做的修改时输出 {"suggestions": []}。
-11. 用原文的语言写。
+11. 标题和描述用原文的语言写，reason 的语言见最后。
 12. 输出前逐条检查：
    - 每条建议都是 request 要求的；不是的删掉。
    - 把建议应用到事项上（没写的字段沿用原值），原标题和原描述的每一处都要能在改好后的标题或描述里找到，找不到的补上。
@@ -260,6 +262,12 @@ pub fn prompt(job: &AiJob, snap: Snapshot, user: &str, notes: Vec<Value>) -> (Pr
     if referring {
         prompt.system = format!("{}\n\n{REFERENCES}", prompt.system);
     }
+    // The prompt is in Chinese, for the model alone; the reasons are for the user, in their language.
+    let reasons = match i18n::speaking() {
+        Language::Zh => "reason 都用简体中文写。",
+        Language::En => "reason 都用英文写。",
+    };
+    prompt.system = format!("{}\n\n{reasons}", prompt.system);
     (prompt, Shown { snap, user: user.to_owned(), now, folder: job.folder_id, tasks, reminders: job.reminders.clone() })
 }
 
@@ -392,7 +400,7 @@ impl Suggested {
             return;
         }
         self.reason = match (self.says(), self.reason.is_empty(), later.reason.is_empty()) {
-            (true, false, false) => format!("{}；{}", self.reason.trim_end_matches('。'), later.reason),
+            (true, false, false) => format!("{}{}{}", self.reason.trim_end_matches(['。', '.']), tr!("；"), later.reason),
             (_, _, false) => later.reason,
             _ => std::mem::take(&mut self.reason),
         };
@@ -1080,7 +1088,10 @@ mod tests {
         assert_eq!(input["done_tasks"], json!([{ "number": 5, "title": "订机票" }]));
         assert_eq!(input["open_tasks"].as_array().unwrap().len(), 4);
         assert!(shown.tasks[&3] == Seen::Open { described: true } && shown.tasks[&4] == Seen::Open { described: false });
-        assert!(input.get("notes").is_none() && prompt.system == SYSTEM, "no notes, no word of them");
+        assert!(
+            input.get("notes").is_none() && prompt.system == format!("{SYSTEM}\n\nreason 都用简体中文写。"),
+            "no notes, no word of them"
+        );
         assert!(input.get("subfolder_tasks").is_none(), "none in its folders");
     }
 
@@ -1090,7 +1101,13 @@ mod tests {
         let (prompt, _) = prompt(&job(), snap(), "me", notes.clone());
         let input: Value = serde_json::from_str(&prompt.user).unwrap();
         assert_eq!(input["notes"], json!(notes));
-        assert_eq!(prompt.system, format!("{SYSTEM}\n\n{}", super::super::organize::NOTES));
+        assert_eq!(prompt.system, format!("{SYSTEM}\n\n{}\n\nreason 都用简体中文写。", super::super::organize::NOTES));
+    }
+
+    #[test]
+    fn asks_for_the_reasons_in_the_users_language() {
+        let (prompt, _) = i18n::answering_blocking(Language::En, || prompt(&job(), snap(), "me", vec![]));
+        assert!(prompt.system.ends_with("\n\nreason 都用英文写。"), "{}", prompt.system);
     }
 
     #[test]
@@ -1188,7 +1205,7 @@ mod tests {
         );
         s.tasks[0].description = Description::try_from(format!("看 {picture}，还有 {sheet} 和 {picture}")).unwrap();
         let (prompt, shown) = prompt(&job(), s, "me", vec![]);
-        assert_eq!(prompt.system, format!("{SYSTEM}\n\n{REFERENCES}"));
+        assert_eq!(prompt.system, format!("{SYSTEM}\n\n{REFERENCES}\n\nreason 都用简体中文写。"));
         // What is left of the picture's is no reference.
         let rewritten = format!("做官网，见 {sheet}，图见 (attachment:00000000-0000-7000-8000-000000000201)");
         let answer = format!(r#"{{"suggestions": [{{"number": 1, "description": "{rewritten}", "reason": ""}}]}}"#);

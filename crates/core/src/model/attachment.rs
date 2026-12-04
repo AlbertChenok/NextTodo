@@ -39,7 +39,7 @@ impl FileName {
         }
         name.truncate(name.trim_end_matches(['.', ' ']).len());
         if name.is_empty() {
-            return "附件".into();
+            return tr!("附件");
         }
         let stem = name.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
         let numbered = |prefix: &str| {

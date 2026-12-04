@@ -1,6 +1,14 @@
-[
-  {
-    "name": "整理标题和描述",
-    "text": "把标题改清楚，描述改成简洁的书面语，补上漏掉的先后关系。"
-  }
-]
+{
+  "zh": [
+    {
+      "name": "整理标题和描述",
+      "text": "把标题改清楚，描述改成简洁的书面语，补上漏掉的先后关系。"
+    }
+  ],
+  "en": [
+    {
+      "name": "Tidy up tasks",
+      "text": "Make the titles clear, rewrite the descriptions as concise written text, and add the missing prerequisites."
+    }
+  ]
+}

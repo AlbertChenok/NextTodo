@@ -86,7 +86,10 @@ impl Format {
 #[ts(export, rename = "AiProvider")]
 pub struct Provider {
     pub id: &'static str,
-    pub name: &'static str,
+    /// In the language spoken.
+    #[serde(serialize_with = "said")]
+    #[ts(type = "string")]
+    pub name: fn() -> String,
     /// Empty for one of the user's own.
     pub base_url: &'static str,
     pub model: &'static str,
@@ -96,10 +99,14 @@ pub struct Provider {
     pub format: Option<Format>,
 }
 
+fn said<S: serde::Serializer>(name: &fn() -> String, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(&name())
+}
+
 pub const PROVIDERS: &[Provider] = &[
     Provider {
         id: "deepseek",
-        name: "DeepSeek",
+        name: || "DeepSeek".to_owned(),
         base_url: "https://api.deepseek.com",
         model: "deepseek-flash",
         thinking: ThinkingParam::Toggle,
@@ -108,7 +115,7 @@ pub const PROVIDERS: &[Provider] = &[
     },
     Provider {
         id: "qwen",
-        name: "通义千问",
+        name: || tr!("通义千问"),
         base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1",
         model: "qwen-plus",
         thinking: ThinkingParam::Enable,
@@ -117,7 +124,7 @@ pub const PROVIDERS: &[Provider] = &[
     },
     Provider {
         id: "openai",
-        name: "OpenAI",
+        name: || "OpenAI".to_owned(),
         base_url: "https://api.openai.com/v1",
         model: "gpt-5-mini",
         thinking: ThinkingParam::Effort,
@@ -125,7 +132,13 @@ pub const PROVIDERS: &[Provider] = &[
         format: Some(Format::Chat),
     },
     Provider {
-        id: "custom", name: "自定义", base_url: "", model: "", thinking: ThinkingParam::None, json: JsonMode::Never, format: None
+        id: "custom",
+        name: || tr!("自定义"),
+        base_url: "",
+        model: "",
+        thinking: ThinkingParam::None,
+        json: JsonMode::Never,
+        format: None,
     },
 ];
 

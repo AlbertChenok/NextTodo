@@ -80,6 +80,8 @@ pub struct Cx<'a> {
     /// The user's day and time, or UTC's if they don't say.
     pub local: Now,
     pub files: &'a Files,
+    /// Whether this is an app's server, in local mode.
+    pub local_mode: bool,
 }
 
 type ReadFn = Box<dyn FnOnce(&Connection, &Cx) -> Result<Output, ApiError> + Send>;
@@ -238,6 +240,7 @@ pub async fn call(st: &AppState, auth: Auth, name: &str, mut args: Value, id: Op
     // Read tools make no change, and leave it be.
     let request_id = args.as_object_mut().and_then(|o| o.remove("request_id"));
     let files = st.files.clone();
+    let local_mode = st.local.is_some();
     match parse_call(name, args)? {
         // The read and the sequence number come from the same call on the one connection: no
         // change can come between them.
@@ -245,7 +248,7 @@ pub async fn call(st: &AppState, auth: Auth, name: &str, mut args: Value, id: Op
             st.db
                 .call(move |c| {
                     let local = local.unwrap_or_else(|| Now::utc(now));
-                    let output = run(c, &Cx { user: &auth.user_id, now, local, files: &files })?;
+                    let output = run(c, &Cx { user: &auth.user_id, now, local, files: &files, local_mode })?;
                     Ok(Reply { output, seq: Some(store::latest_seq(c, &auth.user_id)?) })
                 })
                 .await
@@ -281,7 +284,7 @@ async fn sync(st: &AppState) -> Result<Output, ApiError> {
         if st.drive.stopped().is_some() {
             return Err(stopped());
         }
-        return Ok(Output { text: "没有借网盘同步，读到的就是最新的。".into(), data: json!({ "syncing": false }) });
+        return Ok(Output { text: tr!("没有借网盘同步，读到的就是最新的。"), data: json!({ "syncing": false }) });
     };
     let done = match drive.sync(drive::WAIT).await {
         Synced::Done => true,
@@ -289,8 +292,8 @@ async fn sync(st: &AppState) -> Result<Output, ApiError> {
         Synced::HeldUp(problem) => return Err(ApiError::unavailable(tr!("同步受阻：{{problem}}", problem = problem))),
         Synced::Stopped => return Err(stopped()),
     };
-    let text = if done { "已同步。" } else { "仍在同步，读到的可能不是最新的。" };
-    Ok(Output { text: text.into(), data: json!({ "syncing": true, "done": done, "synced_at": drive.status().synced_at }) })
+    let text = if done { tr!("已同步。") } else { tr!("仍在同步，读到的可能不是最新的。") };
+    Ok(Output { text, data: json!({ "syncing": true, "done": done, "synced_at": drive.status().synced_at }) })
 }
 
 pub async fn list_tools() -> Json<Vec<Tool>> {
