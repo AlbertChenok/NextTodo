@@ -38,6 +38,8 @@ enum Reminders {
     static let WAITING = "remind-waiting"
     /// Of a daily digest, which has no actions: tapping it opens 接下来.
     private static let DIGEST = "digest"
+    /// In a reminder's `userInfo`: shown again as it is now, not come due.
+    static let AGAIN = "again"
 
     /// How long a reminder can be put off by, in minutes: the presets of Android's.
     static let SNOOZES = [15, 60, 180]
@@ -159,19 +161,30 @@ enum Reminders {
         stored = list
         storedDigests = digests
         schedule()
-        // Shown already: those no longer in the list go, and those that say otherwise than they would
-        // now, the content hidden since say, or are of a time done since, or of none where the reminder is
-        // of a time now that the task repeats, or offer 完成 for a reminder of none of a repeating task's
-        // times. The system can't change one shown.
+        // Shown already: those no longer in the list go, and those of a time done since, or of none where
+        // the reminder is of a time now that the task repeats. Those that say otherwise than they would now
+        // (another language, a new title, the content hidden since), or offer 完成 for a reminder of none
+        // of a repeating task's times, are shown again as they are now, in their place: without a sound,
+        // as on Android. Taken back, one of a time past would not come again.
         let wanted = Dictionary(list.map { (id(task: $0.task, at: $0.at), $0) }) { first, _ in first }
         let shown = wait { center.getDeliveredNotifications(completionHandler: $0) }.filter { isReminder($0.request.content) }
-        let stale = shown.filter { n in
+        var gone: [String] = []
+        for n in shown {
             let c = n.request.content
-            return wanted[n.request.identifier].map {
-                $0.title != c.title || $0.text != c.body || occurrence(of: c) != $0.occurrence || (c.categoryIdentifier == DONE && $0.completable == false)
-            } ?? true
+            guard let r = wanted[n.request.identifier], occurrence(of: c) == r.occurrence else {
+                gone.append(n.request.identifier)
+                continue
+            }
+            if r.title != c.title || r.text != c.body || (c.categoryIdentifier == DONE && r.completable == false) {
+                let again = content(r, at: Int64(Date().timeIntervalSince1970 * 1000))
+                again.sound = nil
+                again.interruptionLevel = .passive
+                again.userInfo[AGAIN] = true
+                let request = UNNotificationRequest(identifier: n.request.identifier, content: again, trigger: nil)
+                if let error = wait({ center.add(request, withCompletionHandler: $0) }) { throw error }
+            }
         }
-        center.removeDeliveredNotifications(withIdentifiers: stale.map(\.request.identifier))
+        center.removeDeliveredNotifications(withIdentifiers: gone)
         // Hidden since one was shown, a digest may list titles still.
         if digests.hide {
             let listing = delivered(DIGEST).filter { !$0.request.content.body.isEmpty }
@@ -283,6 +296,12 @@ enum Reminders {
     }
 
     private static func request(_ r: Reminder, at: Int64, now: Int64) -> UNNotificationRequest {
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: Double(at - now) / 1000, repeats: false)
+        return UNNotificationRequest(identifier: id(task: r.task, at: r.at), content: content(r, at: at), trigger: trigger)
+    }
+
+    /// What `r`'s notification says, shown at `at`.
+    private static func content(_ r: Reminder, at: Int64) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = r.title
         content.body = r.text
@@ -293,8 +312,7 @@ enum Reminders {
         // The reminder's own time, which one put off keeps.
         content.userInfo = ["task": r.task, "at": r.at]
         content.userInfo["occurrence"] = r.occurrence?.json
-        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: Double(at - now) / 1000, repeats: false)
-        return UNNotificationRequest(identifier: id(task: r.task, at: r.at), content: content, trigger: trigger)
+        return content
     }
 
     /// `d`, as `digestText` in apps/web/src/domain/reminders.ts says it; `hide`, without the titles.
@@ -357,7 +375,8 @@ final class NotificationActions: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationActions()
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler show: @escaping (UNNotificationPresentationOptions) -> Void) {
-        show([.banner, .list, .sound])
+        // One shown again as it is now, in another language say, goes back into the list only.
+        show(notification.request.content.userInfo[Reminders.AGAIN] == nil ? [.banner, .list, .sound] : [.list])
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
