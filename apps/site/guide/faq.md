@@ -27,6 +27,10 @@ QQ 群里问得多的问题。每条先说结论，详细的步骤点链接去�
 
 鸿蒙 4 及以前的华为手机能装 Android 安装包，按 [Android](./install#android) 的步骤安装。HarmonyOS 5、6 不直接支持 Android 安装包，NextTodo 在卓易通这类兼容应用里能不能用还没试过；可以连接自己部署的服务器，在浏览器里用[网页版](./install#网页版)。没有鸿蒙版。
 
+### Android 手机打开是白屏，或者提示“需要更新系统 WebView”？ {#webview}
+
+NextTodo 的页面由手机的 Android System WebView 显示，要 99 或更新的版本，没有谷歌服务的手机常常一直用着出厂时的旧版本。在应用商店里搜索“Android System WebView”并更新，搜不到的更新手机系统，再打开 NextTodo。
+
 ### Linux 上能用吗？ {#linux}
 
 能。x86_64 的电脑有 deb、rpm 和 AppImage 三种安装包，见 [Linux](./install#linux)。ARM 的 Linux 电脑没有桌面 App，连接服务器时可以在浏览器里用[网页版](./install#网页版)。发布页上的 `nexttodo-linux-x64` 和 `nexttodo-linux-arm64` 是命令行，不是 App。

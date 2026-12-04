@@ -24,11 +24,15 @@ class AppActivity : BridgeActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         registerPlugin(NextTodoPlugin::class.java)
-        WebUpdate.start(this)
+        // An old WebView can't run any build: the one downloaded waits to be tried until it is updated.
+        val old = OldWebView.version(this)
+        if (old == null) WebUpdate.start(this)
         super.onCreate(savedInstanceState)
         Widget.setPreviews(this)
         // Without a WebView, Capacitor shows its error page and makes no bridge: nothing to give up.
-        if (bridge != null && WebUpdate.trying(this)) handler.postDelayed(giveUp, READY_MS)
+        if (bridge == null) return
+        old?.let { return OldWebView.show(this, it) }
+        if (WebUpdate.trying(this)) handler.postDelayed(giveUp, READY_MS)
     }
 
     /** Back from what it opened, a translucent page too, which only paused it. */

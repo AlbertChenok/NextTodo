@@ -14,7 +14,7 @@ Android App（包括小米澎湃 OS）：Capacitor 外壳加载打包在安装�
 
 网页端用 `Capacitor.isNativePlatform()` 区分自己是在浏览器里还是在 App 里，只有连接服务器的方式和下面几项 App 专有的功能不同，界面完全一样。
 
-页面跑在系统的 WebView 里。没有谷歌服务的华为手机用华为自己的 WebView，内核较旧，网页端因此支持到 Chromium 99，见[网页端](web.md#浏览器)。
+页面跑在系统的 WebView 里。没有谷歌服务的华为手机用华为自己的 WebView，内核较旧，网页端因此支持到 Chromium 99，见[网页端](web.md#浏览器)。WebView 比这旧时页面是一片空白，所以 App 和快速添加小窗打开时先看系统 WebView 的内核版本（User-Agent 里的 Chromium，华为、荣耀等厂商 WebView 的包版本号自成一套，不能用），低于 99 就不显示页面，改为原生的一页（`OldWebView.kt`）：“需要更新系统 WebView”，写出 WebView 的名字和内核版本，按钮打开应用商店里正在用的那个 WebView。不用 Capacitor 的 `minWebViewVersion` 和 `errorPath`：它按包版本号判断，荣耀的会误判；错误页从可替换的网页目录读，快速添加小窗随后还会盖掉它。
 
 页面铺满全屏，状态栏和底部导航栏盖在页面上，安全区由 Capacitor 的 SystemBars 写进 CSS 变量；这要 WebView 140 起，页面也声明了 `viewport-fit=cover`。系统栏是透明的：Android 15 起系统强制如此，之前的版本由启动画面的主题（`Theme.SplashScreen`）设成透明。WebView 更旧时（不少国产手机的系统 WebView 还是旧的）它改为给窗口留出系统栏的位置，页面不铺到下面，留出的地方露出窗口的底色。所以网页每次换主题、主题色时，把页面的底色（`--surface`）和深浅交给原生：
 

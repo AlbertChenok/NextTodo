@@ -27,6 +27,7 @@ class QuickAddActivity : BridgeActivity() {
         super.onCreate(savedInstanceState)
         // Without a WebView, Capacitor shows its error page and makes no bridge.
         if (bridge == null) return
+        OldWebView.version(this)?.let { return OldWebView.show(this, it) }
         bridge.webView.setBackgroundColor(Color.TRANSPARENT)
         open()
     }

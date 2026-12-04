@@ -104,6 +104,12 @@
     <string name="completing">完成“%1$s”</string>
     <string name="failed_title">%1$s失败</string>
 
+    <string name="old_webview_title">需要更新系统 WebView</string>
+    <string name="old_webview_text">这台手机上的 %1$s 太旧，显示不了 NextTodo。在应用商店里更新它，再重新打开 NextTodo；应用商店里没有的，更新手机系统。</string>
+    <string name="old_webview_version">内核 Chromium %1$d，需要 %2$d 或更新</string>
+    <string name="old_webview_update">去应用商店更新</string>
+    <string name="old_webview_no_store">没有能打开它的应用商店，请更新手机系统</string>
+
     <string name="scan_title">扫码连接</string>
     <string name="scan_hint">扫描电脑上“添加设备”显示的二维码</string>
     <string name="camera_unavailable">无法使用相机</string>

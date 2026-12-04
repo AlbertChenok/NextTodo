@@ -126,6 +126,12 @@
     <!-- A notification's title: `Completing “Pay the power bill” failed`. -->
     <string name="failed_title">%1$s failed</string>
 
+    <string name="old_webview_title">The system WebView needs updating</string>
+    <string name="old_webview_text">%1$s on this phone is too old to show NextTodo. Update it in the app store, then open NextTodo again; if the store doesn\'t have it, update the phone\'s system.</string>
+    <string name="old_webview_version">Its Chromium is %1$d; NextTodo needs %2$d or later</string>
+    <string name="old_webview_update">Update in the app store</string>
+    <string name="old_webview_no_store">No app store here opens it: update the phone\'s system</string>
+
     <string name="scan_title">Connect by QR code</string>
     <string name="scan_hint">Scan the QR code that “Add a device” shows on your computer</string>
     <string name="camera_unavailable">Can\'t use the camera</string>
