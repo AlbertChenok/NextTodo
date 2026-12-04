@@ -2,9 +2,10 @@
 // browser may clear what a page keeps, unless it is opened from the home screen, or the browser keeps
 // it for good.
 
-/** How to move to where the data stays: the browser's own install prompt, the steps on an iPhone or
- * iPad, out of an app's browser into the system's, or the browser's menu. */
-export type Way = "install" | "ios" | "inApp" | "menu";
+/** How to move to where the data stays: the browser's own install prompt, or from where it put the
+ * page once accepted; the steps on an iPhone or iPad, out of an app's browser into the system's, or
+ * the browser's menu. */
+export type Way = "install" | "installed" | "ios" | "inApp" | "menu";
 
 export interface Place {
   reliable: boolean;
@@ -21,6 +22,8 @@ export interface Seen {
   standalone: boolean;
   persisted: boolean;
   installable: boolean;
+  /** Installed from this page, which carries on in the browser. */
+  installed: boolean;
 }
 
 export function place(seen: Seen): Place {
@@ -29,7 +32,7 @@ export function place(seen: Seen): Place {
   const inApp = /MicroMessenger|\bQQ\//.test(seen.userAgent);
   // Safari keeps no data for good: what the home screen's page keeps is its own.
   const reliable = seen.standalone || (seen.persisted && !ios && !inApp);
-  const way = inApp ? "inApp" : seen.installable ? "install" : ios ? "ios" : "menu";
+  const way = inApp ? "inApp" : seen.installed ? "installed" : seen.installable ? "install" : ios ? "ios" : "menu";
   return { reliable, iosHome: ios && seen.standalone, way };
 }
 
@@ -45,6 +48,7 @@ declare global {
 }
 
 let prompt: InstallPrompt | null = null;
+let installed = false;
 let persisted = false;
 const listeners = new Set<() => void>();
 let current: Place | undefined;
@@ -53,7 +57,7 @@ const standalone = () =>
   matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: fullscreen)").matches || ("standalone" in navigator && navigator.standalone === true);
 
 function update() {
-  current = place({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints, standalone: standalone(), persisted, installable: prompt !== null });
+  current = place({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints, standalone: standalone(), persisted, installable: prompt !== null, installed });
   listeners.forEach((l) => l());
 }
 
@@ -67,8 +71,10 @@ export async function watch() {
     prompt = e;
     update();
   });
+  // Also when installed from the browser's menu.
   addEventListener("appinstalled", () => {
     prompt = null;
+    installed = true;
     update();
   });
   matchMedia("(display-mode: standalone)").addEventListener("change", update);
@@ -83,11 +89,11 @@ export const subscribe = (listener: () => void) => {
 
 export const where = () => current!;
 
-/** Shows the browser's install prompt: whether the user accepted. */
-export async function install(): Promise<boolean> {
+/** Shows the browser's install prompt. */
+export async function install() {
   const { outcome } = await prompt!.prompt();
   // A prompt is shown once.
   prompt = null;
+  installed = outcome === "accepted";
   update();
-  return outcome === "accepted";
 }

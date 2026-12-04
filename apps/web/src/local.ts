@@ -80,9 +80,14 @@ const shell = phoneApp
           start: async (take: boolean): Promise<Started> => ({ url: "", ...(await browser.start(language, take)) }),
           backup: backups.hand,
           prepareRestore: async () => {
-            const file = await pick();
-            if (file) await browser.prepareRestore(await file.arrayBuffer());
-            return file !== null;
+            // Backups, and those of earlier versions, a database alone: without the types, Chrome on
+            // Android asks for the camera first, to offer taking a photo.
+            const file = await pick(".tar,.db");
+            if (!file) return false;
+            // On the page before the data is first used, the server starts only now.
+            if (!browser.running()) await start(false);
+            await browser.prepareRestore(await file.arrayBuffer());
+            return true;
           },
           commitRestore: browser.commitRestore,
           restart: () => Promise.resolve(location.reload()),
@@ -269,8 +274,9 @@ export async function stopSyncing(confirm: (body: string) => Promise<boolean>): 
  * restarts the app. From the settings, `session` is the one open: its changes are sent first, or
  * else lost. Nothing changes when the user cancels. */
 export async function restore(confirm: (body: string) => Promise<boolean>, session?: Session) {
-  if (session && !(await sent(session.store))) throw new UserError(tr("恢复失败：还有改动尚未保存，请稍后重试"));
+  // Asked first, as the user taps: a page's file picker opens only then (the app page's).
   if (!(await shell.prepareRestore())) return;
+  if (session && !(await sent(session.store))) throw new UserError(tr("恢复失败：还有改动尚未保存，请稍后重试"));
   const lost = session ? session.store.getView().pending : await unsent();
   const body = sentences([
     lost ? tr("尚未发出的 {{count}} 项改动将丢弃，无法找回。", { count: lost }) : "",

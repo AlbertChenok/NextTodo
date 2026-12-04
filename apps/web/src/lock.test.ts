@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 /** What the page listens to, on the window and the document. */
 const heard = new Map<string, (e?: unknown) => void>();
 vi.stubGlobal("addEventListener", (type: string, f: () => void) => heard.set(type, f));
-vi.stubGlobal("document", { activeElement: null, addEventListener: (type: string, f: () => void) => heard.set(type, f) });
+vi.stubGlobal("document", { documentElement: {}, activeElement: null, addEventListener: (type: string, f: () => void) => heard.set(type, f) });
 vi.stubGlobal("HTMLElement", class {});
 
 const { checkPin, isCode, isLocked, lockNow, onLock, setCode, setIdle, setPin, privacyLock, tryPin, turnOff, turnOn, startLock, unlock, wrongTries } = await import("./lock");

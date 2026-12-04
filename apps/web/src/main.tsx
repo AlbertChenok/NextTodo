@@ -19,12 +19,11 @@ import { limitBrowserMenu } from "./ui/menu";
 import { restorePage } from "./views/Panel";
 import "./index.css";
 import { applyTheme } from "./theme";
-import { applyLanguage, language } from "./i18n";
+import { language } from "./i18n";
 import { paintWidget } from "./widget";
 import { applyZoom } from "./zoom";
 
 listenForFailures();
-applyLanguage();
 if (phoneApp) void mobile.NextTodo.setLanguage({ language });
 if (app === "desktop") void desktop.setLanguage(language);
 applyTheme();

@@ -11,10 +11,11 @@ export function download(name: string, b: Blob) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** Asks the user for a file; null when they cancel. */
-export function pick(): Promise<File | null> {
+/** Asks the user for a file of the types `accept` lists; null when they cancel. */
+export function pick(accept: string): Promise<File | null> {
   const input = document.createElement("input");
   input.type = "file";
+  input.accept = accept;
   return new Promise((resolve) => {
     input.addEventListener("change", () => resolve(input.files?.[0] ?? null));
     input.addEventListener("cancel", () => resolve(null));

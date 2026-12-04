@@ -130,8 +130,13 @@ export const prepareRestore = (backup: ArrayBuffer) => ask({ type: "prepareResto
 /** Puts the restore prepared in place of the data, from the next start on. */
 export const commitRestore = () => ask({ type: "commitRestore" });
 
-/** Ends the server, letting go of the data, for the page to load again. */
+/** Whether the page has started the server's worker: since it failed to start, say, whose data is
+ * open. */
+export const running = () => worker !== undefined;
+
+/** Ends the server, letting go of the data. */
 export function stop() {
+  holding = false;
   worker?.terminate();
   worker = undefined;
 }

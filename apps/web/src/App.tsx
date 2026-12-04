@@ -18,8 +18,8 @@ import { tr } from "./i18n";
 
 type State =
   | { kind: "loading" }
-  /** On the app page, before its data is first used: the session opens meanwhile (docs/local/web.md#打开). */
-  | { kind: "intro"; opening: Promise<Session | null>; next: Promise<State> }
+  /** On the app page, before its data is first used (docs/local/web.md#打开). */
+  | { kind: "intro" }
   | { kind: "out"; notice?: string }
   /** `taking`: on the app page, the data is in another tab's, and trying again takes it over. */
   | { kind: "failed"; message: string; retry: boolean; settings: boolean; taking: boolean }
@@ -45,13 +45,8 @@ const outcome = (opening: Promise<Session | null>): Promise<State> =>
 // Started once, outside React, so that development's double effects do not open two sessions.
 let resuming: Promise<Session | null> | undefined;
 
-/** What the app shows first: on the app page before its data is first used, the page before it, the
- * session opening meanwhile. */
-function first(): State {
-  if (!webLocal || begun()) return { kind: "loading" };
-  const opening = (resuming ??= resume());
-  return { kind: "intro", opening, next: outcome(opening) };
-}
+/** What the app shows first: on the app page before its data is first used, the page before it. */
+const first = (): State => (!webLocal || begun() ? { kind: "loading" } : { kind: "intro" });
 
 export function App() {
   const [state, setState] = useState(first);
@@ -83,10 +78,10 @@ export function App() {
     );
   }
   if (state.kind === "intro") {
-    const { opening, next } = state;
+    // Not before: the page holds no data while it is shown, for the app installed from it to open.
     return (
       <Root className="app">
-        <WebIntro opening={opening} onStart={() => void next.then(setState)} />
+        <WebIntro onStart={() => void outcome((resuming ??= resume())).then(setState)} />
       </Root>
     );
   }

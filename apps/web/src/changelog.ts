@@ -1,6 +1,7 @@
 // What each release changed, from CHANGELOG.md, and which of those to tell of after an update
 // (docs/design/updates.md#更新日志).
 
+import { webLocal } from "./api/http";
 import { language } from "./i18n";
 import { newer } from "./updates";
 import { signedInBefore } from "./session";
@@ -59,8 +60,9 @@ const UNNOTED = "0.1.201";
 /** The releases since the version this device last ran, up to this one, the latest first, and that
  * version: none the first time, nor for a development build. */
 export function unseen(): { since: string; releases: Release[] } | null {
-  // With none noted, a device signed in to before ran 0.1.201 or an earlier version.
-  const since = localStorage.getItem(SEEN) ?? (signedInBefore ? UNNOTED : null);
+  // With none noted, a device signed in to before ran 0.1.201 or an earlier version. The app page came
+  // later, and signs in as it opens.
+  const since = localStorage.getItem(SEEN) ?? (signedInBefore && !webLocal ? UNNOTED : null);
   if (import.meta.env.WEB_DEV || !since) return null;
   const releases = RELEASES.filter((r) => newer(r.version, since) && !newer(r.version, current));
   return releases.length ? { since, releases } : null;

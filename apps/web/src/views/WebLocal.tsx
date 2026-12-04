@@ -4,6 +4,7 @@
 import { ChevronRight, TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as backups from "../browser/backup";
+import * as browser from "../browser/link";
 import * as place from "../browser/place";
 import { dateOf } from "../domain/dates";
 import * as local from "../local";
@@ -14,7 +15,7 @@ import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
 import { Brand } from "./Login";
-import { tr } from "../i18n";
+import { BETWEEN, tr } from "../i18n";
 
 const BEGUN = "nexttodo.webBegun";
 
@@ -37,30 +38,32 @@ const useConfirmRestore = () => {
 /** Why the data here may be lost, and how to keep it: the steps, or the browser's install prompt, as
  * `install` while it has not been accepted. */
 function useKeep(where: place.Place): { why: string; how: string | null; install: (() => void) | null } {
-  const [installed, setInstalled] = useState(false);
   const { snack } = useFeedback();
   const why = where.way === "inApp" ? tr("在 App 内打开的网页，数据会随清理缓存删除。") : where.way === "ios" ? tr("Safari 中的网站 7 天未打开，数据会被删除。") : tr("浏览器空间不足时，可能删除这些数据。");
   const how = {
     inApp: tr("点右上角的 ··· ，选择“在浏览器打开”。"),
-    ios: tr("点分享按钮，再点“添加到主屏幕”，此后从主屏幕打开。"),
+    ios: tr("点“共享”（找不到时先点地址栏旁的菜单），再点“添加到主屏幕”，此后从主屏幕打开。"),
     menu: tr("在浏览器菜单中选择“添加到主屏幕”或“安装应用”，此后从那里打开。"),
-    install: installed ? tr("已添加，此后从主屏幕打开。") : null,
+    installed: tr("已添加，此后从主屏幕打开。"),
+    install: null,
   }[where.way];
-  const install = () => void place.install().then(setInstalled, (e) => snack(forUser(tr("添加到主屏幕"), e)));
+  const install = () => void place.install().catch((e) => snack(forUser(tr("添加到主屏幕"), e)));
   return { why, how, install: how ? null : install };
 }
 
 const installLabel = () => (matchMedia("(pointer: coarse)").matches ? tr("添加到主屏幕") : tr("安装"));
 
 /** The page before the data here is first used: where it is kept and how to keep it, then to start,
- * or to restore a backup once `opening` is done, the server started. */
-export function WebIntro({ opening, onStart }: { opening: Promise<unknown>; onStart(): void }) {
+ * or to restore a backup. */
+export function WebIntro({ onStart }: { onStart(): void }) {
   const where = usePlace();
   const keep = useKeep(where);
   const confirmRestore = useConfirmRestore();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState("");
+  // Till the server has started, and the app takes this page's place.
   const start = () => {
+    setBusy(true);
     begin();
     onStart();
   };
@@ -68,12 +71,13 @@ export function WebIntro({ opening, onStart }: { opening: Promise<unknown>; onSt
     setBusy(true);
     setFailed("");
     try {
-      await opening;
       // Begun once it is to replace the data: the page loads again into it.
       await local.restore(async (body) => (await confirmRestore(body)) && (begin(), true));
     } catch (e) {
       setFailed(forUser(tr("恢复备份"), e));
     }
+    // Started for it, the server stops: the page holds no data while it is shown.
+    browser.stop();
     setBusy(false);
   };
   return (
@@ -103,6 +107,7 @@ export function WebIntro({ opening, onStart }: { opening: Promise<unknown>; onSt
           </button>
           <p>
             {tr("电脑上装有 NextTodo 的，可连接电脑使用，数据保存在电脑上。")}
+            {BETWEEN}
             <Help to="local#lan">{tr("如何连接")}</Help>
           </p>
         </div>
@@ -232,6 +237,7 @@ export function WebLocalMode() {
     <>
       <p className="empty">
         {tr("数据只保存在这个浏览器里，清除浏览器数据会一并删除。请定期备份，换设备时用备份恢复。")}
+        {BETWEEN}
         <Help to="local">{tr("说明")}</Help>
       </p>
       <div className="group">

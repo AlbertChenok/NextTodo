@@ -9,7 +9,7 @@ import type { User } from "./api/types/User";
 import type { Session } from "./session";
 
 vi.stubGlobal("location", { protocol: "http:", host: "localhost" });
-vi.stubGlobal("document", { visibilityState: "visible", addEventListener() {}, removeEventListener() {} });
+vi.stubGlobal("document", { documentElement: {}, visibilityState: "visible", addEventListener() {}, removeEventListener() {} });
 vi.stubGlobal("addEventListener", () => {});
 vi.stubGlobal("removeEventListener", () => {});
 

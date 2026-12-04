@@ -10,7 +10,7 @@ const IPAD = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.
 const WECHAT = `${ANDROID} MicroMessenger/8.0.54.2760(0x28003637) WeChat/arm64 Weixin NetType/WIFI Language/zh_CN ABI/arm64`;
 const QQ = `${IPHONE.replace(" Safari/604.1", "")} QQ/9.1.20.629 V1_IPH_SQ_9.1.20_1_APP_A Pixel/1179 Core/WKWebView`;
 
-const seen = (s: Partial<Seen>): Seen => ({ userAgent: ANDROID, maxTouchPoints: 5, standalone: false, persisted: false, installable: false, ...s });
+const seen = (s: Partial<Seen>): Seen => ({ userAgent: ANDROID, maxTouchPoints: 5, standalone: false, persisted: false, installable: false, installed: false, ...s });
 
 test("from the home screen, or kept by the browser for good, the data stays", () => {
   expect(place(seen({ standalone: true })).reliable).toBe(true);
@@ -33,7 +33,9 @@ test("an app's browser loses it with its cache: out of it into the system's firs
   }
 });
 
-test("the browser's own install prompt where it has one, else its menu", () => {
+test("the browser's own install prompt where it has one, from where it put the page once accepted, else its menu", () => {
   expect(place(seen({ installable: true })).way).toBe("install");
+  // The browser offers no prompt again.
+  expect(place(seen({ installed: true })).way).toBe("installed");
   expect(place(seen({})).way).toBe("menu");
 });

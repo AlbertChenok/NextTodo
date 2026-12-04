@@ -9,7 +9,7 @@ import type { Pending } from "./sync/store";
 vi.stubGlobal("__TAURI_INTERNALS__", { metadata: { currentWindow: { label: "main" } } });
 // Where Capacitor's Preferences find `localStorage`, which the app keeps its token in.
 vi.stubGlobal("window", globalThis);
-vi.stubGlobal("document", { visibilityState: "visible", addEventListener() {}, removeEventListener() {} });
+vi.stubGlobal("document", { documentElement: {}, visibilityState: "visible", addEventListener() {}, removeEventListener() {} });
 vi.stubGlobal("addEventListener", () => {});
 vi.stubGlobal("removeEventListener", () => {});
 vi.stubGlobal(

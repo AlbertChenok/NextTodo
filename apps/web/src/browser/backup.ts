@@ -76,7 +76,6 @@ function set(m: Made) {
   told();
 }
 
-
 export const madeAhead = () => made;
 
 /** Keeps a backup ready while what it gives isn't called: made again as the data in `store` changes,
@@ -139,17 +138,27 @@ function keepReady(store: Store): () => void {
  * sharing was cancelled, which is no backup. */
 export async function hand(name: string): Promise<string | null> {
   const file = new File([made && "backup" in made ? made.backup : await worker.backup()], name, { type: "application/x-tar" });
-  // Not every browser can share: an app's, say.
-  if (matchMedia("(pointer: coarse)").matches && "canShare" in navigator && navigator.canShare({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] });
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "AbortError") return null;
-      throw e;
-    }
-  } else {
-    download(name, file);
-  }
+  const shared = await share(file);
+  if (shared === false) return null;
+  if (shared === null) download(name, file);
   keep({ backedUp: Date.now() });
   return name;
+}
+
+/** Shares `file` through the system's share sheet, on a phone: false when the user cancelled; null
+ * where the browser can't share it. */
+async function share(file: File): Promise<boolean | null> {
+  // Not every browser can share: an app's, say.
+  if (!matchMedia("(pointer: coarse)").matches || !("canShare" in navigator) || !navigator.canShare({ files: [file] })) return null;
+  try {
+    await navigator.share({ files: [file] });
+    return true;
+  } catch (e) {
+    if (!(e instanceof DOMException)) throw e;
+    if (e.name === "AbortError") return false;
+    // Chrome on Android says it can share any file, then turns down all but pictures, audio, video,
+    // text and PDFs.
+    if (e.name === "NotAllowedError") return null;
+    throw e;
+  }
 }

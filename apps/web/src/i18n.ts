@@ -33,6 +33,10 @@ export const languageOf = (setting: LanguageSetting): Language => (setting === "
 
 export const language = languageOf(languageSetting());
 
+// Before the translation loads: the browser takes the page to be in the language it says as it loads,
+// and offers to translate it from that.
+document.documentElement.lang = language === "zh" ? "zh-CN" : language;
+
 const translations = import.meta.glob<Record<string, string>>("./locales/*.json", { import: "default" });
 const translation = translations[`./locales/${language}.json`];
 
@@ -46,11 +50,6 @@ await i18next.init({
   returnEmptyString: false,
   interpolation: { escapeValue: false },
 });
-
-/** Has the page say its language. */
-export function applyLanguage() {
-  document.documentElement.lang = language === "zh" ? "zh-CN" : language;
-}
 
 /** An error whose message is written for the user, in the interface's language: telling them it needs
  * no guess at what the message is. */
