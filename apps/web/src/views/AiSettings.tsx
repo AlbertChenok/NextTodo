@@ -12,6 +12,7 @@ import type { AiConfigView } from "../api/types/AiConfigView";
 import type { AiFormat } from "../api/types/AiFormat";
 import type { AiModels } from "../api/types/AiModels";
 import type { AiModelsInput } from "../api/types/AiModelsInput";
+import type { AiPictures } from "../api/types/AiPictures";
 import type { AiProviders } from "../api/types/AiProviders";
 import type { AiSettings } from "../api/types/AiSettings";
 import type { AiSettingsInput } from "../api/types/AiSettingsInput";
@@ -20,7 +21,7 @@ import type { AiThinking } from "../api/types/AiThinking";
 import { type LocalConfig, type LocalSettings, keepAiSettings, keepServerAiModel, localAiSettings, serverAiModel, serverInUse } from "../ai";
 import { checkConfigName } from "../domain/text";
 import { inLocalMode } from "../local";
-import { useSession } from "../session";
+import { usePrefs, useSession, useSetPrefs } from "../session";
 import { useBack } from "../ui/back";
 import { Password, Seg, Select } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
@@ -254,6 +255,7 @@ export function AiPage() {
         </div>
       )}
       {error && <p className="form-error">{error}</p>}
+      <PicturesKept />
       {editing && (
         <ConfigEditor
           entry={editing === "new" ? undefined : editing}
@@ -282,6 +284,30 @@ export function AiPage() {
       <AiUsageGroup here={toDrive} idle={!editing} />
       <AiNotes />
     </>
+  );
+}
+
+/** What becomes of the pictures the model saw once a request is organized (docs/ai.md#附件). */
+function PicturesKept() {
+  const kept = usePrefs().ai_pictures ?? "auto";
+  const setPrefs = useSetPrefs();
+  return (
+    <div className="field part">
+      <span>
+        {tr("识别过的图片")}{" "}
+        <span className="hint">{kept === "keep" ? tr("整理后附在事项上") : kept === "drop" ? tr("整理后删除") : tr("照片、票据等附在事项上，文字截图删除")}</span>
+      </span>
+      <Seg<AiPictures>
+        label={tr("识别过的图片")}
+        items={[
+          ["keep", tr("保留")],
+          ["drop", tr("不保留")],
+          ["auto", tr("AI 判断")],
+        ]}
+        value={kept}
+        onChange={(to) => setPrefs({ ai_pictures: to })}
+      />
+    </div>
   );
 }
 

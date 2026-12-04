@@ -433,7 +433,8 @@ async fn organize(st: AppState, turn: Turn, job: AiJobId, config: Config, round:
                     attached.sort_by_key(|a| a.id);
                     let styles = snap.prefs.tag_styles.as_ref().map_or(&[][..], |s| s.get());
                     let tags: Vec<&Tag> = tags::used(&snap.tasks, styles).into_iter().map(|(name, _)| name).collect();
-                    let (prompt, shown, pictures) = organize::prompt(&j, &board, &tags, notes, &attached, vision);
+                    let kept = snap.prefs.ai_pictures.unwrap_or_default();
+                    let (prompt, shown, pictures) = organize::prompt(&j, &board, &tags, notes, &attached, vision, kept);
                     // With no text, the pictures are what there is to organize; a model not shown one
                     // has nothing (docs/ai.md#附件).
                     if j.text.as_str().trim().is_empty() && pictures.is_empty() {
@@ -570,7 +571,10 @@ fn added(
             .attachments
             .iter()
             .filter(|a| a.holder == Holder::Job(job))
-            .map(|a| Op::AttachmentUpdate { id: a.id, name: None, task_id: Some(plan.holder(a.id)) })
+            .map(|a| match plan.holder(a.id, shown) {
+                Some(task) => Op::AttachmentUpdate { id: a.id, name: None, task_id: Some(task) },
+                None => Op::AttachmentDelete { id: a.id },
+            })
             .collect();
         ops = plan.ops;
         ops.extend(holders);

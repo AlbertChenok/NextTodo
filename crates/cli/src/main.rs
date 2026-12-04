@@ -228,6 +228,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             no_tidy_prompts,
             filters,
             no_filters,
+            ai_pictures,
         }) => {
             let filters = filters
                 .map(|fs| {
@@ -271,6 +272,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 ("task_colors", task_colors.map(Value::from)),
                 ("countdown", countdown.map(Value::from)),
                 ("keep_done", keep_done.map(Value::from)),
+                ("ai_pictures", ai_pictures.map(Value::from)),
             ];
             for (key, value, clear) in cleared.into_iter().chain(set.into_iter().map(|(k, v)| (k, v, false))) {
                 if clear {

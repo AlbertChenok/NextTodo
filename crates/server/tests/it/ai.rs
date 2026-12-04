@@ -8,6 +8,7 @@ use crate::common::{TestApp, id};
 use axum::http::StatusCode;
 use nexttodo_core::model::{AiJobId, JobState};
 use nexttodo_server::ai::llm::{Api, Calling, Config, Failure, Prompt, Reply, Spent, Usage};
+use nexttodo_server::ai::organize::JUDGE_PICTURES;
 use nexttodo_server::ai::secret::SecretKey;
 use nexttodo_server::ai::{ACTOR, Ai, interrupted, run_queue};
 use nexttodo_server::mutate::{Actor, set_job_state};
@@ -24,6 +25,8 @@ const USAGE: Usage = Usage { input: 1200, output: 300, cached: Some(1000), reaso
 struct Fake {
     answers: Mutex<VecDeque<Result<String, String>>>,
     asked: Mutex<Vec<(String, String)>>,
+    /// The instructions of each chat.
+    systems: Mutex<Vec<String>>,
     /// The pictures each chat came with, by caption and URL.
     pictures: Mutex<Vec<Vec<(String, String)>>>,
     held: Mutex<Option<oneshot::Receiver<()>>>,
@@ -49,12 +52,17 @@ impl Fake {
     fn pictures(&self) -> Vec<Vec<(String, String)>> {
         self.pictures.lock().unwrap().clone()
     }
+
+    fn systems(&self) -> Vec<String> {
+        self.systems.lock().unwrap().clone()
+    }
 }
 
 impl Api for Fake {
     fn chat(&self, c: Config, prompt: Prompt, json: bool, _: Duration) -> Calling<'_, Reply> {
         assert!(json);
         self.asked.lock().unwrap().push((c.api_key, prompt.user));
+        self.systems.lock().unwrap().push(prompt.system);
         self.pictures.lock().unwrap().push(prompt.pictures.into_iter().map(|p| (p.caption, p.url)).collect());
         let held = self.held.lock().unwrap().take();
         Box::pin(async move {
@@ -326,6 +334,51 @@ async fn a_model_that_sees_pictures_is_shown_the_jobs_and_puts_its_attachments_u
     let under = |a: &str| snap["attachments"].as_array().unwrap().iter().find(|x| x["id"] == a).unwrap()["task_id"].clone();
     // Each under the first task that lists it; one listed nowhere under the first task.
     assert_eq!([under(&ids[0]), under(&ids[1]), under(&ids[2])], [task("寄发票"), task("交报销"), task("交报销")]);
+}
+
+#[tokio::test]
+async fn pictures_seen_are_kept_where_the_model_puts_them_or_all_as_the_user_has_it() {
+    let (t, fake) = server();
+    let s = t.admin().await;
+    let mut seeing = config();
+    seeing["vision"] = true.into();
+    t.call("PUT", "/ai/settings", Some(&s), Some(settings(seeing))).await;
+    let held = |snap: &Value| -> Vec<(Value, Value, Value)> {
+        let mut held: Vec<_> =
+            snap["attachments"].as_array().unwrap().iter().map(|a| (a["id"].clone(), a["task_id"].clone(), a["job_id"].clone())).collect();
+        held.sort_by_key(|a| a.0.to_string());
+        held
+    };
+    let organized = async |pictures: &[&str], answer: &str| {
+        let job = id();
+        let mut ops = vec![create(&job, "", None)];
+        for a in pictures {
+            t.upload(&s, a, "image/png", b"png").await;
+            ops.push(json!({ "op": "attachment.add", "id": a, "name": "图片.png", "type": "image/png", "size": 3, "job_id": job }));
+        }
+        fake.answer(Ok(answer));
+        assert_eq!(t.mutate(&s, json!(ops)).await.status, StatusCode::OK);
+        (job, until(&t, &s, |s| s["ai_jobs"].as_array().unwrap().is_empty()).await)
+    };
+    // By default only where the model puts them, as it is asked; the others are deleted, and come back
+    // with the undo.
+    let (receipt, screenshot) = (id(), id());
+    let (job, snap) = organized(&[&receipt, &screenshot], r#"{"tasks": [{"title": "报销", "attachments": ["1"]}]}"#).await;
+    assert!(fake.systems().pop().unwrap().contains(JUDGE_PICTURES));
+    assert_eq!(held(&snap), [(json!(receipt), snap["tasks"][0]["id"].clone(), Value::Null)]);
+    let log = t.call("GET", "/changes?since=0", Some(&s), None).await.body;
+    let done = log["changes"].as_array().unwrap().last().unwrap()["id"].clone();
+    assert_eq!(t.mutate(&s, json!([{ "op": "undo", "mutation": done }])).await.status, StatusCode::OK);
+    assert_eq!(held(&t.snapshot(&s).await), [(json!(receipt), Value::Null, json!(job)), (json!(screenshot), Value::Null, json!(job))]);
+    assert_eq!(t.mutate(&s, json!([{ "op": "ai_job.delete", "id": job }])).await.status, StatusCode::OK);
+
+    // Kept, those listed nowhere under the first task, the model not asked to choose.
+    t.mutate(&s, json!([{ "op": "prefs.set", "ai_pictures": "keep" }])).await;
+    let picture = id();
+    let (_, snap) = organized(&[&picture], r#"{"tasks": [{"title": "报销"}]}"#).await;
+    assert!(!fake.systems().pop().unwrap().contains(JUDGE_PICTURES));
+    let task = snap["tasks"].as_array().unwrap().iter().find(|t| t["title"] == "报销").unwrap()["id"].clone();
+    assert_eq!(held(&snap), [(json!(picture), task, Value::Null)]);
 }
 
 #[tokio::test]

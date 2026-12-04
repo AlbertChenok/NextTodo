@@ -4,8 +4,8 @@ use nexttodo_core::board::Now;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
-    Accent, AttachmentId, Date, Description, DueAfter, Every, FileName, FilterName, FolderColor, FolderIcon, KeepDone, Language, MediaType,
-    Monthdays, Period, Remind, RemindBefore, RemindOn, RepeatFrom, Tag, TidyPrompts, Time, Title, WeekStart, Weekdays,
+    Accent, AiPictures, AttachmentId, Date, Description, DueAfter, Every, FileName, FilterName, FolderColor, FolderIcon, KeepDone,
+    Language, MediaType, Monthdays, Period, Remind, RemindBefore, RemindOn, RepeatFrom, Tag, TidyPrompts, Time, Title, WeekStart, Weekdays,
 };
 use nexttodo_core::tr;
 use schemars::JsonSchema;
@@ -502,6 +502,11 @@ pub struct SetPrefsArgs {
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(description = "保存的筛选，按显示的顺序，整个换掉原来的，最多 20 个；[] 或 null 一个不留；不给就不改")]
     pub filters: Option<Option<Vec<FilterArg>>>,
+    #[schemars(
+        with = "Option<String>",
+        description = "AI 整理时模型看过的图片整理后留不留：keep 附在事项上，drop 删除，auto（默认）由模型判断，照片、票据这类留下，只有文字的截图删除；不给就不改"
+    )]
+    pub ai_pictures: Option<AiPictures>,
 }
 
 /// A kept filter as an agent gives it: folders by path.

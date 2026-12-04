@@ -511,6 +511,7 @@ impl Cx<'_> {
                 add_to,
                 calendar_only_mine,
                 tidy_prompts,
+                ai_pictures,
                 tag_styles,
                 filters,
                 time_zone,
@@ -533,6 +534,7 @@ impl Cx<'_> {
                 set(&mut p.add_to, add_to, *if_unset);
                 set(&mut p.calendar_only_mine, calendar_only_mine, *if_unset);
                 set(&mut p.tidy_prompts, tidy_prompts, *if_unset);
+                set(&mut p.ai_pictures, ai_pictures, *if_unset);
                 set(&mut p.tag_styles, tag_styles, *if_unset);
                 set(&mut p.filters, filters, *if_unset);
                 set(&mut p.time_zone, time_zone, *if_unset);

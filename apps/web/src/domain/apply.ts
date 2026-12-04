@@ -554,6 +554,7 @@ class Applier {
           add_to: to(was.add_to, op.add_to),
           calendar_only_mine: to(was.calendar_only_mine, op.calendar_only_mine),
           tidy_prompts: to(was.tidy_prompts, op.tidy_prompts),
+          ai_pictures: to(was.ai_pictures, op.ai_pictures),
           tag_styles: to(was.tag_styles, op.tag_styles),
           filters: to(was.filters, op.filters),
           time_zone: to(was.time_zone, op.time_zone),

@@ -72,6 +72,10 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub tidy_prompts: Option<TidyPrompts>,
+    /// What becomes of the pictures the model saw once a request is organized (docs/ai.md#附件).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub ai_pictures: Option<AiPictures>,
     /// The user's colours and marks for tags (docs/design/tags.md#颜色和日历标记).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -139,6 +143,18 @@ text_enum!(
 pub enum WeekStart {
     Monday,
     Sunday,
+}
+
+/// What becomes of the pictures the model saw once a request is organized: put with the tasks like
+/// the other attachments, deleted, or put only where the model says, the others deleted.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum AiPictures {
+    Keep,
+    Drop,
+    #[default]
+    Auto,
 }
 
 /// The accent colour: a preset by its name, or one of the user's own, `#rrggbb`.

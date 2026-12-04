@@ -10,14 +10,16 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use base64::Engine;
 use clap::Parser;
 use nexttodo_core::board::{Board, Now, Snapshot};
 use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
-    AiJob, CompletionMark, Date, Due, Period, Remind, RemindAt, Repeat, RepeatFrom, Suggestion, TaskId, Time, days_in_month,
+    AiJob, AiPictures, AttachmentId, CompletionMark, Date, Due, Period, Remind, RemindAt, Repeat, RepeatFrom, Suggestion, TaskId, Time,
+    days_in_month,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
-use nexttodo_server::ai::llm::{Api, Config, Format, Http, Prompt, Thinking};
+use nexttodo_server::ai::llm::{Api, Config, Format, Http, Picture, Prompt, Thinking};
 use nexttodo_server::ai::{organize, tidy};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -62,12 +64,20 @@ struct RawCase {
     /// when picked in the calendar; for tidying, what `tidy::prompt` sends, with `request`.
     input: Value,
     expect: Value,
+    /// The files of the attachments the input says are sent as pictures, in its order, from the cases'
+    /// directory; and what becomes of them after, as the user has it (docs/ai.md#附件).
+    #[serde(default)]
+    pictures: Vec<PathBuf>,
+    #[serde(default)]
+    ai_pictures: AiPictures,
 }
 
 struct Case {
     id: String,
     input: Value,
     expect: Kind,
+    pictures: Vec<Picture>,
+    kept: AiPictures,
 }
 
 enum Kind {
@@ -126,6 +136,11 @@ struct Expect {
     edits: Option<Vec<String>>,
     /// The tasks with tags, each by a word in its title, and its tags in any order; empty for none.
     tags: Option<Vec<(String, Vec<String>)>>,
+    /// The pictures, by `ref`, to be put under a task after, and those to be deleted.
+    #[serde(default)]
+    kept: Vec<String>,
+    #[serde(default)]
+    dropped: Vec<String>,
 }
 
 /// Spoken words, out of place in a description.
@@ -275,7 +290,20 @@ fn main() -> anyhow::Result<()> {
             } else {
                 Kind::Organize(Box::new(serde_json::from_value(c.expect).map_err(|e| anyhow::anyhow!("{}：{e}", c.id))?))
             };
-            cases.push(Case { id: c.id, input: c.input, expect });
+            let shown: Vec<&Value> = c.input["attachments"].as_array().into_iter().flatten().filter(|a| a["image"] == true).collect();
+            anyhow::ensure!(shown.len() == c.pictures.len(), "{}：pictures 要和 attachments 里 image 为 true 的一一对应", c.id);
+            let dir = path.parent().expect("a file's directory");
+            let pictures = shown
+                .iter()
+                .zip(&c.pictures)
+                .map(|(a, file)| {
+                    let data = base64::engine::general_purpose::STANDARD.encode(std::fs::read(dir.join(file))?);
+                    // As the server captions them.
+                    let caption = format!("附件 {}：{}", a["ref"].as_str().unwrap_or_default(), a["name"].as_str().unwrap_or_default());
+                    anyhow::Ok(Picture { caption, url: format!("data:{};base64,{data}", a["type"].as_str().unwrap_or_default()) })
+                })
+                .collect::<anyhow::Result<_>>()?;
+            cases.push(Case { id: c.id, input: c.input, expect, pictures, kept: c.ai_pictures });
         }
     }
     cases.retain(|c| args.only.is_empty() || args.only.iter().any(|only| c.id.contains(only.as_str())));
@@ -359,10 +387,26 @@ fn ask(config: &Config, system: Option<&str>, case: &Case, index: usize, run: us
         Kind::Tidy(e, data) => return ask_tidy(config, system, e, data, &case.input, index, run),
     };
     let snap = snapshot(&case.input);
-    let shown = organize::Shown { tasks: snap.tasks.iter().map(|t| (t.number, t.id)).collect(), attachments: Vec::new() };
-    let prompt = organize::chat(system.unwrap_or(organize::SYSTEM), &case.input);
+    let attachments: Vec<(String, bool, AttachmentId)> = case.input["attachments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|a| (a["ref"].as_str().unwrap_or_default().to_owned(), a["image"] == true, AttachmentId(uuid::Uuid::now_v7())))
+        .collect();
+    let shown = organize::Shown {
+        tasks: snap.tasks.iter().map(|t| (t.number, t.id)).collect(),
+        attachments: attachments.iter().map(|a| a.2).collect(),
+        pictures: attachments.iter().filter(|a| a.1).map(|a| a.2).collect(),
+        kept: case.kept,
+    };
+    let mut prompt = organize::chat(system.unwrap_or(organize::SYSTEM), &case.input);
+    if case.kept == AiPictures::Auto && !case.pictures.is_empty() {
+        prompt = organize::judging(prompt);
+    }
+    prompt.pictures = case.pictures.clone();
     let (answer, seconds) = chat(config, &prompt);
     let facts = e.facts.len();
+    let mut pictures_wrong: Vec<String> = Vec::new();
     let (answer, checked) = match answer {
         Err(e) => (String::new(), Err(format!("出错：{e}"))),
         Ok(text) => {
@@ -373,9 +417,17 @@ fn ask(config: &Config, system: Option<&str>, case: &Case, index: usize, run: us
                         return Ok(Vec::new());
                     }
                     let b = board(&snap, &case.input);
-                    organize::plan(&b, snap.folders.first().map(|f| f.id), &answer.tasks, &shown, fixture_now(b.now()), None)
-                        .map(|plan| plan.ops)
-                        .map_err(|e| e.describe())
+                    let plan = organize::plan(&b, snap.folders.first().map(|f| f.id), &answer.tasks, &shown, fixture_now(b.now()), None)
+                        .map_err(|e| e.describe())?;
+                    let held = |r: &String| attachments.iter().find(|a| &a.0 == r).and_then(|a| plan.holder(a.2, &shown));
+                    pictures_wrong = e
+                        .kept
+                        .iter()
+                        .filter(|r| held(r).is_none())
+                        .map(|r| format!("附件 {r} 没留下"))
+                        .chain(e.dropped.iter().filter(|r| held(r).is_some()).map(|r| format!("附件 {r} 没删掉")))
+                        .collect();
+                    Ok(plan.ops)
                 })
                 .and_then(|ops| accepted(&snap, &ops).map(|()| ops));
             let checked = match planned {
@@ -385,10 +437,11 @@ fn ask(config: &Config, system: Option<&str>, case: &Case, index: usize, run: us
             (text, checked)
         }
     };
-    let (problems, facts) = match checked {
+    let (mut problems, facts) = match checked {
         Ok((problems, found)) => (problems, (found, facts)),
         Err(e) => (vec![e], (0, facts)),
     };
+    problems.extend(pictures_wrong);
     Outcome { case: index, run, answer, problems, facts, seconds }
 }
 

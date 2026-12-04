@@ -956,6 +956,7 @@ pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
             add_to: None,
             calendar_only_mine: None,
             tidy_prompts: None,
+            ai_pictures: None,
             tag_styles: Some(Some(tag_styles)),
             filters: None,
             time_zone: None,
@@ -986,6 +987,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         a.calendar_only_mine.is_some(),
         a.tidy_prompts.is_some(),
         a.filters.is_some(),
+        a.ai_pictures.is_some(),
     ];
     if !some.contains(&true) {
         return Err(invalid(tr!("至少给一项设置")));
@@ -1061,6 +1063,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         add_to,
         calendar_only_mine,
         tidy_prompts: a.tidy_prompts,
+        ai_pictures: a.ai_pictures.map(Some),
         tag_styles: None,
         filters,
         time_zone: None,

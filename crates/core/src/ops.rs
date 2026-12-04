@@ -5,9 +5,9 @@ use ts_rs::TS;
 
 use crate::holidays::Region;
 use crate::model::{
-    Accent, AddTo, AiJobId, AttachmentId, Date, DefaultReminders, Description, Due, DueAfter, FileName, FileSize, Filters, FolderColor,
-    FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime, MediaType, MutationId, Name, Occurrence, Remind, RemindAt, Role,
-    SortKey, Tag, TagStyles, TaskId, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable,
+    Accent, AddTo, AiJobId, AiPictures, AttachmentId, Date, DefaultReminders, Description, Due, DueAfter, FileName, FileSize, Filters,
+    FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime, MediaType, MutationId, Name, Occurrence, Remind,
+    RemindAt, Role, SortKey, Tag, TagStyles, TaskId, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable,
 };
 use crate::tr;
 
@@ -382,6 +382,9 @@ pub enum Op {
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         tidy_prompts: Option<Option<TidyPrompts>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        ai_pictures: Option<Option<AiPictures>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         tag_styles: Option<Option<TagStyles>>,

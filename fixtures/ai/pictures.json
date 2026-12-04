@@ -1,0 +1,252 @@
+[
+  {
+    "id": "pictures-chat-screenshot",
+    "note": "只有聊天截图、没有原文：事情整理出来，截图只是文字，删掉",
+    "input": {
+      "local_time": "2026-11-30 16:40 星期一",
+      "folder": "/工作",
+      "open_tasks": [],
+      "text": "",
+      "attachments": [
+        {
+          "ref": "1",
+          "name": "截图 1.png",
+          "type": "image/png",
+          "image": true
+        }
+      ]
+    },
+    "pictures": [
+      "pictures/chat.png"
+    ],
+    "expect": {
+      "tasks": [
+        1,
+        2
+      ],
+      "facts": [
+        [
+          "报价单"
+        ]
+      ],
+      "dated": [
+        [
+          "报价单",
+          "2026-12-03 15:00"
+        ]
+      ],
+      "dropped": [
+        "1"
+      ]
+    }
+  },
+  {
+    "id": "pictures-notice-screenshot",
+    "note": "公告截图：停水的事整理出来，截图只是文字，删掉",
+    "input": {
+      "local_time": "2026-12-02 19:00 星期三",
+      "folder": "/",
+      "open_tasks": [],
+      "text": "",
+      "attachments": [
+        {
+          "ref": "1",
+          "name": "截图 2.png",
+          "type": "image/png",
+          "image": true
+        }
+      ]
+    },
+    "pictures": [
+      "pictures/notice.png"
+    ],
+    "expect": {
+      "tasks": [
+        1,
+        2
+      ],
+      "facts": [
+        [
+          "储水",
+          "停水"
+        ]
+      ],
+      "dropped": [
+        "1"
+      ]
+    }
+  },
+  {
+    "id": "pictures-receipt-photo",
+    "note": "小票的照片要报销：留着",
+    "input": {
+      "local_time": "2026-11-28 18:00 星期六",
+      "folder": "/",
+      "open_tasks": [],
+      "text": "月底前把这张小票报销了",
+      "attachments": [
+        {
+          "ref": "1",
+          "name": "IMG_2041.png",
+          "type": "image/png",
+          "image": true
+        }
+      ]
+    },
+    "pictures": [
+      "pictures/receipt.png"
+    ],
+    "expect": {
+      "tasks": [
+        1,
+        1
+      ],
+      "facts": [
+        [
+          "报销"
+        ]
+      ],
+      "dated": [
+        [
+          "报销",
+          "2026-11-30"
+        ]
+      ],
+      "kept": [
+        "1"
+      ]
+    }
+  },
+  {
+    "id": "pictures-poster-qr",
+    "note": "带二维码的海报，没有原文：要扫码预约，留着",
+    "input": {
+      "local_time": "2026-12-03 09:00 星期四",
+      "folder": "/家",
+      "open_tasks": [],
+      "text": "",
+      "attachments": [
+        {
+          "ref": "1",
+          "name": "IMG_2088.png",
+          "type": "image/png",
+          "image": true
+        }
+      ]
+    },
+    "pictures": [
+      "pictures/poster.png"
+    ],
+    "expect": {
+      "tasks": [
+        1,
+        2
+      ],
+      "facts": [
+        [
+          "义诊"
+        ]
+      ],
+      "kept": [
+        "1"
+      ]
+    }
+  },
+  {
+    "id": "pictures-chat-and-receipt",
+    "note": "一张聊天截图、一张小票：截图删掉，小票留着",
+    "input": {
+      "local_time": "2026-11-30 17:00 星期一",
+      "folder": "/工作",
+      "open_tasks": [],
+      "text": "这两件事记一下",
+      "attachments": [
+        {
+          "ref": "1",
+          "name": "截图 1.png",
+          "type": "image/png",
+          "image": true
+        },
+        {
+          "ref": "2",
+          "name": "IMG_2041.png",
+          "type": "image/png",
+          "image": true
+        }
+      ]
+    },
+    "pictures": [
+      "pictures/chat.png",
+      "pictures/receipt.png"
+    ],
+    "expect": {
+      "tasks": [
+        2,
+        3
+      ],
+      "facts": [
+        [
+          "报价单"
+        ],
+        [
+          "报销",
+          "小票",
+          "268"
+        ]
+      ],
+      "kept": [
+        "2"
+      ],
+      "dropped": [
+        "1"
+      ]
+    }
+  },
+  {
+    "id": "pictures-file-and-screenshot",
+    "note": "一份合同（不是图片，照常留着）和一张聊天截图（删掉）",
+    "input": {
+      "local_time": "2026-11-30 17:20 星期一",
+      "folder": "/工作",
+      "open_tasks": [],
+      "text": "周三前看完这份合同，再把群里说的报价单发了",
+      "attachments": [
+        {
+          "ref": "1",
+          "name": "采购合同.pdf",
+          "type": "application/pdf",
+          "image": false
+        },
+        {
+          "ref": "2",
+          "name": "截图 1.png",
+          "type": "image/png",
+          "image": true
+        }
+      ]
+    },
+    "pictures": [
+      "pictures/chat.png"
+    ],
+    "expect": {
+      "tasks": [
+        2,
+        2
+      ],
+      "facts": [
+        [
+          "合同"
+        ],
+        [
+          "报价单"
+        ]
+      ],
+      "kept": [
+        "1"
+      ],
+      "dropped": [
+        "2"
+      ]
+    }
+  }
+]

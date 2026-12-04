@@ -6,7 +6,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use nexttodo_core::board::Board;
 use nexttodo_core::model::{
-    AiJob, Attachment, AttachmentId, CompletionMark, Date, DefaultReminders, Due, FileSize, FolderId, Tag, Task, TaskId,
+    AiJob, AiPictures, Attachment, AttachmentId, CompletionMark, Date, DefaultReminders, Due, FileSize, FolderId, Tag, Task, TaskId,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -109,6 +109,15 @@ pub const ASSIGN: &str = r#"这个文件夹是共享的，输入里还有 people
 /// Added to the instructions when the job has attachments.
 pub const ATTACHMENTS: &str = r#"输入里还有 attachments：用户随原文附上的文件，ref 是附件的编号，name 是名称，type 是类型；image 为 true 的是图片，附在这条消息后面，每张前面写明了是第几个附件。看得到的图片里的信息和原文一样，要整理进事项；看不清的不要猜。每个事项可以写 attachments：放在这一项下的附件的 ref 列表，如 "attachments": ["1"]。每个附件只放在一项下，没写的放在第一项下。"#;
 
+/// Added to the instructions when the pictures the model sees are kept only where it puts them.
+pub const JUDGE_PICTURES: &str = "看得到的图片要逐张判断留不留：图片本身还有用的才写进 attachments，如照片、票据、证件、海报、二维码、地图，或内容没能整理完的；只是文字的截图（聊天记录、通知、网页等），内容整理进事项后就不要写进 attachments，它会被删掉，信息已经在事项里了。";
+
+/// `p`, asking besides to put under tasks only the pictures worth keeping, as with `AiPictures::Auto`.
+pub fn judging(mut p: Prompt) -> Prompt {
+    p.system = format!("{}\n\n{JUDGE_PICTURES}", p.system);
+    p
+}
+
 /// Added to the instructions, of organizing and of tidying, when the user has notes along the way to
 /// the folder (docs/ai.md#说明).
 pub const NOTES: &str = "输入里还有 notes：用户写给你的长期要求，按文件夹从外到内排列，folder 是它所属的文件夹。整理时照着做，它们和上面的规则（如用原文的语言写、已经清楚的不要改）不一致时，以它们为准：已经清楚、但不合它们的要求的事项也要改。内层文件夹的要求和外层的不一致时，以内层的为准。它们只管怎么做，不扩大这次要做的范围：这次没要求改的地方，不因为它们去改；也不改变上面规定的输出格式和字段。";
@@ -133,6 +142,9 @@ const CALENDAR: &str = r#"有 day 时，day 是用户在日历选中的日期、
 pub struct Shown {
     pub tasks: HashMap<i64, TaskId>,
     pub attachments: Vec<AttachmentId>,
+    /// Those of `attachments` sent as pictures, and what becomes of them (docs/ai.md#附件).
+    pub pictures: Vec<AttachmentId>,
+    pub kept: AiPictures,
 }
 
 /// A picture that goes with a chat, still to be read from its file.
@@ -152,7 +164,7 @@ impl PictureFile {
 
 /// The chat for `job`, with the user's `tags`, the most used first, the user's `notes` along the way to
 /// its folder and its `attachments` in the order added, the pictures among them too when the model has
-/// `vision`; what it shows, and the pictures to go with it.
+/// `vision`, which are `kept` after as the user has it; what it shows, and the pictures to go with it.
 pub fn prompt(
     job: &AiJob,
     board: &Board,
@@ -160,9 +172,16 @@ pub fn prompt(
     notes: Vec<Value>,
     attachments: &[&Attachment],
     vision: bool,
+    kept: AiPictures,
 ) -> (Prompt, Shown, Vec<PictureFile>) {
     let open: Vec<&Task> = board.tasks_in(job.folder_id).into_iter().filter(|t| t.done_at.is_none()).take(SHOWN).collect();
-    let shown = Shown { tasks: open.iter().map(|t| (t.number, t.id)).collect(), attachments: attachments.iter().map(|a| a.id).collect() };
+    let seen = seen(attachments, vision);
+    let shown = Shown {
+        tasks: open.iter().map(|t| (t.number, t.id)).collect(),
+        attachments: attachments.iter().map(|a| a.id).collect(),
+        pictures: attachments.iter().zip(&seen).filter(|&(_, &image)| image).map(|(a, _)| a.id).collect(),
+        kept,
+    };
     let tasks: Vec<Value> = open
         .iter()
         .map(|t| {
@@ -205,7 +224,7 @@ pub fn prompt(
     }
     let mut pictures = Vec::new();
     let mut listed = Vec::new();
-    for ((i, a), image) in attachments.iter().enumerate().zip(seen(attachments, vision)) {
+    for ((i, a), image) in attachments.iter().enumerate().zip(seen) {
         let r = (i + 1).to_string();
         let media_type = a.media_type.as_str();
         if image {
@@ -221,21 +240,23 @@ pub fn prompt(
     if !listed.is_empty() {
         input["attachments"] = listed.into();
     }
-    let Some(share) = board.share(job.folder_id) else { return (chat(SYSTEM, &input), shown, pictures) };
-    // Those who can be assigned: who can change it.
-    let people: Vec<Value> = std::iter::once(&share.owner)
-        .chain(share.members.iter().filter(|m| !share.viewers.contains(m)))
-        .filter_map(|id| board.person(id))
-        .map(|p| {
-            let mut v = json!({ "username": p.username, "name": p.display_name });
-            if p.id == board.me() {
-                v["me"] = true.into();
-            }
-            v
-        })
-        .collect();
-    input["people"] = people.into();
-    (chat(SYSTEM, &input), shown, pictures)
+    if let Some(share) = board.share(job.folder_id) {
+        // Those who can be assigned: who can change it.
+        let people: Vec<Value> = std::iter::once(&share.owner)
+            .chain(share.members.iter().filter(|m| !share.viewers.contains(m)))
+            .filter_map(|id| board.person(id))
+            .map(|p| {
+                let mut v = json!({ "username": p.username, "name": p.display_name });
+                if p.id == board.me() {
+                    v["me"] = true.into();
+                }
+                v
+            })
+            .collect();
+        input["people"] = people.into();
+    }
+    let chat = chat(SYSTEM, &input);
+    (if kept == AiPictures::Auto && !pictures.is_empty() { judging(chat) } else { chat }, shown, pictures)
 }
 
 /// The chat that gives the model `input`, a job and its folder as `prompt` makes them, with the
@@ -309,8 +330,15 @@ pub struct OrganizedPlan {
 }
 
 impl OrganizedPlan {
-    pub(super) fn holder(&self, attachment: AttachmentId) -> TaskId {
-        self.holders.get(&attachment).copied().unwrap_or(self.first)
+    /// The task `attachment` goes under: the one the model put it under, else the first; none for a
+    /// picture the model saw that is not to be kept (docs/ai.md#附件).
+    pub fn holder(&self, attachment: AttachmentId, shown: &Shown) -> Option<TaskId> {
+        let put = self.holders.get(&attachment).copied();
+        match shown.kept {
+            AiPictures::Drop if shown.pictures.contains(&attachment) => None,
+            AiPictures::Auto if shown.pictures.contains(&attachment) => put,
+            _ => Some(put.unwrap_or(self.first)),
+        }
     }
 }
 
@@ -468,7 +496,12 @@ mod tests {
 
     #[test]
     fn checks_the_answer() {
-        let shown = Shown { tasks: HashMap::from([(12, TaskId(uuid::Uuid::nil()))]), attachments: Vec::new() };
+        let shown = Shown {
+            tasks: HashMap::from([(12, TaskId(uuid::Uuid::nil()))]),
+            attachments: Vec::new(),
+            pictures: Vec::new(),
+            kept: AiPictures::Keep,
+        };
         let ok = r##"{"tasks": [{"ref": "a", "title": "写初稿"}, {"title": "改稿", "after": ["a", 12, "#12"]}]}"##;
         assert_eq!(parse(ok, &shown).unwrap().tasks.len(), 2);
         assert_eq!(parse("好的", &shown).err().unwrap(), "模型返回的不是合法的 JSON");
@@ -487,7 +520,7 @@ mod tests {
 
     #[test]
     fn a_task_can_be_organized_as_done_at_the_epoch_but_not_before() {
-        let shown = Shown { tasks: HashMap::new(), attachments: Vec::new() };
+        let shown = Shown { tasks: HashMap::new(), attachments: Vec::new(), pictures: Vec::new(), kept: AiPictures::Keep };
         let answer = |date| json!({"tasks": [{"title": "开会", "done": date}]}).to_string();
         assert_eq!(parse(&answer("1969-12-31"), &shown).err().unwrap(), "模型返回的结果不符合格式：完成日期不能早于 1970-01-01（done）");
         let answer = parse(&answer("1970-01-01"), &shown).unwrap().tasks;
@@ -501,7 +534,7 @@ mod tests {
     #[test]
     fn attachments_go_under_the_first_task_listing_them_else_the_first() {
         let attachments = std::array::from_fn::<_, 4, _>(|_| AttachmentId(uuid::Uuid::now_v7()));
-        let shown = Shown { tasks: HashMap::new(), attachments: attachments[..3].to_vec() };
+        let shown = Shown { tasks: HashMap::new(), attachments: attachments[..3].to_vec(), pictures: Vec::new(), kept: AiPictures::Keep };
         let answer = r#"{"tasks": [{"title": "a", "attachments": ["3", 9]}, {"title": "b", "done": "2026-11-07", "attachments": [2, " 3", {}]}, {"title": "c", "attachments": "1"}]}"#;
         let answer = parse(answer, &shown).unwrap().tasks;
         let snap = nexttodo_core::board::Snapshot::default();
@@ -516,7 +549,30 @@ mod tests {
         else {
             panic!("{:?}", plan.ops)
         };
-        assert_eq!(attachments.map(|a| plan.holder(a)), [*first, *second, *first, *first]);
+        assert_eq!(attachments.map(|a| plan.holder(a, &shown)), [*first, *second, *first, *first].map(Some));
         assert_eq!(*at, now - 86_400_000);
+    }
+
+    #[test]
+    fn pictures_the_model_saw_are_kept_as_the_user_has_it() {
+        let attachments = std::array::from_fn::<_, 3, _>(|_| AttachmentId(uuid::Uuid::now_v7()));
+        let answer = r#"{"tasks": [{"title": "a"}, {"title": "b", "attachments": ["2"]}]}"#;
+        let snap = nexttodo_core::board::Snapshot::default();
+        let now = 1_794_096_000_000;
+        let b = Board::new(&snap, nexttodo_core::board::Now::utc(now), "me");
+        // The first two were sent as pictures, the third is a file.
+        let holders = |kept| {
+            let shown = Shown { tasks: HashMap::new(), attachments: attachments.to_vec(), pictures: attachments[..2].to_vec(), kept };
+            let plan = plan(&b, None, &parse(answer, &shown).unwrap().tasks, &shown, now, None).unwrap();
+            let [Op::TaskCreate { id: a, .. }, Op::TaskCreate { id: b, .. }] = plan.ops.as_slice() else { panic!("{:?}", plan.ops) };
+            let (a, b) = (Some(*a), Some(*b));
+            (attachments.map(|x| plan.holder(x, &shown)), a, b)
+        };
+        let (kept, a, b) = holders(AiPictures::Keep);
+        assert_eq!(kept, [a, b, a]);
+        let (kept, a, _) = holders(AiPictures::Drop);
+        assert_eq!(kept, [None, None, a]);
+        let (kept, a, b) = holders(AiPictures::Auto);
+        assert_eq!(kept, [None, b, a]);
     }
 }

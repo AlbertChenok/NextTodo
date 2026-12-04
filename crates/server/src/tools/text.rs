@@ -3,8 +3,8 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, Date, DefaultReminders, Due, DueAfter, Language, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Tag,
-    TagStyle, Task, Time, WeekStart, Weekdays,
+    AiJob, AiPictures, Date, DefaultReminders, Due, DueAfter, Language, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom,
+    Tag, TagStyle, Task, Time, WeekStart, Weekdays,
 };
 use nexttodo_core::{i18n, lunar, tr};
 
@@ -135,6 +135,14 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         tr!("AI 整理的快捷指令：{{prompts}}", prompts = none_or(tidy.iter().map(|t| t.name.as_str().to_owned()).collect(), tr!("、"))),
         tr!("保存的筛选：{{filters}}", filters = none_or(filters.iter().map(filter_text).collect(), tr!("；"))),
         tr!("标签的颜色和标记：{{styles}}", styles = none_or(styles.iter().map(style_text).collect(), tr!("、"))),
+        tr!(
+            "AI 整理识别过的图片：{{kept}}",
+            kept = match p.ai_pictures.unwrap_or_default() {
+                AiPictures::Keep => tr!("保留"),
+                AiPictures::Drop => tr!("不保留"),
+                AiPictures::Auto => tr!("AI 判断"),
+            }
+        ),
     ];
     let mut data = json!({
         "language": p.language,
@@ -154,6 +162,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "tidy_prompts": tidy,
         "filters": filters.iter().map(|(name, folders, tags)| json!({ "name": name, "folders": folders, "tags": tags })).collect::<Vec<_>>(),
         "tag_styles": styles,
+        "ai_pictures": p.ai_pictures.unwrap_or_default(),
     });
     if gone {
         data["add_to_gone"] = true.into();

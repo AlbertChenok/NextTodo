@@ -269,6 +269,8 @@ pub struct PrefsArgs {
     pub filters: Option<Vec<String>>,
     #[arg(long, help = tr!("删掉所有保存的筛选"))]
     pub no_filters: bool,
+    #[arg(long, value_parser = ["keep", "drop", "auto"], help = tr!("AI 整理时模型看过的图片整理后留不留：keep 保留，drop 删除，auto 由模型判断（默认）"))]
+    pub ai_pictures: Option<String>,
 }
 
 #[derive(Args)]
