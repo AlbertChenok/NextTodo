@@ -24,10 +24,13 @@ const CATCH_UP_MS = 72 * 3600 * 1000;
 const hand = (list: { title: string; body: string; at: number; task?: string }[]) => invoke("set_reminders", { reminders: list });
 
 /** Keeps the app's reminders in step with the local copy, also when the window comes back: the time
- * has moved on. A handover that fails is reported to `failed`; the next change tries again. Returns
- * how to stop and clear them. */
-export function watch(store: Store, failed: (e: unknown) => void, widgetRemoved: () => void): () => Promise<void> {
+ * has moved on. Not before the copy is `settled`, caught up with the server or found it can't be for now:
+ * the app takes the first handover as which of those it kept from before are still wanted, and shows
+ * those missed meanwhile (docs/desktop.md#提醒). A handover that fails is reported to `failed`; the next
+ * change tries again. Returns how to stop and clear them. */
+export function watch(store: Store, settled: Promise<void>, failed: (e: unknown) => void, widgetRemoved: () => void): () => Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let handing = false;
   const update = () => {
     // Those due in the last `CATCH_UP_MS` too, which the app may not have shown yet, as while it was not
     // running: it tells which it has, and shows those still wanted.
@@ -43,6 +46,7 @@ export function watch(store: Store, failed: (e: unknown) => void, widgetRemoved:
     return hand(list.map((r) => ({ ...r, at: r.at.getTime() })).filter((r) => r.at > after));
   };
   const changed = () => {
+    if (!handing) return;
     timer ??= setTimeout(() => {
       timer = undefined;
       update().catch(failed);
@@ -52,9 +56,19 @@ export function watch(store: Store, failed: (e: unknown) => void, widgetRemoved:
   const unsubscribe = store.subscribe(changed);
   const unset = onRemindSettings(changed);
   // At once: a reminder due in the meantime would say what it is of.
-  const unwatch = onLock(() => void update().catch(failed));
+  const unwatch = onLock(() => void (handing && update().catch(failed)));
   document.addEventListener("visibilitychange", shown);
-  update().catch(failed);
+  let stopped = false;
+  // Not known to be caught up, it hands over the copy here, as when offline.
+  const start = () => {
+    if (stopped) return;
+    handing = true;
+    update().catch(failed);
+  };
+  settled.then(start, (e: unknown) => {
+    failed(e);
+    start();
+  });
   const widgets = desktopWidget.onChange((removed) => {
     if (removed) {
       localStorage.removeItem(widgetPageKey(removed));
@@ -64,6 +78,8 @@ export function watch(store: Store, failed: (e: unknown) => void, widgetRemoved:
   // Report now even if the session lasts a long time; its cleanup still waits for registration.
   const unlisten = widgets.catch(failed);
   return async () => {
+    stopped = true;
+    handing = false;
     unsubscribe();
     unset();
     unwatch();

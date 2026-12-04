@@ -38,9 +38,18 @@ const server = {
   held: undefined as { path: string; enter(): void; until: Promise<void> } | undefined,
   /** A server from before attachments, whose snapshot has none. */
   old: false,
+  /** The app's own server syncing through a drive: the last change it has once it has read the drive in. */
+  drive: undefined as number | undefined,
+  /** Changes up to it no longer kept, as after reading in a snapshot of the drive's. */
+  pruned: 0,
+  /** The last change in the snapshot it gives. */
+  snapshot: 0,
+  /** The paths asked, in order. */
+  asked: [] as string[],
 };
 async function answer(url: string, init: RequestInit) {
   const path = url.replace("/api/v1", "");
+  server.asked.push(path);
   // The cookie goes with the request as it is sent.
   const sent = server.cookie;
   if (server.held?.path === path) {
@@ -55,8 +64,13 @@ async function answer(url: string, init: RequestInit) {
     return new Response(null, { status: 204 });
   }
   if (path === "/me") return json(sent.user);
+  if (path === "/local/sync/now" && init.method === "POST") return json({ drive: server.drive === undefined ? null : {}, status: null, stopped: null });
+  if (path.startsWith("/changes?since=") && server.drive !== undefined) {
+    if (Number(path.split("=")[1]) < server.pruned) return json({ code: "resync", message: "本地数据已过期，需要重新下载" }, 410);
+    return json({ seq: server.drive, changes: [] });
+  }
   if (path === "/snapshot") {
-    const snapshot = { user: sent.user.id, seq: 0, folders: [], tasks: [], dependencies: [], ai_jobs: [], shares: [], people: [] };
+    const snapshot = { user: sent.user.id, seq: server.snapshot, folders: [], tasks: [], dependencies: [], ai_jobs: [], shares: [], people: [] };
     return json(server.old ? snapshot : { ...snapshot, attachments: [], completions: [] });
   }
   throw new Error(`${init.method} ${path}`);
@@ -123,6 +137,10 @@ beforeEach(() => {
   server.cookie = null;
   server.held = undefined;
   server.old = false;
+  server.drive = undefined;
+  server.pruned = 0;
+  server.snapshot = 0;
+  server.asked = [];
 });
 
 test("a server from before attachments and completion records opens as one without any", async () => {
@@ -458,4 +476,65 @@ test("signing out in the desktop app goes on when the reminders can't be cleared
     vi.doUnmock("./api/http");
     vi.doUnmock("./desktop");
   }
+});
+
+/** Signs in in the desktop app in local mode, its server syncing through a drive; how the reminders' first
+ * handover waits. */
+async function signInLocal(u: User) {
+  vi.doMock("./api/http", async (real) => ({ ...(await real<typeof import("./api/http")>()), app: "desktop", connectedLocally: () => true }));
+  let settled!: Promise<void>;
+  vi.doMock("./desktop", () => ({ inPanel: false, watch: (_: unknown, s: Promise<void>) => ((settled = s), () => Promise.resolve()) }));
+  try {
+    await signIn(u);
+  } finally {
+    vi.doUnmock("./api/http");
+    vi.doUnmock("./desktop");
+  }
+  const handing = { now: false };
+  void settled.then(() => (handing.now = true));
+  return handing;
+}
+
+test("the desktop app in local mode hands its reminders over once its server has read the drive in, and the page has what it read", async () => {
+  const handing = await signInLocal(user(41));
+  server.drive = 7;
+  const socket = sockets.at(-1)!;
+  // Caught up with the app's server, which has not read the drive in yet.
+  socket.onmessage!({ data: JSON.stringify({ type: "changes", seq: 3, changes: [] }) });
+  await vi.waitFor(() => expect(server.asked).toContain("/changes?since=3"));
+  expect(server.asked).toContain("/local/sync/now");
+  expect(handing.now).toBe(false);
+  socket.onmessage!({ data: JSON.stringify({ type: "changes", seq: 7, changes: [] }) });
+  await vi.waitFor(() => expect(handing.now).toBe(true));
+});
+
+test("the desktop app in local mode whose server read the drive in as a snapshot hands its reminders over once the page has it", async () => {
+  const handing = await signInLocal(user(42));
+  [server.drive, server.pruned, server.snapshot] = [7, 7, 7];
+  const download = hold("/snapshot");
+  const socket = sockets.at(-1)!;
+  socket.onmessage!({ data: JSON.stringify({ type: "changes", seq: 3, changes: [] }) });
+  await vi.waitFor(() => expect(server.asked).toContain("/changes?since=3"));
+  // The server has the page download everything again.
+  socket.onmessage!({ data: JSON.stringify({ type: "resync" }) });
+  await download.entered;
+  expect(handing.now).toBe(false);
+  download.release();
+  await vi.waitFor(() => expect(handing.now).toBe(true));
+});
+
+test("the desktop app in local mode whose server read more in after a snapshot hands its reminders over once the page has that too", async () => {
+  const handing = await signInLocal(user(43));
+  [server.drive, server.pruned, server.snapshot] = [9, 7, 7];
+  const download = hold("/snapshot");
+  sockets.at(-1)!.onmessage!({ data: JSON.stringify({ type: "changes", seq: 3, changes: [] }) });
+  await vi.waitFor(() => expect(server.asked).toContain("/changes?since=3"));
+  sockets.at(-1)!.onmessage!({ data: JSON.stringify({ type: "resync" }) });
+  await download.entered;
+  download.release();
+  // The snapshot is in, the page reconnecting for what came after it.
+  await vi.waitFor(() => expect(server.asked).toContain("/changes?since=7"));
+  expect(handing.now).toBe(false);
+  sockets.at(-1)!.onmessage!({ data: JSON.stringify({ type: "changes", seq: 9, changes: [] }) });
+  await vi.waitFor(() => expect(handing.now).toBe(true));
 });

@@ -6,6 +6,8 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { ApiError, api, app, connectedLocally, dropSession, native, phoneApp, syncToken, syncUrl } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
+import type { Changes } from "./api/types/Changes";
+import type { DriveSync } from "./api/types/DriveSync";
 import type { Effect } from "./api/types/Effect";
 import type { ErrorBody } from "./api/types/ErrorBody";
 import type { LogEntry } from "./api/types/LogEntry";
@@ -183,7 +185,7 @@ export class Session {
     // The main window hands the desktop app the reminders, not the panel too.
     if (phoneApp) this.unwatch = mobile.watch(this.store, user.id, failed);
     else if (app === "desktop" && !desktop.inPanel) {
-      this.unwatch = desktop.watch(this.store, failed, () =>
+      this.unwatch = desktop.watch(this.store, this.settled(), failed, () =>
         void this.takeOver().catch((e: unknown) => this.listeners.told(forUser(tr("接过桌面小组件没发出的改动"), e))),
       );
     }
@@ -231,6 +233,46 @@ export class Session {
     this.watchers.add(w);
     return () => this.watchers.delete(w);
   };
+
+  /** Once caught up with the server, or found it can't be for now. The app's own server syncing through a
+   * drive catches up with the other devices after the page does with it: then once it has read in what
+   * the drive has (docs/local/drive.md#立即同步), and the page has what it read. */
+  private settled = async () => {
+    await this.until(() => this.connection !== "connecting");
+    if (!connectedLocally() || this.connection !== "online") return;
+    const { drive } = await api<DriveSync>("POST", "/local/sync/now");
+    if (!drive) return;
+    // Where the server is now. Read in as a snapshot, the copy here is downloaded again first; what the
+    // server read in after it, the page gets as it reconnects. Offline, the copy here does.
+    const offline = () => this.connection === "offline";
+    for (;;) {
+      const since = this.store.since;
+      const seq = await api<Changes>("GET", `/changes?since=${since}`).then(
+        (c) => c.seq,
+        (e: unknown) => {
+          if (e instanceof ApiError && e.code === "resync") return null;
+          throw e;
+        },
+      );
+      if (seq !== null) return this.until(() => this.store.since >= seq || offline());
+      await this.until(() => this.store.since > since || offline());
+      if (offline()) return;
+    }
+  };
+
+  /** Resolves once `ready` holds, looking again as the connection or the copy changes. */
+  private until = (ready: () => boolean) =>
+    new Promise<void>((resolve) => {
+      if (ready()) return resolve();
+      const look = () => {
+        if (!ready()) return;
+        unwatch();
+        unsubscribe();
+        resolve();
+      };
+      const unwatch = this.watchConnection(look);
+      const unsubscribe = this.store.subscribe(look);
+    });
 
   /** Signs in with `request`, which asks the server and says who signed in, and opens their data:
    * the copy on this device, or a fresh one from the server. Anyone else's data on this device goes. */
