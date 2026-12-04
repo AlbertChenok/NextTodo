@@ -30,10 +30,11 @@
 /* Nothing scrolls here, so a long folder name keeps to two lines and leaves the graph its room. */
 .scroll.fill .large-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 .hero { display: flex; align-items: flex-end; justify-content: space-between; padding: 4px 16px 0; }
-/* The calendar's title row (docs/ui/calendar.md): a finger turns the month by swiping. */
+/* The calendar's title row (docs/ui/calendar.md): a finger turns the month by swiping. The buttons stay
+   for screen readers, whose swipes move between items. */
 .cal-hero { padding-bottom: 4px; }
 .cal-hero .cal-bar { flex: 1; min-width: 0; margin: 0; }
-@media (pointer: coarse) { .cal-hero .turn { display: none; } }
+@media (pointer: coarse) { .cal-hero .turn { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .text-btn.select-text { display: inline-flex; align-items: center; gap: 2px; padding: 0 6px 0 10px; }
 /* A long name breaks anywhere, before it would push the buttons beside it off the screen. */
 .large-title { margin: 0; font-size: 32px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; min-width: 0; overflow-wrap: anywhere; }
