@@ -160,7 +160,7 @@ Yes. Put the process's tasks and dependencies in a folder; to use it, tap "…" 
 
 ### Can a NAS at home be the server? Do I need a domain? {#nas}
 
-Yes. Any NAS that runs Docker, like Synology, will do: follow [Deploy a server](./server). Used only on your home network, or in a mesh network like Tailscale or ZeroTier, it needs no domain: write the NAS's IP and port in the app, see [Plain HTTP](./server#http). To reach it directly from the internet, better give it a domain and an HTTPS certificate.
+Yes. Any NAS that runs Docker, like Synology, will do: follow [Deploy a server](./server), or [this section](./server#nas-gui) when deploying in the NAS's Docker app. Used only on your home network, or in a mesh network like Tailscale or ZeroTier, it needs no domain: write the NAS's IP and port in the app, see [Plain HTTP](./server#http). To reach it directly from the internet, better give it a domain and an HTTPS certificate.
 
 ### create-admin didn't ask for a password and failed {#create-admin}
 

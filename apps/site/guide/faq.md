@@ -160,7 +160,7 @@ Outlook、Google 日历这类能导出 .ics 文件的，用文本编辑器打开
 
 ### 家里的 NAS 能当服务器吗？要买域名吗？ {#nas}
 
-能。群晖这类能运行 Docker 的 NAS 都行，按[部署服务器](./server)操作。只在家里的局域网，或在 Tailscale、ZeroTier 这类组网里用，不用域名，App 里填 NAS 的 IP 和端口，见[直接用 HTTP](./server#http)。要直接从公网访问的，最好配上域名和 HTTPS 证书。
+能。群晖这类能运行 Docker 的 NAS 都行，按[部署服务器](./server)操作，在 NAS 的 Docker 界面里部署的见[这一节](./server#nas-gui)。只在家里的局域网，或在 Tailscale、ZeroTier 这类组网里用，不用域名，App 里填 NAS 的 IP 和端口，见[直接用 HTTP](./server#http)。要直接从公网访问的，最好配上域名和 HTTPS 证书。
 
 ### 运行 create-admin 时没让输入密码，直接报错 {#create-admin}
 

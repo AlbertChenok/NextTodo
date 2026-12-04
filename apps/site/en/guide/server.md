@@ -40,6 +40,17 @@ NEXTTODO_IMAGE=ghcr.nju.edu.cn/juniexd/nexttodo:latest
 - A mirror's `latest` may take a while to become the new version. If [upgrading with a command](#upgrade-with-a-command) still pulls the old version, change `latest` at the end of the line to the new version number. That pins this version, so every upgrade then means changing the number.
 - NextTodo's image isn't on Docker Hub. `registry-mirrors` in Docker's settings only speeds up Docker Hub and does nothing for `ghcr.io`; switching the domain to an address like `docker.1ms.run` that only speeds up Docker Hub gives `manifest unknown`.
 
+### Deploying in a NAS's Docker app {#nas-gui}
+
+Searching for images in a NAS's Docker app doesn't find NextTodo: its image is `ghcr.io/juniexd/nexttodo`, not on Docker Hub, and images of the same name found there are other people's projects. Deploy with the NAS's Compose feature instead ("Project" in Synology's Container Manager, "Compose" on ZSpace, fnOS and others):
+
+1. Make a folder on the NAS, `docker/nexttodo` say, and a `data` folder inside it.
+2. Create a project in that folder and paste the whole of [compose.yaml](https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml) as its content. If pulling is very slow, put a mirror's address after `image:`, like `ghcr.nju.edu.cn/juniexd/nexttodo:latest`.
+3. Used only on your home network without a reverse proxy, delete `127.0.0.1:` at the start of the `ports` line, then open it as in [Plain HTTP](#http).
+4. If the container keeps restarting with `Permission denied` in its log, it can't write to the `data` folder: in the NAS's file manager give everyone (Everyone) read and write access to it, then restart the project.
+
+Then find the setup code in the container's log, see [step 3](#account).
+
 To check it's running:
 
 ```sh

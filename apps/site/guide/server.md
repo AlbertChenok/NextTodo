@@ -40,6 +40,17 @@ NEXTTODO_IMAGE=ghcr.nju.edu.cn/juniexd/nexttodo:latest
 - 镜像站上的 `latest` 可能过一阵才换成新版本。[用命令升级](#用命令升级)时拉到的还是旧版本，就把这一行末尾的 `latest` 换成新的版本号。这样就固定在这个版本了，以后每次升级都要改版本号。
 - NextTodo 的镜像不在 Docker Hub 上。Docker 设置里的 `registry-mirrors` 只加速 Docker Hub，对 `ghcr.io` 不起作用；把域名换成 `docker.1ms.run` 这类只加速 Docker Hub 的地址，会报 `manifest unknown`。
 
+### 在 NAS 的 Docker 界面里部署 {#nas-gui}
+
+NAS 的 Docker 里搜索镜像找不到 NextTodo：它的镜像是 `ghcr.io/juniexd/nexttodo`，不在 Docker Hub 上，搜到的同名镜像是别人的项目。用 NAS 的 Compose 功能部署（群晖 Container Manager 里叫“项目”，极空间、飞牛等叫“Compose”）：
+
+1. 在 NAS 上建一个文件夹，比如 `docker/nexttodo`，里面再建一个 `data` 文件夹。
+2. 新建项目，路径选这个文件夹，内容粘贴 [compose.yaml](https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml) 的全文。拉取很慢的，把 `image:` 后面换成上面镜像站的地址，如 `ghcr.nju.edu.cn/juniexd/nexttodo:latest`。
+3. 只在局域网里用、不配反向代理的，把 `ports` 一行开头的 `127.0.0.1:` 删掉，再按[直接用 HTTP](#http) 访问。
+4. 启动后容器反复重启、日志里有 `Permission denied` 的，是容器写不了 `data` 文件夹：在 NAS 的文件管理里给它加上所有人（Everyone）的读写权限，再重启项目。
+
+之后在容器的“日志”里找设置码，见[第 3 步](#account)。
+
 检查它是否在运行：
 
 ```sh
