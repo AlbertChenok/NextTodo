@@ -19,30 +19,30 @@ Choose "Use on this device" the first time the app opens. If you're signed in to
 
 ## Sync through a cloud drive {#drive}
 
-When phones and computers all work on their own, a cloud drive can sync them, without a server. WebDAV drives (like Jianguoyun) and S3-compatible object storage (like Qiniu and MinIO) work. Turning it on first checks the drive can be used for syncing, and says why if not.
+When phones and computers all work on their own, a cloud drive can sync them, without a server. WebDAV drives (like Nutstore) and S3-compatible object storage (like Qiniu and MinIO) work. Turning it on first checks the drive can be used for syncing, and says why if not.
 
 ### The first device
 
 1. Open "Settings", tap "Local mode" at the top, then "Sync through a cloud drive".
 2. Pick the drive and fill in:
-   - **WebDAV**: the address, username and password. Jianguoyun's address is filled in already; its password must be an app password, not your sign-in password, see below. For a WebDAV server on your own computer without a password, leave the username and password empty.
+   - **WebDAV**: the address, username and password. Nutstore's address is filled in already; its password must be an app password, not your sign-in password, see below. For a WebDAV server on your own computer without a password, leave the username and password empty.
    - **S3**: the API URL, region, bucket, Access Key ID and Secret Access Key. "Address style" can usually stay as it is; for self-hosted ones like MinIO, pick "Path". The bucket can't have versioning on, or syncing won't work. For Qiniu, see below.
    - **Folder**: the folder on the drive the data goes in, `NextTodo` by default, made if it doesn't exist. Use an empty one.
 3. Tap "Turn on sync". This device's data goes up to the drive.
 
-<img src="../../../../docs/images/guide-drive-sync.webp" width="560" alt="Settings → Local mode → Sync through a cloud drive, with a Jianguoyun username and app password filled in">
+<img src="../../../../docs/images/en/guide-drive-sync.webp" width="560" alt="Settings → Local mode → Sync through a cloud drive, with a Nutstore username and app password filled in">
 
 ### Other devices
 
 On the other devices, follow the same steps with the same drive and folder. Turning it on asks "Replace all data on this device with the data on the drive?"; confirm, and the app restarts with the drive's data. The device's own data isn't merged in, so turn it on first on the device with the most complete data. If an agent was connected on a computer, create a new token after taking the drive's data.
 
-### Jianguoyun's app password
+### Nutstore's app password
 
-1. Sign in to [Jianguoyun on the web](https://www.jianguoyun.com) in a browser, click your account name at the top right, and go to the account info.
+1. Sign in to [Nutstore on the web](https://www.jianguoyun.com) in a browser, click your account name at the top right, and go to the account info.
 2. Open the security options, click "Add app password" under third-party apps, give it any name (like NextTodo), and click to generate the password.
-3. For the username, write the email you sign in to Jianguoyun with; for the password, the app password just generated.
+3. For the username, write the email you sign in to Nutstore with; for the password, the app password just generated.
 
-Jianguoyun's free plan limits the number of requests and the traffic each month. Each device usually checks every 30 seconds, which stays within the free plan even with several devices; attachments use the most traffic.
+Nutstore's free plan limits the number of requests and the traffic each month. Each device usually checks every 30 seconds, which stays within the free plan even with several devices; attachments use the most traffic.
 
 ### Qiniu
 
@@ -85,7 +85,7 @@ The computer apps (macOS, Windows, Linux) on their own device can let phones, an
 
 Tap "Connect by QR code" on the sign-in page and scan the code on the computer, and it's connected. If you can't scan, tap "Pairing code", fill in the computer's address and the pairing code, and tap "Connect".
 
-<img src="../../../../docs/images/guide-lan-login.webp" width="270" alt="The sign-in page with Pairing code picked, the computer's address and an 8-digit pairing code filled in, and Connect and Connect by QR code below">
+<img src="../../../../docs/images/en/guide-lan-login.webp" width="270" alt="The sign-in page with Pairing code picked, the computer's address and an 8-character pairing code filled in, and Connect and Connect by QR code below">
 
 If the phone is already used on its own, first tap "Use a server instead" in "Settings → Local mode" to get back to the sign-in page. The phone's own data stays on the phone, not merged into the computer's.
 

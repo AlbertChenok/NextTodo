@@ -165,7 +165,7 @@ The last part is the setup code, like `K7MX3PQA`. Deployed with Portainer or a N
 
 Open NextTodo's address in a browser, and the sign-in page becomes "Create admin": fill in the setup code, a username (letters, digits and underscores), a display name and a password, and click "Create and sign in". The app works too: tap "Connect to a server", fill in the server address, username and password, tap "Sign in", and it switches to this page; then fill in the setup code and display name. Once the admin exists, the setup code no longer works.
 
-<img src="../../../../docs/images/guide-setup.webp" width="270" alt="The sign-in page says the server has no accounts yet and to create the admin first; below are the server address, setup code, username, display name and password, then Create and sign in">
+<img src="../../../../docs/images/en/guide-setup.webp" width="270" alt="The sign-in page says the server has no accounts yet and to create the admin first; below are the server address, setup code, username, display name and password, then Create and sign in">
 
 You can also create it on the server with a command; `admin` below is the username, then enter the password twice as asked:
 
@@ -191,7 +191,7 @@ Each person has an account, with data of their own; to work on things together, 
 
 The admin sees every account in the "Users" group of "Settings → Server". Click "…" on the right of someone's row:
 
-<img src="../../../../docs/images/guide-accounts.webp" width="270" alt="Settings → Server, with demo (me) and Alice in the Users group; the … on the right of Alice opens Reset password and Delete account">
+<img src="../../../../docs/images/en/guide-accounts.webp" width="270" alt="Settings → Server, with demo (me) and Alice in the Users group; the … on the right of Alice opens Reset password and Delete account">
 
 - **Reset password**: when someone forgets their password, give them a new one and tell them. Their signed-in devices must all sign in again with it.
 - **Delete account**: the account's tasks, folders and attachments are deleted, along with the folders it shared with others; this can't be undone. Tasks it added in folders others shared with it stay.

@@ -174,7 +174,7 @@ A section for each release, the latest first, the same as [CHANGELOG.md](CHANGEL
 - Added attachments: tasks can have images and files, which every app can view and save.
 - The command line and agents can add, read and delete attachments too.
 - With "Read images" on, AI can read the images among the attachments.
-- Added cloud drive sync: devices in local mode can sync through WebDAV (like Jianguoyun) or S3.
+- Added cloud drive sync: devices in local mode can sync through WebDAV (like Nutstore) or S3.
 - Added the iOS app, with local mode and due reminders, installed with SideStore.
 - Next can show only some folders' tasks, and the command line and agents can query by folder.
 - A repeating task's last completion can be undone in its details.

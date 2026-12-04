@@ -81,7 +81,7 @@ Tap the circle on the left of a task to complete it. Then:
 - "Undo" on the bar takes the completion back.
 - The bar also says how long it took from adding to completing, like "Took 6 days 8 hours"; open the task, and there's a "Took" row below "Done" too. Under a minute isn't shown, nor for repeating or dropped tasks.
 
-<img src="../../../../docs/images/guide-took.webp" width="560" alt="After ticking off Sort out the expense claims, the bar says it took 6 days 8 hours; in the task's details, a Took row below Done says the same">
+<img src="../../../../docs/images/en/guide-took.webp" width="560" alt="After ticking off Sort out the expense claims, the bar says it took 16 days 21 hours; in the task's details, a Took row below Done says the same">
 
 On phones you can also swipe a row in the list to complete or delete it: off by default to avoid accidents; in "Swiping tasks" in "Settings → Lists and adding", choose "Done" or "Delete" for swiping left and right.
 
@@ -160,7 +160,7 @@ If you use only the web version, have no app on your phone, or the system keeps 
 1. Open "Settings → Reminders" and turn on "Email reminders".
 2. Fill in your email, tap "Send code", enter the 6 digits from the email, and tap "Verify".
 
-<img src="../../../../docs/images/guide-email.webp" width="560" alt="Settings → Reminders, with Email reminders on and the email on the row below; the Verify email dialog has the email and a 6-digit code filled in">
+<img src="../../../../docs/images/en/guide-email.webp" width="560" alt="Settings → Reminders, with Email reminders on and the email on the row below; the Verify email dialog has the email and a 6-digit code filled in">
 
 From then on, each reminder also sends an email when it's due, with the task's title, when, and its folder, without the description. To change the email, tap the "Email" row. Emails pass through the server's sending mailbox and your email provider. If there's no "Email reminders" group, the server has no sending mailbox yet: ask the admin to set one up as in [Send email reminders](./server#mail). Used on the device, there are no email reminders.
 
@@ -170,7 +170,7 @@ Some things can only be done after a certain time: a coupon you can claim only o
 
 - Until then it's not in Next or widgets, and it's gray in its folder, marked "starts Nov 14" or "starts 20:00"; it appears when the time comes. Tasks after it wait too. Without an hour it starts at 0:00 that day.
 
-  <img src="../../../../docs/images/guide-start-time.webp" width="560" alt="In a folder, tasks whose start time hasn't come and tasks waiting for prerequisites are gray; the start time setting says that before it, the task isn't shown in Next or widgets">
+  <img src="../../../../docs/images/en/guide-start-time.webp" width="560" alt="In a folder, tasks whose start time hasn't come and tasks waiting for prerequisites are gray; the start time setting says that before it, the task isn't shown in Next or widgets">
 - The start can't be after the due time: a due date without an hour counts to the end of that day; with both on the same day and both with hours, the start can't be later than the due. There's no reminder at the start time by default; if you want one, add one by the start time in "Reminders", see [Due dates and reminders](#due-dates-and-reminders).
 - Tasks can be marked done before their start time too, after confirming once.
 - With the due time on a fixed date, you can also choose "Before due" in "Start" and fill in "Days before", counting the start back from the due date; repeating tasks have it chosen when opened. Changing the due date later doesn't change the start; but each time a repeating task moves on, the start moves with it, keeping the same days before the due and the same hour: a renewal starting 30 days before it expires shows up 30 days before every year.
@@ -242,7 +242,7 @@ To see due dates in the iPhone's or Mac's Calendar, Google Calendar or Outlook, 
 1. Open "Settings → System", click "Create subscription link" in the "Calendar subscription" group, give it a name (like "iPhone"), and click "Create".
 2. Copy the link and subscribe to it in the calendar app: on iPhone, iPad and Mac, tap "Subscribe in a calendar app" right there; in Google Calendar on the web, choose "From URL" under "Other calendars"; in Outlook, choose "Subscribe from web" under "Add calendar".
 
-<img src="../../../../docs/images/guide-ical.webp" width="560" alt="Settings → System → Calendar subscription: naming a new subscription link iPhone; once made, the link is shown with how to add it to Google Calendar and Outlook below">
+<img src="../../../../docs/images/en/guide-ical.webp" width="560" alt="Settings → System → Calendar subscription: naming a new subscription link iPhone; once made, the link is shown with how to add it to Google Calendar and Outlook below">
 
 - The calendar app fetches it regularly, following changes to tasks. In the calendar app they can only be looked at, not changed, and don't remind you again.
 - It lists tasks due from 3 months ago to 6 months ahead; repeating tasks are listed each time, and done ones have "✓" before the title.
@@ -280,7 +280,7 @@ In "Settings → Appearance", choose the theme (Follow system, Light, Dark) and 
 
 On Android and iPhone you can also change the home screen icon in "App icon": 8 colors, each on a dark or white background. With "Follow accent color" on, the icon changes with the accent color; a custom accent color takes the nearest. On Android it changes after you leave NextTodo, and some launchers move the icon elsewhere; on iPhone the system pops up a note when it changes.
 
-<img src="../../../../docs/images/guide-app-icon.webp" width="270" alt="Settings → Appearance: two rows of icons in the App icon group, dark backgrounds above and white below, with the Follow accent color switch beneath">
+<img src="../../../../docs/images/en/guide-app-icon.webp" width="270" alt="Settings → Appearance: two rows of icons in the App icon group, dark backgrounds above and white below, with the Follow accent color switch beneath">
 
 ## Settings that follow the account {#prefs}
 

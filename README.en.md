@@ -12,8 +12,8 @@
 </div>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/desktop-dark.webp">
-  <img src="docs/images/desktop-light.webp" alt="Next and a task's details on a computer">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/desktop-dark.webp">
+  <img src="docs/images/en/desktop-light.webp" alt="Next and a task's details on a computer">
 </picture>
 
 <p align="center">
@@ -44,20 +44,20 @@ The app can work on its own device, with no server or account, and sync between 
 - **Works offline**: changes take effect at once on the device, and sync to every device when online; common settings like default reminders and the accent color follow the account.
 - **AI**: hand a long note you jotted down to a model you set up (an OpenAI-compatible API; DeepSeek, Qwen and OpenAI preset, or any compatible address, including Ollama on your own computer), and it organizes it into tasks with dependencies in the background, losing nothing you wrote; a model that reads images takes the screenshots and photos you attach too. You can also tell the AI in your own words to organize a folder's tasks: reword, reorder, change due dates, complete, delete, move, add, and give folders colors and icons, confirming each change before applying it, or applying them all straight away. Keep several model setups to switch between, and see how many tokens each call used. In the calendar, what you hand to the AI without naming a day goes on the day picked. The setup can stay on the device, or be saved encrypted on the server; in local mode with cloud drive sync, it can sync to your devices through the drive.
 - **Agents**: the command line, MCP and the HTTP API share one set of tools; an agent can send a whole plan at once, and add and read attachments. Tokens are read-only or read-write.
-- **Local mode**: the Android, iOS, macOS, Windows and Linux apps can work without a server, keeping the data on the device, with backup and restore, and backup files to move data to and from a server. Several devices can sync through a WebDAV drive (like Jianguoyun) or S3-compatible object storage (like Qiniu or MinIO); the app shows when it last synced, and syncs now with a tap. The desktop app can also let phones, computers and browsers on the same network (or a mesh like Tailscale) connect to it with a pairing code and sync in real time; the phone apps can scan a QR code to connect.
+- **Local mode**: the Android, iOS, macOS, Windows and Linux apps can work without a server, keeping the data on the device, with backup and restore, and backup files to move data to and from a server. Several devices can sync through a WebDAV drive (like Nutstore) or S3-compatible object storage (like Qiniu or MinIO); the app shows when it last synced, and syncs now with a tap. The desktop app can also let phones, computers and browsers on the same network (or a mesh like Tailscale) connect to it with a pairing code and sync in real time; the phone apps can scan a QR code to connect.
 - **Accounts**: when the server first starts, create the admin in the web or app with the setup code from its log. The admin makes invitation codes for others to sign up with; everyone's data is their own, shared through folders when needed. The admin can reset others' passwords and delete accounts.
 - **Android widgets and calendar**: five widgets. Next checks off tasks and adds new ones; Agenda lists overdue tasks and those due in 7 days; Week, Timeline and Month show them by day, by hour and by month. Their look can be adjusted, and their colors follow the accent and folder colors. Quick add opens from the app icon's menu, the quick settings, or another app's share sheet, without opening the app. Tasks with a due date can be written into the system calendar.
 - **Menu bar mini window**: in the desktop app, click the menu bar or tray icon (or press a global shortcut) to pop up a mini window anytime, or set the icon to open the main window. The mini window shows what's next, the agenda or the month, where you can check off tasks and add new ones. Desktop widgets can sit on the desktop, each showing Next, the calendar or a folder, and can stay on top.
 - **Updates**: the Android and desktop apps update from your server, following it as it upgrades; in local mode, from GitHub Releases. The iOS app tells you of a new version, to update in SideStore.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/graph-dark.webp">
-  <img src="docs/images/graph-light.webp" alt="The graph">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/graph-dark.webp">
+  <img src="docs/images/en/graph-light.webp" alt="The graph">
 </picture>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/phones-dark.webp">
-  <img src="docs/images/phones-light.webp" alt="Next, a folder and the graph on phones">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/en/phones-dark.webp">
+  <img src="docs/images/en/phones-light.webp" alt="Next, a folder and the graph on phones">
 </picture>
 
 ## Get started

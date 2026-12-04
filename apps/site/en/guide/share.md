@@ -45,7 +45,7 @@ Next, "Done" and reminders show only your tasks: your private ones, and those in
 
 The calendar and the calendar widgets also list tasks others are on, paler and marked with the assignee, so you can follow along and remind them in time. They're in the [calendar subscription](./basics#ical) too, with the assignees after the title. If you'd rather not see them, turn off "Show others' tasks in the calendar" at the bottom of the sharing panel; it applies to that folder only, on all your devices, and the calendar then shows only your tasks from it.
 
-<img src="../../../../docs/images/guide-share-calendar.webp" width="560" alt="The list for December 4 in the calendar: Measure the kitchen, which Alice is on, is paler and marked A on the right; at the bottom of the sharing panel is the switch to show others' tasks in the calendar">
+<img src="../../../../docs/images/en/guide-share-calendar.webp" width="560" alt="The list for December 5 in the calendar: Measure the kitchen, which Alice is on, is paler and marked A on the right; at the bottom of the sharing panel is the switch to show others' tasks in the calendar">
 
 Others' changes appear in real time, usually without a word, with two exceptions that concern you:
 

@@ -29,7 +29,7 @@ The first time the app opens, pick one of two ways:
 | Several devices | Sync through a cloud drive, arriving within tens of seconds; or connect phones to the app on a computer, in real time | Real-time sync |
 | Where the data is | On the device, with backup and restore; with cloud drive sync, also on the drive | On your server, with a copy on each device |
 
-- **Use on this device**: tap "Use on this device" to start, good for trying it out. Devices can sync through a cloud drive like Jianguoyun, or phones can connect to the app on a computer. See [Use on this device](./local).
+- **Use on this device**: tap "Use on this device" to start, good for trying it out. Devices can sync through a cloud drive like Nutstore, or phones can connect to the app on a computer. See [Use on this device](./local).
 - **Connect to a server**: set up a server as [Deploy a server](./server) shows, then tap "Connect to a server" and sign in with the server's address, a username and password.
 
 The two keep their data apart. You can start on the device and move to a server later; the data doesn't move by itself, but a backup file can carry it over, see [Moving to a server and back](./local#move).
@@ -44,7 +44,7 @@ See [The basics](./basics).
 
 ## 4. More
 
-- [FAQ](./faq): questions people often ask, like syncing through Jianguoyun, finding a task, or reminders without sound.
+- [FAQ](./faq): questions people often ask, like syncing through Nutstore, finding a task, or reminders without sound.
 - [Shared folders](./share): split up a project between several people, each seeing only their own tasks.
 - [AI](./ai): hand a long note to AI to turn it into tasks in order.
 - [Connect agents](./agent): let AI assistants like Claude Code and Codex manage your tasks.

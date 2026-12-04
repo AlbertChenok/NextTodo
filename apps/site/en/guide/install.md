@@ -12,7 +12,7 @@ Requires Android 8.0 or later.
 
 For reminders on time, open the app's "Settings → Reminders" and allow "Notifications" and "Exact reminders" as it asks; to change the sound and vibration, tap "Open settings" on the "Sound and vibration" row of the same page. On Xiaomi, Redmi and other phones running HyperOS, also tap "Open settings" on the "Autostart and battery" row in "Settings → System", allow autostart, and set the battery saver to "No restrictions"; for reminders to pop up at the top of the screen, go into the notification settings and turn on floating notifications for "Reminders". With "Pop-up reminders" on in "Settings → Reminders", a card pops up at the bottom of the screen on time; it needs "Display over other apps" (on HyperOS, floating windows).
 
-<img src="../../../../docs/images/guide-reminders.webp" width="270" alt="Settings → Reminders, with Open settings on the right of the Sound and vibration row">
+<img src="../../../../docs/images/en/guide-reminders.webp" width="270" alt="Settings → Reminders, with Open settings on the right of the Sound and vibration row">
 
 If notifications come without sound or a banner, the phone most likely made a newly installed app's notifications silent; see the [FAQ](./faq#silent).
 

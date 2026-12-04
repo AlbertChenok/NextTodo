@@ -37,22 +37,22 @@ Yes. For x86_64 computers there are deb, rpm and AppImage installers, see [Linux
 
 No. There are two ways:
 
-- Choose "Use on this device" on both, and sync them through a cloud drive like Jianguoyun: changes reach the other within tens of seconds.
+- Choose "Use on this device" on both, and sync them through a cloud drive like Nutstore: changes reach the other within tens of seconds.
 - Turn on "[Let other devices connect](./local#lan)" on the computer, and scan its code with the phone to connect, syncing in real time. The phone and the computer must be on the same network (or a mesh network like Tailscale), and the computer must be on.
 
 You need a server only to sync in real time across networks, or to share folders with others. For how the two ways differ, see [Choose how to use it](./#modes).
 
-### Jianguoyun says "Drive authentication failed (HTTP 401)" {#jianguoyun-401}
+### Nutstore says "Drive authentication failed (HTTP 401)" {#jianguoyun-401}
 
-Most likely the password is wrong: it must be Jianguoyun's **app password**, not the one you sign in to Jianguoyun with. App passwords are made on Jianguoyun's website, see [Jianguoyun's app password](./local#jianguoyun-s-app-password).
+Most likely the password is wrong: it must be Nutstore's **app password**, not the one you sign in to Nutstore with. App passwords are made on Nutstore's website, see [Nutstore's app password](./local#nutstore-s-app-password).
 
-<img src="../../../../docs/images/guide-drive-sync.webp" width="560" alt="Settings → Local mode → Sync through a cloud drive, with a Jianguoyun username and app password filled in">
+<img src="../../../../docs/images/en/guide-drive-sync.webp" width="560" alt="Settings → Local mode → Sync through a cloud drive, with a Nutstore username and app password filled in">
 
-An app password can read and write your files on Jianguoyun: don't post screenshots of it in the group. If you already have, delete it in Jianguoyun's third-party app management and make a new one.
+An app password can read and write your files on Nutstore: don't post screenshots of it in the group. If you already have, delete it in Nutstore's third-party app management and make a new one.
 
-### Signing in with Jianguoyun's address says "Server error (501)" {#jianguoyun-501}
+### Signing in with Nutstore's address says "Server error (501)" {#jianguoyun-501}
 
-Syncing through a cloud drive needs no signing in. Tap "Use on this device" at the bottom of the sign-in page, then fill in Jianguoyun in "Settings → Local mode → Sync through a cloud drive" in the app, see [Sync through a cloud drive](./local#drive). "Connect to a server" is for people who deployed a NextTodo server of their own, and Jianguoyun isn't one.
+Syncing through a cloud drive needs no signing in. Tap "Use on this device" at the bottom of the sign-in page, then fill in Nutstore in "Settings → Local mode → Sync through a cloud drive" in the app, see [Sync through a cloud drive](./local#drive). "Connect to a server" is for people who deployed a NextTodo server of their own, and Nutstore isn't one.
 
 ### What happens to a second device's data when it turns on cloud drive sync? {#second-device}
 
@@ -62,13 +62,13 @@ When the drive already has data, the device turning it on later asks first, then
 
 Yes. Changes reach other devices within tens of seconds, and the app syncs once right away when it comes back to the foreground. To sync now: on phones, tap the line with the sync time under the large title of Next; on computers, the sync button at the right end of that line at the bottom left of the left column.
 
-### Is Jianguoyun's free plan enough? {#free-plan}
+### Is Nutstore's free plan enough? {#free-plan}
 
 For tasks alone, yes. The free plan limits requests and monthly traffic, and several devices together stay within it; attachments and images use the most traffic.
 
 ### Can I use Baidu Netdisk or OneDrive? {#other-drives}
 
-No. A drive must support WebDAV or S3 to sync through, like Jianguoyun (WebDAV), object storage like Qiniu (S3), or WebDAV on a NAS. See [Sync through a cloud drive](./local#drive) for what to fill in.
+No. A drive must support WebDAV or S3 to sync through, like Nutstore (WebDAV), object storage like Qiniu (S3), or WebDAV on a NAS. See [Sync through a cloud drive](./local#drive) for what to fill in.
 
 ### Can I sync the data file directly with a tool like Syncthing? {#syncthing}
 
@@ -86,7 +86,7 @@ No. Shared folders need a [server](./server), with everyone using accounts on th
 
 Most likely it has a start time. Tasks whose start time hasn't come aren't in Next: in their folder they're gray, marked with a time like "starts Tomorrow 07:30", and they appear when it comes. Tasks still waiting for prerequisites are the same, marked "Waits for 2", appearing once those are all done or dropped. When AI adds a task whose start time hasn't come, the bar says so, like "AI is done: added “Order the cake”, starts Tomorrow 07:30".
 
-<img src="../../../../docs/images/guide-start-time.webp" width="560" alt="In a folder, tasks whose start time hasn't come and tasks waiting for prerequisites are gray; the start time setting says that before it, the task isn't shown in Next or widgets">
+<img src="../../../../docs/images/en/guide-start-time.webp" width="560" alt="In a folder, tasks whose start time hasn't come and tasks waiting for prerequisites are gray; the start time setting says that before it, the task isn't shown in Next or widgets">
 
 To note only when something must be done by, a due time is enough. A start time means "can't be done before this", like a contest whose sign-up hasn't opened, or a coupon you can claim only on the 1st of each month; see [Start time](./basics#start-time).
 
@@ -100,7 +100,7 @@ Next lists only what you can do now. For the next few days, see the [calendar](.
 
 Many Android phones make a newly installed app's notifications silent, or without banners, by default. Open the app's "Settings → Reminders", tap "Open settings" on the "Sound and vibration" row, and turn on sound, vibration and banners (called floating notifications on some phones) in the system settings. When the system has turned these notifications down, the row says "The system has turned down “Reminders” notifications; they may not sound or pop up on time". On Xiaomi, Redmi and other phones running HyperOS, also allow autostart and set the battery saver to "No restrictions", see [Android](./install#android).
 
-<img src="../../../../docs/images/guide-reminders.webp" width="270" alt="Settings → Reminders, with Open settings on the right of the Sound and vibration row">
+<img src="../../../../docs/images/en/guide-reminders.webp" width="270" alt="Settings → Reminders, with Open settings on the right of the Sound and vibration row">
 
 ### In Android's notification settings, how do "Reminders" and "Reminders (with the card)" differ? {#two-channels}
 
@@ -120,7 +120,7 @@ The computer app must be running. Closing its window is fine: it's still in the 
 
 No. It uses an API key you get from a provider like DeepSeek: fill it in the app's settings, and the provider charges by usage. How to get one and fill it in: see [AI](./ai).
 
-<img src="../../../../docs/images/guide-ai-config.webp" width="270" alt="Settings → AI → Add setup, with DeepSeek as the provider">
+<img src="../../../../docs/images/en/guide-ai-config.webp" width="270" alt="Settings → AI → Add setup, with DeepSeek as the provider">
 
 ### How do AI and "Agents" differ? {#ai-vs-agent}
 

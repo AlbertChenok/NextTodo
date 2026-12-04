@@ -45,7 +45,7 @@ Small models don't always answer in the format asked: click "Test" before using 
 4. Click "Test": success means the setup is right; on failure it shows the provider's reason, like a wrong key or no balance left. The test also tries whether the model can read images, turning "Read images" on or off to match; see [Attachments and images](#images).
 5. Click "Save".
 
-<img src="../../../../docs/images/guide-ai-config.webp" width="270" alt="Settings → AI → Add setup, with DeepSeek as the provider">
+<img src="../../../../docs/images/en/guide-ai-config.webp" width="270" alt="Settings → AI → Add setup, with DeepSeek as the provider">
 
 You can add several setups, like a free one and a better one. Tap one in the list to switch to it; the one in use is ticked. Tap "›" at the end of a row to change or delete it.
 
