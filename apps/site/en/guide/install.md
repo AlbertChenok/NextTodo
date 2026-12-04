@@ -110,7 +110,7 @@ Requires x86_64. There are three kinds of installer; pick one by distribution:
 
   Then open NextTodo from the app list. To uninstall, run `sudo dnf remove next-todo` or `sudo zypper remove next-todo`.
 
-- **AppImage**: other distributions (such as Arch), with glibc 2.39 or later, which most released from 2024 on have. Download [NextTodo-linux-x64.AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage), put it in a folder it will stay in, whose path has no spaces (such as `~/Applications`), open a terminal there, and run:
+- **AppImage**: other distributions (such as Arch), with glibc 2.39 or later, which most released from 2024 on have. Download [NextTodo-linux-x64.AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage), put it in a folder it will stay in (such as `~/Applications`), open a terminal there, and run:
 
   ```sh
   chmod +x NextTodo-linux-x64.AppImage
@@ -123,7 +123,7 @@ Use one kind only: the AppImage's web component may be older than the system's, 
 
 Then [choose how to use it](./#modes).
 
-With the window closed, NextTodo stays in the system tray, syncing and reminding. Click the tray icon for its menu: "Quick add" pops up the mini window, used as on macOS; "Open NextTodo" brings back the main window; "Quit" quits. Ubuntu and KDE show the tray icon as they are; Fedora and other plain GNOME need the "AppIndicator and KStatusNotifierItem Support" extension first, and without it, opening NextTodo again also brings back the main window. To start NextTodo when you log in, turn on "Launch at login" in "Settings → System"; if you moved the AppImage, open it from the new place, then close and open it again. The interface size is in "Settings → Appearance". Linux has no mini window shortcut or desktop widgets.
+With the window closed, NextTodo stays in the system tray, syncing and reminding. Click the tray icon for its menu: "Quick add" pops up the mini window, used as on macOS; "Open NextTodo" brings back the main window; "Quit" quits. Ubuntu and KDE show the tray icon as they are; Fedora and other plain GNOME need the "AppIndicator and KStatusNotifierItem Support" extension first, and without it, opening NextTodo again also brings back the main window. To start NextTodo when you log in, turn on "Launch at login" in "Settings → System"; if you moved the AppImage, open NextTodo from the new place, then turn "Launch at login" off and on again. The interface size is in "Settings → Appearance". Linux has no mini window shortcut or desktop widgets.
 
 ## Web
 

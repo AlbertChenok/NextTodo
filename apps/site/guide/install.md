@@ -110,7 +110,7 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
 
   装好后在应用列表里打开 NextTodo。卸载时运行 `sudo dnf remove next-todo` 或 `sudo zypper remove next-todo`。
 
-- **AppImage**：其他发行版（如 Arch），要求 glibc 2.39 及以上，2024 年以后发布的版本大多满足。下载 [NextTodo-linux-x64.AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage)，放到一个长期存放、路径里没有空格的目录（如 `~/Applications`），在那里打开终端，运行：
+- **AppImage**：其他发行版（如 Arch），要求 glibc 2.39 及以上，2024 年以后发布的版本大多满足。下载 [NextTodo-linux-x64.AppImage](https://github.com/JunieXD/NextTodo/releases/latest/download/NextTodo-linux-x64.AppImage)，放到一个长期存放的目录（如 `~/Applications`），在那里打开终端，运行：
 
   ```sh
   chmod +x NextTodo-linux-x64.AppImage
@@ -123,7 +123,7 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
 
 然后[选择用法](./#modes)。
 
-关掉窗口后，NextTodo 仍在系统托盘里，继续同步和提醒。点托盘图标弹出菜单：“快速添加”弹出小窗，用法和 macOS 一样；“打开 NextTodo”回到主窗口；“退出”才会退出。Ubuntu 和 KDE 直接显示托盘图标；Fedora 等原版 GNOME 要先装“AppIndicator and KStatusNotifierItem Support”扩展，没装时再打开一次 NextTodo 也能回到主窗口。要开机时自动运行，在“设置 → 系统”里开启“登录时启动”；AppImage 换了位置的，从新位置打开后把它关掉再打开。界面大小同样在“设置 → 外观”里调。Linux 上没有小窗快捷键和桌面小组件。
+关掉窗口后，NextTodo 仍在系统托盘里，继续同步和提醒。点托盘图标弹出菜单：“快速添加”弹出小窗，用法和 macOS 一样；“打开 NextTodo”回到主窗口；“退出”才会退出。Ubuntu 和 KDE 直接显示托盘图标；Fedora 等原版 GNOME 要先装“AppIndicator and KStatusNotifierItem Support”扩展，没装时再打开一次 NextTodo 也能回到主窗口。要开机时自动运行，在“设置 → 系统”里开启“登录时启动”；AppImage 换了位置的，从新位置打开 NextTodo，再把“登录时启动”关掉、重新开启。界面大小同样在“设置 → 外观”里调。Linux 上没有小窗快捷键和桌面小组件。
 
 ## 网页版
 

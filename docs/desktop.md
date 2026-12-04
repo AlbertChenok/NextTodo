@@ -171,7 +171,7 @@
 
 ## 开机自启
 
-设置“系统”里的“登录时启动”开关，用 `tauri-plugin-autostart`（macOS 写 LaunchAgent，Windows 写注册表的启动项，Linux 写 `~/.config/autostart` 下的 `.desktop` 文件，AppImage 记的是 AppImage 文件的路径：移动以后要从新位置打开，把开关关掉再打开；插件写路径时不加引号，Linux 上路径里有空格时自启不了，Windows 认得出来，装在带空格的目录里实测能自启），读写失败时提示。开机启动时带 `--hidden`，只出现在菜单栏或托盘，不弹窗口；macOS 上也不占 Dock，打开窗口以后才出现在 Dock 里。Windows 上新出现的托盘图标默认收在任务栏右下角的“^”里，开机启动后像是没启动，所以第一次开机启动时弹一条通知“NextTodo 已在后台运行”，说图标在哪、可以拖到任务栏上，点它打开主窗口；只弹这一次，配置目录里的 `told-hidden` 记着；这个 App 的通知在 Windows 里关着时不弹，等通知打开以后的开机启动再弹。
+设置“系统”里的“登录时启动”开关，用 `tauri-plugin-autostart`（macOS 写 LaunchAgent，Windows 写注册表的启动项，Linux 写 `~/.config/autostart` 下的 `.desktop` 文件，AppImage 记的是 AppImage 文件的路径：移动以后要从新位置打开，把开关关掉再打开；路径里有空格等字符时，`auto-launch` 0.6.1 起按各系统的规则加引号），读写失败时提示。开机启动时带 `--hidden`，只出现在菜单栏或托盘，不弹窗口；macOS 上也不占 Dock，打开窗口以后才出现在 Dock 里。Windows 上新出现的托盘图标默认收在任务栏右下角的“^”里，开机启动后像是没启动，所以第一次开机启动时弹一条通知“NextTodo 已在后台运行”，说图标在哪、可以拖到任务栏上，点它打开主窗口；只弹这一次，配置目录里的 `told-hidden` 记着；这个 App 的通知在 Windows 里关着时不弹，等通知打开以后的开机启动再弹。
 
 ## 构建
 
