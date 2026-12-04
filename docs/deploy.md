@@ -19,7 +19,7 @@ docker compose logs nexttodo | grep "setup code"
 - 服务端以 65534 用户运行，`data/` 要归它所有，里面是 SQLite 数据库、每日快照和附件的文件（`files/`）。
 - 默认只监听本机的 `127.0.0.1:8080`，交给同一台机器上的反向代理。换端口在同目录的 `.env` 里写 `NEXTTODO_PORT=8790`。
 - 默认跟随最新版本（`latest`）。要固定版本，在 `.env` 里写 `NEXTTODO_IMAGE=ghcr.io/juniexd/nexttodo:<版本号>`，版本号见 [Releases](https://github.com/JunieXD/NextTodo/releases)。
-- 连不上 `ghcr.io` 的服务器（中国大陆常见），把 `NEXTTODO_IMAGE` 换成第三方 GHCR 镜像站上的地址，做法见官网的[部署服务器](https://juniexd.github.io/NextTodo/guide/server#start)。
+- Docker Hub 上的 `juniexd/nexttodo` 是同一个镜像，NAS 的 Docker 界面搜得到。连不上 `ghcr.io` 的服务器（中国大陆常见），把 `NEXTTODO_IMAGE` 换成第三方 GHCR 镜像站上的地址，或者 Docker Hub 上的（用得上 Docker Hub 的加速；那里只有开始同步以后的版本），做法见官网的[部署服务器](https://juniexd.github.io/NextTodo/guide/server#start)。
 - [AI 整理](ai.md)的配置要同步到服务器（提交后设备可以离线），在 `.env` 里写 `NEXTTODO_SECRET_KEY=<32 字节的 base64>`，可以用 `openssl rand -base64 32` 生成。服务端用它加密用户的 API 密钥，它不在 `data/` 里，数据库和快照单独泄露时密钥仍然安全。不设置时，配置只能保存在各自的设备上。换掉或丢了它，已保存的 API 密钥就解不开，要在设置里重新填写。
 - 要发[邮件提醒](design/email.md)，在 `.env` 里写发信邮箱：`NEXTTODO_SMTP_HOST`、`NEXTTODO_SMTP_PORT`（465 或 587，默认 465）、`NEXTTODO_SMTP_USERNAME`、`NEXTTODO_SMTP_PASSWORD`，发件地址和账号不同时再写 `NEXTTODO_MAIL_FROM`，见[发信邮箱](design/email.md#发信邮箱)；再 `docker compose up -d`。不写就没有邮件提醒。`compose.yaml` 是加入邮件提醒以前下载的，`environment` 里没有这几项，照新版的 `compose.yaml` 补上。
 - 想让 AI 整理用这台机器或它所在网络里的模型（比如 Ollama），在 `compose.yaml` 的 `environment` 里加上 `NEXTTODO_AI_PRIVATE_NETWORK: "true"`。这样模型的接口地址可以是内网地址，也可以用 `http://`，见 [AI 整理](ai.md#保存位置和安全)。
@@ -123,7 +123,7 @@ server {
 
 **限制**：
 
-- 服务器要能连上 `ghcr.io`，连不上的用命令升级。这里总是从 GHCR 下载，不看 `NEXTTODO_IMAGE`，换成了镜像站的也一样。要经代理连接的，在 `compose.yaml` 的 `environment` 里加上 `HTTPS_PROXY`。
+- 服务器要能连上 `ghcr.io`，连不上的用命令升级。这里总是从 GHCR 下载，不看 `NEXTTODO_IMAGE`，换成了镜像站或 Docker Hub 的也一样。要经代理连接的，在 `compose.yaml` 的 `environment` 里加上 `HTTPS_PROXY`。
 - 只有 Linux 上带版本号构建（`deploy/build.sh`）的服务端能这样升级；开发版、本机模式和加上这个功能以前的版本没有“升级”按钮，照旧附升级方法的链接。
 - 每个版本解压后约 60 MB，升级期间 `data/versions/` 里最多有两个。
 - 想换回旧的镜像（比如用 `NEXTTODO_IMAGE` 固定一个旧版本）时，先删掉 `data/versions/`，否则启动时又会交给里面更新的版本；数据库已被新版本迁移过的，再用 `data/snapshots/before-<新版本号>.db` 恢复，见[备份和恢复](#备份和恢复)。
@@ -186,10 +186,11 @@ NEXTTODO_HOST=myserver NEXTTODO_DIR=/srv/nexttodo NEXTTODO_PORT=8080 deploy/depl
 | 命令 | 做什么 |
 |---|---|
 | `deploy/build.sh` | 先跑全部检查（`check.sh`），再构建全部，版本 `0.1.<提交数>`。`target/deploy` 是镜像的内容（两种架构的服务端、网页和 `/app/` 下的更新），`target/release-assets` 是安装包、iOS 的 SideStore 软件源 `sidestore.json`、各平台的命令行 `nexttodo-*`、本机模式用的更新（`android.json`、`desktop.json`、`NextTodo.app.tar.gz` 和 `NextTodo-x64.app.tar.gz`）和 `SHA256SUMS` |
-| `deploy/release.sh` | 发布已推送的提交：镜像推到 GHCR（版本号和 `latest` 两个标签），安装包传到 GitHub Releases（标签 `v<版本号>`，本地也打上，[提交钩子](android.md#更新)按它算），说明取 `CHANGELOG.md` 最上面一节，它的版本号要和这次发布的一样（见[更新日志](design/updates.md#更新日志)）：写这一节的提交就是要发布的，版本号是提交以后的提交数。要先 `docker login ghcr.io` 并登录 `gh` |
+| `deploy/release.sh` | 发布已推送的提交：镜像推到 GHCR 和 Docker Hub（各有版本号和 `latest` 两个标签），安装包传到 GitHub Releases（标签 `v<版本号>`，本地也打上，[提交钩子](android.md#更新)按它算），说明取 `CHANGELOG.md` 最上面一节，它的版本号要和这次发布的一样（见[更新日志](design/updates.md#更新日志)）：写这一节的提交就是要发布的，版本号是提交以后的提交数。要先 `docker login ghcr.io`、`docker login`（Docker Hub，账号 `juniexd`）并登录 `gh` |
 | `deploy/deploy.sh` | 见[用部署脚本](#用部署脚本) |
 
 - 三个脚本都要求工作区干净。
+- `release.sh` 推送镜像失败时停下，不发 Release；已经推上去的标签不撤回，修好后在同一个提交上重跑。
 - 安装包和命令行的文件名不带版本号（`NextTodo-android.apk`、`NextTodo-ios.ipa`、`NextTodo-macos-arm64.dmg`、`NextTodo-macos-x64.dmg`、`NextTodo-windows-x64-setup.exe`、`NextTodo-linux-x64.AppImage`、`NextTodo-linux-x64.deb`、`NextTodo-linux-x64.rpm`、`nexttodo-<平台>`），`https://github.com/JunieXD/NextTodo/releases/latest/download/<文件名>` 总是下载最新版，官网、README 和 App 都用这个地址。
 
 ## 官网

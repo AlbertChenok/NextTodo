@@ -38,14 +38,14 @@ NEXTTODO_IMAGE=ghcr.nju.edu.cn/juniexd/nexttodo:latest
 - This is Nanjing University's mirror; when it can't pull, switch to `ghcr.1ms.run`, 1ms's mirror. Mirrors are run by third parties and may stop working.
 - If the server can use a proxy, you can also [give Docker a proxy](https://docs.docker.com/engine/daemon/proxy/) and pull from `ghcr.io` directly. Then `.env` needs no such line; if it has one, change the domain back to `ghcr.io`.
 - A mirror's `latest` may take a while to become the new version. If [upgrading with a command](#upgrade-with-a-command) still pulls the old version, change `latest` at the end of the line to the new version number. That pins this version, so every upgrade then means changing the number.
-- NextTodo's image isn't on Docker Hub. `registry-mirrors` in Docker's settings only speeds up Docker Hub and does nothing for `ghcr.io`; switching the domain to an address like `docker.1ms.run` that only speeds up Docker Hub gives `manifest unknown`.
+- The image is on Docker Hub too (`juniexd/nexttodo`), so what speeds up Docker Hub works for it: with `registry-mirrors` set in Docker's settings, write `NEXTTODO_IMAGE=juniexd/nexttodo:latest` on that line; with a Docker Hub mirror like `docker.1ms.run`, write `NEXTTODO_IMAGE=docker.1ms.run/juniexd/nexttodo:latest`. `registry-mirrors` does nothing for `ghcr.io` addresses. Docker Hub only has the versions since the image started going there; if you pinned an earlier version, stay with GHCR or its mirror.
 
 ### Deploying in a NAS's Docker app {#nas-gui}
 
-Searching for images in a NAS's Docker app doesn't find NextTodo: its image is `ghcr.io/juniexd/nexttodo`, not on Docker Hub, and images of the same name found there are other people's projects. Deploy with the NAS's Compose feature instead ("Project" in Synology's Container Manager, "Compose" on ZSpace, fnOS and others):
+Searching a NAS's Docker app for `juniexd/nexttodo` finds NextTodo's image; searching for just `nexttodo` mostly finds other people's projects of the same name. Deploy with the NAS's Compose feature ("Project" in Synology's Container Manager, "Compose" on ZSpace, fnOS and others), whose configuration holds the port, the data folder and the other settings:
 
 1. Make a folder on the NAS, `docker/nexttodo` say, and a `data` folder inside it.
-2. Create a project in that folder and paste the whole of [compose.yaml](https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml) as its content. If pulling is very slow, put a mirror's address after `image:`, like `ghcr.nju.edu.cn/juniexd/nexttodo:latest`.
+2. Create a project in that folder and paste the whole of [compose.yaml](https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml) as its content. If pulling is very slow, put `juniexd/nexttodo:latest` after `image:` (pulled from Docker Hub, sped up if the NAS has an accelerator set), or a mirror's address above, like `ghcr.nju.edu.cn/juniexd/nexttodo:latest`.
 3. Used only on your home network without a reverse proxy, delete `127.0.0.1:` at the start of the `ports` line, then open it as in [Plain HTTP](#http).
 4. If the container keeps restarting with `Permission denied` in its log, it can't write to the `data` folder: in the NAS's file manager give everyone (Everyone) read and write access to it, then restart the project.
 
@@ -284,7 +284,7 @@ There are two ways to upgrade, with the same result, and they can be mixed. The 
 
 Click **Upgrade** on the "Server version" row of "Settings → Server" and confirm: the server downloads the new version and switches to it by itself, the row showing the download's progress. While it switches, devices disconnect for a few seconds and then reconnect by themselves, and web pages reload. If the new version can't start, the server goes back to the old one by itself, and the data isn't affected.
 
-- The server must reach GHCR (`ghcr.io`); if it can't, upgrade with a command. Upgrading in the settings ignores `NEXTTODO_IMAGE` in `.env` and always downloads from GHCR, even if you pull from a [mirror](#start).
+- The server must reach GHCR (`ghcr.io`); if it can't, upgrade with a command. Upgrading in the settings ignores `NEXTTODO_IMAGE` in `.env` and always downloads from GHCR, even if you pull from a [mirror or Docker Hub](#start).
 - If the row has no **Upgrade** button, the server's version is too old: upgrade with a command once, and from then on you can upgrade in the settings.
 - If `NEXTTODO_IMAGE` in `.env` pins a version, after upgrading in the settings the server runs the new version. To go back to the old one, see the [deployment docs](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#在设置里升级) (in Chinese).
 
@@ -311,7 +311,7 @@ First look at NextTodo's log: in the `nexttodo` folder, run `docker compose logs
 | What happens | Most likely | Check |
 |---|---|---|
 | Pulling the image is very slow or times out | GHCR (`ghcr.io`) can't be reached | Pull from a GHCR mirror instead, see [step 1](#start) |
-| Pulling the image says `manifest unknown` | That address doesn't have the image: one that only speeds up Docker Hub, or a mirror without this version yet | Check `NEXTTODO_IMAGE` in `.env`, see [step 1](#start) |
+| Pulling the image says `manifest unknown` | That address doesn't have the image: the image name or version is mistyped, or that registry or mirror doesn't have this version (Docker Hub has no earlier versions) | Check `NEXTTODO_IMAGE` in `.env`, see [step 1](#start) |
 | The web page won't open | The domain, port or reverse proxy | Whether the domain points at this server, the port is open and the reverse proxy is running; its error log |
 | 502 Bad Gateway | The reverse proxy can't reach NextTodo | Whether NextTodo is running (the `curl` in [step 1](#start)), and the address and port the reverse proxy forwards to; for a reverse proxy in a container, see the last item of step 1 |
 | The browser says the certificate isn't safe; the app can't connect | The certificate isn't trusted or has expired | Switch to a trusted certificate, like Let's Encrypt; for IP only, see [IP address only](#ip) |

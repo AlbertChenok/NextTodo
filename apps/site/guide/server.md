@@ -38,14 +38,14 @@ NEXTTODO_IMAGE=ghcr.nju.edu.cn/juniexd/nexttodo:latest
 - 这是南京大学的镜像站，它拉不下来时换成毫秒镜像的 `ghcr.1ms.run`。镜像站是第三方提供的，以后可能失效。
 - 服务器能用代理的，也可以[给 Docker 配上代理](https://docs.docker.com/engine/daemon/proxy/)，直接从 `ghcr.io` 拉取。这样 `.env` 里不用写这一行，已经写了的把域名改回 `ghcr.io`。
 - 镜像站上的 `latest` 可能过一阵才换成新版本。[用命令升级](#用命令升级)时拉到的还是旧版本，就把这一行末尾的 `latest` 换成新的版本号。这样就固定在这个版本了，以后每次升级都要改版本号。
-- NextTodo 的镜像不在 Docker Hub 上。Docker 设置里的 `registry-mirrors` 只加速 Docker Hub，对 `ghcr.io` 不起作用；把域名换成 `docker.1ms.run` 这类只加速 Docker Hub 的地址，会报 `manifest unknown`。
+- 镜像在 Docker Hub 上也有一份（`juniexd/nexttodo`），用得上 Docker Hub 的加速：Docker 设置里配了 `registry-mirrors` 的，这一行写 `NEXTTODO_IMAGE=juniexd/nexttodo:latest`；用 `docker.1ms.run` 这类 Docker Hub 镜像站的，写 `NEXTTODO_IMAGE=docker.1ms.run/juniexd/nexttodo:latest`。`registry-mirrors` 对 `ghcr.io` 的地址不起作用。Docker Hub 上只有开始同步到那里以后的版本，固定了更早版本号的，继续用 GHCR 或它的镜像站。
 
 ### 在 NAS 的 Docker 界面里部署 {#nas-gui}
 
-NAS 的 Docker 里搜索镜像找不到 NextTodo：它的镜像是 `ghcr.io/juniexd/nexttodo`，不在 Docker Hub 上，搜到的同名镜像是别人的项目。用 NAS 的 Compose 功能部署（群晖 Container Manager 里叫“项目”，极空间、飞牛等叫“Compose”）：
+NAS 的 Docker 里搜索 `juniexd/nexttodo` 能找到 NextTodo 的镜像；只搜 `nexttodo`，搜到的同名镜像多是别人的项目。部署用 NAS 的 Compose 功能（群晖 Container Manager 里叫“项目”，极空间、飞牛等叫“Compose”），端口、数据文件夹这些设置都写在配置里：
 
 1. 在 NAS 上建一个文件夹，比如 `docker/nexttodo`，里面再建一个 `data` 文件夹。
-2. 新建项目，路径选这个文件夹，内容粘贴 [compose.yaml](https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml) 的全文。拉取很慢的，把 `image:` 后面换成上面镜像站的地址，如 `ghcr.nju.edu.cn/juniexd/nexttodo:latest`。
+2. 新建项目，路径选这个文件夹，内容粘贴 [compose.yaml](https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml) 的全文。拉取很慢的，把 `image:` 后面换成 `juniexd/nexttodo:latest`（从 Docker Hub 拉取，NAS 里设置了加速的用得上），或者上面镜像站的地址，如 `ghcr.nju.edu.cn/juniexd/nexttodo:latest`。
 3. 只在局域网里用、不配反向代理的，把 `ports` 一行开头的 `127.0.0.1:` 删掉，再按[直接用 HTTP](#http) 访问。
 4. 启动后容器反复重启、日志里有 `Permission denied` 的，是容器写不了 `data` 文件夹：在 NAS 的文件管理里给它加上所有人（Everyone）的读写权限，再重启项目。
 
@@ -284,7 +284,7 @@ NextTodo 在容器里，`127.0.0.1` 指的是容器自己。同一台机器上�
 
 在“设置 → 服务器”的“服务器版本”一行点 **升级**，确认后，服务器自己下载新版本并换上，这一行显示下载的进度。换上时各设备会断开几秒，随后自动重连，网页会自动刷新。新版本起不来时，服务器自动退回原来的版本，数据不受影响。
 
-- 服务器要能连上 GHCR（`ghcr.io`），连不上时用命令升级。设置里的升级不看 `.env` 里的 `NEXTTODO_IMAGE`，总是从 GHCR 下载，改从[镜像站](#start)拉取的也一样。
+- 服务器要能连上 GHCR（`ghcr.io`），连不上时用命令升级。设置里的升级不看 `.env` 里的 `NEXTTODO_IMAGE`，总是从 GHCR 下载，改从[镜像站或 Docker Hub](#start) 拉取的也一样。
 - 这一行没有 **升级** 按钮的，是服务器的版本太旧：用命令升级一次，以后就能在设置里升级了。
 - 在 `.env` 里用 `NEXTTODO_IMAGE` 固定了版本的，在设置里升级以后，服务器用的是新版本。要换回旧版本，见[部署文档](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#在设置里升级)。
 
@@ -311,7 +311,7 @@ docker compose pull && docker compose up -d
 | 现象 | 多半是 | 检查 |
 |---|---|---|
 | 拉取镜像很慢或者超时 | 连不上 GHCR（`ghcr.io`） | 改从 GHCR 的镜像站拉取，见[第 1 步](#start) |
-| 拉取镜像时报 `manifest unknown` | 那个地址上没有这个镜像：用了只加速 Docker Hub 的地址，或者镜像站上还没有这个版本 | 核对 `.env` 里的 `NEXTTODO_IMAGE`，见[第 1 步](#start) |
+| 拉取镜像时报 `manifest unknown` | 那个地址上没有这个镜像：镜像名或版本号写错了，或者那个仓库、镜像站上没有这个版本（Docker Hub 上没有更早的版本） | 核对 `.env` 里的 `NEXTTODO_IMAGE`，见[第 1 步](#start) |
 | 网页打不开 | 域名、端口或反向代理 | 域名是否指向这台服务器，端口是否放行，反向代理是否在运行，它的错误日志 |
 | 502 Bad Gateway | 反向代理连不到 NextTodo | NextTodo 是否在运行（[第 1 步](#start)的 `curl`），反向代理转发的地址和端口对不对；反向代理在容器里时见第 1 步最后一条 |
 | 浏览器提示证书不安全，App 连接失败 | 证书不受信任或过期 | 换成受信任的证书，比如 Let's Encrypt；只能用 IP 访问的见[只用 IP 地址](#ip) |

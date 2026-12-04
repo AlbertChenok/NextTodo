@@ -346,14 +346,14 @@ React 单页应用，可以安装成 PWA。第一版网页不做提醒。官网�
 ## 部署
 
 - 服务端是一个进程、一个端口：同时提供 API、WebSocket、MCP 和网页静态文件。静态文件在构建时预先压缩好，放在镜像里，见[网页端](web.md#部署)。
-- 自己部署：用 GHCR 上的镜像 `ghcr.io/juniexd/nexttodo`（amd64 和 arm64），`docker compose` 启动，数据在挂载的 `data/` 里；前面一般放一个提供 HTTPS 的反向代理，也可以[直接用 HTTP](#直接用-http)。步骤见[部署](deploy.md)。
+- 自己部署：用 GHCR 上的镜像 `ghcr.io/juniexd/nexttodo`（amd64 和 arm64，Docker Hub 上的 `juniexd/nexttodo` 是同一个），`docker compose` 启动，数据在挂载的 `data/` 里；前面一般放一个提供 HTTPS 的反向代理，也可以[直接用 HTTP](#直接用-http)。步骤见[部署](deploy.md)。
 - 升级由管理员发起，数据库在新版本启动时自动迁移。为了让管理员知道有新版本，管理员登录的网页和 App 在设置“服务器”里显示服务器的版本（服务器上 `/app/desktop.json` 的 `version`），并向 GitHub 查最新的 Release（`api.github.com`，打开时和之后每天最多一次，进设置“服务器”时不论多久前查过都再查一次，请求里没有用户数据）。已是最新时这一行写“已是最新版本，3 分钟前检查”，查过的结果过时了也看得出来；有新版本时写“可升级到 0.1.N”，旁边是“升级”按钮；同一个新版本在打开时用提示条提醒一次（“服务器可升级到 0.1.N”，附“查看”打开设置“服务器”）。查不到时只在这一行写“无法查询最新版本”。普通用户和本机模式不查。
 - 点“升级”并确认（“升级到 0.1.N？服务器将下载约 45 MB，更新时各设备断开几秒；新版本无法启动时自动回退。”）后，服务端自己从 GHCR 下载新版本、换上，起不来时连同数据库一起退回，不经过 Docker，见[部署](deploy.md#在设置里升级)。这一行显示进度：正在下载（百分比）、正在重启，换上后写“已升级到 0.1.N”，网页端随后自动刷新，App 立即检查自己的更新；失败时写明原因，附官网上用命令升级的方法，可以重试。不能这样升级的服务端（开发版、加上这个功能以前的版本），这一行没有按钮，照旧附升级方法的链接。也可以照旧在服务器上用 `docker compose` 换镜像。
 - 镜像基于 `scratch`，里面只有静态链接的 Linux 服务端和网页文件（含 [App 更新](design/updates.md)），容器以 65534 用户运行，只监听容器里的 8080。镜像在 Mac 上用 `cargo-zigbuild` 交叉编译后打包，服务器上不编译。
 - 镜像里没有可写的临时目录，在设置里升级时新版本又跑在旧镜像里，所以各端自带的 SQLite 编译时就把临时数据（语句日志、临时表和索引、排序）放在内存里（`.cargo/config.toml` 的 `SQLITE_TEMP_STORE=3`）；数据库、WAL 和备份照常写在数据目录。代价是改写整张表的迁移和恢复，内存峰值接近被改写的数据量。
 - 反向代理要开启 WebSocket，并把原来的 `Host` 传过去（或设 `X-Forwarded-Host`），网页的同步连接靠它确认是同源页面。
 - 服务端启动时和之后每天用 `VACUUM INTO` 做一次数据库快照，放在 `data/snapshots/snapshot-<Unix 秒>.db`，保留最近 7 份。[附件](design/attachments.md)的文件不在快照里，在 `data/files/`，备份时要一起复制。恢复时停掉服务，用服务端的 `restore` 命令换上快照再启动，设备随后重新下载全部数据，见[部署](deploy.md#备份和恢复)。
-- 发布：`deploy/build.sh` 构建镜像内容和各端安装包，`deploy/release.sh` 把镜像推到 GHCR、安装包传到 GitHub Releases；`deploy/deploy.sh` 经 ssh 部署到自己的服务器，换版本失败时自动换回上一个。签名密钥从环境变量读取，不进仓库。见[部署](deploy.md#构建发布)。
+- 发布：`deploy/build.sh` 构建镜像内容和各端安装包，`deploy/release.sh` 把镜像推到 GHCR 和 Docker Hub、安装包传到 GitHub Releases；`deploy/deploy.sh` 经 ssh 部署到自己的服务器，换版本失败时自动换回上一个。签名密钥从环境变量读取，不进仓库。见[部署](deploy.md#构建发布)。
 
 ### 直接用 HTTP
 
