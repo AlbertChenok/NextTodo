@@ -132,6 +132,45 @@ fn notify(app: &AppHandle, r: &Reminder) -> windows::core::Result<()> {
     notifier.Show(&ToastNotification::CreateToastNotification(&toast)?)
 }
 
+/// Whether Windows shows the app's notifications.
+#[cfg(windows)]
+fn notifying(app: &AppHandle) -> windows::core::Result<bool> {
+    use windows::UI::Notifications::{NotificationSetting, ToastNotificationManager};
+    let notifier = ToastNotificationManager::CreateToastNotifierWithId(&windows::core::HSTRING::from(&app.config().identifier))?;
+    Ok(notifier.Setting()? == NotificationSetting::Enabled)
+}
+
+/// Started at login on Windows, where a new tray icon goes behind “^”: says so, once, for the app not
+/// to seem not to have started. A click opens it (docs/desktop.md#开机自启).
+#[cfg(windows)]
+pub fn tell_started_hidden(app: &AppHandle) {
+    let told = match app.path().app_config_dir() {
+        Ok(dir) => dir.join("told-hidden"),
+        Err(e) => return tracing::warn!("not told where the app is, no config directory: {e}"),
+    };
+    if told.exists() {
+        return;
+    }
+    // With the app's notifications turned off, it tells the next time, once they are on.
+    match notifying(app) {
+        Ok(true) => {}
+        Ok(false) => return,
+        Err(e) => return tracing::warn!("not told where the app is: {e}"),
+    }
+    let notice = Reminder {
+        title: nexttodo_core::tr!("NextTodo 已在后台运行"),
+        body: nexttodo_core::tr!("图标在右下角，收在“^”里时可以拖到任务栏上"),
+        at: now_ms(),
+        task: None,
+    };
+    if let Err(e) = notify(app, &notice) {
+        return tracing::warn!("not told where the app is: {e}");
+    }
+    if let Err(e) = std::fs::create_dir_all(told.parent().expect("in the config directory")).and_then(|()| std::fs::write(&told, "")) {
+        tracing::warn!("told where the app is, not noted: {e}");
+    }
+}
+
 /// Takes over the reminders to come, and those due since the last handover that are still wanted.
 #[tauri::command]
 pub fn set_reminders(state: State<Reminders>, reminders: Vec<Reminder>) {

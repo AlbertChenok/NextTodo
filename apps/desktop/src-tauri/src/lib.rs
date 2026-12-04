@@ -267,6 +267,8 @@ pub fn run() {
             if std::env::args().any(|a| a == HIDDEN) {
                 #[cfg(target_os = "macos")]
                 app.set_activation_policy(ActivationPolicy::Accessory);
+                #[cfg(windows)]
+                reminders::tell_started_hidden(app.handle());
             } else {
                 show(app.handle());
             }
