@@ -79,7 +79,7 @@ The computer apps (macOS, Windows, Linux) on their own device can let phones, an
 2. Below is the computer's address, like `http://192.168.1.5:7878`. If another program uses the port, change it on the "Port" row.
 3. Click "Add a device" for a pairing code, the address and a QR code. The pairing code works for 10 minutes, once; clicking "Add a device" again gives a new one.
 
-<img src="../../../../docs/images/guide-lan-pair.webp" width="438" alt="The Add a device dialog: a note and the pairing QR code above, the address http://192.168.5.2:7878 and the pairing code below, each with a copy button, and Done at the bottom">
+<img src="../../../../docs/images/en/guide-lan-pair.webp" width="438" alt="The Add a device dialog: a note and the pairing QR code above, the address http://192.168.5.2:7878 and the pairing code below, each with a copy button, and Done at the bottom">
 
 ### On a phone
 
