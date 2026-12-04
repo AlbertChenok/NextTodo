@@ -90,6 +90,12 @@ Most likely it has a start time. Tasks whose start time hasn't come aren't in Ne
 
 To note only when something must be done by, a due time is enough. A start time means "can't be done before this", like a contest whose sign-up hasn't opened, or a coupon you can claim only on the 1st of each month; see [Start time](./basics#start-time).
 
+### Birthdays and other repeating tasks are always in Next {#repeating}
+
+A repeating task stays in Next with its next due date. To keep it out until it's close, tap "Start" in its details, choose "Before due", set "Days before" to 7 and tap "Save": it enters Next 7 days before it's due, staying gray in its folder until then, and each time it moves on, the start moves with it; see [Start time](./basics#start-time).
+
+To focus on the next few days, you can also tap the title of the "Later" group to fold that group. Which groups are folded is remembered on this device.
+
 ### I want to see what's coming up in the next few days {#upcoming}
 
 Next lists only what you can do now. For the next few days, see the [calendar](./basics#calendar): tasks sit on the days they're due, including those whose start time hasn't come and those waiting for prerequisites, in gray.
