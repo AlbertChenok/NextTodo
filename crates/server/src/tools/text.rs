@@ -4,8 +4,8 @@ use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
-    AiJob, Date, DefaultReminders, Due, DueAfter, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Tag, TagStyle, Task,
-    Time, WeekStart, Weekdays,
+    AiJob, Date, DefaultReminders, Due, DueAfter, Language, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom, Tag,
+    TagStyle, Task, Time, WeekStart, Weekdays,
 };
 
 use super::args::remind_text;
@@ -97,6 +97,14 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         format!("{name}（{}）", parts.join("、"))
     };
     let lines = vec![
+        format!(
+            "语言：{}",
+            match p.language {
+                None => "跟随系统",
+                Some(Language::Zh) => "简体中文",
+                Some(Language::En) => "English",
+            }
+        ),
         format!("有具体时间的事项默认提醒：{}", listed(&timed)),
         format!("只有日期的事项默认提醒：{}", listed(&dated)),
         format!("主题色：{accent}"),
@@ -123,6 +131,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         ),
     ];
     let mut data = json!({
+        "language": p.language,
         "remind_timed": timed.iter().map(remind_text).collect::<Vec<_>>(),
         "remind_dated": dated.iter().map(remind_text).collect::<Vec<_>>(),
         "accent": accent,

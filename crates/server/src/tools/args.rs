@@ -4,7 +4,7 @@ use nexttodo_core::board::Now;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
-    Accent, AttachmentId, Date, Description, DueAfter, Every, FileName, FilterName, FolderColor, FolderIcon, KeepDone, MediaType,
+    Accent, AttachmentId, Date, Description, DueAfter, Every, FileName, FilterName, FolderColor, FolderIcon, KeepDone, Language, MediaType,
     Monthdays, Period, Remind, RemindBefore, RemindOn, RepeatFrom, Tag, TidyPrompts, Time, Title, WeekStart, Weekdays,
 };
 use schemars::JsonSchema;
@@ -442,6 +442,9 @@ pub struct StyleArgs {
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SetPrefsArgs {
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(with = "Option<String>", description = "界面的语言：zh（简体中文）或 en（English）；null 改回跟随系统（默认）；不给就不改")]
+    pub language: Option<Option<Language>>,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
         with = "Option<RemindInput>",

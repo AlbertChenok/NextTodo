@@ -203,6 +203,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             read("ai_usage", json!({ "days": days, "kind": kind, "model": model, "before": before }), j)
         }
         Command::Prefs(PrefsArgs {
+            language,
+            no_language,
             remind_timed,
             no_remind_timed,
             remind_dated,
@@ -252,6 +254,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             let cleared = [
                 ("remind_timed", remind_timed.map(Value::from), no_remind_timed),
                 ("remind_dated", remind_dated.map(Value::from), no_remind_dated),
+                ("language", language.map(Value::from), no_language),
                 ("accent", accent.map(Value::from), no_accent),
                 ("add_to", add_to.map(Value::from), no_add_to),
                 ("calendar_only_mine", calendar_only_mine.map(Value::from), no_calendar_only_mine),

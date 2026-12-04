@@ -1,29 +1,44 @@
-// The language the interface is in (docs/design/languages.md): the one set on this device, or else the
-// system's. The code is written in Chinese, each text its own key; English comes from `locales/en.json`,
-// loaded before any module that writes text runs, so that what modules work out as they load is in it
-// too. Changing it loads the page again.
+// The language the interface is in (docs/design/languages.md#用哪种): the account's, kept on this device
+// to be known as the page loads, or else the system's. The code is written in Chinese, each text its own
+// key; another language's translation, from `locales/`, is loaded before any module that writes text
+// runs, so that what modules work out as they load is in it too. Changing it loads the page again.
 
 import i18next from "i18next";
+import type { Language } from "./api/types/Language";
 
-export type Language = "zh" | "en";
 export type LanguageSetting = Language | "system";
+
+/** Those the interface is written in, each by its name in itself: Chinese, and each with a translation in
+ * `locales/`. */
+const NAMES: Record<Language, string> = { zh: "简体中文", en: "English" };
+export const LANGUAGES = Object.entries(NAMES) as [Language, string][];
+
+const known = (code: string | null): Language | undefined => LANGUAGES.find(([l]) => l === code)?.[0];
 
 const KEY = "nexttodo.language";
 
-export function languageSetting(): LanguageSetting {
-  const kept = localStorage.getItem(KEY);
-  return kept === "zh" || kept === "en" ? kept : "system";
+const languageSetting = (): LanguageSetting => known(localStorage.getItem(KEY)) ?? "system";
+
+/** Keeps the account's setting on this device, for the page to load in it. */
+export function keepLanguage(setting: LanguageSetting) {
+  if (setting === "system") localStorage.removeItem(KEY);
+  else localStorage.setItem(KEY, setting);
 }
 
-/** Chinese where the system's first language is, traditional too; English elsewhere. */
-const systemLanguage = (): Language => ((navigator.languages[0] ?? navigator.language).toLowerCase().startsWith("zh") ? "zh" : "en");
+/** The system's first language where there is a translation into it, any Chinese being Chinese; English
+ * elsewhere. */
+export const systemLanguage = (): Language => known(new Intl.Locale(navigator.languages[0] ?? navigator.language).language) ?? "en";
 
-const setting = languageSetting();
-export const language: Language = setting === "system" ? systemLanguage() : setting;
+export const languageOf = (setting: LanguageSetting): Language => (setting === "system" ? systemLanguage() : setting);
+
+export const language = languageOf(languageSetting());
+
+const translations = import.meta.glob<Record<string, string>>("./locales/*.json", { import: "default" });
+const translation = translations[`./locales/${language}.json`];
 
 await i18next.init({
   lng: language,
-  resources: language === "en" ? { en: { translation: (await import("./locales/en.json")).default } } : {},
+  resources: translation ? { [language]: { translation: await translation() } } : {},
   initAsync: false,
   fallbackLng: false,
   keySeparator: false,
@@ -32,27 +47,18 @@ await i18next.init({
   interpolation: { escapeValue: false },
 });
 
-/** Has the page say its language; and load again in another once another window, the desktop app's panel
- * or widget, say, changes it. */
+/** Has the page say its language. */
 export function applyLanguage() {
-  document.documentElement.lang = language === "en" ? "en" : "zh-CN";
-  addEventListener("storage", (e) => e.key === KEY && location.reload());
+  document.documentElement.lang = language === "zh" ? "zh-CN" : language;
 }
 
 /** An error whose message is written for the user, in the interface's language: telling them it needs
  * no guess at what the message is. */
 export class UserError extends Error {}
 
-/** Whole sentences one after another, as the language writes them: Chinese runs them on, English puts a
+/** Whole sentences one after another, as the language writes them: Chinese runs them on, others put a
  * space between. */
-export const sentences = (parts: string[]) => parts.filter(Boolean).join(language === "en" ? " " : "");
+export const sentences = (parts: string[]) => parts.filter(Boolean).join(language === "zh" ? "" : " ");
 
 /** `text` in the interface's language, with `{{name}}` filled in from `values`. */
 export const tr = (text: string, values: Record<string, unknown> = {}): string => i18next.t(text, values);
-
-/** Keeps `setting`, then loads the page again in it. */
-export function setLanguage(setting: LanguageSetting) {
-  if (setting === "system") localStorage.removeItem(KEY);
-  else localStorage.setItem(KEY, setting);
-  location.reload();
-}

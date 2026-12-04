@@ -264,7 +264,7 @@ local/
 - 格式 11：[完成时间](design.md#完成时间)可以指定或修改（`done_at`、`completion.update`）；AI 整理建议可以补记完成日期。数据库升到版本 30（表不变），防止旧版本接收带新建议的快照或备份。
 - 格式 12：[日历里的 AI 整理](ai.md#提示词和结果)请求可带选中的日期和钟点（`day`、`time`）；[跟着账号的设置](ui/settings.md#跟着账号的设置)也同步（`prefs.set`）；[同步到网盘](ai.md#保存位置和安全)的 AI 整理配置也写进网盘（`ai_settings`）。数据库升到版本 33，保存这些字段。
 - 格式 13：[整理文件夹](ai.md#整理文件夹)的请求可以整理完直接应用（`apply`，删除请求时可带 `if_updated_at`），建议可以设置和清除事项的开始时间（`start`）；整理请求可以留下要修改已有事项的部分（`to_tidy`），同步到网盘的 AI 整理配置有接口格式（`format`），可以有几套（`configs`、`active`）；主题色可以是 `gray`，跟着账号的设置有 `task_colors` 和 `tidy_prompts`。数据库升到版本 37，保存 `apply`、`to_tidy`、`format` 和几套配置（`ai_configs`），旧版本也不收有这些建议的快照和备份。
-- 格式 14：[整理文件夹](ai.md#整理文件夹)也看子文件夹里的事项，建议可以把事项移回被整理的文件夹，包括根目录（`folder` 为 `null`），并记下事项原来在哪个文件夹（`was.folder_id`）；跟着账号的设置有一周的第一天 `week_start`、农历开关 `lunar` 和倒数日 `countdown`；重复可以记下[只改这一次](design/repeat.md#重复)时这一次原来的日子（`moved_from`）；事项有[标签](design/tags.md)（`tags`，改动的 `tag`、`untag`，`tag.rename`、`tag.delete`），跟着账号的设置有标签的颜色和标记 `tag_styles` 和保存的筛选 `filters`，整理文件夹的建议可以加、减标签；跟着账号的设置有[节假日的地区](design/repeat.md#其他地区) `holiday_region`，每个法定工作日的重复可以记下地区（`region`）。数据库升到版本 45，保存 `moved_from`、`tags` 和 `region`。
+- 格式 14：[整理文件夹](ai.md#整理文件夹)也看子文件夹里的事项，建议可以把事项移回被整理的文件夹，包括根目录（`folder` 为 `null`），并记下事项原来在哪个文件夹（`was.folder_id`）；跟着账号的设置有一周的第一天 `week_start`、农历开关 `lunar` 和倒数日 `countdown`；重复可以记下[只改这一次](design/repeat.md#重复)时这一次原来的日子（`moved_from`）；事项有[标签](design/tags.md)（`tags`，改动的 `tag`、`untag`，`tag.rename`、`tag.delete`），跟着账号的设置有标签的颜色和标记 `tag_styles` 和保存的筛选 `filters`，整理文件夹的建议可以加、减标签；跟着账号的设置有[节假日的地区](design/repeat.md#其他地区) `holiday_region` 和[语言](design/languages.md#用哪种) `language`、`system_language`，每个法定工作日的重复可以记下地区（`region`）。数据库升到版本 45，保存 `moved_from`、`tags` 和 `region`。
 
 ## 不做
 

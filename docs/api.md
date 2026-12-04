@@ -70,6 +70,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 
 | 字段 | 值 | 默认 |
 |---|---|---|
+| `language` | 界面的[语言](design/languages.md#用哪种)：`zh`、`en` | 没有：各台设备跟随系统 |
 | `reminders` | `{timed, dated}`：有具体时间的事项默认带的提醒 `[{before}]`，只有日期的 `[{days, time}]`，写法同事项的[提醒](data-model.md#tasks) | 都不带 |
 | `accent` | 预设的 `emerald`、`lime`、`cyan`、`blue`、`indigo`、`purple`、`pink`、`gray`，或 `#rrggbb` | `emerald` |
 | `week_start` | 日历里一周从哪天开始：`monday`、`sunday` | `monday` |
@@ -81,6 +82,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `add_to` | `{folder}`：快速添加固定放进的文件夹，`folder` 为 `null` 是根目录 | 不固定，用上次选的 |
 | `calendar_only_mine` | 共享的文件夹的 ID：日历、日程等小组件和 `agenda` 里只列这些文件夹里我的事项，见[共享](design/sharing.md)；退出了或停止共享的留着也不碍事 | `[]`，都列出别人的事项 |
 | `time_zone` | 最后打开的设备的时区，IANA 名（如 `Asia/Shanghai`），用来按时发[邮件提醒](design/email.md#什么时候发)；设备打开时和这里不同就写 | 没有 |
+| `system_language` | 最后打开的设备的系统语言，`language` 没设时服务端替用户写的内容用它（见[语言](design/languages.md#用哪种)）；设备打开时和这里不同就写 | 没有 |
 | `tag_styles` | 标签的[颜色和日历标记](design/tags.md#颜色和日历标记) `[{name, color?, mark?}]`，`color` 写法同 `accent` 和文件夹的颜色，`mark` 为 `true` 时在月历上标出；只有设过的标签 | `[]` |
 | `filters` | [保存的筛选](design/tags.md#保存的筛选) `[{name, folders?, tags?}]`，按显示的顺序，最多 20 个；`name` 不超过 20 字、不重名，`folders` 是文件夹 ID，没有是全部文件夹，`tags` 是标签名，两样至少有一样 | `[]` |
 | `tidy_prompts` | “AI 整理事项”的[快捷指令](ai.md#整理文件夹) `[{name, text}]`，按显示的顺序，最多 50 条；`name` 不超过 20 字，`text` 不能为空；`[]` 是一条不留 | 自带的“整理标题和描述” |

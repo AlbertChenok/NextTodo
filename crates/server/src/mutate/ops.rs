@@ -495,6 +495,7 @@ impl Cx<'_> {
             Op::TagRename { from, to } => self.retag_all(from, Some(to)),
             Op::TagDelete { name } => self.retag_all(name, None),
             Op::PrefsSet {
+                language,
                 reminders,
                 accent,
                 week_start,
@@ -511,10 +512,12 @@ impl Cx<'_> {
                 tag_styles,
                 filters,
                 time_zone,
+                system_language,
                 if_unset,
             } => {
                 let before = store::prefs(self.c, self.user)?;
                 let mut p = before.clone();
+                set(&mut p.language, language, *if_unset);
                 set(&mut p.reminders, reminders, *if_unset);
                 set(&mut p.accent, accent, *if_unset);
                 set(&mut p.week_start, week_start, *if_unset);
@@ -531,6 +534,7 @@ impl Cx<'_> {
                 set(&mut p.tag_styles, tag_styles, *if_unset);
                 set(&mut p.filters, filters, *if_unset);
                 set(&mut p.time_zone, time_zone, *if_unset);
+                set(&mut p.system_language, system_language, *if_unset);
                 self.set_prefs(before, p)
             }
             Op::Undo { mutation } => self.undo(*mutation),
@@ -546,7 +550,7 @@ impl Cx<'_> {
         }
         store::set_prefs(self.c, self.user, &after)?;
         let me = Side::of(vec![self.user.to_owned()]);
-        self.push(Effect::Prefs(Updated { before, after }), me.clone(), me, false);
+        self.push(Effect::Prefs(Updated { before: Box::new(before), after: Box::new(after) }), me.clone(), me, false);
         Ok(())
     }
 

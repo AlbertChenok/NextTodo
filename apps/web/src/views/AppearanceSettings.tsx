@@ -18,14 +18,9 @@ import { Select, Seg, Swatch, Switch } from "../ui/controls";
 import { useTimeGridOn } from "./calendar";
 import { useMarkedRegion } from "./daynote";
 import { forUser, useFeedback } from "../ui/feedback";
-import { type LanguageSetting, languageSetting, setLanguage, tr } from "../i18n";
+import { LANGUAGES, type LanguageSetting, tr } from "../i18n";
 
-/** Each language by its own name (docs/design/languages.md). */
-const LANGUAGES: [LanguageSetting, string][] = [
-  ["system", tr("跟随系统")],
-  ["zh", "简体中文"],
-  ["en", "English"],
-];
+const LANGUAGE_SETTINGS: [LanguageSetting, string][] = [["system", tr("跟随系统")], ...LANGUAGES];
 
 const THEMES: [Theme, string][] = [
   ["system", tr("跟随系统")],
@@ -90,7 +85,13 @@ export function Appearance() {
   return (
     <>
       <div className="group settings">
-        <Select<LanguageSetting> look="row" label={tr("语言")} items={LANGUAGES} value={languageSetting()} onChange={setLanguage} />
+        <Select<LanguageSetting>
+          look="row"
+          label={tr("语言")}
+          items={LANGUAGE_SETTINGS}
+          value={prefs.language ?? "system"}
+          onChange={(l) => setPrefs({ language: l === "system" ? null : l })}
+        />
       </div>
       <h2 className="group-title">{tr("主题")}</h2>
       <div style={{ margin: "0 16px" }}>

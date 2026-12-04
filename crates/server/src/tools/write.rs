@@ -931,6 +931,7 @@ pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
         let name = a.rename.as_ref().unwrap_or(&a.name);
         let tag_styles = styles.styled(name, a.color, a.mark).map_err(|e| ApiError::invalid(e, None))?;
         ops.push(Op::PrefsSet {
+            language: None,
             reminders: None,
             accent: None,
             week_start: None,
@@ -947,6 +948,7 @@ pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
             tag_styles: Some(Some(tag_styles)),
             filters: None,
             time_zone: None,
+            system_language: None,
             if_unset: false,
         });
     }
@@ -957,6 +959,7 @@ pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
 pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
     let invalid = |e: String| ApiError::invalid(e, None);
     let some = [
+        a.language.is_some(),
         a.remind_timed.is_some(),
         a.remind_dated.is_some(),
         a.accent.is_some(),
@@ -1033,6 +1036,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
     let calendar_only_mine =
         a.calendar_only_mine.map(|paths| paths.map(|ps| ps.iter().map(shared).collect::<Result<Vec<_>, _>>()).transpose()).transpose()?;
     Ok(vec![Op::PrefsSet {
+        language: a.language,
         reminders,
         accent: a.accent,
         week_start: a.week_start.map(Some),
@@ -1049,6 +1053,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         tag_styles: None,
         filters,
         time_zone: None,
+        system_language: None,
         if_unset: false,
     }]
     .into())

@@ -540,6 +540,7 @@ class Applier {
         // In the order the server writes them, for `same`.
         const to = <T,>(was: T | undefined, now: T | null | undefined) => (now === undefined || (op.if_unset && was !== undefined) ? was : (now ?? undefined));
         const prefs = {
+          language: to(was.language, op.language),
           reminders: to(was.reminders, op.reminders),
           accent: to(was.accent, op.accent),
           week_start: to(was.week_start, op.week_start),
@@ -556,6 +557,7 @@ class Applier {
           tag_styles: to(was.tag_styles, op.tag_styles),
           filters: to(was.filters, op.filters),
           time_zone: to(was.time_zone, op.time_zone),
+          system_language: to(was.system_language, op.system_language),
         } satisfies Record<keyof Prefs, unknown>;
         if (!same(was, prefs)) this.push({ kind: "prefs", before: was, after: prefs });
         return;

@@ -6,8 +6,8 @@ use ts_rs::TS;
 use crate::holidays::Region;
 use crate::model::{
     Accent, AddTo, AiJobId, AttachmentId, Date, DefaultReminders, Description, Due, DueAfter, FileName, FileSize, Filters, FolderColor,
-    FolderIcon, FolderId, JobKind, JobText, KeepDone, LocalTime, MediaType, MutationId, Name, Occurrence, Remind, RemindAt, Role, SortKey,
-    Tag, TagStyles, TaskId, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable,
+    FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime, MediaType, MutationId, Name, Occurrence, Remind, RemindAt, Role,
+    SortKey, Tag, TagStyles, TaskId, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable,
 };
 
 pub const MAX_OPS: usize = 1000;
@@ -344,6 +344,9 @@ pub enum Op {
         reminders: Option<Option<DefaultReminders>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
+        language: Option<Option<Language>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
         accent: Option<Option<Accent>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
@@ -387,6 +390,9 @@ pub enum Op {
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         time_zone: Option<Option<TimeZone>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        system_language: Option<Option<Language>>,
         /// Only those not set yet: a device's own settings going into the account
         /// (docs/ui/settings.md#跟着账号的设置).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]

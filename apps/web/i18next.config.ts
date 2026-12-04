@@ -1,6 +1,7 @@
 import { defineConfig } from "i18next-cli";
 
-// The English the interface is translated into (docs/design/languages.md); its Chinese texts are their own keys.
+// The languages the interface is translated into (docs/design/languages.md#加一种语言); its Chinese texts are
+// their own keys.
 export default defineConfig({
   locales: ["en"],
   extract: {

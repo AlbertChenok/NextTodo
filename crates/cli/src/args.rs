@@ -210,6 +210,10 @@ pub struct PrefsArgs {
     pub remind_dated: Option<Vec<String>>,
     #[arg(long, help = "只有日期的事项默认不带提醒")]
     pub no_remind_dated: bool,
+    #[arg(long, conflicts_with = "no_language", help = "界面的语言，如 zh（简体中文）、en（English）")]
+    pub language: Option<String>,
+    #[arg(long, help = "语言改回跟随系统")]
+    pub no_language: bool,
     #[arg(long, conflicts_with = "no_accent", help = "主题色：emerald、lime、cyan、blue、indigo、purple、pink、gray，或自己调的 #rrggbb")]
     pub accent: Option<String>,
     #[arg(long, help = "主题色改回默认")]

@@ -5,6 +5,7 @@ import type { DefaultReminders } from "./DefaultReminders";
 import type { Filters } from "./Filters";
 import type { FolderId } from "./FolderId";
 import type { KeepDone } from "./KeepDone";
+import type { Language } from "./Language";
 import type { Region } from "./Region";
 import type { TagStyles } from "./TagStyles";
 import type { TidyPrompts } from "./TidyPrompts";
@@ -15,6 +16,10 @@ import type { WeekStart } from "./WeekStart";
  * What the user has set: anything not set is the app's default.
  */
 export type Prefs = { 
+/**
+ * The interface's language (docs/design/languages.md#用哪种); each device's system's unless set.
+ */
+language?: Language, 
 /**
  * The reminders a task gets as it is given a due date.
  */
@@ -73,4 +78,9 @@ filters?: Filters,
 /**
  * Where the device last opened is, for email reminders to come on time (docs/design/email.md#什么时候发).
  */
-time_zone?: TimeZone, };
+time_zone?: TimeZone, 
+/**
+ * The language the system of the device opened last has, for what the server writes while
+ * `language` follows the systems (docs/design/languages.md#用哪种).
+ */
+system_language?: Language, };

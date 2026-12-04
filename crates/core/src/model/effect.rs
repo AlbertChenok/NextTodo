@@ -20,7 +20,7 @@ pub enum Effect {
     /// Someone's name changed: only ever updated.
     Person(Change<Person>),
     /// The user's settings that go with the account changed, seen by the user alone.
-    Prefs(Updated<Prefs>),
+    Prefs(Updated<Box<Prefs>>),
 }
 
 impl Effect {

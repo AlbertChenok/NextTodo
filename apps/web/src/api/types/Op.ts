@@ -17,6 +17,7 @@ import type { FolderId } from "./FolderId";
 import type { JobKind } from "./JobKind";
 import type { JobText } from "./JobText";
 import type { KeepDone } from "./KeepDone";
+import type { Language } from "./Language";
 import type { LocalTime } from "./LocalTime";
 import type { MediaType } from "./MediaType";
 import type { MutationId } from "./MutationId";
@@ -138,7 +139,7 @@ if_updated_at?: number, } | { "op": "share.add", folder_id: FolderId, username: 
 /**
  * Edit when not given.
  */
-role?: Role, } | { "op": "share.remove", folder_id: FolderId, user_id: string, } | { "op": "share.role", folder_id: FolderId, user_id: string, role: Role, } | { "op": "prefs.set", reminders?: DefaultReminders | null, accent?: Accent | null, week_start?: WeekStart | null, time_grid?: boolean | null, holidays?: boolean | null, holiday_region?: Region | null, lunar?: boolean | null, task_colors?: boolean | null, countdown?: boolean | null, keep_done?: KeepDone | null, add_to?: AddTo | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: TidyPrompts | null, tag_styles?: TagStyles | null, filters?: Filters | null, time_zone?: TimeZone | null, 
+role?: Role, } | { "op": "share.remove", folder_id: FolderId, user_id: string, } | { "op": "share.role", folder_id: FolderId, user_id: string, role: Role, } | { "op": "prefs.set", reminders?: DefaultReminders | null, language?: Language | null, accent?: Accent | null, week_start?: WeekStart | null, time_grid?: boolean | null, holidays?: boolean | null, holiday_region?: Region | null, lunar?: boolean | null, task_colors?: boolean | null, countdown?: boolean | null, keep_done?: KeepDone | null, add_to?: AddTo | null, calendar_only_mine?: Array<FolderId> | null, tidy_prompts?: TidyPrompts | null, tag_styles?: TagStyles | null, filters?: Filters | null, time_zone?: TimeZone | null, system_language?: Language | null, 
 /**
  * Only those not set yet: a device's own settings going into the account
  * (docs/ui/settings.md#跟着账号的设置).

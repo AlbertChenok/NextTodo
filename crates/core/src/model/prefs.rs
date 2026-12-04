@@ -14,6 +14,10 @@ use crate::holidays::Region;
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct Prefs {
+    /// The interface's language (docs/design/languages.md#用哪种); each device's system's unless set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub language: Option<Language>,
     /// The reminders a task gets as it is given a due date.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -79,6 +83,11 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub time_zone: Option<TimeZone>,
+    /// The language the system of the device opened last has, for what the server writes while
+    /// `language` follows the systems (docs/design/languages.md#用哪种).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub system_language: Option<Language>,
 }
 
 impl Prefs {
@@ -104,6 +113,15 @@ text_enum!(
     /// An accent from the presets (docs/ui.md#颜色).
     AccentPreset { Emerald = "emerald", Lime = "lime", Cyan = "cyan", Blue = "blue", Indigo = "indigo", Purple = "purple", Pink = "pink", Gray = "gray" }
 );
+
+/// A language the interface is written in (docs/design/languages.md).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum Language {
+    Zh,
+    En,
+}
 
 /// The day the calendars' weeks start on (docs/ui/calendar.md): how they are laid out, not what a week is
 /// in repeats and dates written out, which start on Monday everywhere.
