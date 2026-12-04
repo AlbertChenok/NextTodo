@@ -170,6 +170,7 @@ function AndroidWidgets() {
   };
   return (
     <>
+      <p className="empty">{tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。")}</p>
       <Preview look={look} dark={dark} size={look.size} head={look} />
       <Colors look={look} change={change} />
       <h2 className="group-title">{tr("标题栏")}</h2>

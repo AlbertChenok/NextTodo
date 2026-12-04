@@ -563,6 +563,7 @@
   "在其他设备的登录页选择“连接服务器”，扫描二维码，或填写地址和配对码。10 分钟内有效，只能使用一次。": "On the other device's sign-in page, choose “Connect to a server”, then scan the QR code or enter the address and pairing code. Valid for 10 minutes, once only.",
   "在列表里左右滑过事项时做什么，默认都不用，免得误触。": "What swiping a task left or right in a list does. Both are off by default to avoid accidents.",
   "在别处": "elsewhere",
+  "在手机桌面长按空白处，从“小组件”中添加 NextTodo。": "Long-press an empty spot on the home screen and add NextTodo from “Widgets”.",
   "在描述中引用": "Link in description",
   "在文件夹中显示": "Show in folder",
   "在文件夹里划掉后留在原处，更早的收进“已完成”": "Stay in place in folders once checked off; older ones go into “Done”",
