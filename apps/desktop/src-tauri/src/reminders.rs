@@ -1,10 +1,13 @@
 //! Reminders, and the daily digests, while the app runs. The web app hands over the ones to
 //! come whenever they change (`apps/web/src/desktop.ts`); a thread waits for the earliest and shows it.
+//! Those not shown yet are kept on disk, for the ones that come due while the app is not running.
 
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 #[cfg(not(windows))]
 use tauri_plugin_notification::NotificationExt;
@@ -13,7 +16,10 @@ use tauri_plugin_notification::NotificationExt;
 /// a reminder due meanwhile would otherwise come as late as the sleep was long.
 const LOOK_AGAIN: Duration = Duration::from_secs(30);
 
-#[derive(Deserialize)]
+/// How long after its time a reminder missed is still shown (docs/design/dates.md#提醒).
+const CATCH_UP_MS: i64 = 72 * 3600 * 1000;
+
+#[derive(Deserialize, Serialize)]
 pub struct Reminder {
     title: String,
     body: String,
@@ -34,6 +40,40 @@ struct Queue {
     list: Vec<Reminder>,
     /// When the thread last looked at the clock and showed what was due by then.
     looked: i64,
+    /// Whether the web app has handed them over since the app started: until then, `list` is what was
+    /// kept from before, which may have been done or changed since.
+    handed: bool,
+    /// Where `list` is kept.
+    file: Option<PathBuf>,
+}
+
+impl Queue {
+    fn keep(&self) {
+        let Some(file) = &self.file else { return };
+        // Written whole, then put in its place: a write cut short leaves the last one as it was.
+        let part = file.with_extension("json.part");
+        if let Err(e) = std::fs::create_dir_all(file.parent().expect("in the data directory"))
+            .and_then(|()| std::fs::write(&part, serde_json::to_vec(&self.list).expect("plain data")))
+            .and_then(|()| std::fs::rename(&part, file))
+        {
+            tracing::warn!("reminders not kept: {e}");
+        }
+    }
+}
+
+/// The reminders kept, none when there are none or they can't be read.
+fn kept_before(file: &Path) -> Vec<Reminder> {
+    match std::fs::read(file) {
+        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+            tracing::warn!("reminders kept unreadable: {e}");
+            Vec::new()
+        }),
+        Err(e) if e.kind() == ErrorKind::NotFound => Vec::new(),
+        Err(e) => {
+            tracing::warn!("reminders kept not read: {e}");
+            Vec::new()
+        }
+    }
 }
 
 /// The kind of notification a reminder is: one with an 打开 button. Only with a button does macOS
@@ -97,15 +137,18 @@ fn notify(app: &AppHandle, r: &Reminder) -> windows::core::Result<()> {
 pub fn set_reminders(state: State<Reminders>, reminders: Vec<Reminder>) {
     let mut queue = state.queue.lock().expect("never poisoned");
     queue.list = kept(&queue.list, reminders, queue.looked, now_ms());
+    queue.handed = true;
+    queue.keep();
     state.changed.notify_one();
 }
 
 /// Of `reminders`, those to come, and those due since the thread last `looked` that `list` had already,
-/// as when the computer has just woken: they are still shown, once. One just set in the app for a time
-/// already past is not, as on Android. Those due before it looked were shown then, if they were to be;
-/// unless the clock has gone back since.
+/// as when the computer has just woken or the app started again: they are still shown, once, if not
+/// longer ago than `CATCH_UP_MS`. One just set in the app for a time already past is not, as on
+/// Android. Those due before it looked were shown then, if they were to be; unless the clock has gone
+/// back since.
 fn kept(list: &[Reminder], reminders: Vec<Reminder>, looked: i64, now: i64) -> Vec<Reminder> {
-    let shown = looked.min(now);
+    let shown = looked.min(now).max(now - CATCH_UP_MS);
     let scheduled = |r: &Reminder| list.iter().any(|s| s.task == r.task && s.at == r.at);
     reminders.into_iter().filter(|r| r.at > now || (r.at > shown && scheduled(r))).collect()
 }
@@ -113,23 +156,46 @@ fn kept(list: &[Reminder], reminders: Vec<Reminder>, looked: i64, now: i64) -> V
 /// Takes back every reminder, those due but not shown yet too: signed out.
 #[tauri::command]
 pub fn clear_reminders(state: State<Reminders>) {
-    state.queue.lock().expect("never poisoned").list.clear();
+    let mut queue = state.queue.lock().expect("never poisoned");
+    queue.list.clear();
+    queue.keep();
 }
 
 fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).expect("after 1970").as_millis() as i64
 }
 
-/// Shows each reminder when its time comes.
+/// Takes back the reminders kept from before, which the web app's first handover is checked against: so
+/// before any window is made, whose page may hand them over at once.
+pub fn load(app: &AppHandle) {
+    let state = app.state::<Reminders>();
+    let mut queue = state.queue.lock().expect("never poisoned");
+    match app.path().app_data_dir() {
+        Ok(dir) => {
+            let file = dir.join("reminders.json");
+            queue.list = kept_before(&file);
+            queue.file = Some(file);
+        }
+        Err(e) => tracing::warn!("reminders not kept, no data directory: {e}"),
+    }
+}
+
+/// Shows each reminder when its time comes, once the web app has handed them over: of those kept from
+/// before, the ones it still wants.
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
         let state = app.state::<Reminders>();
-        let mut queue = state.queue.lock().expect("never poisoned");
+        let mut queue = state.changed.wait_while(state.queue.lock().expect("never poisoned"), |q| !q.handed).expect("never poisoned");
         loop {
             let now = now_ms();
             let (due, rest): (Vec<_>, Vec<_>) = queue.list.drain(..).partition(|r| r.at <= now);
             queue.list = rest;
             queue.looked = now;
+            if !due.is_empty() {
+                queue.keep();
+            }
+            // Not those missed long ago, as while the computer slept for days.
+            let due: Vec<_> = due.into_iter().filter(|r| r.at > now - CATCH_UP_MS).collect();
             // Of the daily digests come due while the computer slept, the last: the others are of days gone.
             let digest = due.iter().filter(|r| r.task.is_none()).map(|r| r.at).max();
             for r in due.into_iter().filter(|r| r.task.is_some() || Some(r.at) == digest) {
@@ -167,6 +233,25 @@ mod tests {
             reminder("to-come", 300),
         ];
         assert_eq!(tasks(kept(&list, handed, 100, 200)), ["missed", "to-come"]);
+    }
+
+    #[test]
+    fn keeps_what_was_missed_only_for_a_while() {
+        let day = 24 * 3600 * 1000;
+        let now = 10 * day;
+        let list = [reminder("days-ago", now - 4 * day), reminder("yesterday", now - day)];
+        // Started again: nothing looked since then.
+        let handed = vec![reminder("days-ago", now - 4 * day), reminder("yesterday", now - day)];
+        assert_eq!(tasks(kept(&list, handed, 0, now)), ["yesterday"]);
+    }
+
+    #[test]
+    fn handed_again_before_shown_keeps_what_was_missed_while_wanted() {
+        let now = 1_000_000;
+        let list = [reminder("missed", now - 100)];
+        let again = kept(&list, vec![reminder("missed", now - 100)], 0, now);
+        assert_eq!(tasks(kept(&again, vec![reminder("missed", now - 100)], 0, now + 10)), ["missed"]);
+        assert!(kept(&again, Vec::new(), 0, now + 10).is_empty());
     }
 
     #[test]

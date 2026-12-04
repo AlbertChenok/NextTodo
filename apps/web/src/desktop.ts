@@ -16,6 +16,9 @@ import { invoke } from "./native";
  * them does not hold back a reminder. */
 const SETTLE_MS = 2000;
 
+/** How long after its time a reminder missed is still shown (docs/design/dates.md#提醒). */
+const CATCH_UP_MS = 72 * 3600 * 1000;
+
 /** Hands the reminders to come to the app (`apps/desktop/src-tauri/src/reminders.rs`): the daily
  * digests too, of no task. */
 const hand = (list: { title: string; body: string; at: number; task?: string }[]) => invoke("set_reminders", { reminders: list });
@@ -25,14 +28,10 @@ const hand = (list: { title: string; body: string; at: number; task?: string }[]
  * how to stop and clear them. */
 export function watch(store: Store, failed: (e: unknown) => void, widgetRemoved: () => void): () => Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  // A handover carries the reminders due since the last one too, which the app may not have shown
-  // yet: of those, it shows the ones still wanted, and only those.
-  let since = new Date();
   const update = () => {
-    const now = new Date();
-    // From `now` instead, should the clock have gone back since.
-    const after = since < now ? since : now;
-    since = now;
+    // Those due in the last `CATCH_UP_MS` too, which the app may not have shown yet, as while it was not
+    // running: it tells which it has, and shows those still wanted.
+    const after = Date.now() - CATCH_UP_MS;
     const { board } = store.getView();
     // Locked, they say no more than that something is due (docs/design.md#隐私锁).
     const says = telling(isLocked());
@@ -41,7 +40,7 @@ export function watch(store: Store, failed: (e: unknown) => void, widgetRemoved:
       ...reminders(board, says).map((r) => ({ title: r.title, body: [r.body, r.note].filter(Boolean).join("\n"), at: r.at, task: r.task.id })),
       ...(on ? digests(board, time).map((d) => ({ at: d.at, ...digestText(d.tasks.map((t) => t.title), says === "hidden") })) : []),
     ];
-    return hand(list.filter((r) => r.at > after).map((r) => ({ ...r, at: r.at.getTime() })));
+    return hand(list.map((r) => ({ ...r, at: r.at.getTime() })).filter((r) => r.at > after));
   };
   const changed = () => {
     timer ??= setTimeout(() => {

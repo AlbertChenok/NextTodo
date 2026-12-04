@@ -232,6 +232,7 @@ pub fn run() {
             #[cfg(not(windows))]
             let start = None;
             language::start(app.handle());
+            reminders::load(app.handle());
             window(app.handle(), start)?;
             panel::build(app.handle())?;
             widget::start(app.handle());

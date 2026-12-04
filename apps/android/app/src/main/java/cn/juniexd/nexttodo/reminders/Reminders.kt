@@ -106,6 +106,9 @@ object Reminders {
     /** Up to when reminders have been shown, in milliseconds. */
     private const val MARK = "mark"
 
+    /** How long after its time a reminder missed is still shown (docs/design/dates.md#提醒). */
+    private const val CATCH_UP_MS = 72 * 3600 * 1000L
+
     /** Reminders put off, by task: `{at, until}`, the time of the reminder and when to show it again. One
      * a task: the next of its reminders to come takes the place of the one put off. */
     private const val SNOOZED = "snoozed"
@@ -406,8 +409,8 @@ object Reminders {
     fun exact(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 
     /** Up to when reminders have been shown: from now, should the clock have gone back, or nothing
-     * have been shown yet. */
-    private fun mark(context: Context, now: Long) = minOf(prefs(context).getLong(MARK, now), now)
+     * have been shown yet; at most `CATCH_UP_MS` ago, as when the phone was off for days. */
+    private fun mark(context: Context, now: Long) = minOf(prefs(context).getLong(MARK, now), now).coerceAtLeast(now - CATCH_UP_MS)
 
     /** When each reminder is to show: at its time, or when it was put off to. */
     private fun times(context: Context): List<Pair<Reminder, Long>> {
