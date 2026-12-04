@@ -2,7 +2,7 @@
 // and addresses, pairing a device, and those connected.
 
 import { Monitor, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api/http";
 import type { TokenInfo } from "../api/types/TokenInfo";
 import { Action, Copyable, Switch } from "../ui/controls";
@@ -15,16 +15,43 @@ import { tr } from "../i18n";
 import { invoke } from "../native";
 
 type LanState = { on: boolean; port: number; addresses: string[]; problem: string | null };
-type Pairing = { code: string; until: number; qr: string[] };
+type Pairing = { code: string; until: number; qr: string[]; addresses: string[] };
 
-/** The port's state, loaded once the page opens, and changing it. */
+/** The port's state, loaded as the page opens and again as the window comes back or the network does,
+ * which may bring other addresses; and changing it. Only the answer to the last asked is shown, and none
+ * is asked while a change is saved: commands answer in any order, and an older state would go back in
+ * with the next change. */
 export function useLan(failed: (e: unknown) => void) {
   const [state, setState] = useState<LanState | null>(null);
+  const asked = useRef(0);
+  const saving = useRef(false);
+  const ask = (command: Promise<LanState>) => {
+    const n = ++asked.current;
+    return command.then((s) => {
+      if (n === asked.current) setState(s);
+    });
+  };
   useEffect(() => {
-    invoke<LanState>("lan").then(setState, failed);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- loads once when opened
+    const load = () => {
+      if (!saving.current) ask(invoke<LanState>("lan")).catch(failed);
+    };
+    load();
+    addEventListener("focus", load);
+    addEventListener("online", load);
+    return () => {
+      removeEventListener("focus", load);
+      removeEventListener("online", load);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- for as long as the page is open
   }, []);
-  const set = (on: boolean, port: number) => invoke<LanState>("set_lan", { on, port }).then(setState);
+  const set = async (on: boolean, port: number) => {
+    saving.current = true;
+    try {
+      await ask(invoke<LanState>("set_lan", { on, port }));
+    } finally {
+      saving.current = false;
+    }
+  };
   return { state, set };
 }
 
@@ -71,7 +98,8 @@ export function LanGroup() {
           </div>
         </>
       )}
-      {pairing && <PairDialog addresses={state.addresses} onPaired={load} onClose={() => setPairing(false)} />}
+      {/* Anew on another network: the code and the addresses it was made with go together. */}
+      {pairing && <PairDialog key={state.addresses.join()} onPaired={load} onClose={() => setPairing(false)} />}
     </>
   );
 }
@@ -88,9 +116,13 @@ function checkPort(s: string): Checked {
   return Number.isInteger(port) && port >= 1 && port <= 65535 ? { ok: true, value: String(port) } : { ok: false, error: tr("端口须在 1–65535 之间") };
 }
 
+/** The codes made, one after another: each voids the one before, and a dialog made anew on another
+ * network is to show the last. */
+let making: Promise<unknown> = Promise.resolve();
+
 /** A code, the addresses to type in with it and the QR code of both; once a device has paired with it,
- * which a session not there as the code was made shows, done. */
-function PairDialog({ addresses, onPaired, onClose }: { addresses: string[]; onPaired(): Promise<void>; onClose(): void }) {
+ * which a session not there as the code was made shows, done. Gone, it makes none and closes nothing. */
+function PairDialog({ onPaired, onClose }: { onPaired(): Promise<void>; onClose(): void }) {
   const { snack } = useFeedback();
   const [pairing, setPairing] = useState<Pairing | null>(null);
   const [error, setError] = useState("");
@@ -98,24 +130,31 @@ function PairDialog({ addresses, onPaired, onClose }: { addresses: string[]; onP
     // Asked of this computer's own server.
     const tokens = () => api<TokenInfo[]>("GET", "/tokens");
     let known: string[] | null = null;
+    let shown = true;
     tokens()
       .then((all) => {
         known = all.map((t) => t.id);
-        return invoke<Pairing>("pairing_code");
+        const made = making.then(() => (shown ? invoke<Pairing>("pairing_code") : null));
+        // The next waits for this one, which this dialog sees to however it ends.
+        making = Promise.allSettled([made]);
+        return made;
       })
-      .then(setPairing, (e: unknown) => setError(forUser(tr("生成配对码"), e)));
+      .then((p) => p && setPairing(p), (e: unknown) => setError(forUser(tr("生成配对码"), e)));
     const timer = setInterval(() => {
       const before = known;
       if (!before) return;
       void tokens().then((all) => {
         const paired = all.find((t) => t.kind === "session" && !before.includes(t.id));
-        if (!paired) return;
+        if (!paired || !shown) return;
         snack(tr("已连接“{{name}}”", { name: paired.name }));
         void onPaired();
         onClose();
       });
     }, 2000);
-    return () => clearInterval(timer);
+    return () => {
+      shown = false;
+      clearInterval(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the dialog opens
   }, []);
   return (
@@ -133,7 +172,7 @@ function PairDialog({ addresses, onPaired, onClose }: { addresses: string[]; onP
         <>
           <p className="empty">{tr("在其他设备的登录页选择“连接服务器”，扫描二维码，或填写地址和配对码。10 分钟内有效，只能使用一次。")}</p>
           <QrCode rows={pairing.qr} />
-          <Copyable label={tr("地址")} hint={addresses.length > 1 ? tr("也可用 {{v1}}", { v1: addresses.slice(1).join(tr("、")) }) : undefined} text={addresses[0]} />
+          <Copyable label={tr("地址")} hint={pairing.addresses.length > 1 ? tr("也可用 {{v1}}", { v1: pairing.addresses.slice(1).join(tr("、")) }) : undefined} text={pairing.addresses[0]} />
           <Copyable label={tr("配对码")} text={`${pairing.code.slice(0, 4)} ${pairing.code.slice(4)}`} />
         </>
       )}

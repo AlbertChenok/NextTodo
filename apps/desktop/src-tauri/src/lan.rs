@@ -120,12 +120,13 @@ pub async fn set_lan(app: AppHandle, server: State<'_, Server>, on: bool, port: 
 }
 
 /// A code to pair a device with, until when it lasts, and the link to it with this computer's
-/// addresses as a QR code: rows of its modules, `1` dark.
+/// addresses as a QR code: rows of its modules, `1` dark; and those addresses, to type in.
 #[derive(Serialize)]
 pub struct Pairing {
     code: String,
     until: i64,
     qr: Vec<String>,
+    addresses: Vec<String>,
 }
 
 /// At most so many addresses go in the QR code, which stays easy to scan.
@@ -137,10 +138,14 @@ pub async fn pairing_code(server: State<'_, Server>) -> Result<Pairing, String> 
     let (Some(local), Some(lan)) = (&running.local, &running.lan.lan) else {
         return Err(tr!("请先打开“让其他设备连接”"));
     };
+    let addresses = addresses(lan.port());
+    if addresses.is_empty() {
+        return Err(tr!("生成配对码失败：未连接网络"));
+    }
     let (code, until) = local.pairing_code();
-    let servers: String = addresses(lan.port()).iter().take(IN_QR).map(|a| format!("&server={a}")).collect();
+    let servers: String = addresses.iter().take(IN_QR).map(|a| format!("&server={a}")).collect();
     let qr = QrCode::new(format!("nexttodo://connect?code={code}{servers}")).expect("a short link fits a QR code");
     let modules = qr.to_colors();
     let qr = modules.chunks(qr.width()).map(|row| row.iter().map(|c| if *c == Color::Dark { '1' } else { '0' }).collect()).collect();
-    Ok(Pairing { code, until, qr })
+    Ok(Pairing { code, until, qr, addresses })
 }

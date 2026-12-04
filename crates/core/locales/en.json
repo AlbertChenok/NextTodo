@@ -869,6 +869,7 @@
   "清除提醒": "Clear the reminders",
   "版本号格式错误：{{version}}": "Malformed version: {{version}}",
   "生成只读令牌": "Make a read-only token",
+  "生成配对码失败：未连接网络": "Couldn't make a pairing code: not connected to a network",
   "用户名": "username",
   "用户名不一致，没有删除": "The username doesn't match; nothing was deleted",
   "用户名已被占用": "The username is taken",
