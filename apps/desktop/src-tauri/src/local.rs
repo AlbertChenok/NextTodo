@@ -107,9 +107,10 @@ pub fn focused(app: &AppHandle) {
     });
 }
 
-/// The file dialog, attached to the window, for backups.
-fn dialog(app: &AppHandle) -> FileDialogBuilder<tauri::Wry> {
-    let dialog = app.dialog().file().add_filter(tr!("NextTodo 备份"), &["db"]);
+/// The file dialog, attached to the window, for backups: files with one of `extensions`, which macOS
+/// also gives a name saved.
+fn dialog(app: &AppHandle, extensions: &[&str]) -> FileDialogBuilder<tauri::Wry> {
+    let dialog = app.dialog().file().add_filter(tr!("NextTodo 备份"), extensions);
     match app.get_webview_window("main") {
         Some(window) => dialog.set_parent(&window),
         None => dialog,
@@ -128,7 +129,7 @@ async fn ask(dialog: FileDialogBuilder<tauri::Wry>, save: bool) -> Result<Option
 /// user cancelled.
 #[tauri::command]
 pub async fn backup_local(app: AppHandle, server: State<'_, Server>, name: String) -> Result<Option<String>, String> {
-    let Some(to) = ask(dialog(&app).set_file_name(name), true).await? else { return Ok(None) };
+    let Some(to) = ask(dialog(&app, &["tar"]).set_file_name(name), true).await? else { return Ok(None) };
     let running = server.0.lock().await;
     let local = running.local.as_ref().ok_or_else(|| tr!("本机模式没有在运行"))?;
     local.backup(to.clone()).await.map_err(|e| for_user(&tr!("备份"), e.as_ref()))?;
@@ -139,7 +140,8 @@ pub async fn backup_local(app: AppHandle, server: State<'_, Server>, name: Strin
 /// the server, which may have failed to start.
 #[tauri::command]
 pub async fn prepare_restore(app: AppHandle) -> Result<bool, String> {
-    let Some(from) = ask(dialog(&app), false).await? else { return Ok(false) };
+    // Those of earlier versions are a database alone.
+    let Some(from) = ask(dialog(&app, &["tar", "db"]), false).await? else { return Ok(false) };
     let dir = dir(&app)?;
     tauri::async_runtime::spawn_blocking(move || backup::prepare(&dir, &from))
         .await
