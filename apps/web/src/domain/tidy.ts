@@ -23,6 +23,22 @@ import { arrange } from "./reorder";
 import { daysBefore, lastTime, occurrence, repeatText, usual } from "./repeat";
 import { tr } from "../i18n";
 
+/** The most unfinished tasks a tidying shows the model, as `SHOWN` in crates/server/src/ai/tidy.rs. */
+export const TIDY_SHOWN = 200;
+
+/** How many unfinished tasks there are for tidying `folder` (docs/ai.md#整理文件夹): its own, and those
+ * in the folders inside it in the same place, as the server takes them. */
+export function tidyOpen(board: Board, folder: FolderId | null): number {
+  const place = board.sharedRoot(folder);
+  const todo = [folder];
+  let open = 0;
+  for (let f = todo.pop(); f !== undefined; f = todo.pop()) {
+    open += board.contents(f).filter((t) => t.done_at === null).length;
+    todo.push(...board.subfolders(f).filter((s) => board.sharedRoot(s.id) === place).map((s) => s.id));
+  }
+  return open;
+}
+
 /** What taking a part does. */
 type Act =
   | { update: TaskId; fields: TaskFields }

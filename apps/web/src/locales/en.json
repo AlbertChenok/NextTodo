@@ -1097,6 +1097,7 @@
   "未到开始时间": "Not started yet",
   "未填写 API 密钥": "No API key",
   "未安装": "Not installed",
+  "未完成的事项有 {{open}} 项，AI 只看前 {{max}} 项：先看这个文件夹的，再依次看子文件夹的。": "{{open}} tasks here are unfinished; AI looks at only the first {{max}}: this folder's, then the subfolders' in order.",
   "未开启": "Off",
   "未打开“识别图片”": "“Read images” is off",
   "未找到包含“{{v1}}”的事项。": "No tasks contain “{{v1}}”.",

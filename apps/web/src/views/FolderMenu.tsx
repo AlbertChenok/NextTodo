@@ -17,6 +17,7 @@ import { useKept } from "../kept";
 import { localTime } from "../domain/dates";
 import { rekey } from "../domain/reorder";
 import { checkFolderName, checkJobText } from "../domain/text";
+import { TIDY_SHOWN, tidyOpen } from "../domain/tidy";
 import { useCommit, useCommitCopy, useSession, useUndo, useView } from "../session";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
@@ -149,7 +150,7 @@ export function useTidy(): { start(folder: FolderId | null, from?: Pick<AiJob, "
     // As it was when handed over: not one another device brought back meanwhile.
     if (commit([op, ...(from ? [{ op: "ai_job.delete", id: from.id, if_updated_at: from.updated_at } as const] : [])])) snack(apply ? tr("已提交整理，完成后直接应用") : tr("已提交整理，完成后在列表顶部确认建议"));
   };
-  return { start: (folder, from) => void start(folder, from), panel: asking && <TidyRequest initial={asking.text} onSubmit={submit} onClose={() => setAsking(null)} /> };
+  return { start: (folder, from) => void start(folder, from), panel: asking && <TidyRequest initial={asking.text} open={tidyOpen(board, asking.folder)} onSubmit={submit} onClose={() => setAsking(null)} /> };
 }
 
 /** Whether tidyings are asked to be applied as they come, as last picked on this device. */
@@ -160,7 +161,7 @@ function useTidyApply(): [boolean, (on: boolean) => void] {
 
 /** The request for a tidying, in a box of many lines, sent by the keys set on the device; quick
  * instructions put in what they say, and their list, in its place, changes them. */
-function TidyRequest({ initial, onSubmit, onClose }: { initial: string; onSubmit(text: string, apply: boolean): void; onClose(): void }) {
+function TidyRequest({ initial, open, onSubmit, onClose }: { initial: string; open: number; onSubmit(text: string, apply: boolean): void; onClose(): void }) {
   const [text, setText] = useState(initial);
   const [editing, setEditing] = useState(false);
   const [apply, setApply] = useTidyApply();
@@ -196,6 +197,9 @@ function TidyRequest({ initial, onSubmit, onClose }: { initial: string; onSubmit
       }
     >
       <form id={form} onSubmit={submit}>
+        {open > TIDY_SHOWN && (
+          <p className="group-note">{tr("未完成的事项有 {{open}} 项，AI 只看前 {{max}} 项：先看这个文件夹的，再依次看子文件夹的。", { open, max: TIDY_SHOWN })}</p>
+        )}
         <label className={`field${error ? " error" : ""}`}>
           {tr("要求")}
           <textarea
