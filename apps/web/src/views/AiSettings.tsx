@@ -28,7 +28,7 @@ import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
 import { AiNotes } from "./AiNotes";
 import { AiUsageGroup } from "./AiUsage";
-import { tr } from "../i18n";
+import { BETWEEN, tr } from "../i18n";
 
 /** Kept on this device, or synced through the server or a drive. */
 type Place = "local" | "synced";
@@ -192,7 +192,9 @@ export function AiPage() {
   return (
     <>
       <p className="empty">
-        {tr("在添加框点 ✦ 切换到 AI 添加，由模型把一段话整理成事项。原文、文件夹名、其中未完成的事项和 AI 说明会发送给该服务商。")}<Help to="ai#key">{tr("如何获取 API 密钥")}</Help>
+        {tr("在添加框点 ✦ 切换到 AI 添加，由模型把一段话整理成事项。原文、文件夹名、其中未完成的事项和 AI 说明会发送给该服务商。")}
+        {BETWEEN}
+        <Help to="ai#key">{tr("如何获取 API 密钥")}</Help>
       </p>
       <h2 className="group-title">{tr("模型配置")}</h2>
       <div className="group">

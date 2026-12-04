@@ -20,7 +20,7 @@ import { Modal, Tip, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
 import { folderUrl } from "./nav";
-import { tr } from "../i18n";
+import { sentences, tr } from "../i18n";
 
 /** Sends a change to the server and waits for it to be made. */
 async function send(ops: Op[]): Promise<{ id: MutationId; effects: Effect[] }> {
@@ -276,8 +276,10 @@ export function SharePanel({ folder, onClose }: { folder: FolderId; onClose(): v
       )}
       {!members.length && (
         <p className="share-note">
-          {tr("共享后，成员可以查看和修改这个文件夹里的一切，也可以改成只能看。")}
-          {crossed > 0 && tr("连到外面的 {{count}} 条依赖将去掉。", { count: crossed })}
+          {sentences([
+            tr("共享后，成员可以查看和修改这个文件夹里的一切，也可以改成只能看。"),
+            crossed > 0 ? tr("连到外面的 {{count}} 条依赖将去掉。", { count: crossed }) : "",
+          ])}
         </p>
       )}
       <div className="group share-people">

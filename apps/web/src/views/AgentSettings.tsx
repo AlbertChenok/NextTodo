@@ -13,7 +13,7 @@ import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
 import { TokenRow, useTokens, used } from "./tokens";
-import { tr } from "../i18n";
+import { BETWEEN, tr } from "../i18n";
 
 export function Agent() {
   const [error, failed] = useFailure();
@@ -168,6 +168,7 @@ function TokenCreated({ name, secret, onDone }: { name: string; secret: string; 
         {inLocal
           ? tr("“{{name}}”的令牌只显示这一次。下面的写法已填好令牌，须先安装命令行，复制即可。", { name })
           : tr("“{{name}}”的令牌只显示这一次。下面的写法已填好服务器地址和令牌，复制即可。", { name })}
+        {BETWEEN}
         {app === "desktop" ? tr("命令行在本页下方的“命令行”一组安装。") : <Help to="agent#cli">{tr("如何安装命令行")}</Help>}
       </p>
       <Copyable label={tr("令牌")} text={secret} />

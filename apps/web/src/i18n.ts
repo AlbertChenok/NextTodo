@@ -56,9 +56,12 @@ export function applyLanguage() {
  * no guess at what the message is. */
 export class UserError extends Error {}
 
-/** Whole sentences one after another, as the language writes them: Chinese runs them on, others put a
- * space between. */
-export const sentences = (parts: string[]) => parts.filter(Boolean).join(language === "zh" ? "" : " ");
+/** What goes between two whole sentences, or a sentence and a link after it: nothing in Chinese, a space
+ * in the others. */
+export const BETWEEN = language === "zh" ? "" : " ";
+
+/** Whole sentences one after another, as the language writes them. */
+export const sentences = (parts: string[]) => parts.filter(Boolean).join(BETWEEN);
 
 /** `text` in the interface's language, with `{{name}}` filled in from `values`. */
 export const tr = (text: string, values: Record<string, unknown> = {}): string => i18next.t(text, values);

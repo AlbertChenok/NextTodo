@@ -13,7 +13,7 @@ import { Password, Seg } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
-import { tr } from "../i18n";
+import { BETWEEN, tr } from "../i18n";
 
 /** How often the settings look at how syncing goes while they show it. */
 const LOOK_MS = 5000;
@@ -246,6 +246,7 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
           ) : (
             <>
               {tr("几台设备的本机模式通过网盘同步，无需服务器，改动几十秒内同步到其他设备。先在数据最全的设备上开启，其他设备开启时换成网盘里的数据。")}
+              {BETWEEN}
               <Help to="local#drive">{tr("如何设置")}</Help>
             </>
           )}
