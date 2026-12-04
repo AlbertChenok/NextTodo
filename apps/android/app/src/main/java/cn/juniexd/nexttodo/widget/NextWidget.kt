@@ -316,7 +316,10 @@ internal suspend fun refreshing(context: Context, fetch: suspend () -> Unit) {
 }
 
 class RefreshAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) = refreshing(context) { Widget.refresh(context) }
+    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) = refreshing(context) {
+        Widget.pull(context, Widget.TAPPED_PULL_MS)
+        Widget.refresh(context)
+    }
 }
 
 class NextWidgetReceiver : GlanceAppWidgetReceiver() {

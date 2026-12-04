@@ -120,10 +120,11 @@ impl Local {
 
     /// Syncs now, when syncing through a drive, waiting up to `wait` for it (docs/local/drive.md#立即同步):
     /// as the app comes to the front, before the widget lists the tasks, and as the app goes to the
-    /// background.
-    pub async fn pull(&self, wait: Duration) {
-        if let Some(drive) = self.state.drive.current().await {
-            drive.sync(wait).await;
+    /// background. Whether this device has what is in the drive by then, as it has when not syncing.
+    pub async fn pull(&self, wait: Duration) -> bool {
+        match self.state.drive.current().await {
+            Some(drive) => matches!(drive.sync(wait).await, crate::drive::Synced::Done),
+            None => true,
         }
     }
 

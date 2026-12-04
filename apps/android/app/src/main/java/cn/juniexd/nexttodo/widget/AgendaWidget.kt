@@ -151,6 +151,7 @@ internal fun AgendaMore(context: Context, more: Int, scale: Float) {
  * the next start in it (`Widget.showsReady`). */
 class AgendaRefreshAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) = refreshing(context) {
+        Widget.pull(context, Widget.TAPPED_PULL_MS)
         Agenda.refresh(context)
         if (Widget.showsReady(context)) Widget.refresh(context)
     }

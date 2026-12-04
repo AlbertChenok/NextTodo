@@ -37,7 +37,7 @@ object Local {
         if (on(context) && !LocalServer.syncing()) NetworkType.NOT_REQUIRED else NetworkType.CONNECTED
 
     /** Has the server look at the drive now, when it syncs through one, waiting up to `waitMs` for
-     * what is new there to be read in (docs/local/drive.md#运行). */
+     * what is new there to be read in (docs/local/drive.md#运行): whether it was. */
     fun pull(waitMs: Long) = LocalServer.pull(waitMs)
 
     private fun dir(context: Context) = File(context.filesDir, "local").path
@@ -131,7 +131,7 @@ private object LocalServer {
 
     @JvmStatic external fun session(): String
 
-    @JvmStatic external fun pull(waitMs: Long)
+    @JvmStatic external fun pull(waitMs: Long): Boolean
 
     @JvmStatic external fun syncing(): Boolean
 

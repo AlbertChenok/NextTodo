@@ -88,15 +88,15 @@ pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_session<'a>(env: Env
 
 /// Has the server sync through the drive now, when it does, waiting up to `wait_ms` for what is new
 /// there to be read in and what waits here to be written, or for it to be held up
-/// (docs/local/drive.md#立即同步). Nothing while it is not running.
+/// (docs/local/drive.md#立即同步): whether it was all done. Nothing while it is not running.
 #[allow(unsafe_code, reason = "JNI finds a native method by its unmangled name")]
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_pull<'a>(env: EnvUnowned<'a>, _: JClass<'a>, wait_ms: i64) {
+pub extern "system" fn Java_cn_juniexd_nexttodo_LocalServer_pull<'a>(env: EnvUnowned<'a>, _: JClass<'a>, wait_ms: i64) -> bool {
     run(env, &tr!("同步"), |_| {
-        if let Some(local) = server() {
-            RUNTIME.block_on(local.pull(Duration::from_millis(wait_ms.try_into()?)));
-        }
-        Ok(())
+        Ok(match server() {
+            Some(local) => RUNTIME.block_on(local.pull(Duration::from_millis(wait_ms.try_into()?))),
+            None => true,
+        })
     })
 }
 

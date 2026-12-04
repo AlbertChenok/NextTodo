@@ -437,6 +437,15 @@ object Widget {
         if (!showsReady(context)) refreshAt(context, null)
     }
 
+    /** In local mode syncing through a drive, reads in what other devices wrote there first, waiting up
+     * to `waitMs` (docs/local/drive.md#运行): what the local server has is not new else. Whether it is
+     * all read in, as it is when not syncing. */
+    suspend fun pull(context: Context, waitMs: Long): Boolean =
+        !Local.on(context) || withContext(Dispatchers.IO) { Local.pull(waitMs) }
+
+    /** How long a tap on a refresh button waits for the drive, as syncing now in the app does. */
+    const val TAPPED_PULL_MS = 15_000L
+
     private const val WORK = "widget-refresh"
     private const val START = "widget-start"
 }
@@ -444,18 +453,24 @@ object Widget {
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result =
         try {
-            // Syncing through a drive, with what other devices did meanwhile.
-            if (Local.on(applicationContext)) withContext(Dispatchers.IO) { Local.pull(PULL_WAIT_MS) }
+            val synced = Widget.pull(applicationContext, PULL_WAIT_MS)
             // For the “一周” widget too, the list's next start.
             if (Widget.showsReady(applicationContext)) Widget.refresh(applicationContext)
             if (Agenda.placed(applicationContext)) Agenda.refresh(applicationContext)
-            Result.success()
+            // Held up, as by a connection dropped as the system lets the job run: again soon, not in 15
+            // minutes, with what was read in meanwhile. Only a few times: the backoff doubles, and a drive
+            // out of reach for long would put the next refresh off for hours.
+            if (synced || runAttemptCount >= SYNC_RETRIES) Result.success() else Result.retry()
         } catch (e: Exception) {
             Result.retry()
         }
 
     private companion object {
-        /** How long the list waits for what is new in the drive: it is fetched all the same then. */
-        const val PULL_WAIT_MS = 5_000L
+        /** How long the list waits for what is new in the drive, fetched all the same then. Long, as
+         * nobody waits on it: a sync started afresh takes a few requests of a second or two each
+         * (Nutstore), and a list taken before it is done stays until the next refresh. */
+        const val PULL_WAIT_MS = 60_000L
+
+        const val SYNC_RETRIES = 2
     }
 }
