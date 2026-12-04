@@ -20,7 +20,7 @@ import { FolderGlyph } from "./folder-look";
 import { FolderBody, NextBody } from "./lists";
 import { FilterButton } from "./filter";
 import { LockScreen } from "./Lock";
-import { folderUrl } from "./nav";
+import { folderUrl, settingsUrl } from "./nav";
 import { QuickAdd } from "./quick-add";
 import { FolderName } from "./share";
 import { ConnectionNote } from "./status";
@@ -164,13 +164,16 @@ function useEscape(f: () => void) {
 }
 
 /** Syncing through a drive at once, as under the name in the main window (docs/ui.md#同步状态); held up,
- * why, with no room to write it. */
+ * why, with no room to write it. Stopped by itself, it opens the settings, which say why. */
 function SyncNow() {
   const shown = useSyncNow();
-  if (!shown || shown.stopped) return null;
+  if (!shown) return null;
   return (
     <Tip label={shown.warn ? shown.text : tr("立即同步")}>
-      <button className={`icon-btn${shown.busy ? " spin" : ""}${shown.warn ? " warn" : ""}`} onClick={() => void shown.sync()}>
+      <button
+        className={`icon-btn${shown.busy ? " spin" : ""}${shown.warn ? " warn" : ""}`}
+        onClick={() => void (shown.stopped ? openMain(settingsUrl()) : shown.sync())}
+      >
         <Icon of={RefreshCw} />
       </button>
     </Tip>
