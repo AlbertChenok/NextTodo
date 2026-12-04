@@ -208,7 +208,7 @@ export function FolderBody({ folder, now }: { folder: FolderId | null; now: Date
           </div>
         </>
       ) : (
-        subs.length === 0 && <p className="empty">{tr("暂无事项。可在下方输入，或让 agent 拆分计划。")}</p>
+        subs.length === 0 && <p className="empty">{board.editable(folder) ? tr("暂无事项。可在下方输入，或让 agent 拆分计划。") : tr("暂无事项")}</p>
       )}
     </>
   );
