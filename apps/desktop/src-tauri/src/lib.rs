@@ -216,7 +216,10 @@ pub fn run() {
             widget::add_widget,
             widget::remove_widget,
             widget::close_widget,
-            widget::pin_widget
+            widget::pin_widget,
+            widget::widget_pinned,
+            widget::dock_widgets,
+            widget::widget_in_use
         ])
         .setup(|app| {
             attachments::clear();

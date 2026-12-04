@@ -82,6 +82,13 @@ function DesktopWidget() {
   const [menu, setMenu] = useState(false);
   const tap = useTapOpens(() => setMenu(true));
   const add = (page: string) => void desktopWidget.add(page).catch((e: unknown) => snack(forUser(tr("添加桌面小组件"), e)));
+  const dock = (on: boolean) => {
+    setWidgets((w) => w && { ...w, dock: on });
+    void desktopWidget.dock(on).catch((e: unknown) => {
+      setWidgets((w) => w && { ...w, dock: !on });
+      snack(forUser(tr("设置贴边收起"), e));
+    });
+  };
   return (
     <>
       <h2 className="group-title">{tr("桌面上的小组件")}</h2>
@@ -107,6 +114,9 @@ function DesktopWidget() {
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>
+      </div>
+      <div className="group settings">
+        <Switch label={tr("贴边收起")} sub={tr("拖到屏幕边缘时收起，鼠标移过去展开")} on={widgets?.dock ?? true} disabled={!widgets} onChange={dock} />
       </div>
       <Preview look={look} dark={useDark()} size={size} head={{ title: true, refresh: false, add: false }} />
       <Colors look={look} change={(to) => setDesktopLook({ ...look, ...to })} />

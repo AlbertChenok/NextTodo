@@ -145,18 +145,40 @@ declare global {
 
 export const widgetPageKey = (label: string) => `nexttodo.widgetPage.${label}`;
 
-type Widgets = { labels: string[]; full: boolean };
+type Widgets = { labels: string[]; full: boolean; dock: boolean };
 
 export const desktopWidget = {
   list: () => invoke<Widgets>("widgets"),
   /** A new widget showing `page`, a path of the panel's. */
   add: (page: string) => invoke<void>("add_widget", { page }),
   remove: (label: string) => invoke<void>("remove_widget", { label }),
-  /** Whether this widget is over every window instead of under them. */
-  pinned: () => getCurrentWindow().isAlwaysOnTop(),
+  /** Whether this widget is set to be over every window instead of under them. */
+  pinned: () => invoke<boolean>("widget_pinned"),
   pin: (pinned: boolean) => invoke<void>("pin_widget", { pinned }),
+  /** Whether widgets dragged to the edge of the screen slide into it. */
+  dock: (on: boolean) => invoke<void>("dock_widgets", { on }),
   onChange: (changed: (removed: string | null) => void) => getCurrentWindow().listen<string | null>("widgets-changed", ({ payload }) => changed(payload)),
 };
+
+/** Tells the app while this widget is in use, typed in or with a menu or dialog open as it has the
+ * focus: at the edge of the screen, it stays out meanwhile (docs/desktop.md#桌面小组件). */
+export function reportUse() {
+  let was = false;
+  const check = () => {
+    const a = document.activeElement;
+    const typing =
+      a instanceof HTMLTextAreaElement || (a instanceof HTMLInputElement && !["checkbox", "radio", "button"].includes(a.type)) || (a instanceof HTMLElement && a.isContentEditable);
+    const now = document.hasFocus() && (typing || document.querySelector("[role=menu], [role=dialog], [role=alertdialog]") !== null);
+    if (now === was) return;
+    was = now;
+    void invoke("widget_in_use", { inUse: now });
+  };
+  // Where the focus went is known once it has moved.
+  for (const event of ["focusin", "focusout"]) document.addEventListener(event, () => setTimeout(check));
+  addEventListener("focus", check);
+  addEventListener("blur", check);
+  new MutationObserver(check).observe(document.body, { childList: true, subtree: true });
+}
 
 /** The panel's global shortcut, as `control+alt+KeyK`, and whether another app had it when the app
  * registered it (`apps/desktop/src-tauri/src/shortcut.rs`). */

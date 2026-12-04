@@ -48,10 +48,11 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 
 # Closing the panel gives the focus back to the app it was opened from (src/panel.rs); the desktop widget
-# stays put as the desktop is shown (src/widget.rs). Tao uses them too.
+# stays put as the desktop is shown (src/widget.rs), and waits for the mouse to be let go of to come
+# into sight at an edge (src/widget/dock.rs). Tao uses them too.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSApplication", "NSResponder", "NSRunningApplication", "NSWindow", "NSWorkspace"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "libc", "NSApplication", "NSEvent", "NSResponder", "NSRunningApplication", "NSWindow", "NSWorkspace"] }
 
 # Reminders, where Windows has its own (src/reminders.rs).
 [target.'cfg(not(windows))'.dependencies]
@@ -69,19 +70,20 @@ tempfile = "3.27.0"
 tauri-plugin-http = { version = "2.8.3", default-features = false, features = ["rustls-tls"] }
 
 # Putting the command line on the user's PATH, and seeing whether it is (src/cli.rs); the desktop's
-# window, which owns the desktop widget (src/widget.rs), the version Tauri takes its handle in; and
+# window, which owns the desktop widget (src/widget.rs), the version Tauri takes its handle in, and the
+# mouse's buttons (src/widget/dock.rs); and
 # reminders that open their task by a `nexttodo://` link, also from the notification center or with
 # the app quit (src/reminders.rs): the link is the app's, and the app started anew hands it over.
 [target.'cfg(windows)'.dependencies]
 base64 = "0.22.1"
 tauri-plugin-deep-link = "2.6.3"
 tauri-plugin-single-instance = { version = "2.5.5", features = ["deep-link"] }
-windows = { version = "0.62.2", features = ["Data_Xml_Dom", "UI_Notifications", "Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62.2", features = ["Data_Xml_Dom", "UI_Notifications", "Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 windows-registry = "0.6.1"
 
 [lints.rust]
-# Denied, not forbidden: one Win32 call, which the windows crate marks unsafe, is let through where it
-# is made (src/widget.rs).
+# Denied, not forbidden: Win32 calls, which the windows crate marks unsafe, are let through where they
+# are made (src/widget.rs, src/widget/dock.rs).
 unsafe_code = "deny"
 
 [lints.clippy]

@@ -38,6 +38,7 @@ if (desktop.inPanel) {
   if (desktop.inWidget) {
     document.documentElement.classList.add("in-widget");
     paintWidget();
+    desktop.reportUse();
   }
   restorePage();
   // A sign-in in the main window, local mode's new session too, loads the panel and the widget again,

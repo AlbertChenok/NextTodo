@@ -11,6 +11,8 @@ use nexttodo_server::error::for_user;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, LogicalPosition, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window};
 
+mod dock;
+
 const PREFIX: &str = "widget-";
 const LIMIT: usize = 6;
 const CHANGED: &str = "widgets-changed";
@@ -55,11 +57,18 @@ impl Widget {
 struct Kept {
     next_id: u32,
     widgets: Vec<Widget>,
+    /// Slide into the edge of the screen they are dragged to.
+    #[serde(default = "docking")]
+    dock: bool,
+}
+
+const fn docking() -> bool {
+    true
 }
 
 impl Default for Kept {
     fn default() -> Self {
-        Self { next_id: 1, widgets: Vec::new() }
+        Self { next_id: 1, widgets: Vec::new(), dock: docking() }
     }
 }
 
@@ -90,7 +99,7 @@ impl From<OnDisk> for Kept {
             OnDisk::Current(kept) => kept,
             // The webview carries the old view over to widget-1, never to a widget added later.
             OnDisk::Single { shown, frame } => {
-                Self { next_id: 2, widgets: if shown { vec![Widget { id: 1, frame, pinned: false }] } else { Vec::new() } }
+                Self { next_id: 2, widgets: if shown { vec![Widget { id: 1, frame, pinned: false }] } else { Vec::new() }, dock: docking() }
             }
         }
     }
@@ -130,6 +139,7 @@ fn update<T>(app: &AppHandle, change: impl FnOnce(&mut Kept) -> Result<T, String
 pub fn start(app: &AppHandle) {
     match kept(app) {
         Ok(kept) => {
+            dock::ON.store(kept.dock, std::sync::atomic::Ordering::Relaxed);
             for (i, widget) in kept.widgets.iter().enumerate() {
                 let frame = widget
                     .frame
@@ -142,6 +152,7 @@ pub fn start(app: &AppHandle) {
         }
         Err(e) => tracing::warn!("desktop widgets not read: {e}"),
     }
+    dock::watch(app.clone());
     #[cfg(windows)]
     watch(app.clone());
 }
@@ -150,12 +161,31 @@ pub fn start(app: &AppHandle) {
 pub struct Widgets {
     labels: Vec<String>,
     full: bool,
+    dock: bool,
 }
 
 #[tauri::command]
 pub fn widgets(app: AppHandle) -> Result<Widgets, String> {
     let kept = kept(&app)?;
-    Ok(Widgets { labels: kept.widgets.iter().map(Widget::label).collect(), full: kept.widgets.len() >= LIMIT })
+    Ok(Widgets { labels: kept.widgets.iter().map(Widget::label).collect(), full: kept.widgets.len() >= LIMIT, dock: kept.dock })
+}
+
+/// Whether widgets dragged to the edge of the screen slide into it; those in it come out once off.
+#[tauri::command]
+pub async fn dock_widgets(app: AppHandle, on: bool) -> Result<(), String> {
+    let _turn = TURN.lock().unwrap();
+    update(&app, |kept| {
+        kept.dock = on;
+        Ok(())
+    })?;
+    dock::ON.store(on, std::sync::atomic::Ordering::Relaxed);
+    Ok(())
+}
+
+/// The widget calling it is typed in or has a menu or dialog open: at an edge, it stays out meanwhile.
+#[tauri::command]
+pub fn widget_in_use(widget: WebviewWindow, in_use: bool) {
+    dock::in_use(widget.label(), in_use);
 }
 
 // Asynchronous: on Windows a window made in a synchronous command never shows.
@@ -199,7 +229,14 @@ pub async fn close_widget(widget: WebviewWindow) -> Result<(), String> {
     changed(app, Some(widget.label()))
 }
 
-/// The widget calling it goes over every window, or back under them, and stays so.
+/// Whether the widget calling it is set to stay over every window. At an edge it is over them meanwhile
+/// anyway, so its layer doesn't tell.
+#[tauri::command]
+pub fn widget_pinned(widget: WebviewWindow) -> Result<bool, String> {
+    Ok(kept(widget.app_handle())?.widgets.iter().any(|w| w.label() == widget.label() && w.pinned))
+}
+
+/// The widget calling it goes over every window, or back under them, and stays so; at an edge, once off it.
 #[tauri::command]
 pub async fn pin_widget(widget: WebviewWindow, pinned: bool) -> Result<(), String> {
     // Another at once would otherwise leave the window as one says and the file as the other.
@@ -213,13 +250,31 @@ pub async fn pin_widget(widget: WebviewWindow, pinned: bool) -> Result<(), Strin
         }
         Ok(())
     })?;
+    if dock::at_edge(widget.label()) {
+        return Ok(());
+    }
+    layer(&widget, pinned).map_err(|e| for_user(&tr!("置顶桌面小组件"), &e))
+}
+
+/// Over every window, or under them.
+fn layer(widget: &WebviewWindow, top: bool) -> tauri::Result<()> {
     // The old one off first: on macOS both set the window's level.
-    let layered = if pinned {
+    if top {
         widget.set_always_on_bottom(false).and_then(|()| widget.set_always_on_top(true))
     } else {
         widget.set_always_on_top(false).and_then(|()| widget.set_always_on_bottom(true))
-    };
-    layered.map_err(|e| for_user(&tr!("置顶桌面小组件"), &e))
+    }
+}
+
+/// Back where the settings put it, as it leaves an edge.
+fn unlayer(app: &AppHandle, widget: &WebviewWindow) {
+    let layered = kept(app).and_then(|kept| {
+        let pinned = kept.widgets.iter().any(|w| w.label() == widget.label() && w.pinned);
+        layer(widget, pinned).map_err(|e| e.to_string())
+    });
+    if let Err(e) = layered {
+        tracing::warn!("desktop widget off the edge not put back in its layer: {e}");
+    }
 }
 
 fn forget(app: &AppHandle, label: &str) -> Result<(), String> {
@@ -234,9 +289,17 @@ fn changed(app: &AppHandle, removed: Option<&str>) -> Result<(), String> {
 }
 
 pub fn moved(window: &Window) {
-    let Some(frame) = frame_of(window) else { return };
-    if let Err(e) = update(window.app_handle(), |kept| {
-        if let Some(widget) = kept.widgets.iter_mut().find(|w| w.label() == window.label()) {
+    if dock::slid(window.label()) {
+        return;
+    }
+    if let Some(frame) = frame_of(window) {
+        keep(window.app_handle(), window.label(), frame);
+    }
+}
+
+fn keep(app: &AppHandle, label: &str, frame: Frame) {
+    if let Err(e) = update(app, |kept| {
+        if let Some(widget) = kept.widgets.iter_mut().find(|w| w.label() == label) {
             widget.frame = Some(frame);
         }
         Ok(())
@@ -292,16 +355,36 @@ fn build(app: &AppHandle, label: &str, frame: Frame, pinned: bool, first: Option
 }
 
 fn configure(_widget: &WebviewWindow, _frame: Frame) -> tauri::Result<()> {
+    // Tao may turn the logical position and size back into pixels at another screen's scale.
     #[cfg(windows)]
-    {
-        // Tao may turn the logical position and size back into pixels at another screen's scale.
-        let Frame { x, y, width, height, scale } = _frame;
-        _widget.set_position(LogicalPosition::new(x, y).to_physical::<i32>(scale))?;
-        _widget.set_size(tauri::LogicalSize::new(width, height).to_physical::<u32>(scale))?;
-    }
+    set_frame(_widget, _frame)?;
     #[cfg(target_os = "macos")]
     stationary(_widget)?;
     Ok(())
+}
+
+/// Moves it to `frame` and makes it that size: in pixels at the frame's scale on Windows, where the
+/// screens have pixels in common, moved first, as Windows scales one moved onto a screen of another
+/// scale; in points on macOS, sized first, as macOS keeps the bottom left corner of one sized.
+fn set_frame(widget: &WebviewWindow, Frame { x, y, width, height, scale }: Frame) -> tauri::Result<()> {
+    if cfg!(target_os = "macos") {
+        widget.set_size(tauri::LogicalSize::new(width, height))?;
+        widget.set_position(LogicalPosition::new(x, y))
+    } else {
+        widget.set_position(LogicalPosition::new(x, y).to_physical::<i32>(scale))?;
+        widget.set_size(tauri::LogicalSize::new(width, height).to_physical::<u32>(scale))
+    }
+}
+
+/// Where a new one goes, made to fit there: one no screen shows, its screen gone.
+fn rescue(app: &AppHandle, widget: &WebviewWindow) {
+    let rescued = widget
+        .inner_size()
+        .and_then(|size| Ok(size.to_logical::<f64>(widget.scale_factor()?)))
+        .and_then(|size| set_frame(widget, corner(app, (size.width, size.height), 0)));
+    if let Err(e) = rescued {
+        tracing::warn!("desktop widget off the screens not brought back: {e}");
+    }
 }
 
 /// Whether the middle of its top row, where it is moved by, is on a screen at the scale it was on.
