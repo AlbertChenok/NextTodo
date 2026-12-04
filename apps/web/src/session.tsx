@@ -344,7 +344,8 @@ export class Session {
     clearInterval(this.ticking);
     // The token goes first, so that the widget, emptied next, asks to sign in.
     await dropSession();
-    await this.unwatch?.();
+    // Reminders that could not be cleared are told of, and hold back neither the rest nor the sign-out.
+    await this.unwatch?.().catch((e: unknown) => this.listeners.appFailed(e));
     await this.saver.close();
   }
 

@@ -443,3 +443,19 @@ test("opening asks the server who is signed in only when no tab is signing in or
   expect((await opening).user.id).toBe(v.id);
   expect(login().user.id).toBe(v.id);
 });
+
+test("signing out in the desktop app goes on when the reminders can't be cleared, and tells of it", async () => {
+  const u = user(40);
+  vi.doMock("./api/http", async (real) => ({ ...(await real<typeof import("./api/http")>()), app: "desktop" }));
+  vi.doMock("./desktop", () => ({ inPanel: false, watch: () => () => Promise.reject(new Error("磁盘已满")) }));
+  try {
+    const a = await signIn(u);
+    const failed: unknown[] = [];
+    a.listen({ rejected() {}, arrived() {}, unsaved() {}, appFailed: (e) => failed.push(e), told() {}, signedOut() {} });
+    await a.signOut();
+    expect([failed.map(String), login(), await saved(u)]).toEqual([["Error: 磁盘已满"], null, [0, 0]]);
+  } finally {
+    vi.doUnmock("./api/http");
+    vi.doUnmock("./desktop");
+  }
+});

@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use nexttodo_server::error::for_user;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 #[cfg(not(windows))]
@@ -48,16 +49,14 @@ struct Queue {
 }
 
 impl Queue {
-    fn keep(&self) {
-        let Some(file) = &self.file else { return };
+    /// Writes the list down for the next start, which shows what of it came due meanwhile.
+    fn keep(&self) -> std::io::Result<()> {
+        let Some(file) = &self.file else { return Ok(()) };
         // Written whole, then put in its place: a write cut short leaves the last one as it was.
         let part = file.with_extension("json.part");
-        if let Err(e) = std::fs::create_dir_all(file.parent().expect("in the data directory"))
-            .and_then(|()| std::fs::write(&part, serde_json::to_vec(&self.list).expect("plain data")))
-            .and_then(|()| std::fs::rename(&part, file))
-        {
-            tracing::warn!("reminders not kept: {e}");
-        }
+        std::fs::create_dir_all(file.parent().expect("in the data directory"))?;
+        std::fs::write(&part, serde_json::to_vec(&self.list).expect("plain data"))?;
+        std::fs::rename(&part, file)
     }
 }
 
@@ -176,14 +175,15 @@ pub fn tell_started_hidden(app: &AppHandle) {
     }
 }
 
-/// Takes over the reminders to come, and those due since the last handover that are still wanted.
+/// Takes over the reminders to come, and those due since the last handover that are still wanted. Not
+/// written down, they are shown all the same while the app runs.
 #[tauri::command]
-pub fn set_reminders(state: State<Reminders>, reminders: Vec<Reminder>) {
+pub fn set_reminders(state: State<Reminders>, reminders: Vec<Reminder>) -> Result<(), String> {
     let mut queue = state.queue.lock().expect("never poisoned");
     queue.list = kept(&queue.list, reminders, queue.looked, now_ms());
     queue.handed = true;
-    queue.keep();
     state.changed.notify_one();
+    queue.keep().map_err(|e| for_user(&nexttodo_core::tr!("保存提醒"), &e))
 }
 
 /// Of `reminders`, those to come, and those due since the thread last `looked` that `list` had already,
@@ -199,10 +199,10 @@ fn kept(list: &[Reminder], reminders: Vec<Reminder>, looked: i64, now: i64) -> V
 
 /// Takes back every reminder, those due but not shown yet too: signed out.
 #[tauri::command]
-pub fn clear_reminders(state: State<Reminders>) {
+pub fn clear_reminders(state: State<Reminders>) -> Result<(), String> {
     let mut queue = state.queue.lock().expect("never poisoned");
     queue.list.clear();
-    queue.keep();
+    queue.keep().map_err(|e| for_user(&nexttodo_core::tr!("清除提醒"), &e))
 }
 
 fn now_ms() -> i64 {
@@ -235,8 +235,10 @@ pub fn start(app: AppHandle) {
             let (due, rest): (Vec<_>, Vec<_>) = queue.list.drain(..).partition(|r| r.at <= now);
             queue.list = rest;
             queue.looked = now;
-            if !due.is_empty() {
-                queue.keep();
+            if !due.is_empty()
+                && let Err(e) = queue.keep()
+            {
+                tracing::warn!("reminders shown not kept: {e}");
             }
             // Not those missed long ago, as while the computer slept for days.
             let due: Vec<_> = due.into_iter().filter(|r| r.at > now - CATCH_UP_MS).collect();
