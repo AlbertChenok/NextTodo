@@ -34,6 +34,11 @@ import androidx.glance.layout.padding
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
+import cn.juniexd.nexttodo.R
+import cn.juniexd.nexttodo.dateOf
+import cn.juniexd.nexttodo.formatDate
+import cn.juniexd.nexttodo.hhmm
+import cn.juniexd.nexttodo.upperFirst
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.CoroutineScope
@@ -51,13 +56,13 @@ class AgendaWidget : GlanceAppWidget() {
         val changes = Agenda.changes(context)
         provideContent {
             val shown by changes.collectAsState(Agenda.shown(context))
-            CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { AgendaContent(context, shown) }
+            CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { AgendaContent(shown.speaking, shown) }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val shown = Sample.agendas(context)
-        CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { AgendaContent(context, shown) }
+        CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { AgendaContent(shown.speaking, shown) }
     }
 }
 
@@ -69,10 +74,10 @@ private fun AgendaContent(context: Context, shown: Agendas) {
     val narrow = LocalSize.current.width < NARROW_BELOW
     val calendar = open(context, "nexttodo://calendar")
     Card {
-        Header(look, "日程", calendar, actionRunCallback<AgendaRefreshAction>(), null)
+        Header(context, look, context.getString(R.string.agenda_widget_name), calendar, actionRunCallback<AgendaRefreshAction>(), null)
         when {
-            !shown.signedIn -> Note("打开 NextTodo 登录", open(context, "nexttodo://home"))
-            shown.days.isEmpty() && shown.more == 0 -> Note("这 ${Agenda.DAYS} 天没有截止的事项", calendar)
+            !shown.signedIn -> Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
+            shown.days.isEmpty() && shown.more == 0 -> Note(context.resources.getQuantityString(R.plurals.nothing_due_in_days, Agenda.DAYS, Agenda.DAYS), calendar)
             // Under the list, all the rest of the widget, as in the “接下来” widget.
             else -> Box(GlanceModifier.defaultWeight().fillMaxWidth()) {
                 Box(GlanceModifier.fillMaxSize().clickable(calendar)) {}
@@ -88,14 +93,14 @@ private fun AgendaContent(context: Context, shown: Agendas) {
     }
 }
 
-/** `已逾期` over what is overdue, `今天`, `明天`, then `周日 11月22日`; it opens the calendar. */
+/** `已逾期` over what is overdue, `今天`, `明天`, then `周日 11月22日`, `Sun, Nov 22`; it opens the calendar. */
 @Composable
 internal fun DayTitle(context: Context, date: LocalDate?, today: LocalDate, scale: Float) {
     val title = when (date) {
-        null -> "已逾期"
-        today -> "今天"
-        today.plusDays(1) -> "明天"
-        else -> "周${"一二三四五六日"[date.dayOfWeek.value - 1]} ${date.monthValue}月${date.dayOfMonth}日"
+        null -> context.getString(R.string.overdue)
+        today -> context.getString(R.string.today)
+        today.plusDays(1) -> context.getString(R.string.tomorrow)
+        else -> context.getString(R.string.weekday_date, context.formatDate("EEE", date), context.dateOf(date, today))
     }
     val colors = LocalColors.current
     val color = if (date == null) colors.overdue else colors.secondary
@@ -118,12 +123,12 @@ private fun EntryItem(context: Context, entry: Entry, first: Boolean, overdue: B
         val title = TextStyle(color = ink.text, fontSize = 15.sp * scale)
         val faint = TextStyle(color = ink.secondary, fontSize = 12.sp * scale)
         // A later time is due when the one now is done: it is late only by that one, which is not its own.
-        val time = if (overdue) entry.due.label(now, countdown) else entry.due.time?.let { "%02d:%02d".format(it.hour, it.minute) }
+        val time = if (overdue) entry.due.label(context, now, countdown).upperFirst() else entry.due.time?.hhmm()
         val timeStyle = TextStyle(color = if (!entry.later && entry.due.overdue(now)) ink.overdue else ink.secondary, fontSize = 12.sp * scale)
         Column(GlanceModifier.fillMaxWidth().padding(top = (if (compact) 6.dp else 8.dp) * scale, bottom = (if (compact) 6.dp else 8.dp) * scale)) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(entry.title, GlanceModifier.defaultWeight(), style = title, maxLines = 1)
-                if (entry.later && !narrow) Text("以后的一次", GlanceModifier.padding(start = 6.dp), style = faint, maxLines = 1)
+                if (entry.later && !narrow) Text(context.getString(R.string.a_later_time), GlanceModifier.padding(start = 6.dp), style = faint, maxLines = 1)
                 if (time != null && !narrow) Text(time, GlanceModifier.padding(start = 8.dp), style = timeStyle, maxLines = 1)
             }
             if (!compact && entry.folder != "/") Text(folderName(entry.folder), style = faint, maxLines = 1)
@@ -135,7 +140,7 @@ private fun EntryItem(context: Context, entry: Entry, first: Boolean, overdue: B
 @Composable
 internal fun AgendaMore(context: Context, more: Int, scale: Float) {
     Text(
-        "还有 $more 项",
+        context.resources.getQuantityString(R.plurals.more, more, more),
         GlanceModifier.fillMaxWidth().padding(horizontal = EDGE, vertical = 8.dp * scale).clickable(open(context, "nexttodo://calendar")),
         style = TextStyle(color = LocalColors.current.secondary, fontSize = 13.sp * scale),
         maxLines = 1,

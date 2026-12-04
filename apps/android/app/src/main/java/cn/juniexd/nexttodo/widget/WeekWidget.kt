@@ -52,6 +52,9 @@ import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
 import cn.juniexd.nexttodo.QuickAddActivity
 import cn.juniexd.nexttodo.R
+import cn.juniexd.nexttodo.hhmm
+import cn.juniexd.nexttodo.upperFirst
+import cn.juniexd.nexttodo.weekdays
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -67,13 +70,13 @@ class WeekWidget : GlanceAppWidget() {
         provideContent {
             val week by changes.collectAsState(Agenda.week(context))
             val picked = currentState(PICKED)?.let(LocalDate::parse)
-            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { WeekContent(context, week, picked) }
+            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { WeekContent(week.speaking, week, picked) }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val week = Sample.week(context)
-        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { WeekContent(context, week, null) }
+        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { WeekContent(week.speaking, week, null) }
     }
 }
 
@@ -92,9 +95,9 @@ private fun WeekContent(context: Context, week: Week, picked: LocalDate?) {
     val calendar = open(context, "nexttodo://calendar")
     val add = actionStartActivity(Intent(context, QuickAddActivity::class.java).putExtra(QuickAddActivity.ON, day.toString()))
     Card {
-        Header(look, "一周", calendar, actionRunCallback<AgendaRefreshAction>(), add)
+        Header(context, look, context.getString(R.string.week_widget_name), calendar, actionRunCallback<AgendaRefreshAction>(), add)
         if (!week.signedIn) {
-            Note("打开 NextTodo 登录", open(context, "nexttodo://home"))
+            Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
             return@Card
         }
         Days(week, day, today, look.scale, { actionRunCallback<PickDayAction>(actionParametersOf(DayKey to it.toString())) })
@@ -104,7 +107,7 @@ private fun WeekContent(context: Context, week: Week, picked: LocalDate?) {
         val compact = LocalSize.current.height < COMPACT_BELOW || LocalColors.current.byFolder
         if (entries.isEmpty()) {
             DayTitle(context, day, today, look.scale)
-            Note(if (day.isBefore(today)) "这天没有没完成的事项" else "这天没有截止的事项", calendar)
+            Note(context.getString(if (day.isBefore(today)) R.string.nothing_open_on_day else R.string.nothing_due_on_day), calendar)
             return@Card
         }
         val shown = entries.take(Agenda.MOST)
@@ -124,8 +127,8 @@ private fun WeekContent(context: Context, week: Week, picked: LocalDate?) {
     }
 }
 
-/** The seven days, side by side, each doing what `pick` gives for it: what day of the week, `今`
- * today; its number, filled in the day `picked`, should there be one; and, with `dots`, a dot for each of up to three tasks due
+/** The seven days, side by side, each doing what `pick` gives for it: what day of the week, `五`, `Fri`, or
+ * `今`, `Today`; its number, filled in the day `picked`, should there be one; and, with `dots`, a dot for each of up to three tasks due
  * on it, red for one overdue. After a `gutter` as wide as the time grid's hours, should there be one,
  * which opens what its action does. */
 @Composable
@@ -134,6 +137,7 @@ internal fun Days(week: Week, picked: LocalDate?, today: LocalDate, scale: Float
     // Each day from edge to edge of its share of the width, the first and last to the widget's: no gap
     // (see `EDGE`).
     val box = (if (dots) 40.dp else 32.dp) * scale
+    val weekdays = week.speaking.weekdays()
     Row(GlanceModifier.fillMaxWidth()) {
         gutter?.let { (width, action) ->
             // Laid out as a day with nothing in it, as tall: what fills the row's height takes all there is.
@@ -149,12 +153,12 @@ internal fun Days(week: Week, picked: LocalDate?, today: LocalDate, scale: Float
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    if (d == today) "今" else "${"一二三四五六日"[d.dayOfWeek.value - 1]}",
+                    if (d == today) week.speaking.getString(R.string.today_in_week) else weekdays[d.dayOfWeek.value - 1],
                     style = TextStyle(color = colors.secondary, fontSize = 12.sp * scale),
                 )
                 Box(GlanceModifier.fillMaxWidth().height(box).padding(top = 2.dp), contentAlignment = Alignment.Center) {
                     if (chosen) Image(ImageProvider(R.drawable.widget_day), null, GlanceModifier.fillMaxSize(), colorFilter = ColorFilter.tint(colors.primary))
-                    week.labels[d]?.holiday?.let { Box(GlanceModifier.fillMaxSize().padding(top = 2.dp, end = 2.dp), contentAlignment = Alignment.TopEnd) { HolidayMark(it, chosen, false, scale) } }
+                    week.labels[d]?.holiday?.let { Box(GlanceModifier.fillMaxSize().padding(top = 2.dp, end = 2.dp), contentAlignment = Alignment.TopEnd) { HolidayMark(week.speaking, it, chosen, false, scale) } }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             "${d.dayOfMonth}",
@@ -188,7 +192,7 @@ internal fun Days(week: Week, picked: LocalDate?, today: LocalDate, scale: Float
  * has few to spare, and a fixed size or an image would take more. Square before Android 12, where
  * `cornerRadius` does nothing. */
 @Composable
-internal fun HolidayMark(holiday: String, picked: Boolean, faint: Boolean, scale: Float) {
+internal fun HolidayMark(context: Context, holiday: String, picked: Boolean, faint: Boolean, scale: Float) {
     val off = holiday == "off"
     val (ground, letter) = LocalColors.current.holiday(off, picked, faint)
     // The letter's size in dp, as the system's font size has it: the padding grows with it, and the
@@ -196,7 +200,7 @@ internal fun HolidayMark(holiday: String, picked: Boolean, faint: Boolean, scale
     val metrics = LocalContext.current.resources.displayMetrics
     val em = (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 8f * scale, metrics) / metrics.density).dp
     Text(
-        if (off) "休" else "班",
+        context.getString(if (off) R.string.day_off_mark else R.string.workday_mark),
         GlanceModifier.background(ground).cornerRadius(em).padding(horizontal = em * 5 / 16, vertical = em / 16),
         style = TextStyle(color = letter, fontSize = 8.sp * scale, fontWeight = FontWeight.Bold),
     )
@@ -218,14 +222,14 @@ private fun WeekEntry(context: Context, entry: Entry, first: Boolean, ticked: Bo
             )
             val faint = TextStyle(color = colors.secondary, fontSize = 12.sp * scale)
             // Overdue from a day before the one it is listed on, it says which; a later time is on its day.
-            val time = if (!entry.later && entry.due.date.isBefore(day)) entry.due.label(now, countdown) else entry.due.time?.let { "%02d:%02d".format(it.hour, it.minute) }
+            val time = if (!entry.later && entry.due.date.isBefore(day)) entry.due.label(context, now, countdown).upperFirst() else entry.due.time?.hhmm()
             // A later time is due when the one now is done: it is late only by that one, which is not its own.
             val timeStyle = TextStyle(color = if (!entry.later && entry.due.overdue(now)) colors.overdue else colors.secondary, fontSize = 12.sp * scale)
             val space = (if (compact) 6.dp else 8.dp) * scale
             Column(GlanceModifier.fillMaxWidth().padding(start = CIRCLE, top = space, bottom = space)) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(entry.title, GlanceModifier.defaultWeight(), style = title, maxLines = 1)
-                    if (entry.later) Text("以后的一次", GlanceModifier.padding(start = 6.dp), style = faint, maxLines = 1)
+                    if (entry.later) Text(context.getString(R.string.a_later_time), GlanceModifier.padding(start = 6.dp), style = faint, maxLines = 1)
                     if (time != null) Text(time, GlanceModifier.padding(start = 8.dp), style = timeStyle, maxLines = 1)
                 }
                 if (!compact && entry.folder != "/") Text(folderName(entry.folder), style = faint, maxLines = 1)
@@ -233,7 +237,7 @@ private fun WeekEntry(context: Context, entry: Entry, first: Boolean, ticked: Bo
         }
         val todo = entry.ready && !entry.later
         if (todo && entry.editable) {
-            CompositionLocalProvider(LocalColors provides colors) { Tick(entry.id, entry.title, entry.folder, entry.occurrence, ticked) }
+            CompositionLocalProvider(LocalColors provides colors) { Tick(context, entry.id, entry.title, entry.folder, entry.occurrence, ticked) }
         } else {
             // Not to be tapped: a tap here opens the task, as on the rest of the line.
             val (circle, tint) = if (todo) R.drawable.ic_widget_check to colors.mark(entry.folder).first else R.drawable.ic_widget_dashed to colors.rail

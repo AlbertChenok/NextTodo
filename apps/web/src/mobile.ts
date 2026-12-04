@@ -7,6 +7,7 @@ import { Capacitor, type PermissionState, registerPlugin } from "@capacitor/core
 import { navigate } from "wouter/use-browser-location";
 import { app } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
+import type { Language } from "./api/types/Language";
 import { sizeLimit, tooLarge } from "./attach";
 import type { FolderId } from "./api/types/FolderId";
 import type { Mutation } from "./api/types/Mutation";
@@ -29,7 +30,7 @@ import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
 import { type NextFilter, nextFilter, onNextFilter, passes, readyIn } from "./next-filter";
 import { markedRegionOf, prefsOf, weekStartOf } from "./prefs";
-import { tr } from "./i18n";
+import { UserError, tr } from "./i18n";
 
 /** A calendar on the device the app may write to; `synced` unless it is on this device alone. */
 export interface DeviceCalendar {
@@ -102,6 +103,9 @@ interface NextTodoPlugin {
   updateColors(o: { colors: string }): Promise<void>;
   /** Has the widgets write due dates as the days left, or not: “倒数日” (docs/ui.md#事项行). */
   updateCountdown(o: { on: boolean }): Promise<void>;
+  /** Has the widgets, the notifications and the native screens speak `language`, this page's
+   * (docs/design/languages.md#用哪种). On Android. */
+  setLanguage(o: { language: Language }): Promise<void>;
   /** How the widgets look, which they keep. */
   widgetLook(): Promise<WidgetLook>;
   setWidgetLook(look: WidgetLook): Promise<void>;
@@ -176,7 +180,34 @@ interface NextTodoPlugin {
   saveAttachment(o: { id: string; name: string; type: string }): Promise<{ saved?: string }>;
 }
 
-export const NextTodo = registerPlugin<NextTodoPlugin>("NextTodo");
+/** A failure of the app's native part, which writes them all for the user (`forUser` there), with the
+ * kind as `code` (`kind` there). */
+export class NativeError extends UserError {
+  constructor(
+    message: string,
+    readonly code: string | undefined,
+  ) {
+    super(message);
+  }
+}
+
+const plugin = registerPlugin<NextTodoPlugin>("NextTodo");
+
+/** The app's native part (`NextTodoPlugin` in `apps/android` and `apps/ios`), its failures as `NativeError`.
+ * Only what returns a promise: Capacitor's plugin has methods of its own, as `toJSON`. */
+export const NextTodo = new Proxy(plugin, {
+  get(target, name) {
+    const method: unknown = Reflect.get(target, name);
+    if (typeof method !== "function") return method;
+    return (...args: unknown[]) => {
+      const result: unknown = method.apply(target, args);
+      if (!(result instanceof Promise)) return result;
+      return result.catch((e: { message: string; code?: string }) => {
+        throw new NativeError(e.message, e.code);
+      });
+    };
+  },
+});
 
 /** This page is Android's quick add card over another app, not the app (docs/android.md#快速添加小窗). */
 export const inCard = app === "android" && location.pathname === "/quick-add";

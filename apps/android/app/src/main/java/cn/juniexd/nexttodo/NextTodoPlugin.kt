@@ -34,7 +34,6 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import java.io.File
-import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
@@ -66,12 +65,13 @@ private const val ATTACHMENTS = "attachments"
 class NextTodoPlugin : Plugin() {
     /** Does `work`, which is to `what`, off the bridge's thread: resolves `call` with what it gives, or
      * rejects it with what to tell the user, and the kind of failure as its code (`forUser`, `kind`). */
-    private fun work(call: PluginCall, what: String, work: suspend () -> JSObject) {
+    private fun work(call: PluginCall, what: Int, work: suspend () -> JSObject) {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 call.resolve(work())
             } catch (e: Exception) {
-                call.reject(forUser(what, e), kind(e), e)
+                val speaking = Language.speaking(context)
+                call.reject(forUser(speaking, speaking.getString(what), e), kind(e), e)
             }
         }
     }
@@ -208,7 +208,7 @@ class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun signIn(call: PluginCall) {
         val user = call.getString("user")!!
-        work(call, "删除小组件和提醒里其他账号的改动") {
+        work(call, R.string.deleting_others_changes) {
             Changes.signIn(context, user)
             JSObject()
         }
@@ -219,12 +219,12 @@ class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun takeChanges(call: PluginCall) {
         val user = call.getString("user")!!
-        work(call, "读取小组件和提醒里的改动") { JSObject().put("changes", Changes.takeOver(context, user)) }
+        work(call, R.string.reading_changes) { JSObject().put("changes", Changes.takeOver(context, user)) }
     }
 
     /** Signed out: the changes made natively and not sent yet go. */
     @PluginMethod
-    fun forgetChanges(call: PluginCall) = work(call, "删除小组件和提醒里的改动") {
+    fun forgetChanges(call: PluginCall) = work(call, R.string.deleting_changes) {
         Changes.forget(context)
         JSObject()
     }
@@ -236,7 +236,7 @@ class NextTodoPlugin : Plugin() {
         val seq = call.data.takeIf { it.has("seq") }?.getLong("seq")
         val nextStart = call.getString("nextStart")
         val filter = Filter(call.getString("folders"), call.getString("tags"))
-        work(call, "更新小组件") {
+        work(call, R.string.updating_widgets) {
             Widget.show(context, tasks, seq, nextStart, filter)
             JSObject()
         }
@@ -247,7 +247,7 @@ class NextTodoPlugin : Plugin() {
     fun updateAgenda(call: PluginCall) {
         val agenda = call.getString("agenda")!!
         val seq = call.data.takeIf { it.has("seq") }?.getLong("seq")
-        work(call, "更新日程小组件") {
+        work(call, R.string.updating_agenda) {
             Agenda.show(context, agenda, seq)
             JSObject()
         }
@@ -257,7 +257,7 @@ class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun updateDays(call: PluginCall) {
         val days = call.getString("days")!!
-        work(call, "更新小组件的日子") {
+        work(call, R.string.updating_days) {
             Agenda.label(context, days)
             JSObject()
         }
@@ -274,7 +274,7 @@ class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun updateColors(call: PluginCall) {
         val colors = call.getString("colors")!!
-        work(call, "更新小组件的颜色") {
+        work(call, R.string.updating_colors) {
             Widget.setPalettes(context, colors)
             JSObject()
         }
@@ -284,14 +284,26 @@ class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun updateCountdown(call: PluginCall) {
         val on = call.getBoolean("on")!!
-        work(call, "更新小组件的倒数日") {
+        work(call, R.string.updating_countdown) {
             Widget.setCountdown(context, on)
             JSObject()
         }
     }
 
+    /** The web app's language, `language` as its `Language` has it, which the widgets, the notifications
+     * and the app's own screens speak too (docs/design/languages.md#用哪种). */
     @PluginMethod
-    fun setWidgetLook(call: PluginCall) = work(call, "设置小组件的外观") {
+    fun setLanguage(call: PluginCall) {
+        val language = call.getString("language")!!
+        work(call, R.string.setting_language) {
+            Widget.setLanguage(context, language)
+            Channels.create(context)
+            JSObject()
+        }
+    }
+
+    @PluginMethod
+    fun setWidgetLook(call: PluginCall) = work(call, R.string.setting_look) {
         Widget.setLook(context, Look.from(call.data))
         JSObject()
     }
@@ -299,7 +311,7 @@ class NextTodoPlugin : Plugin() {
     /** Where the tasks with a deadline are written in the system calendar: `target`, `own` or the
      * id of one of the device's calendars, or nothing. See `DeviceCalendar`. */
     @PluginMethod
-    fun calendar(call: PluginCall) = work(call, "读取日历设置") {
+    fun calendar(call: PluginCall) = work(call, R.string.reading_calendar_settings) {
         JSObject().put(
             "target",
             when (val t = DeviceCalendar.target(context)) {
@@ -311,7 +323,7 @@ class NextTodoPlugin : Plugin() {
     }
 
     @PluginMethod
-    fun calendars(call: PluginCall) = work(call, "读取手机上的日历") { JSObject().put("calendars", DeviceCalendar.calendars(context)) }
+    fun calendars(call: PluginCall) = work(call, R.string.reading_calendars) { JSObject().put("calendars", DeviceCalendar.calendars(context)) }
 
     @PluginMethod
     fun setCalendar(call: PluginCall) {
@@ -320,7 +332,7 @@ class NextTodoPlugin : Plugin() {
             "own" -> DeviceCalendar.Target.Own
             else -> DeviceCalendar.Target.Device((t as Number).toLong())
         }
-        work(call, "设置写进的日历") {
+        work(call, R.string.setting_calendar) {
             DeviceCalendar.setTarget(context, target)
             JSObject()
         }
@@ -329,14 +341,14 @@ class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun updateCalendar(call: PluginCall) {
         val events = call.getString("events")!!
-        work(call, "更新系统日历") {
+        work(call, R.string.updating_calendar) {
             DeviceCalendar.update(context, events)
             JSObject()
         }
     }
 
     @PluginMethod
-    fun clearCalendar(call: PluginCall) = work(call, "删除写进日历的日程") {
+    fun clearCalendar(call: PluginCall) = work(call, R.string.clearing_calendar) {
         DeviceCalendar.clear(context)
         JSObject()
     }
@@ -390,7 +402,7 @@ class NextTodoPlugin : Plugin() {
      * `tooLarge`; or why it could not be read, `error`. Nothing else, or once taken
      * (docs/android.md#快速添加小窗). */
     @PluginMethod
-    fun takeShared(call: PluginCall) = work(call, "读取分享的内容") {
+    fun takeShared(call: PluginCall) = work(call, R.string.reading_shared) {
         (activity as? QuickAddActivity)?.takeShared(call.data.getLong("max"), call.getString("shrunk")) ?: JSObject()
     }
 
@@ -415,7 +427,7 @@ class NextTodoPlugin : Plugin() {
     @PluginMethod
     fun updateWeb(call: PluginCall) {
         val server = call.getString("server")!!
-        work(call, "下载新版本") { JSObject().put("staged", WebUpdate.update(context, server)) }
+        work(call, R.string.downloading_version) { JSObject().put("staged", WebUpdate.update(context, server)) }
     }
 
     /** Downloads the APK at `url` and hands it to the system installer. Without the permission to
@@ -431,7 +443,7 @@ class NextTodoPlugin : Plugin() {
         }
         val url = call.getString("url")!!
         if (!installing.compareAndSet(false, true)) return call.resolve(JSObject().put("started", true))
-        work(call, "下载新版本") {
+        work(call, R.string.downloading_version) {
             try {
                 val dir = File(context.cacheDir, "update")
                 if (!cleared) {
@@ -460,24 +472,25 @@ class NextTodoPlugin : Plugin() {
     fun openLocal(call: PluginCall) {
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                call.resolve(Local.open(context).also { Local.reach(it.getString("url")!!) })
+                call.resolve(Local.open(context).also { Local.reach(context, it.getString("url")!!) })
             } catch (e: Local.StartFailed) {
                 call.reject(e.message, if (e.locked) "locked" else null)
             } catch (e: Local.Blocked) {
                 call.reject(e.message, "blocked")
             } catch (e: Exception) {
-                call.reject(forUser("打开本机模式", e), kind(e), e)
+                val speaking = Language.speaking(context)
+                call.reject(forUser(speaking, speaking.getString(R.string.opening_local), e), kind(e), e)
             }
         }
     }
 
     /** Starts local mode's server here, to enter it: the local user, whose data it has. */
     @PluginMethod
-    fun startLocal(call: PluginCall) = work(call, "启动本机模式") { JSObject().put("user", Local.start(context).getString("user")) }
+    fun startLocal(call: PluginCall) = work(call, R.string.starting_local) { JSObject().put("user", Local.start(context).getString("user")) }
 
     /** Enters local mode, or leaves it, from the next start: see `restart`. */
     @PluginMethod
-    fun setLocalMode(call: PluginCall) = work(call, "切换本机模式") {
+    fun setLocalMode(call: PluginCall) = work(call, R.string.switching_local) {
         Local.set(context, call.getBoolean("on")!!)
         JSObject()
     }
@@ -516,7 +529,7 @@ class NextTodoPlugin : Plugin() {
     private fun backupTo(call: PluginCall?, result: ActivityResult) {
         if (call == null) return
         val uri = result.data?.data ?: return call.resolve()
-        work(call, "备份") {
+        work(call, R.string.backing_up) {
             val file = File.createTempFile("backup-", ".tar", context.cacheDir)
             try {
                 Local.backup(file)
@@ -540,7 +553,7 @@ class NextTodoPlugin : Plugin() {
     private fun restoreFrom(call: PluginCall?, result: ActivityResult) {
         if (call == null) return
         val uri = result.data?.data ?: return call.resolve(JSObject().put("picked", false))
-        work(call, "读取备份") {
+        work(call, R.string.reading_backup) {
             val file = File.createTempFile("restore-", null, context.cacheDir)
             try {
                 context.contentResolver.openInputStream(uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
@@ -554,7 +567,7 @@ class NextTodoPlugin : Plugin() {
 
     /** The user's go-ahead: the backup prepared replaces the data when the app starts next. */
     @PluginMethod
-    fun commitRestore(call: PluginCall) = work(call, "恢复") {
+    fun commitRestore(call: PluginCall) = work(call, R.string.restoring) {
         Local.commit(context)
         JSObject()
     }
@@ -576,7 +589,7 @@ class NextTodoPlugin : Plugin() {
      * no whole file (docs/android.md#附件). Beside the file until the `last`, which puts it in place
      * whole: an app reading the file never gets part of it. */
     @PluginMethod
-    fun writeAttachment(call: PluginCall) = work(call, "读取附件") {
+    fun writeAttachment(call: PluginCall) = work(call, R.string.reading_attachment) {
         val id = call.getString("id")!!
         val file = attachment(id, call.getString("name")!!)
         val part = File(directory(id).path + ".part")
@@ -587,19 +600,19 @@ class NextTodoPlugin : Plugin() {
         } else {
             part.appendBytes(data)
         }
-        if (call.getBoolean("last")!! && !part.renameTo(file)) throw IOException("无法写入附件")
+        if (call.getBoolean("last")!! && !part.renameTo(file)) throw UserError(Language.speaking(context).getString(R.string.attachment_not_written))
         JSObject()
     }
 
     /** Hands the file written to an app for its `type`, allowed to read it. */
     @PluginMethod
-    fun openAttachment(call: PluginCall) = work(call, "打开附件") {
+    fun openAttachment(call: PluginCall) = work(call, R.string.opening_attachment) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", attachment(call.getString("id")!!, call.getString("name")!!))
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, call.getString("type"))
         try {
             context.startActivity(intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: ActivityNotFoundException) {
-            throw Exception("没有能打开这种文件的应用", e)
+            throw UserError(Language.speaking(context).getString(R.string.no_app_for_file))
         }
         JSObject()
     }
@@ -618,7 +631,7 @@ class NextTodoPlugin : Plugin() {
     private fun saveTo(call: PluginCall?, result: ActivityResult) {
         if (call == null) return
         val uri = result.data?.data ?: return call.resolve()
-        work(call, "保存附件") {
+        work(call, R.string.saving_attachment) {
             val file = attachment(call.getString("id")!!, call.getString("name")!!)
             context.contentResolver.openOutputStream(uri, "wt")!!.use { out -> file.inputStream().use { it.copyTo(out) } }
             JSObject().put("saved", name(uri))

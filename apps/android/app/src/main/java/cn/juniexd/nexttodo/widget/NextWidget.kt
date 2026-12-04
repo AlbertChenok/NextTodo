@@ -52,11 +52,13 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import cn.juniexd.nexttodo.AppActivity
 import cn.juniexd.nexttodo.Changes
+import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.QuickAddActivity
 import cn.juniexd.nexttodo.Server
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.forUser
+import cn.juniexd.nexttodo.upperFirst
 import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 import org.json.JSONObject
@@ -103,13 +105,13 @@ class NextWidget : GlanceAppWidget() {
         // only recompose: what to show is read here, again on every change.
         provideContent {
             val shown by changes.collectAsState(Widget.shown(context))
-            CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { Content(context, shown) }
+            CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { Content(shown.speaking, shown) }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val shown = Sample.shown(context)
-        CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { Content(context, shown) }
+        CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { Content(shown.speaking, shown) }
     }
 }
 
@@ -142,10 +144,10 @@ private fun Content(context: Context, shown: Shown) {
     val compact = tiny || LocalSize.current.height < COMPACT_BELOW || LocalColors.current.byFolder
     val narrow = LocalSize.current.width < NARROW_BELOW
     Card {
-        Header(look, "接下来", open(context, "nexttodo://home"), actionRunCallback<RefreshAction>(), actionStartActivity(Intent(context, QuickAddActivity::class.java)))
+        Header(context, look, context.getString(R.string.next_widget_name), open(context, "nexttodo://home"), actionRunCallback<RefreshAction>(), actionStartActivity(Intent(context, QuickAddActivity::class.java)))
         when {
-            !shown.signedIn -> Note("打开 NextTodo 登录", open(context, "nexttodo://home"))
-            shown.items.isEmpty() && shown.more == 0 -> Note("暂无可做的事项", open(context, "nexttodo://home"))
+            !shown.signedIn -> Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
+            shown.items.isEmpty() && shown.more == 0 -> Note(context.getString(R.string.nothing_ready), open(context, "nexttodo://home"))
             // Under the list, all the rest of the widget, so that a tap below the last task opens the app:
             // beside the list rather than around it, whose actions it would take.
             else -> Box(GlanceModifier.defaultWeight().fillMaxWidth()) {
@@ -185,10 +187,10 @@ private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boole
                 textDecoration = if (ticked) TextDecoration.LineThrough else null,
             )
             // Not when catching up left it due today still: today's time is to do (docs/design/repeat.md#重复).
-            val doneToday = "今天已完成".takeIf { item.lastDone == now.toLocalDate() && item.due?.date?.isAfter(now.toLocalDate()) == true }
+            val doneToday = context.getString(R.string.done_today).takeIf { item.lastDone == now.toLocalDate() && item.due?.date?.isAfter(now.toLocalDate()) == true }
             // In a line, the folder gives way to the title.
             // Its own deadline, or else that of a task after it it is to make (docs/design/dates.md#后续的截止).
-            val due = item.due?.label(now, countdown) ?: item.dueBy?.let { "后续 ${it.label(now, countdown)}" }
+            val due = item.due?.label(context, now, countdown)?.upperFirst() ?: item.dueBy?.let { context.getString(R.string.follow_up_due, it.label(context, now, countdown)) }
             val meta = listOfNotNull(item.folder.takeIf { it != "/" && !compact }?.let(::folderName), doneToday, due).joinToString(" · ")
             val color = when {
                 (item.due ?: item.dueBy)?.overdue(now) == true -> colors.overdue
@@ -204,7 +206,7 @@ private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boole
                     Text(item.title, GlanceModifier.defaultWeight(), style = title, maxLines = 1)
                     if (item.step != null && !narrow) Text(item.step, GlanceModifier.padding(start = 6.dp), style = stepStyle, maxLines = 1)
                     if (meta.isNotEmpty() && !narrow) Text(meta, GlanceModifier.padding(start = 8.dp), style = metaStyle, maxLines = 1)
-                    if (late && !narrow) Text("晚于后续", GlanceModifier.padding(start = 6.dp), style = lateStyle, maxLines = 1)
+                    if (late && !narrow) Text(context.getString(R.string.later_than_follow_up), GlanceModifier.padding(start = 6.dp), style = lateStyle, maxLines = 1)
                 }
             } else {
                 Column(GlanceModifier.fillMaxWidth().padding(start = indent, top = 8.dp * scale, bottom = 8.dp * scale)) {
@@ -217,13 +219,13 @@ private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boole
                     if (late) {
                         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(meta, GlanceModifier.defaultWeight(), style = metaStyle, maxLines = 1)
-                            Text("晚于后续", GlanceModifier.padding(start = 6.dp), style = lateStyle, maxLines = 1)
+                            Text(context.getString(R.string.later_than_follow_up), GlanceModifier.padding(start = 6.dp), style = lateStyle, maxLines = 1)
                         }
                     } else if (meta.isNotEmpty()) Text(meta, style = metaStyle, maxLines = 1)
                 }
             }
         }
-        if (!tiny) Tick(item.id, item.title, item.folder, item.occurrence, ticked)
+        if (!tiny) Tick(context, item.id, item.title, item.folder, item.occurrence, ticked)
     }
 }
 
@@ -231,11 +233,11 @@ private fun TaskItem(context: Context, item: Item, first: Boolean, ticked: Boole
  * its `folder`: it completes the task, its time `occurrence` should it repeat; `ticked` off, it shows
  * it done while that goes on. */
 @Composable
-internal fun Tick(task: String, title: String, folder: String, occurrence: Occurrence?, ticked: Boolean) {
+internal fun Tick(context: Context, task: String, title: String, folder: String, occurrence: Occurrence?, ticked: Boolean) {
     val (mark, onMark) = LocalColors.current.mark(folder)
     if (ticked) {
         Box(GlanceModifier.width(EDGE + 26.dp).height(26.dp).padding(start = EDGE + 2.dp, top = 2.dp, end = 2.dp, bottom = 2.dp)) {
-            Image(ImageProvider(R.drawable.ic_widget_dot), "已完成", GlanceModifier.fillMaxSize(), colorFilter = ColorFilter.tint(mark))
+            Image(ImageProvider(R.drawable.ic_widget_dot), context.getString(R.string.done), GlanceModifier.fillMaxSize(), colorFilter = ColorFilter.tint(mark))
             Image(ImageProvider(R.drawable.ic_widget_tick), null, GlanceModifier.fillMaxSize(), colorFilter = ColorFilter.tint(onMark))
         }
     } else {
@@ -246,7 +248,7 @@ internal fun Tick(task: String, title: String, folder: String, occurrence: Occur
             GlanceModifier.width(EDGE + CIRCLE).height(CIRCLE).padding(start = EDGE).cornerRadius(CIRCLE / 2).clickable(actionRunCallback<CompleteAction>(actionParametersOf(*complete.toTypedArray()))),
             contentAlignment = Alignment.CenterStart,
         ) {
-            Image(ImageProvider(R.drawable.ic_widget_check), "标为完成", GlanceModifier.size(26.dp).padding(2.dp), colorFilter = ColorFilter.tint(mark))
+            Image(ImageProvider(R.drawable.ic_widget_check), context.getString(R.string.mark_done), GlanceModifier.size(26.dp).padding(2.dp), colorFilter = ColorFilter.tint(mark))
         }
     }
 }
@@ -258,7 +260,7 @@ private fun More(context: Context, more: Int, first: Boolean, indent: Dp, scale:
     val colors = LocalColors.current
     Column(GlanceModifier.fillMaxWidth().padding(horizontal = EDGE).clickable(open(context, "nexttodo://home"))) {
         if (!first) Divider(indent)
-        Text("还有 $more 项", GlanceModifier.padding(start = indent, top = 8.dp * scale, bottom = 8.dp * scale), style = TextStyle(color = colors.secondary, fontSize = 13.sp * scale), maxLines = 1)
+        Text(context.resources.getQuantityString(R.plurals.more, more, more), GlanceModifier.padding(start = indent, top = 8.dp * scale, bottom = 8.dp * scale), style = TextStyle(color = colors.secondary, fontSize = 13.sp * scale), maxLines = 1)
     }
 }
 
@@ -308,7 +310,8 @@ internal suspend fun refreshing(context: Context, fetch: suspend () -> Unit) {
     try {
         fetch()
     } catch (e: Exception) {
-        Widget.toast(context, forUser("刷新", e))
+        val speaking = Language.speaking(context)
+        Widget.toast(context, forUser(speaking, speaking.getString(R.string.refreshing), e))
     }
 }
 

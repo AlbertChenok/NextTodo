@@ -125,6 +125,6 @@ data class Palettes(val light: Palette, val dark: Palette) {
 }
 
 /** `#rrggbb`. */
-internal fun hexColor(s: String) = Color(android.graphics.Color.parseColor(s.also { require(Regex("#[0-9a-fA-F]{6}").matches(it)) { "颜色“$it”应为 #rrggbb" } }))
+internal fun hexColor(s: String) = Color(android.graphics.Color.parseColor(s.also { require(Regex("#[0-9a-fA-F]{6}").matches(it)) { "colour $it is not #rrggbb" } }))
 
 private fun JSONObject.color(key: String) = hexColor(getString(key))

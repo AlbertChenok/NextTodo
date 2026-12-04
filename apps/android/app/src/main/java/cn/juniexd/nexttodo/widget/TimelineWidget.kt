@@ -67,13 +67,13 @@ class TimelineWidget : GlanceAppWidget() {
         val changes = Agenda.weekChanges(context)
         provideContent {
             val week by changes.collectAsState(Agenda.week(context))
-            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { TimelineContent(context, week) }
+            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { TimelineContent(week.speaking, week) }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val week = Sample.week(context)
-        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { TimelineContent(context, week) }
+        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { TimelineContent(week.speaking, week) }
     }
 }
 
@@ -104,15 +104,16 @@ internal fun blockOf(state: State, path: String?, theirs: Boolean): Triple<Image
     return Triple(ImageProvider(if (state == State.LATER) R.drawable.widget_block_line else R.drawable.widget_block), ground, text)
 }
 
-/** The hours' column, on the left: as wide as the widest hour drawn bold, in the size it is drawn at,
- * which grows with the system's font size too (not in step, from Android 14), and then its margin. */
+/** The hours' column, on the left: as wide as the widest hour drawn bold, or “全天”, in the size they are
+ * drawn at, which grows with the system's font size too (not in step, from Android 14), and then its
+ * margin. */
 private fun gutter(context: Context, scale: Float): Dp {
     val metrics = context.resources.displayMetrics
     val paint = Paint().apply {
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f * scale, metrics)
         typeface = Typeface.DEFAULT_BOLD
     }
-    return (paint.measureText("20:00") / metrics.density).dp + 6.dp
+    return (maxOf(paint.measureText("20:00"), paint.measureText(context.getString(R.string.all_day))) / metrics.density).dp + 6.dp
 }
 
 /** The quick add card, adding to `day`, at `hour` should there be one. */
@@ -130,9 +131,9 @@ private fun TimelineContent(context: Context, week: Week) {
     val scale = look.scale
     val grid = open(context, "nexttodo://calendar/time/$today")
     Card {
-        Header(look, "时间轴", grid, actionRunCallback<AgendaRefreshAction>(), add(context, today, null))
+        Header(context, look, context.getString(R.string.timeline_widget_name), grid, actionRunCallback<AgendaRefreshAction>(), add(context, today, null))
         if (!week.signedIn) {
-            Note("打开 NextTodo 登录", open(context, "nexttodo://home"))
+            Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
             return@Card
         }
         val gutter = gutter(context, scale)
@@ -154,7 +155,7 @@ private fun TimelineContent(context: Context, week: Week) {
                 if (allDay.any { it.isNotEmpty() }) {
                     item {
                         Row(GlanceModifier.fillMaxWidth().height(22.dp * grow)) {
-                            Hour("全天", false, gutter, grid, scale)
+                            Hour(context.getString(R.string.all_day), false, gutter, grid, scale)
                             week.days.forEachIndexed { i, d -> Cell(GlanceModifier.defaultWeight(), context, d, null, allDay[i], d == today, now, scale) }
                         }
                     }
@@ -208,7 +209,7 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, hou
         contentAlignment = Alignment.Center,
     ) {
         // With no time, a label of a line, as the app's.
-        CutText(context, one?.title ?: "${entries.size} 项", text, bold = one == null, lines = if (hour == null) 1 else 2, scale)
+        CutText(context, one?.title ?: context.resources.getQuantityString(R.plurals.tasks, entries.size, entries.size), text, bold = one == null, lines = if (hour == null) 1 else 2, scale)
     }
 }
 

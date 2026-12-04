@@ -1,6 +1,7 @@
 package cn.juniexd.nexttodo
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -88,6 +90,8 @@ class ScanActivity : ComponentActivity() {
             bindToLifecycle(this@ScanActivity)
         }
     }
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.speaking(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
@@ -157,8 +161,8 @@ private fun Scan(camera: Camera, controller: () -> LifecycleCameraController, cl
             Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)).padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(close) { Icon(painterResource(R.drawable.ic_close), "关闭", tint = Color.White) }
-            Text("扫码连接", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+            IconButton(close) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close), tint = Color.White) }
+            Text(stringResource(R.string.scan_title), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -178,7 +182,7 @@ private fun Viewfinder(controller: LifecycleCameraController) {
             drawRoundRect(Color.White, at, Size(s, s), corner, style = Stroke(2.dp.toPx()))
         }
         Text(
-            "扫描电脑上“添加设备”显示的二维码",
+            stringResource(R.string.scan_hint),
             Modifier.align(Alignment.TopCenter).padding(top = (maxHeight + side) / 2 + 24.dp, start = 32.dp, end = 32.dp),
             color = Color.White,
             fontSize = 15.sp,
@@ -191,9 +195,9 @@ private fun Viewfinder(controller: LifecycleCameraController) {
 @Composable
 private fun Unavailable(settings: (() -> Unit)?, modifier: Modifier) {
     Column(modifier.padding(32.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        Text("无法使用相机", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        Text(stringResource(R.string.camera_unavailable), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Medium)
         if (settings == null) return@Column
-        Text("请在系统设置中允许 NextTodo 使用相机", color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, textAlign = TextAlign.Center)
-        Button(settings, Modifier.padding(top = 12.dp)) { Text("打开设置") }
+        Text(stringResource(R.string.camera_allow), color = Color.White.copy(alpha = 0.7f), fontSize = 14.sp, textAlign = TextAlign.Center)
+        Button(settings, Modifier.padding(top = 12.dp)) { Text(stringResource(R.string.open_settings)) }
     }
 }

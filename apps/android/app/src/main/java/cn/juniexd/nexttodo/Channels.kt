@@ -23,15 +23,16 @@ object Channels {
     /** Changes made natively that the server turned down later (docs/android.md#原生发出的改动). */
     const val REFUSED = "refused"
 
-    /** Made at every start: the names follow the app, the user's settings stay. */
+    /** Made at every start, and as the language changes: the names follow the app, the user's settings stay. */
     fun create(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java)
+        val speaking = Language.speaking(context)
         manager.createNotificationChannels(
             listOf(
-                NotificationChannel(DUE, "提醒", NotificationManager.IMPORTANCE_HIGH),
-                NotificationChannel(DUE_QUIET, "提醒（弹窗时）", NotificationManager.IMPORTANCE_DEFAULT),
-                NotificationChannel(DIGEST, "每日汇总", NotificationManager.IMPORTANCE_HIGH),
-                NotificationChannel(REFUSED, "未生效的改动", NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(DUE, speaking.getString(R.string.channel_reminders), NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(DUE_QUIET, speaking.getString(R.string.channel_reminders_card), NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(DIGEST, speaking.getString(R.string.channel_digest), NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(REFUSED, speaking.getString(R.string.channel_refused), NotificationManager.IMPORTANCE_DEFAULT),
             ),
         )
         dropPlugin(context, manager)

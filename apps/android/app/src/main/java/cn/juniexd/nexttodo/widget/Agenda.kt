@@ -8,6 +8,7 @@ import android.content.SharedPreferences
 import androidx.glance.appwidget.updateAll
 import cn.juniexd.nexttodo.Due
 import cn.juniexd.nexttodo.HttpError
+import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.Palettes
 import cn.juniexd.nexttodo.Server
@@ -52,7 +53,7 @@ data class Day(val date: LocalDate?, val entries: List<Entry>)
  * `more` there are; or that the app is signed out. With the `look` the user chose. As of `now`, to
  * the minute, which the days and what is late go by: a part of it, so that the widget is drawn again
  * as the time alone moves on. */
-data class Agendas(val signedIn: Boolean, val days: List<Day>, val more: Int, val look: Look, val palettes: Palettes, val countdown: Boolean, val now: LocalDateTime)
+data class Agendas(val signedIn: Boolean, val days: List<Day>, val more: Int, val look: Look, val palettes: Palettes, val countdown: Boolean, val now: LocalDateTime, val speaking: Context)
 
 /** What the “一周” widget shows: its seven `days`, what is due on each of them, open and due before
  * today for the days before it, and what is overdue; the tasks being ticked off; what is written with
@@ -72,6 +73,7 @@ data class Week(
     val palettes: Palettes,
     val countdown: Boolean,
     val now: LocalDateTime,
+    val speaking: Context,
 )
 
 /** How many days `day` is into its week, weeks starting on `start`. */
@@ -283,7 +285,7 @@ object Agenda {
         // The first `MOST` tasks, and the days they are on.
         var left = MOST
         val listed = all.mapNotNull { day -> Day(day.date, day.entries.take(left)).also { left -= it.entries.size }.takeIf { it.entries.isNotEmpty() } }
-        return Agendas(Server.token(context) != null, listed, all.sumOf { it.entries.size } - MOST + left, Widget.look(context), Widget.palettes(context), Widget.countdown(context), now)
+        return Agendas(Server.token(context) != null, listed, all.sumOf { it.entries.size } - MOST + left, Widget.look(context), Widget.palettes(context), Widget.countdown(context), now, Language.speaking(context))
     }
 
     /** What the “一周” widget shows now: from today, or from the start of this week as its look says; the
@@ -304,7 +306,7 @@ object Agenda {
         for ((i, t) in late) overdue.add(minOf(i, overdue.size), t)
         val due = coming.associate { (date, entries) -> date to entries.toMutableList() }.toMutableMap()
         for ((i, t) in soon) due.getOrPut(t.due.date) { mutableListOf() }.let { it.add(minOf(i, it.size), t) }
-        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due + overdue.groupBy { it.due.date }, ended(prefs(context)), overdue, ticked.map { it.value }, labels(prefs(context)), start, look, Widget.palettes(context), Widget.countdown(context), now)
+        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due + overdue.groupBy { it.due.date }, ended(prefs(context)), overdue, ticked.map { it.value }, labels(prefs(context)), start, look, Widget.palettes(context), Widget.countdown(context), now, Language.speaking(context))
     }
 
     /** Where `task`'s time `occurrence`, the one due now, is in the “一周” widget's lists: with what is
@@ -353,9 +355,9 @@ object Agenda {
         Entry(t.getString("id"), t.getString("title"), t.getString("folder"), due, t.optBoolean("later"), ready, Occurrence.of(t), endedOn != null, t.optBoolean("mine", true), t.optBoolean("editable", true))
     }
 
-    /** What to show, each time the data, the sign-in or the look changes. */
+    /** What to show, each time the data, the sign-in, the look or the language changes. */
     fun changes(context: Context): Flow<Agendas> = callbackFlow {
-        val watched = listOf(prefs(context), Server.prefs(context), Widget.prefs(context))
+        val watched = listOf(prefs(context), Server.prefs(context), Widget.prefs(context), Language.prefs(context))
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(shown(context)) }
         watched.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
         // What to show at once too: it may have changed since read for the first composition.
@@ -363,10 +365,10 @@ object Agenda {
         awaitClose { watched.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) } }
     }
 
-    /** What the “一周” widget shows, each time the data, the sign-in or the look changes, or a task is
-     * ticked off. */
+    /** What the “一周” widget shows, each time the data, the sign-in, the look or the language changes, or a
+     * task is ticked off. */
     fun weekChanges(context: Context): Flow<Week> = callbackFlow {
-        val watched = listOf(prefs(context), Server.prefs(context), Widget.prefs(context))
+        val watched = listOf(prefs(context), Server.prefs(context), Widget.prefs(context), Language.prefs(context))
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(week(context)) }
         watched.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
         // Also sends what to show at once, as `changes` does.

@@ -43,20 +43,20 @@ object Local {
     private fun dir(context: Context) = File(context.filesDir, "local").path
 
     /** The server did not start; `locked` while an earlier process of the app still has its data. */
-    class StartFailed(message: String, val locked: Boolean) : Exception(message)
+    class StartFailed(message: String, val locked: Boolean) : UserError(message)
 
     /** The system keeps the app off the network, its own server included (docs/android.md#澎湃-os). */
-    class Blocked : Exception("系统禁止了 NextTodo 联网，App 内置的服务端也无法连接。请前往设置，在“应用联网”中允许 WLAN 和移动数据，然后点“重试”")
+    class Blocked(speaking: Context) : UserError(speaking.getString(R.string.network_blocked))
 
     /** Throws `Blocked` when the system refuses the app a connection to its server at `url`. The
      * system says nothing of it elsewhere. Other failures are the page's to find, as it connects. */
-    fun reach(url: String) {
+    fun reach(context: Context, url: String) {
         val uri = Uri.parse(url)
         try {
             Socket().use { it.connect(InetSocketAddress(uri.host, uri.port), REACH_MS) }
         } catch (e: IOException) {
             val errno = (e.cause as? ErrnoException)?.errno
-            if (errno == OsConstants.EACCES || errno == OsConstants.EPERM) throw Blocked()
+            if (errno == OsConstants.EACCES || errno == OsConstants.EPERM) throw Blocked(Language.speaking(context))
         }
     }
 
@@ -87,7 +87,7 @@ object Local {
             prefs.edit().putString(EPOCH, epoch).commit()
         }
         val token = LocalServer.session()
-        if (!prefs.edit().putString("server", started.getString("url")).putString("token", token).commit()) throw IOException("打开本机模式失败：无法保存会话")
+        if (!prefs.edit().putString("server", started.getString("url")).putString("token", token).commit()) throw UserError(Language.speaking(context).getString(R.string.session_not_saved))
         return JSObject(started.toString()).put("token", token).also { opened = it }
     }
 
@@ -102,7 +102,7 @@ object Local {
     fun set(context: Context, on: Boolean) {
         val edit = Server.prefs(context).edit()
         if (on) edit.putString(MODE, LOCAL) else edit.remove(MODE).remove("server").remove("token").remove(EPOCH)
-        if (!edit.commit()) throw IOException("切换本机模式失败，请稍后重试")
+        if (!edit.commit()) throw UserError(Language.speaking(context).getString(R.string.local_not_switched))
     }
 
     fun backup(to: File) = LocalServer.backup(to.path)

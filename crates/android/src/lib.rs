@@ -1,6 +1,6 @@
 //! Local mode's server in the Android app (docs/local.md#android): the native methods of
-//! `cn.juniexd.nexttodo.LocalServer`. An error reaches Kotlin as a `RuntimeException` with the message for
-//! the user.
+//! `cn.juniexd.nexttodo.LocalServer`. An error reaches Kotlin as a `UserError` with the message for the
+//! user.
 
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -9,7 +9,8 @@ use std::time::Duration;
 use android_logger::Config;
 use anyhow::Context;
 use jni::objects::{JClass, JString};
-use jni::{Env, EnvUnowned};
+use jni::strings::JNIString;
+use jni::{Env, EnvUnowned, jni_str};
 use nexttodo_core::model::FileName;
 use nexttodo_server::backup;
 use nexttodo_server::error::for_user;
@@ -23,13 +24,13 @@ static RUNTIME: LazyLock<tokio::runtime::Runtime> =
 /// The server once started, until the process ends.
 static SERVER: Mutex<Option<Arc<Local>>> = Mutex::new(None);
 
-/// Runs the native method that does `what`: an error becomes a Java exception with what to tell the
-/// user (`error::for_user`), a panic one of its own.
+/// Runs the native method that does `what`: an error becomes a `UserError` with what to tell the user
+/// (`error::for_user`), a panic a `RuntimeException`.
 fn run<'a, T: Default>(mut env: EnvUnowned<'a>, what: &str, f: impl FnOnce(&mut Env<'a>) -> anyhow::Result<T>) -> T {
     env.with_env(|env| -> jni::errors::Result<T> {
         f(env).or_else(|e| {
             // Throwing gives `Err(JavaException)`, which is what is wanted: the exception goes up.
-            let _ = env.throw(for_user(what, e.as_ref()));
+            let _ = env.throw((jni_str!("cn/juniexd/nexttodo/UserError"), JNIString::from(for_user(what, e.as_ref()))));
             Ok(T::default())
         })
     })

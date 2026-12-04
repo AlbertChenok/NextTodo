@@ -1,5 +1,6 @@
 package cn.juniexd.nexttodo.widget
 
+import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -91,13 +92,13 @@ data class Look(
         /** As the app gives it. */
         fun from(o: JSONObject) = Look(
             o.getString("background").also { if (it != "system") color(it) },
-            o.getInt("opacity").also { require(it in 0..100) { "不透明度应在 0–100 之间" } },
+            o.getInt("opacity").also { require(it in 0..100) { "opacity $it is not within 0–100" } },
             o.getString("text").also { if (it != "auto") color(it) },
             o.getBoolean("title"),
             o.getBoolean("refresh"),
             o.getBoolean("add"),
-            o.getString("size").also { require(it in SCALES) { "文字大小只能是 small、standard 或 large" } },
-            o.getString("week").also { require(it == "today" || it == "week") { "一周的日子只能是 today 或 week" } },
+            o.getString("size").also { require(it in SCALES) { "size $it is none of small, standard and large" } },
+            o.getString("week").also { require(it == "today" || it == "week") { "week $it is neither today nor week" } },
         )
 
         /** As kept in `prefs`; as at first where nothing is. */
@@ -231,7 +232,7 @@ internal val LocalColors = staticCompositionLocalOf { Colors(Look(), Palettes.EM
  * in it, only the space above the list, which does too: the list's own padding would take a tap there
  * and do nothing. */
 @Composable
-internal fun Header(look: Look, title: String, onTitle: Action, refresh: Action, add: Action?) {
+internal fun Header(context: Context, look: Look, title: String, onTitle: Action, refresh: Action, add: Action?) {
     val height = headerHeight(look, add != null && look.add)
     if (height == TOP) {
         Box(GlanceModifier.fillMaxWidth().height(TOP).clickable(onTitle)) {}
@@ -246,7 +247,7 @@ internal fun Header(look: Look, title: String, onTitle: Action, refresh: Action,
             if (look.title) Text(title, style = TextStyle(color = LocalColors.current.text, fontSize = 17.sp * look.scale, fontWeight = FontWeight.Bold))
         }
         val bottom = if (look.title) UNDER_HEADER else 0.dp
-        Buttons(look, refresh, add, top, bottom)
+        Buttons(context, look, refresh, add, top, bottom)
     }
 }
 
@@ -262,10 +263,10 @@ internal fun headerHeight(look: Look, adding: Boolean): Dp = when {
 /** The header's refresh button and add button, should `look` have them and the widget `add`; at its
  * end, `top` and `bottom` its own. */
 @Composable
-internal fun Buttons(look: Look, refresh: Action, add: Action?, top: Dp, bottom: Dp) {
+internal fun Buttons(context: Context, look: Look, refresh: Action, add: Action?, top: Dp, bottom: Dp) {
     val adding = add != null && look.add
-    if (look.refresh) Icon(R.drawable.ic_widget_refresh, "刷新", refresh, top, bottom, if (adding) 4.dp else EDGE)
-    if (adding) Icon(R.drawable.ic_add, "添加事项", add!!, top, bottom, EDGE)
+    if (look.refresh) Icon(R.drawable.ic_widget_refresh, context.getString(R.string.refresh), refresh, top, bottom, if (adding) 4.dp else EDGE)
+    if (adding) Icon(R.drawable.ic_add, context.getString(R.string.add_task), add!!, top, bottom, EDGE)
 }
 
 /** A button of the header, 22dp across, tapped anywhere in the header's height, `top` and `bottom`

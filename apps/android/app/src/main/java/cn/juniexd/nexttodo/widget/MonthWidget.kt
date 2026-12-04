@@ -61,6 +61,8 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import cn.juniexd.nexttodo.QuickAddActivity
 import cn.juniexd.nexttodo.R
+import cn.juniexd.nexttodo.formatDate
+import cn.juniexd.nexttodo.weekdays
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -88,13 +90,13 @@ class MonthWidget : GlanceAppWidget() {
             val by = if (week.look.title && turned) currentState(TURNED_BY) ?: 0 else 0
             val options = size()
             val size = DpSize(currentState(WIDTH)?.dp ?: options.width, currentState(HEIGHT)?.dp ?: options.height)
-            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(context, week, by, size) }
+            CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(week.speaking, week, by, size) }
         }
     }
 
     override suspend fun providePreview(context: Context, widgetCategory: Int) = provideContent {
         val week = Sample.week(context)
-        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(context, week, 0, size()) }
+        CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { MonthContent(week.speaking, week, 0, size()) }
     }
 }
 
@@ -137,16 +139,17 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
     Card {
         // Signing out, the list is emptied after the token is gone.
         val overdue = if (week.signedIn) week.overdue.size else 0
-        if (look.title) MonthHeader(context, look, first, by, overdue, today, calendar, refresh, add) else Header(look, "", calendar, refresh, add)
+        if (look.title) MonthHeader(context, look, first, by, overdue, today, calendar, refresh, add) else Header(context, look, "", calendar, refresh, add)
         if (!week.signedIn) {
-            Note("打开 NextTodo 登录", open(context, "nexttodo://home"))
+            Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
             return@Card
         }
         // Heights in dp as the text in them grows, with the system's font size too.
         val grow = scale * LocalContext.current.resources.configuration.fontScale
         Row(GlanceModifier.fillMaxWidth().height(WEEKDAYS * grow).clickable(calendar), verticalAlignment = Alignment.CenterVertically) {
-            for (w in if (week.weekStart == DayOfWeek.SUNDAY) "日一二三四五六" else "一二三四五六日") {
-                Text("$w", GlanceModifier.defaultWeight(), style = TextStyle(color = LocalColors.current.secondary, fontSize = 11.sp * scale, textAlign = TextAlign.Center))
+            val weekdays = context.weekdays()
+            for (w in if (week.weekStart == DayOfWeek.SUNDAY) listOf(weekdays.last()) + weekdays.dropLast(1) else weekdays) {
+                Text(w, GlanceModifier.defaultWeight(), style = TextStyle(color = LocalColors.current.secondary, fontSize = 11.sp * scale, textAlign = TextAlign.Center))
             }
         }
         // As many lines as there is room for under a day's number, up to three, as many views as there are;
@@ -234,24 +237,24 @@ private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int,
         arrow("‹", -1, true)
         Box(text.clickable(calendar), contentAlignment = Alignment.CenterStart) {
             // No year, the months a few apart: four cells may be as narrow as 250dp.
-            Text("${first.monthValue}月", style = TextStyle(color = colors.text, fontSize = 17.sp * scale, fontWeight = FontWeight.Bold), maxLines = 1)
+            Text(context.formatDate("MMM", first), style = TextStyle(color = colors.text, fontSize = 17.sp * scale, fontWeight = FontWeight.Bold), maxLines = 1)
         }
         arrow("›", 1, false)
         if (by != 0) {
             Box(text.padding(start = 2.dp, end = 4.dp).clickable(actionRunCallback<ThisMonthAction>()), contentAlignment = Alignment.Center) {
-                Text("今天", style = TextStyle(color = colors.primary, fontSize = 13.sp * scale, fontWeight = FontWeight.Medium), maxLines = 1)
+                Text(context.getString(R.string.today), style = TextStyle(color = colors.primary, fontSize = 13.sp * scale, fontWeight = FontWeight.Medium), maxLines = 1)
             }
         }
-        // The rest of the row, the arrows and the buttons keeping their room: `逾期 3`, cut short should
+        // The rest of the row, the arrows and the buttons keeping their room: `逾期 3`, `3 overdue`, cut short should
         // there be too little, or nothing, which opens the calendar as the title does.
         val late = overdue > 0
         Box(
             text.defaultWeight().padding(start = 4.dp, end = 4.dp).clickable(if (late) open(context, "nexttodo://calendar/month/$today") else calendar),
             contentAlignment = Alignment.CenterStart,
         ) {
-            if (late) Text("逾期 $overdue", style = TextStyle(color = colors.overdue, fontSize = 12.sp * scale, fontWeight = FontWeight.Medium), maxLines = 1)
+            if (late) Text(context.resources.getQuantityString(R.plurals.overdue_count, overdue, overdue), style = TextStyle(color = colors.overdue, fontSize = 12.sp * scale, fontWeight = FontWeight.Medium), maxLines = 1)
         }
-        Buttons(look, refresh, add, HEAD_TOP, HEAD_UNDER)
+        Buttons(context, look, refresh, add, HEAD_TOP, HEAD_UNDER)
     }
 }
 
@@ -278,14 +281,14 @@ private fun Cell(modifier: GlanceModifier, context: Context, day: LocalDate, inM
                     style = TextStyle(color = if (!inMonth) colors.done else if (label.note) colors.primary else colors.secondary, fontSize = 8.sp * scale),
                     maxLines = 1,
                 )
-                label.holiday?.let { HolidayMark(it, false, !inMonth, scale) }
+                label.holiday?.let { HolidayMark(context, it, false, !inMonth, scale) }
             }
         }
         val states = entries.map { stateOf(it, now) }
         when {
             // As the app's month, only what has not ended.
             lines == 0 -> if (dots) Dots(entries.zip(states).filter { it.second != State.DONE })
-            lines == 1 && entries.size > 1 -> Label("${entries.size} 项", states.min(), null, entries.none { it.mine }, titles, scale)
+            lines == 1 && entries.size > 1 -> Label(context.resources.getQuantityString(R.plurals.tasks, entries.size, entries.size), states.min(), null, entries.none { it.mine }, titles, scale)
             else -> {
                 // The last line says how many more there are.
                 val shown = if (entries.size <= lines) entries.size else lines - 1

@@ -57,7 +57,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -73,6 +76,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import cn.juniexd.nexttodo.AppActivity
 import cn.juniexd.nexttodo.Changes
+import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.ui.LocalPalette
 import cn.juniexd.nexttodo.ui.NextTodoTheme
@@ -116,7 +120,7 @@ object Card {
             val i = queue.indexOfFirst { it.task == r.task }
             if (i < 0) queue.add(r) else if (r.task != completing) queue[i] = r
         }
-        if (queue.isNotEmpty() && window == null) open(context.applicationContext)
+        if (queue.isNotEmpty() && window == null) open(Language.speaking(context.applicationContext))
     }
 
     private fun open(context: Context) {
@@ -235,6 +239,8 @@ object Card {
 class SnoozeActivity : ComponentActivity() {
     private var unwatch = {}
 
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.speaking(base))
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val uri = intent.data!!
@@ -339,7 +345,7 @@ private fun ReminderCard(
             Row(verticalAlignment = Alignment.Top) {
                 Crossfade(snoozing, label = "lead") { s ->
                     if (s) {
-                        IconButton({ snoozing = false }) { Icon(painterResource(R.drawable.ic_back), "返回") }
+                        IconButton({ snoozing = false }) { Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back)) }
                     } else {
                         Check(ready, done, Modifier.padding(12.dp))
                     }
@@ -354,11 +360,11 @@ private fun ReminderCard(
                         color = titleColor,
                         textDecoration = if (done) TextDecoration.LineThrough else null,
                     )
-                    Text(r.meta(now), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(r.meta(LocalContext.current, now), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     r.note?.let { Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
-                if (more > 0) Text("还有 $more 项", Modifier.padding(top = 14.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                IconButton(close) { Icon(painterResource(R.drawable.ic_close), "关闭") }
+                if (more > 0) Text(pluralStringResource(R.plurals.more, more, more), Modifier.padding(top = 14.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                IconButton(close) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.close)) }
             }
             Spacer(Modifier.height(12.dp))
             // The card grows or shrinks to what takes the place of what was there.
@@ -368,9 +374,9 @@ private fun ReminderCard(
                     return@AnimatedContent
                 }
                 Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.spacedBy(8.dp)) {
-                    TextButton(dismiss, enabled = !done) { Text("知道了") }
+                    TextButton(dismiss, enabled = !done) { Text(stringResource(R.string.got_it)) }
                     Spacer(Modifier.weight(1f))
-                    FilledTonalButton({ snoozing = true }, enabled = !done) { Text("稍后提醒") }
+                    FilledTonalButton({ snoozing = true }, enabled = !done) { Text(stringResource(R.string.snooze)) }
                     if (ready) {
                         Button(
                             {
@@ -378,9 +384,9 @@ private fun ReminderCard(
                                 complete()
                             },
                             enabled = !done,
-                        ) { Text("完成") }
+                        ) { Text(stringResource(R.string.complete)) }
                     } else {
-                        Button(open) { Text("打开") }
+                        Button(open) { Text(stringResource(R.string.open)) }
                     }
                 }
             }
@@ -394,7 +400,7 @@ private fun Check(ready: Boolean, done: Boolean, modifier: Modifier) {
     val primary = MaterialTheme.colorScheme.primary
     Crossfade(done, modifier.size(24.dp), label = "check") { d ->
         if (d) {
-            Image(painterResource(R.drawable.ic_widget_dot), "已完成", colorFilter = ColorFilter.tint(primary))
+            Image(painterResource(R.drawable.ic_widget_dot), stringResource(R.string.done), colorFilter = ColorFilter.tint(primary))
             Image(painterResource(R.drawable.ic_widget_tick), null, colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary))
         } else {
             Image(painterResource(R.drawable.ic_widget_check), null, colorFilter = ColorFilter.tint(if (ready) primary else LocalPalette.current.rail))
@@ -413,10 +419,11 @@ private fun SnoozeOptions(snooze: (minutes: Int) -> Unit) {
     AnimatedContent(custom, Modifier.fillMaxWidth(), transitionSpec = { swap() }, label = "snooze") { c ->
         if (!c) {
             FlowRow(Modifier.padding(horizontal = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-                for ((minutes, label) in listOf(15 to "15 分钟", 30 to "30 分钟", 60 to "1 小时", 180 to "3 小时")) {
+                for (minutes in listOf(15, 30, 60, 180)) {
+                    val label = if (minutes < 60) pluralStringResource(R.plurals.minutes, minutes, minutes) else pluralStringResource(R.plurals.hours, minutes / 60, minutes / 60)
                     FilledTonalButton({ snooze(minutes) }) { Text(label) }
                 }
-                FilledTonalButton({ custom = true }) { Text("自定义") }
+                FilledTonalButton({ custom = true }) { Text(stringResource(R.string.custom)) }
             }
             return@AnimatedContent
         }
@@ -424,11 +431,11 @@ private fun SnoozeOptions(snooze: (minutes: Int) -> Unit) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (hours) Stepper(hourCount, 1..24, 1) { hourCount = it } else Stepper(minutes, 5..55, 5) { minutes = it }
                 Spacer(Modifier.weight(1f))
-                Segmented(listOf("分钟", "小时"), if (hours) 1 else 0) { hours = it == 1 }
+                Segmented(listOf(stringResource(R.string.minutes_unit), stringResource(R.string.hours_unit)), if (hours) 1 else 0) { hours = it == 1 }
             }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth().padding(end = 8.dp), Arrangement.End) {
-                Button({ snooze(if (hours) hourCount * 60 else minutes) }) { Text("确定") }
+                Button({ snooze(if (hours) hourCount * 60 else minutes) }) { Text(stringResource(R.string.ok)) }
             }
         }
     }
@@ -438,9 +445,9 @@ private fun SnoozeOptions(snooze: (minutes: Int) -> Unit) {
 @Composable
 private fun Stepper(value: Int, range: IntRange, step: Int, change: (Int) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton({ change(value - step) }, enabled = value - step >= range.first) { Icon(painterResource(R.drawable.ic_minus), "减少") }
+        IconButton({ change(value - step) }, enabled = value - step >= range.first) { Icon(painterResource(R.drawable.ic_minus), stringResource(R.string.decrease)) }
         Text("$value", Modifier.width(40.dp), fontSize = 17.sp, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface)
-        IconButton({ change(value + step) }, enabled = value + step <= range.last) { Icon(painterResource(R.drawable.ic_add), "增加") }
+        IconButton({ change(value + step) }, enabled = value + step <= range.last) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.increase)) }
     }
 }
 

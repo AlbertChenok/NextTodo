@@ -1,0 +1,153 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="language">zh</string>
+
+    <string name="widget_description">显示当前可做的事项，点圆圈即可完成</string>
+    <string name="next_widget_name">接下来</string>
+    <string name="agenda_widget_name">日程</string>
+    <string name="agenda_widget_description">按天列出今天起 7 天截止的事项</string>
+    <string name="week_widget_name">一周</string>
+    <string name="week_widget_description">选一天，看那天截止的事项，点圆圈即可完成</string>
+    <string name="timeline_widget_name">时间轴</string>
+    <string name="timeline_widget_description">按钟点看一周截止的事项，点空格子添加到那个钟点</string>
+    <string name="month_widget_name">月历</string>
+    <string name="month_widget_description">按月看每天截止的事项</string>
+    <string name="quick_add">快速添加</string>
+
+    <string name="open_to_sign_in">打开 NextTodo 登录</string>
+    <string name="nothing_ready">暂无可做的事项</string>
+    <string name="done_today">今天已完成</string>
+    <string name="follow_up_due">后续 %1$s</string>
+    <string name="later_than_follow_up">晚于后续</string>
+    <string name="done">已完成</string>
+    <string name="mark_done">标为完成</string>
+    <string name="refresh">刷新</string>
+    <string name="add_task">添加事项</string>
+    <plurals name="more">
+        <item quantity="other">还有 %d 项</item>
+    </plurals>
+    <plurals name="tasks">
+        <item quantity="other">%d 项</item>
+    </plurals>
+    <plurals name="nothing_due_in_days">
+        <item quantity="other">这 %d 天没有截止的事项</item>
+    </plurals>
+    <string name="nothing_due_on_day">这天没有截止的事项</string>
+    <string name="nothing_open_on_day">这天没有没完成的事项</string>
+    <string name="overdue">已逾期</string>
+    <plurals name="overdue_count">
+        <item quantity="other">逾期 %d</item>
+    </plurals>
+    <string name="today">今天</string>
+    <string name="tomorrow">明天</string>
+    <string name="today_in_week">今</string>
+    <string name="weekday_date">%1$s %2$s</string>
+    <string name="a_later_time">以后的一次</string>
+    <string name="all_day">全天</string>
+    <string name="day_off_mark">休</string>
+    <string name="workday_mark">班</string>
+    <string-array name="sample_titles">
+        <item>写周报</item>
+        <item>交电费</item>
+        <item>组会汇报</item>
+        <item>预约体检</item>
+        <item>取快递</item>
+    </string-array>
+    <string-array name="sample_folders">
+        <item>/工作</item>
+        <item>/生活</item>
+        <item>/学习/课题组</item>
+        <item>/生活</item>
+        <item>/生活</item>
+    </string-array>
+
+    <string name="due_today">今天%1$s</string>
+    <string name="due_yesterday">昨天%1$s</string>
+    <string name="due_tomorrow">明天%1$s</string>
+    <string name="left">还有 %1$s</string>
+    <string name="overdue_by">逾期 %1$s</string>
+    <plurals name="days">
+        <item quantity="other">%d 天</item>
+    </plurals>
+    <plurals name="minutes">
+        <item quantity="other">%d 分钟</item>
+    </plurals>
+    <plurals name="hours">
+        <item quantity="other">%d 小时</item>
+    </plurals>
+    <string name="starts_at">%1$s 开始</string>
+    <string name="starts_on">%1$s开始</string>
+    <plurals name="waits_for">
+        <item quantity="other">等 %d 项</item>
+    </plurals>
+    <plurals name="digest_title">
+        <item quantity="other">今天还有 %d 项未完成</item>
+    </plurals>
+    <string name="list_separator">、</string>
+    <string name="complete">完成</string>
+    <string name="snooze">稍后提醒</string>
+    <string name="got_it">知道了</string>
+    <string name="open">打开</string>
+    <string name="back">返回</string>
+    <string name="close">关闭</string>
+    <string name="custom">自定义</string>
+    <string name="minutes_unit">分钟</string>
+    <string name="hours_unit">小时</string>
+    <string name="ok">确定</string>
+    <string name="decrease">减少</string>
+    <string name="increase">增加</string>
+
+    <string name="channel_reminders">提醒</string>
+    <string name="channel_reminders_card">提醒（弹窗时）</string>
+    <string name="channel_digest">每日汇总</string>
+    <string name="channel_refused">未生效的改动</string>
+    <string name="completing">完成“%1$s”</string>
+    <string name="failed_title">%1$s失败</string>
+
+    <string name="scan_title">扫码连接</string>
+    <string name="scan_hint">扫描电脑上“添加设备”显示的二维码</string>
+    <string name="camera_unavailable">无法使用相机</string>
+    <string name="camera_allow">请在系统设置中允许 NextTodo 使用相机</string>
+    <string name="open_settings">打开设置</string>
+
+    <string name="failed_offline">%1$s失败：无法连接，请检查网络后重试</string>
+    <string name="failed_unavailable">%1$s失败：暂时无法获取，请稍后重试</string>
+    <string name="failed_because">%1$s失败：%2$s</string>
+    <string name="failed_retry">%1$s失败，请稍后重试</string>
+    <string name="server_error">服务器错误（%1$d），请稍后重试</string>
+    <string name="network_blocked">系统禁止了 NextTodo 联网，App 内置的服务端也无法连接。请前往设置，在“应用联网”中允许 WLAN 和移动数据，然后点“重试”</string>
+    <string name="session_not_saved">打开本机模式失败：无法保存会话</string>
+    <string name="local_not_switched">切换本机模式失败，请稍后重试</string>
+    <string name="version_not_saved">下载新版本失败：无法保存新版本</string>
+    <string name="attachment_not_written">无法写入附件</string>
+    <string name="no_app_for_file">没有能打开这种文件的应用</string>
+    <string name="shared_file_refused">不能添加分享的第 %1$d 个文件</string>
+    <string name="reading_shared_file">读取分享的第 %1$d 个文件</string>
+    <string name="setting_language">设置语言</string>
+    <string name="deleting_others_changes">删除小组件和提醒里其他账号的改动</string>
+    <string name="reading_changes">读取小组件和提醒里的改动</string>
+    <string name="deleting_changes">删除小组件和提醒里的改动</string>
+    <string name="updating_widgets">更新小组件</string>
+    <string name="updating_agenda">更新日程小组件</string>
+    <string name="updating_days">更新小组件的日子</string>
+    <string name="updating_colors">更新小组件的颜色</string>
+    <string name="updating_countdown">更新小组件的倒数日</string>
+    <string name="setting_look">设置小组件的外观</string>
+    <string name="reading_calendar_settings">读取日历设置</string>
+    <string name="reading_calendars">读取手机上的日历</string>
+    <string name="setting_calendar">设置写进的日历</string>
+    <string name="updating_calendar">更新系统日历</string>
+    <string name="clearing_calendar">删除写进日历的日程</string>
+    <string name="reading_shared">读取分享的内容</string>
+    <string name="downloading_version">下载新版本</string>
+    <string name="opening_local">打开本机模式</string>
+    <string name="starting_local">启动本机模式</string>
+    <string name="switching_local">切换本机模式</string>
+    <string name="backing_up">备份</string>
+    <string name="reading_backup">读取备份</string>
+    <string name="restoring">恢复</string>
+    <string name="reading_attachment">读取附件</string>
+    <string name="opening_attachment">打开附件</string>
+    <string name="saving_attachment">保存附件</string>
+    <string name="refreshing">刷新</string>
+</resources>

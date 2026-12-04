@@ -17,9 +17,12 @@ import androidx.compose.ui.graphics.toArgb
 import cn.juniexd.nexttodo.AppActivity
 import cn.juniexd.nexttodo.Channels
 import cn.juniexd.nexttodo.Due
+import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.R
 import cn.juniexd.nexttodo.covers
+import cn.juniexd.nexttodo.hhmm
+import cn.juniexd.nexttodo.upperFirst
 import cn.juniexd.nexttodo.widget.Widget
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -49,23 +52,26 @@ data class Reminder(
     val text get() = listOfNotNull(body, note).joinToString("\n")
 
     /** Whether it can be done straight from the reminder `now`: it can be, and waits for nothing. */
-    fun ready(now: LocalDateTime) = completable && waiting == 0 && toStart(now) == null
+    fun ready(now: LocalDateTime) = completable && waiting == 0 && !starts(now)
 
-    /** What the reminder card says under the title: what the notification says, and what it waits for. */
-    fun meta(now: LocalDateTime): String {
-        val waits = if (waiting > 0) "等 $waiting 项" else toStart(now)
+    /** Whether it is still to start `now`. */
+    private fun starts(now: LocalDateTime) = start?.atTime(startTime ?: LocalTime.MIDNIGHT)?.isAfter(now) == true
+
+    /** What the reminder card says under the title, in `context`'s language: what the notification says,
+     * and what it waits for. */
+    fun meta(context: Context, now: LocalDateTime): String {
+        val waits = if (waiting > 0) context.resources.getQuantityString(R.plurals.waits_for, waiting, waiting) else toStart(context, now)?.upperFirst()
         return listOfNotNull(body, waits).joinToString(" · ")
     }
 
     /** Its start, if still to come `now`, as the app writes it: `20:00 开始`, `明天开始`, `周五 09:30 开始`. */
-    private fun toStart(now: LocalDateTime): String? {
-        val date = start ?: return null
-        if (!date.atTime(startTime ?: LocalTime.MIDNIGHT).isAfter(now)) return null
-        val day = Due(date, startTime)
+    private fun toStart(context: Context, now: LocalDateTime): String? {
+        if (!starts(now)) return null
+        val day = Due(start!!, startTime)
         return when {
-            startTime == null -> "${day.label(now)}开始"
-            day.today(now) -> "%02d:%02d 开始".format(startTime.hour, startTime.minute)
-            else -> "${day.label(now)} 开始"
+            startTime == null -> context.getString(R.string.starts_on, day.label(context, now))
+            day.today(now) -> context.getString(R.string.starts_at, startTime.hhmm())
+            else -> context.getString(R.string.starts_at, day.label(context, now))
         }
     }
 
@@ -138,6 +144,9 @@ object Reminders {
 
     /** And whether it has “完成”. */
     private const val READY = "nexttodo.ready"
+
+    /** The language its words are in: its buttons' too, which nothing else shown tells. */
+    private const val LANGUAGE = "nexttodo.language"
 
     /** A daily digest: at `at`, of `tasks`, each with its time, as a reminder has it. */
     private class Digest(val at: Long, val tasks: List<Left>)
@@ -276,7 +285,8 @@ object Reminders {
                 extras.getCharSequence(Notification.EXTRA_TEXT).toString() != r.body ||
                 extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString() != r.text ||
                 extras.getBoolean(READY) != r.ready(now) ||
-                occurrence(extras) != r.occurrence
+                occurrence(extras) != r.occurrence ||
+                extras.getString(LANGUAGE) != Language.of(context)
             ) {
                 post(context, r, quiet = shown.notification.channelId == Channels.DUE_QUIET, again = true)
             }
@@ -448,8 +458,9 @@ object Reminders {
     /** Shows daily digest `d`, in place of the one before, as `digestText` in apps/web/src/domain/reminders.ts
      * says it; `hide`, without the titles. Tapping it opens 接下来. */
     private fun post(context: Context, d: Digest, hide: Boolean) {
-        val title = "今天还有 ${d.tasks.size} 项未完成"
-        val body = if (hide) "" else d.tasks.joinToString("、") { it.title }
+        val speaking = Language.speaking(context)
+        val title = speaking.resources.getQuantityString(R.plurals.digest_title, d.tasks.size, d.tasks.size)
+        val body = if (hide) "" else d.tasks.joinToString(speaking.getString(R.string.list_separator)) { it.title }
         val home = Intent(Intent.ACTION_VIEW, Uri.parse("nexttodo://home"), context, AppActivity::class.java)
         val notification = Notification.Builder(context, Channels.DIGEST)
             .setSmallIcon(R.drawable.ic_stat_nexttodo)
@@ -481,14 +492,15 @@ object Reminders {
             .setAutoCancel(true)
             .setOnlyAlertOnce(again)
         val ready = r.ready(LocalDateTime.now())
-        builder.addExtras(Bundle().apply { putString(TASK, r.task); putLong(AT, r.at); putString(OCCURRENCE, r.occurrence?.json()?.toString()); putBoolean(READY, ready) })
+        val speaking = Language.speaking(context)
+        builder.addExtras(Bundle().apply { putString(TASK, r.task); putLong(AT, r.at); putString(OCCURRENCE, r.occurrence?.json()?.toString()); putBoolean(READY, ready); putString(LANGUAGE, Language.of(context)) })
         if (ready) {
             val done = Intent(context, ReminderReceiver::class.java).setAction(ReminderReceiver.DONE).setData(uri)
                 .putExtra(ReminderReceiver.TITLE, r.title).putExtra(ReminderReceiver.OCCURRENCE, r.occurrence?.json()?.toString())
-            builder.addAction(Notification.Action.Builder(null, "完成", PendingIntent.getBroadcast(context, 0, done, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build())
+            builder.addAction(Notification.Action.Builder(null, speaking.getString(R.string.complete), PendingIntent.getBroadcast(context, 0, done, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)).build())
         }
         val snooze = Intent(context, SnoozeActivity::class.java).setData(uri)
-        builder.addAction(Notification.Action.Builder(null, "稍后提醒", PendingIntent.getActivity(context, 0, snooze, PendingIntent.FLAG_IMMUTABLE)).build())
+        builder.addAction(Notification.Action.Builder(null, speaking.getString(R.string.snooze), PendingIntent.getActivity(context, 0, snooze, PendingIntent.FLAG_IMMUTABLE)).build())
         context.getSystemService(NotificationManager::class.java).notify(r.task, 0, builder.build())
     }
 }

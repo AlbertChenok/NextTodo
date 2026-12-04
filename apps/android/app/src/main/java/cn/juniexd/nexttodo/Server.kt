@@ -69,12 +69,14 @@ object Server {
             c.connectTimeout = 10_000
             c.readTimeout = 10_000
             c.setRequestProperty("Authorization", "Bearer $token")
+            // What the server writes for the user, in the app's language should the account follow the system's.
+            c.setRequestProperty("Accept-Language", Language.of(context))
             c.setRequestProperty("Content-Type", "application/json")
             c.doOutput = true
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             if (c.responseCode !in 200..299) {
                 val error = c.errorStream?.bufferedReader()?.use { it.readText() }
-                throw HttpError(c.responseCode, error?.let { runCatching { JSONObject(it).getString("message") }.getOrNull() } ?: "服务器错误（${c.responseCode}），请稍后重试")
+                throw HttpError(c.responseCode, error?.let { runCatching { JSONObject(it).getString("message") }.getOrNull() } ?: Language.speaking(context).getString(R.string.server_error, c.responseCode))
             }
             c.inputStream.bufferedReader().use { it.readText() }
         } finally {

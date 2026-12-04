@@ -26,8 +26,8 @@ export function forUser(what: string, e: unknown): string {
   return tr("{{what}}失败，请稍后重试", { what });
 }
 
-/** The message of `e` if it was written for the user: one of this page's, or one of the app's native part,
- * which writes them in Chinese. */
+/** The message of `e` if it was written for the user: one of this page's or the phone app's native part
+ * (`UserError`), or one of the desktop app's, which writes them in Chinese. */
 export function saidToUser(e: unknown): string | null {
   if (e instanceof UserError) return e.message;
   const message = typeof e === "string" ? e : (e as { message?: unknown } | null)?.message;

@@ -1,17 +1,176 @@
 <?xml version='1.0' encoding='utf-8'?>
+<!-- English, for every system language the app has no words in; Chinese in values-zh
+     (docs/design/languages.md#实现). -->
 <resources>
-    <string name="app_name">NextTodo</string>
-    <string name="title_activity_main">NextTodo</string>
-    <string name="package_name">cn.juniexd.nexttodo</string>
-    <string name="widget_description">显示当前可做的事项，点圆圈即可完成</string>
-    <string name="next_widget_name">接下来</string>
-    <string name="agenda_widget_name">日程</string>
-    <string name="agenda_widget_description">按天列出今天起 7 天截止的事项</string>
-    <string name="week_widget_name">一周</string>
-    <string name="week_widget_description">选一天，看那天截止的事项，点圆圈即可完成</string>
-    <string name="timeline_widget_name">时间轴</string>
-    <string name="timeline_widget_description">按钟点看一周截止的事项，点空格子添加到那个钟点</string>
-    <string name="month_widget_name">月历</string>
-    <string name="month_widget_description">按月看每天截止的事项</string>
-    <string name="quick_add">快速添加</string>
+    <string name="app_name" translatable="false">NextTodo</string>
+    <string name="title_activity_main" translatable="false">NextTodo</string>
+    <string name="package_name" translatable="false">cn.juniexd.nexttodo</string>
+    <!-- The code of the language of this folder's words, as the web app's `Language` has it. -->
+    <string name="language">en</string>
+
+    <string name="widget_description">Shows what you can do now; tap a circle to complete it</string>
+    <string name="next_widget_name">Next</string>
+    <string name="agenda_widget_name">Agenda</string>
+    <string name="agenda_widget_description">Tasks due in the 7 days from today, by day</string>
+    <string name="week_widget_name">Week</string>
+    <string name="week_widget_description">Pick a day to see what\'s due; tap a circle to complete it</string>
+    <string name="timeline_widget_name">Timeline</string>
+    <string name="timeline_widget_description">The week\'s tasks hour by hour; tap an empty slot to add one at that hour</string>
+    <string name="month_widget_name">Month</string>
+    <string name="month_widget_description">What\'s due each day, month by month</string>
+    <string name="quick_add">Quick add</string>
+
+    <string name="open_to_sign_in">Open NextTodo to sign in</string>
+    <string name="nothing_ready">Nothing ready</string>
+    <string name="done_today">Done today</string>
+    <string name="follow_up_due">Follow-up %1$s</string>
+    <string name="later_than_follow_up">Later than follow-up</string>
+    <string name="done">Done</string>
+    <string name="mark_done">Mark done</string>
+    <string name="refresh">Refresh</string>
+    <string name="add_task">Add task</string>
+    <plurals name="more">
+        <item quantity="one">%d more</item>
+        <item quantity="other">%d more</item>
+    </plurals>
+    <plurals name="tasks">
+        <item quantity="one">%d task</item>
+        <item quantity="other">%d tasks</item>
+    </plurals>
+    <plurals name="nothing_due_in_days">
+        <item quantity="one">Nothing due in this %d day</item>
+        <item quantity="other">Nothing due in these %d days</item>
+    </plurals>
+    <string name="nothing_due_on_day">Nothing due this day</string>
+    <string name="nothing_open_on_day">Nothing left open this day</string>
+    <string name="overdue">Overdue</string>
+    <plurals name="overdue_count">
+        <item quantity="one">%d overdue</item>
+        <item quantity="other">%d overdue</item>
+    </plurals>
+    <string name="today">Today</string>
+    <string name="tomorrow">Tomorrow</string>
+    <!-- A calendar's day under it: `Today` in a column of weekdays. -->
+    <string name="today_in_week">Today</string>
+    <!-- A weekday, then a date: `Fri, Dec 4`. -->
+    <string name="weekday_date">%1$s, %2$s</string>
+    <string name="a_later_time">A later time</string>
+    <string name="all_day">All day</string>
+    <!-- On a day off and on a working day made up for one, in a circle a letter wide. -->
+    <string name="day_off_mark">H</string>
+    <string name="workday_mark">W</string>
+    <string-array name="sample_titles">
+        <item>Write the weekly report</item>
+        <item>Pay the power bill</item>
+        <item>Present at the lab meeting</item>
+        <item>Book a checkup</item>
+        <item>Pick up a parcel</item>
+    </string-array>
+    <string-array name="sample_folders">
+        <item>/Work</item>
+        <item>/Home</item>
+        <item>/Study/Lab</item>
+        <item>/Home</item>
+        <item>/Home</item>
+    </string-array>
+
+    <!-- A due date: `today 18:00`; the time, with a space before it, may be none. -->
+    <string name="due_today">today%1$s</string>
+    <string name="due_yesterday">yesterday%1$s</string>
+    <string name="due_tomorrow">tomorrow%1$s</string>
+    <string name="left">%1$s left</string>
+    <string name="overdue_by">%1$s overdue</string>
+    <plurals name="days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <plurals name="minutes">
+        <item quantity="one">%d min</item>
+        <item quantity="other">%d min</item>
+    </plurals>
+    <plurals name="hours">
+        <item quantity="one">%d hour</item>
+        <item quantity="other">%d hours</item>
+    </plurals>
+    <!-- When a task starts: with a time, `starts 09:30`; a day alone, `starts tomorrow`. -->
+    <string name="starts_at">starts %1$s</string>
+    <string name="starts_on">starts %1$s</string>
+    <plurals name="waits_for">
+        <item quantity="one">Waits for %d</item>
+        <item quantity="other">Waits for %d</item>
+    </plurals>
+    <plurals name="digest_title">
+        <item quantity="one">%d task still open today</item>
+        <item quantity="other">%d tasks still open today</item>
+    </plurals>
+    <!-- Between the items of a list in a sentence. -->
+    <string name="list_separator">", "</string>
+    <string name="complete">Done</string>
+    <string name="snooze">Snooze</string>
+    <string name="got_it">Got it</string>
+    <string name="open">Open</string>
+    <string name="back">Back</string>
+    <string name="close">Close</string>
+    <string name="custom">Custom</string>
+    <string name="minutes_unit">Minutes</string>
+    <string name="hours_unit">Hours</string>
+    <string name="ok">OK</string>
+    <string name="decrease">Decrease</string>
+    <string name="increase">Increase</string>
+
+    <string name="channel_reminders">Reminders</string>
+    <string name="channel_reminders_card">Reminders (with the card)</string>
+    <string name="channel_digest">Daily digest</string>
+    <string name="channel_refused">Changes not applied</string>
+    <string name="completing">Completing “%1$s”</string>
+    <!-- A notification's title: `Completing “Pay the power bill” failed`. -->
+    <string name="failed_title">%1$s failed</string>
+
+    <string name="scan_title">Connect by QR code</string>
+    <string name="scan_hint">Scan the QR code that “Add a device” shows on your computer</string>
+    <string name="camera_unavailable">Can\'t use the camera</string>
+    <string name="camera_allow">Allow NextTodo to use the camera in the system settings</string>
+    <string name="open_settings">Open settings</string>
+
+    <!-- What failed, as `what`: `Updating the widgets failed: …`. -->
+    <string name="failed_offline">%1$s failed: can\'t connect; check your network and try again</string>
+    <string name="failed_unavailable">%1$s failed: not available right now; please try again later</string>
+    <string name="failed_because">%1$s failed: %2$s</string>
+    <string name="failed_retry">%1$s failed. Please try again later</string>
+    <string name="server_error">Server error (%1$d). Please try again later</string>
+    <string name="network_blocked">The system has blocked NextTodo from the network, so the app\'s built-in server can\'t be reached either. Allow it Wi-Fi and mobile data in the system settings, then tap “Retry”</string>
+    <string name="session_not_saved">Opening local mode failed: couldn\'t save the session</string>
+    <string name="local_not_switched">Switching local mode failed. Please try again later</string>
+    <string name="version_not_saved">Downloading the new version failed: couldn\'t save it</string>
+    <string name="attachment_not_written">Couldn\'t write the attachment</string>
+    <string name="no_app_for_file">No app can open this kind of file</string>
+    <string name="shared_file_refused">Can\'t add shared file %1$d</string>
+    <string name="reading_shared_file">Reading shared file %1$d</string>
+    <string name="setting_language">Setting the language</string>
+    <string name="deleting_others_changes">Deleting other accounts\' changes from the widgets and reminders</string>
+    <string name="reading_changes">Reading the changes from the widgets and reminders</string>
+    <string name="deleting_changes">Deleting the changes from the widgets and reminders</string>
+    <string name="updating_widgets">Updating the widgets</string>
+    <string name="updating_agenda">Updating the agenda widgets</string>
+    <string name="updating_days">Updating the widgets\' days</string>
+    <string name="updating_colors">Updating the widgets\' colors</string>
+    <string name="updating_countdown">Updating the widgets\' countdown</string>
+    <string name="setting_look">Setting the widgets\' look</string>
+    <string name="reading_calendar_settings">Reading the calendar settings</string>
+    <string name="reading_calendars">Reading the phone\'s calendars</string>
+    <string name="setting_calendar">Setting the calendar to write to</string>
+    <string name="updating_calendar">Updating the system calendar</string>
+    <string name="clearing_calendar">Deleting the events written to the calendar</string>
+    <string name="reading_shared">Reading what was shared</string>
+    <string name="downloading_version">Downloading the new version</string>
+    <string name="opening_local">Opening local mode</string>
+    <string name="starting_local">Starting local mode</string>
+    <string name="switching_local">Switching local mode</string>
+    <string name="backing_up">Backing up</string>
+    <string name="reading_backup">Reading the backup</string>
+    <string name="restoring">Restoring</string>
+    <string name="reading_attachment">Reading the attachment</string>
+    <string name="opening_attachment">Opening the attachment</string>
+    <string name="saving_attachment">Saving the attachment</string>
+    <string name="refreshing">Refreshing</string>
 </resources>

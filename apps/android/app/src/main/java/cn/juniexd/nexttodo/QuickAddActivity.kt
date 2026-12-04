@@ -86,9 +86,12 @@ class QuickAddActivity : BridgeActivity() {
         }
         val dir = File(cacheDir, SHARED).apply { deleteRecursively() }
         val files = JSArray()
+        val speaking = Language.speaking(this)
         uris.forEachIndexed { i, uri ->
+            // Typed for lint, which reads it as a string otherwise.
+            val nth: Int = i + 1
             if (!lent(uri)) {
-                files.put(JSObject().put("error", "不能添加分享的第 ${i + 1} 个文件"))
+                files.put(JSObject().put("error", speaking.getString(R.string.shared_file_refused, nth)))
                 return@forEachIndexed
             }
             // Another app's file, gone or not to be read: the rest, and the text, still come.
@@ -109,7 +112,7 @@ class QuickAddActivity : BridgeActivity() {
                     files.put(JSObject().put("name", file.name).put("tooLarge", true))
                 }
             } catch (e: Exception) {
-                files.put(JSObject().put("error", forUser("读取分享的第 ${i + 1} 个文件", e)))
+                files.put(JSObject().put("error", forUser(speaking, speaking.getString(R.string.reading_shared_file, nth), e)))
             }
         }
         return JSObject().put("text", text).put("files", files)

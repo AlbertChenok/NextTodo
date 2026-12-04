@@ -71,7 +71,7 @@ object Changes {
         val op = JSONObject().put("op", "task.update").put("id", task).put("done", true).put("today", LocalDate.now().toString())
             .put("occurrence", occurrence?.json())
         // Before it may be sent: a list handed over behind it leaves that time out.
-        val outcome = submit(context, op, "完成“$title”") { id -> Reminders.completing(context, id, task, occurrence) }
+        val outcome = submit(context, op, Language.speaking(context).getString(R.string.completing, title)) { id -> Reminders.completing(context, id, task, occurrence) }
         // Signed in again meanwhile, maybe as someone else, whose reminders these are.
         if (outcome is Outcome.Refused || token == null || Server.token(context) != token) return outcome
         Reminders.completed(context, task, occurrence)
@@ -120,7 +120,7 @@ object Changes {
                 // Before it goes from the queue: stopped in between, nothing is left out that is not sent.
                 Reminders.unmark(context, id)
                 keep(context, kept(context).objects().filter { it.getString("id") != id })
-                val message = forUser(change.getString("what"), e)
+                val message = forUser(Language.speaking(context), change.getString("what"), e)
                 if (id == mine) outcome = Outcome.Refused(message) else refused(context, change, message)
             } catch (e: IOException) {
                 return outcome to true
@@ -150,7 +150,7 @@ object Changes {
         val notification = Notification.Builder(context, Channels.REFUSED)
             .setSmallIcon(R.drawable.ic_stat_nexttodo)
             .setColor(Widget.palettes(context).light.primary.toArgb())
-            .setContentTitle("${change.getString("what")}失败")
+            .setContentTitle(Language.speaking(context).getString(R.string.failed_title, change.getString("what")))
             .setContentText(message)
             .setStyle(Notification.BigTextStyle().bigText(message))
             .setContentIntent(open)

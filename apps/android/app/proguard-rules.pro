@@ -6,3 +6,6 @@
 # R8 would merge them into one class, and an update of one kind would then draw the other kinds' widgets
 # as that kind, once the app had been stopped.
 -keep class * extends androidx.glance.appwidget.GlanceAppWidget
+
+# The native library (crates/android) throws it by its name, with a message.
+-keep class cn.juniexd.nexttodo.UserError { <init>(java.lang.String); }

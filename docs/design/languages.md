@@ -43,7 +43,7 @@
 
 ## 写法
 
-- 日期、星期、月份取自 CLDR（网页端的 `Intl`，Android 的 ICU），不按语言写分支：中文“12月4日”“周五”“2026年12月”，英文“Dec 4”“Fri”“December 2026”；不是今年的带上年份。日期连着星期用译文模板拼，中文“12月4日 周五”，英文“Fri, Dec 4”。日历的表头和重复选周几用分得清七天的最短写法，中文“五”，英文“Fri”。时间各语言都是 24 小时制“18:00”，一周从哪天开始按设置。
+- 日期、星期、月份取自 CLDR（网页端的 `Intl`，Android 的 ICU），不按语言写分支：中文“12月4日”“周五”“2026年12月”，英文“Dec 4”“Fri”“December 2026”；不是今年的带上年份。日期连着星期用译文模板拼，中文照各处原来的顺序（“12月4日 周五”，列表的日子标题“周五 12月4日”），英文都是“Fri, Dec 4”。日历的表头和重复选周几用分得清七天的最短写法，中文“五”，英文“Fri”。时间各语言都是 24 小时制“18:00”，一周从哪天开始按设置。
 - 今天、明天、昨天这类词在英文的句子里小写（“starts tomorrow”），单独显示时首字母大写（事项行的“Today 18:00”）。
 - 单数、复数按各语言的规则（“1 task”“2 tasks”）。
 - [节日、节气](repeat.md#节日和放假)和[其他地区的假期](repeat.md#其他地区)写译名（“Spring Festival”“Winter Solstice”），地区的假期名用 python-holidays 里该语言的名字，没有的用英文。
@@ -57,7 +57,8 @@
 - 日期的函数在英文里把 today 这类词写成小写，好放进句子；单独显示的地方套一层 `upperFirst`，中文不受影响。
 - 写给用户看的错误用 `UserError` 抛出（或服务端的 `ApiError`），由统一的地方原样告诉用户；别的错误只说“{操作}失败，请稍后重试”。
 - 新加或改了文案后在 `apps/web` 运行 `pnpm i18n`：把新的中文写进各语言的文件（先照抄中文），列出还没翻译的。`pnpm check`（`check.sh` 也跑）在译文缺了代码里的文案、留着用不到的、或者还有中文时不通过。
-- Android、桌面 App 的原生部分：Android 用字符串资源（`values` 是中文，`values-<语言>`），桌面的 Rust 和服务端一样；语言由网页告诉原生部分。
+- Android 的原生部分用字符串资源：`values` 是英文（系统语言没有译文时用它），`values-zh` 是中文，单复数用 `plurals`，Android lint 查各语言的条目齐全。网页每次启动用 `setLanguage` 把界面的语言告诉原生部分，小组件、通知和原生的页面都照它说，原生发的请求也带上它（`Accept-Language`）；还没告诉过时按网页的规则取系统的。启动器里小组件的名字、说明和固定的预览图（`drawable-nodpi` 是英文的，`drawable-zh-nodpi` 是中文的），快捷方式和快速设置的名字由系统读，跟系统的语言。
+- 原生部分写给用户的错误用 `UserError`（本机模式的 Rust 库也抛它），网页端把原生插件的失败都当作写给用户的（`NativeError`）。桌面 App 的原生部分是 Rust，和服务端一样。
 - 服务端和命令行用 [rust-i18n](https://github.com/longbridge/rust-i18n)，同样中文原文作键，译文在 `crates/*/locales/`；服务端每个请求的语言放在任务局部变量里，文字生成时就按它写。
 - 不加哈希：键就是原文。
 
@@ -65,6 +66,6 @@
 
 1. Rust 的语言枚举（账号设置里的 `Language`）加一项，`pnpm gen` 生成类型；`apps/web/src/i18n.ts` 的 `NAMES` 写上它自己的名字（漏了类型检查会报错）。
 2. `apps/web/i18next.config.ts` 的 `locales` 加上它，运行 `pnpm i18n` 生成 `src/locales/<语言>.json`，译完；`pnpm check` 会列出还留着中文的（看有没有汉字：日文这类也用汉字的语言，要给 `scripts/untranslated.js` 另想办法）。
-3. Android 加 `values-<语言>/strings.xml`，Rust 加 `locales/` 里的译文。
+3. Android 加 `values-<语言>/strings.xml`（`language` 一条写语言代码），App 用这种语言时用 `.demo/widget-previews.sh` 截 `drawable-<语言>-nodpi` 的小组件预览图；Rust 加 `locales/` 里的译文。
 4. `regions.py` 取这种语言的假期名。
 5. 官网、README 和更新日志不用加。

@@ -26,6 +26,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import cn.juniexd.nexttodo.Due
 import cn.juniexd.nexttodo.HttpError
+import cn.juniexd.nexttodo.Language
 import cn.juniexd.nexttodo.Local
 import cn.juniexd.nexttodo.Occurrence
 import cn.juniexd.nexttodo.Palettes
@@ -81,7 +82,7 @@ data class Item(val id: String, val title: String, val folder: String, val due: 
  * should it repeat, and how many `more` there are past it; or that the app is signed out. With the `look` the user chose. As of `now`, to the minute,
  * which what it says of the time goes by: a part of it, so that the widget is drawn again as the time
  * alone moves on. */
-data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Boolean, val now: LocalDateTime)
+data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Boolean, val now: LocalDateTime, val speaking: Context)
 
 /** How the widgets show the folder at `path`: `/学习/毕业论文` reads `学习 / 毕业论文`; the root, nothing. */
 internal fun folderName(path: String) = path.removePrefix("/").replace("/", " / ")
@@ -151,6 +152,9 @@ object Widget {
     /** Keeps `on` as `countdown`, and draws the widgets again should it have changed. */
     suspend fun setCountdown(context: Context, on: Boolean) =
         restyle(context) { prefs -> (prefs.getBoolean(COUNTDOWN, false) != on).also { if (it) prefs.edit().putBoolean(COUNTDOWN, on).apply() } }
+
+    /** Keeps `language` as `Language`'s, and draws the widgets again should it have changed. */
+    suspend fun setLanguage(context: Context, language: String) = restyle(context) { Language.set(context, language) }
 
     /** Runs `change` on the preferences in turn, and should it say so draws all the widgets again, and
      * their previews. */
@@ -277,7 +281,7 @@ object Widget {
         val token = Server.token(context)
         val ticked = ticked.value.filterValues { it.token == token }
         val (items, more) = listed(prefs(context), ticked.values.mapNotNull { it.row })
-        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES))
+        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.speaking(context))
     }
 
     /** Hides a task done in session `token` from the list, as `Done.hide` says, unless signed in again
@@ -291,10 +295,10 @@ object Widget {
     /** Shows a task again whose completion, of its time `occurrence`, the server turned down. */
     suspend fun unhide(context: Context, task: String, occurrence: Occurrence?) = update(context) { Done.unhide(it, task, occurrence) }
 
-    /** What to show, each time the list or the sign-in changes: an empty list stays empty when the
-     * app signs in or out. */
+    /** What to show, each time the list, the sign-in or the language changes: an empty list stays empty
+     * when the app signs in or out. */
     fun changes(context: Context): Flow<Shown> = callbackFlow {
-        val watched = listOf(prefs(context), Server.prefs(context))
+        val watched = listOf(prefs(context), Server.prefs(context), Language.prefs(context))
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(shown(context)) }
         watched.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
         // Also sends what to show at once: it may have changed since read for the first composition,

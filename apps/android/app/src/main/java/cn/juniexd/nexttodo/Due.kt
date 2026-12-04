@@ -1,6 +1,6 @@
 package cn.juniexd.nexttodo
 
-import java.time.DayOfWeek
+import android.content.Context
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -16,32 +16,28 @@ data class Due(val date: LocalDate, val time: LocalTime?) {
 
     fun today(now: LocalDateTime) = date == now.toLocalDate()
 
-    /** `今天 18:00`, `明天`, `周五`, `11月20日 18:00`, `2027年3月15日`; with `countdown` (“倒数日”,
-     * docs/ui.md#事项行), past tomorrow and before yesterday `还有 20 天`, `逾期 3 天`, as `dueLabel` in the web app. */
-    fun label(now: LocalDateTime, countdown: Boolean = false): String {
-        val at = time?.let { " %02d:%02d".format(it.hour, it.minute) } ?: ""
+    /** `今天 18:00`, `明天`, `周五`, `11月20日 18:00`, `2027年3月15日`, in `context`'s language, as within a
+     * sentence (`upperFirst` standing alone); with `countdown` (“倒数日”, docs/ui.md#事项行), past tomorrow
+     * and before yesterday `还有 20 天`, `逾期 3 天`, as `dueLabel` in the web app. */
+    fun label(context: Context, now: LocalDateTime, countdown: Boolean = false): String {
+        val at = time?.let { " ${it.hhmm()}" } ?: ""
         val today = now.toLocalDate()
         val days = ChronoUnit.DAYS.between(today, date)
         val leftThisWeek = 8 - today.dayOfWeek.value
+        val daysText = { n: Long -> context.resources.getQuantityString(R.plurals.days, n.toInt(), n) }
         return when {
-            days == 0L -> "今天$at"
-            days == -1L -> "昨天$at"
-            days == 1L -> "明天$at"
-            countdown -> if (days > 0) "还有 $days 天" else "逾期 ${-days} 天"
-            days in 2 until leftThisWeek -> "周${WEEK[date.dayOfWeek]}$at"
-            date.year == today.year -> "${date.monthValue}月${date.dayOfMonth}日$at"
-            else -> "${date.year}年${date.monthValue}月${date.dayOfMonth}日$at"
+            days == 0L -> context.getString(R.string.due_today, at)
+            days == -1L -> context.getString(R.string.due_yesterday, at)
+            days == 1L -> context.getString(R.string.due_tomorrow, at)
+            countdown -> if (days > 0) context.getString(R.string.left, daysText(days)) else context.getString(R.string.overdue_by, daysText(-days))
+            days in 2 until leftThisWeek -> context.formatDate("EEE", date) + at
+            else -> context.dateOf(date, today) + at
         }
     }
 
     companion object {
         /** From the web app's `Due`, as JSON. */
         fun from(d: JSONObject) = Due(LocalDate.parse(d.getString("date")), d.optString("time").takeIf { it.isNotEmpty() }?.let(LocalTime::parse))
-
-        private val WEEK = mapOf(
-            DayOfWeek.MONDAY to "一", DayOfWeek.TUESDAY to "二", DayOfWeek.WEDNESDAY to "三", DayOfWeek.THURSDAY to "四",
-            DayOfWeek.FRIDAY to "五", DayOfWeek.SATURDAY to "六", DayOfWeek.SUNDAY to "日",
-        )
     }
 }
 
