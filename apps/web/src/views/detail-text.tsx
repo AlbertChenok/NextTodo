@@ -1,6 +1,7 @@
 // A task's title and description edited in its detail, and what to keep when changed elsewhere meanwhile.
 
 import { Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Attachment } from "../api/types/Attachment";
 import type { MutationId } from "../api/types/MutationId";
 import type { Task } from "../api/types/Task";
@@ -246,8 +247,9 @@ export function DescriptionSection({
   );
   /** Puts `text` in place of what is from `from` to `to` in the editor, the cursor after it. */
   const insert = (text: string, [from, to]: [number, number]) => {
-    setDraft((d) => d && { ...d, text: d.text.slice(0, from) + text + d.text.slice(to) });
-    requestAnimationFrame(() => area.current?.setSelectionRange(from + text.length, from + text.length));
+    // In the editor at once, for the cursor to be after it before a key typed next goes in.
+    flushSync(() => setDraft((d) => d && { ...d, text: d.text.slice(0, from) + text + d.text.slice(to) }));
+    area.current!.setSelectionRange(from + text.length, from + text.length);
   };
   useEffect(() => {
     if (draft === null) return;
