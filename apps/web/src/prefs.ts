@@ -60,13 +60,13 @@ type Following = Pick<Session, "store" | "user">;
 
 type Zoning = Pick<Session, "store" | "connection" | "watchConnection">;
 
-/** Once caught up with the server, sets what `here` says of this device where the account's settings have
- * otherwise: as the account has them then, not as the copy here does, which another device may have
- * changed since. */
+/** Once caught up with the server and in front, sets what `here` says of this device where the account's
+ * settings have otherwise: as the account has them then, not as the copy here does, which another device
+ * may have changed since. One left in the background tells as it comes back, not as it reconnects there. */
 function tellHere(session: Zoning, here: (prefs: Prefs) => Omit<Extract<Op, { op: "prefs.set" }>, "op"> | null) {
   // Whether it was caught up, and so it is.
   const told = () => {
-    if (session.connection !== "online") return false;
+    if (session.connection !== "online" || document.hidden) return false;
     const prefs = session.store.getView().board.snapshot.prefs;
     const fields = prefs && here(prefs);
     if (fields) session.store.commit([{ op: "prefs.set", ...fields }]);
@@ -81,15 +81,19 @@ function tellHere(session: Zoning, here: (prefs: Prefs) => Omit<Extract<Op, { op
 /** Has the account's time zone be this device's, for email reminders to come on time by its clock
  * (docs/design/email.md#什么时候发). */
 export function zoneHere(session: Zoning) {
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  tellHere(session, (p) => (p.time_zone === zone ? null : { time_zone: zone }));
+  tellHere(session, (p) => {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return p.time_zone === zone ? null : { time_zone: zone };
+  });
 }
 
 /** Has the account's system language be this device's, for what the server writes while the account's
  * language follows the systems (docs/design/languages.md#用哪种). */
 export function systemLanguageHere(session: Zoning) {
-  const spoken = systemLanguage();
-  tellHere(session, (p) => (p.system_language === spoken ? null : { system_language: spoken }));
+  tellHere(session, (p) => {
+    const spoken = systemLanguage();
+    return p.system_language === spoken ? null : { system_language: spoken };
+  });
 }
 
 /** Whether all the changes made so far are written on this device, those made while waiting too. */

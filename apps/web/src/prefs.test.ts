@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { Prefs } from "./api/types/Prefs";
 import type { User } from "./api/types/User";
 import { followPrefs, prefsOf, zoneHere } from "./prefs";
@@ -88,4 +88,25 @@ test("the account's time zone becomes this device's once caught up with the serv
     { op: "prefs.set", time_zone: here },
     { op: "prefs.set", time_zone: "Test/Elsewhere" },
   ]);
+});
+
+test("one in the background tells its time zone as it comes back to the front, not as it reconnects there", () => {
+  localStorage.setItem("nexttodo.prefsMoved", "1");
+  const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const { store, made } = following({ time_zone: "Test/Elsewhere" });
+  const watchers = new Set<() => void>();
+  const session = { store, connection: "offline" as Connection, watchConnection: (w: () => void) => (watchers.add(w), () => watchers.delete(w)) };
+  const page = document;
+  const back = { ...page, hidden: true };
+  vi.stubGlobal("document", back);
+  onTestFinished(() => {
+    vi.stubGlobal("document", page);
+  });
+  zoneHere(session);
+  session.connection = "online";
+  for (const w of watchers) w();
+  expect(made()).toEqual([]);
+  back.hidden = false;
+  zoneHere(session);
+  expect(made()).toEqual([{ op: "prefs.set", time_zone: here }]);
 });
