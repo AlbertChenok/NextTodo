@@ -2,6 +2,94 @@
 
 A section for each release, the latest first, the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## 0.1.623 · 2026-12-05
+
+### New features
+
+- Added a Linux desktop app.
+- Added the app page: open it on the website to use NextTodo in a browser, without installing an app or deploying a server; the data stays in that browser, and on a phone it can be added to the home screen.
+- Local mode on a computer can "Let other devices connect": phones, computers and browsers on the same network connect with a pairing code and sync in real time, and the phone apps can also connect by QR code.
+- Added tags to sort tasks across folders: Next and the calendar can filter by tag and save common filters, and tags can have colors and be marked on the month calendar.
+- Added an English interface; widgets, notifications, the command line, messages from the server, the website and the changelog are in English too.
+- Shared folders can make members view only.
+- The calendar also shows tasks given to others in shared folders, which can be turned off by folder.
+- Due dates can be subscribed to from other calendar apps with a link, when connected to a server or when local mode on a computer lets other devices connect.
+- With a sender email set up on the server, reminders can also be sent by email when they're due.
+- Added "Duplicate", which copies a task as it is.
+- Changing the date of a repeating task can apply to "This time only".
+- Quick add takes @folder to add straight to that folder.
+- Added "Countdown": when on, due dates show the days left or overdue.
+- Web and desktop apps with the privacy lock on can be locked and unlocked remotely from other devices.
+- The calendar's week can start on Sunday, and the lunar calendar can be turned off.
+- The calendar can mark the holidays of other regions.
+- The phone apps can change their icon in the settings.
+- Done tasks show the time from creation to completion.
+- Admins can list accounts, reset passwords and delete accounts in the settings and on the command line.
+- When self-hosting, the first admin can be created in the web page or the app with a setup code.
+- Cloud drive sync supports Qiniu, Aliyun OSS and WebDAV without a password.
+- Cloud drive sync can change its account without turning sync off and on again.
+- Images AI read can be kept, dropped or left for AI to decide.
+- The desktop app shows reminders missed while it wasn't running at its next start, up to 72 hours back.
+- Desktop widgets on macOS and Windows tuck in when dragged to a screen edge, which can be turned off in the settings, and can stay always on top.
+- With cloud drive sync, the desktop mini window and widgets can sync at once.
+- Added the setting "Clicking the menu bar icon" ("Clicking the tray icon" on Windows), which can open the main window instead.
+- Running the Windows installer as an administrator installs for all users.
+- Android's reminder card has "Got it".
+- On Android, the nexttodo://add link and a home screen shortcut open quick add.
+- Added "Sponsor" to About in the settings.
+
+### Improvements
+
+- The privacy lock's idle time adds 1 hour, never and custom, and the desktop app starts locked.
+- Tasks without a repeat also have a "Repeat" row in the details, reading "Never", that opens to set one.
+- The calendar's month is its title, phones keep the views in a menu, and on computers Esc or a click on empty space closes the details.
+- Today is in a filled circle in the calendar, and "Today" goes back to it when another day is selected; Android's month widget has "Today" on other months too.
+- AI organize also looks at tasks in subfolders.
+- When AI organize adds tasks that haven't started yet, it says when they show up.
+- When there are over 200 tasks, AI organize says it looks at the first 200 only.
+- When AI can't see images, the message can go straight to the settings.
+- Passwords no longer need at least 8 characters.
+- Password fields can show the password.
+- Each group in the filter dialog can fold up, showing how many are picked in it.
+- Local mode's account is named "Me" instead of "This device".
+- Signing in with a cloud drive's address as the server points to "Use on this device", and a failed sign-in at Nutstore suggests an app password.
+- When the system turns reminder notifications down on Android, the settings warn they may not sound or pop up.
+- Tapping the circle on Android's reminder card completes the task.
+- Android's Next and Week widgets leave out folder names when colors already tell the folders apart, fitting more tasks.
+- Android's month widget writes as many tasks in a day as fit, no longer three at most.
+- Android's month widget saves height and shows a line of titles at 4×3 too.
+- Android's widget settings explain how to add a widget.
+- When Android's system WebView is too old, the app explains it needs updating instead of showing a blank page.
+- On Windows, the first start at login shows a notification that the app is running in the background.
+- The Android and desktop installers are smaller.
+
+### Fixes
+
+- Fixed some vivo phones refusing to install the Android app for lacking a developer certificate.
+- Fixed due dates staying on an unselected day when set to repeat on certain weekdays or days of the Gregorian month.
+- Fixed Android widgets often missing tasks added on other devices with cloud drive sync.
+- Fixed Android widget refreshes being put off for hours after errors that won't go away by themselves.
+- Fixed the phone apps' sign-in and other buttons staying disabled when the server doesn't answer.
+- Fixed iOS taking back a reminder already shown after its task's title changed.
+- Fixed AI organize still deleting by default a task that changed after organizing, such as a repeating task done once.
+- Fixed applying AI's done suggestion completing a repeating task once more when that time was already done elsewhere.
+- Fixed AI replies not being read when text followed a code block.
+- Fixed the image's reference getting lost when typing right after pasting an image into the description.
+- Fixed the description's button bar covering text in the editor.
+- Fixed the message bar covering the quick add bar while writing in it on phones.
+- Fixed options popping up when swiping the task details starting from the "Reminders" row.
+- Fixed the details still showing the old task after switching to another day in the phone calendar.
+- Fixed the calendar timeline's hours not fitting with a larger system font on Android.
+- Fixed the add bar's buttons flickering when switching pages.
+- Fixed a flash of light colors when opening in dark mode.
+- Fixed an error message sometimes popping up after switching themes.
+- Fixed Android's reminder card jumping up and down when opening "Snooze".
+- Fixed the Windows tray mini window opening at the wrong size after the screen scaling changed.
+- Fixed windows on Windows not reconnecting or updating reminders at once when coming back from hidden or minimized.
+- Fixed the desktop app's backup dialogs still saving and opening .db files, so .tar backups couldn't be picked on macOS.
+- Fixed connected devices still syncing after a password reset on the server's command line.
+- Fixed create-admin wrongly complaining about the password length when run without a terminal.
+
 ## 0.1.473 · 2026-12-01
 
 ### New features
