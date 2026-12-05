@@ -97,15 +97,18 @@ await vite.close();
 const hct = (hue, chroma, tone) => hexFromArgb(Hct.from(hue ?? 0, hue === null ? 0 : chroma, tone).toInt()).toUpperCase();
 
 /** The app icons by name, "<accent>-<base>": the tile's gradient and the logo's colours, on a deep tile as
- * emerald's is, or on white. Emerald's deep one is the app's icon. */
-const ICONS = Object.fromEntries(
-  ["emerald", ...Object.keys(PRESETS)].flatMap((accent) => {
+ * emerald's is, or on white; and black and white, "mono-<base>", the logo in one colour. Emerald's deep one
+ * is the app's icon. */
+const ICONS = Object.fromEntries([
+  ...["emerald", ...Object.keys(PRESETS)].flatMap((accent) => {
     const hue = accent === "emerald" ? EMERALD_HUE : PRESETS[accent];
     const dark = accent === "emerald" ? { tile: GREEN, logo: COLOUR } : { tile: [hct(hue, 42, 53), hct(hue, 32, 32)], logo: { main: "#FFFFFF", soft: hct(hue, 36, 90) } };
     const white = { tile: ["#FFFFFF", "#FFFFFF"], logo: { main: hct(hue, 36, 40), soft: hct(hue, 36, 70) } };
     return [[`${accent}-dark`, dark], [`${accent}-white`, white]];
   }),
-);
+  ["mono-dark", { tile: [hct(null, 0, 22), hct(null, 0, 6)], logo: MONO("#FFFFFF") }],
+  ["mono-white", { tile: ["#FFFFFF", "#FFFFFF"], logo: MONO("#000000") }],
+]);
 const APP = ICONS["emerald-dark"];
 
 // ---------- SVG ----------

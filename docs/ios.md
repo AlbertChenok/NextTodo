@@ -31,7 +31,7 @@ iOS App（iPhone 和 iPad）：和 [Android](android.md) 一样，Capacitor 外�
 
 ## App 图标
 
-[换图标](ui.md#换图标)用 iOS 的备用图标：默认的翡翠绿深色底是 `AppIcon`，另外 15 个是素材库里的 `AppIcon-<颜色>-<底>`（如 `AppIcon-blue-white`），各是一张 1024 的方形图，由 `apps/web/scripts/icons.js` 生成；构建设置 `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS` 把它们都编进 App。
+[换图标](ui.md#换图标)用 iOS 的备用图标：默认的翡翠绿深色底是 `AppIcon`，另外 17 个是素材库里的 `AppIcon-<颜色>-<底>`（如 `AppIcon-blue-white`），各是一张 1024 的方形图，由 `apps/web/scripts/icons.js` 生成；构建设置 `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS` 把它们都编进 App。
 
 - 用 `setAlternateIconName` 换，现在的图标从 `alternateIconName` 读，不另外存。和现在的一样时不换，免得系统白弹一次提示。
 - 换的时候系统弹出“你已更改“NextTodo”的图标。”，App 去不掉，提示关掉前页面不响应。

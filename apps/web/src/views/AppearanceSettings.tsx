@@ -9,7 +9,7 @@ import { app, desktopOs, phoneApp } from "../api/http";
 import { baseOf, follow, following } from "../app-icon";
 import { type Hex } from "../domain/color";
 import { type Preset, hueOf, isPreset, nearestPreset, primaryOf } from "../domain/accent";
-import { type AppIcon, type IconBase, NextTodo } from "../mobile";
+import { type AppIcon, type IconBase, type IconColour, NextTodo } from "../mobile";
 import { type Theme, setTheme, startOwn, tuneAccent, useAccent, useDark, useTheme } from "../theme";
 import { type Zoom, type Zoomed, setZoom, useZoom } from "../zoom";
 import { ColorPicker } from "../ui/color-picker";
@@ -155,6 +155,9 @@ export function Appearance() {
 
 const swatchOf = (a: "emerald" | Preset, dark: boolean) => (a === "emerald" ? "var(--accent-emerald)" : primaryOf(a, dark));
 
+/** The accents' columns, and under 自定义 black and white, which no accent's icon is. */
+const ICON_COLOURS: [IconColour, string][] = [...ACCENTS, ["mono", tr("黑白")]];
+
 const BASES: [IconBase, string][] = [
   ["dark", tr("深色底")],
   ["white", tr("白底")],
@@ -189,11 +192,11 @@ function AppIcons() {
       <h2 className="group-title">{tr("App 图标")}</h2>
       {BASES.map(([base, tile]) => (
         <div key={base} className="color-choices accents">
-          {ACCENTS.map(([a, name]) => {
+          {ICON_COLOURS.map(([a, name]) => {
             const it: AppIcon = `${a}-${base}`;
             return (
               <button key={it} type="button" className="color-choice" aria-label={tr("{{name}}，{{tile}}", { name, tile })} aria-pressed={it === icon} title={tr("{{name}}，{{tile}}", { name, tile })} onClick={() => show(it, follows && a === color ? base : null)}>
-                <img className={`app-icon ${base}`} src={`/app-icons/${it}.svg`} alt="" style={{ "--swatch": swatchOf(a, dark) }} />
+                <img className={`app-icon ${a === "mono" ? "mono " : ""}${base}`} src={`/app-icons/${it}.svg`} alt="" style={{ "--swatch": a === "mono" ? "var(--on-surface)" : swatchOf(a, dark) }} />
               </button>
             );
           })}

@@ -141,6 +141,7 @@
 /* The app icons (docs/ui.md#换图标): a swatch's size, rounded as the phones round them, the white ones edged. */
 .color-choice .app-icon { box-sizing: border-box; width: 28px; height: 28px; border-radius: 22.5%; }
 .color-choice .app-icon.white { border: 1px solid var(--outline-variant); }
+:root[data-theme="dark"] .color-choice .app-icon.mono.dark { border: 1px solid var(--outline-variant); }
 .color-choice[aria-pressed="true"] .app-icon { outline: 2px solid var(--swatch); outline-offset: 2px; }
 .color-choices + .color-choices { margin-top: 4px; }
 /* Every hue, as on the bar a colour of one's own is picked on. */

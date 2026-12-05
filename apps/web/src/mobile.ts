@@ -55,13 +55,14 @@ export interface ReminderSettings {
   quiet?: boolean;
 }
 
-/** The app's own plugin, in `apps/android` and `apps/ios`; iOS has what it needs only
- * (docs/ios.md#结构). */
 /** The tile of an app icon: deep, as the app's own, or white (docs/ui.md#换图标). */
 export type IconBase = "dark" | "white";
-/** An app icon: an accent's colour on a tile. */
-export type AppIcon = `${"emerald" | Preset}-${IconBase}`;
+/** An app icon: an accent's colour, or black and white, on a tile. */
+export type AppIcon = `${IconColour}-${IconBase}`;
+export type IconColour = "emerald" | Preset | "mono";
 
+/** The app's own plugin, in `apps/android` and `apps/ios`; iOS has what it needs only
+ * (docs/ios.md#结构). */
 interface NextTodoPlugin {
   /** Hands the device the reminders and the daily digests, as JSON in the shapes `deviceReminders`
    * and `deviceDigests` give, of the local copy as of change `seq`: the device leaves out the times
