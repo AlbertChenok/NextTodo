@@ -9,7 +9,7 @@ import { app } from "../api/http";
 import { desktopWidget, widgetPageKey } from "../desktop";
 import { type Hex, parseHex, roles } from "../domain/color";
 import { dueKind, dueLabel, upperFirst } from "../domain/dates";
-import { type WidgetLook, type WidgetTextSize, type WidgetWeek, nativePalettes, widgetColors } from "../domain/widget-look";
+import { type WidgetDue, type WidgetFolders, type WidgetLook, type WidgetTextSize, type WidgetWeek, nativePalettes, widgetColors } from "../domain/widget-look";
 import { NextTodo } from "../mobile";
 import { nextFilter, readyIn } from "../next-filter";
 import { useKept } from "../kept";
@@ -21,7 +21,7 @@ import { forUser, RootContext, Tip, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { useTapOpens } from "../ui/menu";
-import { type DesktopLook, setDesktopLook, useDesktopLook } from "../widget";
+import { setDesktopLook, useDesktopLook } from "../widget";
 import { setZoom, useZoom } from "../zoom";
 import { useTimeGridOn } from "./calendar";
 import { useTaskColor } from "./folder-look";
@@ -37,6 +37,17 @@ const SIZES: [WidgetTextSize, string][] = [
 ];
 
 type Choice = "system" | "auto" | "white" | "black" | "own";
+
+const SHOWN: [Exclude<WidgetFolders, "auto">, string][] = [
+  ["show", tr("显示")],
+  ["hide", tr("不显示")],
+];
+
+/** The desktop widget's tasks are two lines whatever its size: there `SHOWN` only. */
+const FOLDERS: [WidgetFolders, string][] = [["auto", tr("自动")], ...SHOWN];
+
+/** What the colours are chosen from, the same for the Android and the desktop widgets. */
+type ColorLook = Pick<WidgetLook, "background" | "opacity" | "text">;
 
 /** Which of `first`, white, black or one's own colour `color` is. */
 const choice = (color: string): Choice => (color === "system" || color === "auto" || color === "white" || color === "black" ? color : "own");
@@ -118,9 +129,10 @@ function DesktopWidget() {
       <div className="group settings">
         <Switch label={tr("贴边收起")} sub={tr("拖到屏幕边缘时收起，鼠标移过去展开")} on={widgets?.dock ?? true} disabled={!widgets} onChange={dock} />
       </div>
-      <Preview look={look} dark={useDark()} size={size} head={{ title: true, refresh: false, add: false }} />
+      <Preview look={look} dark={useDark()} size={size} head={{ title: true, refresh: false, add: false }} folders={look.folders === "show"} due={look.due} />
       <Colors look={look} change={(to) => setDesktopLook({ ...look, ...to })} />
       <TextSize value={size} onChange={(z) => void setZoom("widget", z).catch((e: unknown) => snack(forUser(tr("设置文字大小"), e)))} />
+      <Rows folders={look.folders} items={SHOWN} due={look.due} change={(to) => setDesktopLook({ ...look, ...to })} />
     </>
   );
 }
@@ -181,7 +193,7 @@ function AndroidWidgets() {
   return (
     <>
       <p className="empty">{tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。")}</p>
-      <Preview look={look} dark={dark} size={look.size} head={look} />
+      <Preview look={look} dark={dark} size={look.size} head={look} folders={look.folders === "show"} due={look.due} />
       <Colors look={look} change={change} />
       <h2 className="group-title">{tr("标题栏")}</h2>
       <div className="group settings">
@@ -190,6 +202,7 @@ function AndroidWidgets() {
         <Switch label={tr("添加按钮")} sub={tr("“日程”没有添加按钮")} on={look.add} onChange={(add) => change({ add })} />
       </div>
       <TextSize value={look.size} onChange={(size) => change({ size })} />
+      <Rows folders={look.folders} items={FOLDERS} due={look.due} change={change} />
       <h2 className="group-title">{tr("“一周”的日子")}</h2>
       <div style={{ margin: "0 16px 16px" }}>
         <Seg<WidgetWeek>
@@ -207,7 +220,7 @@ function AndroidWidgets() {
 }
 
 /** The background's colour and opacity, and the text's colour. */
-function Colors({ look, change }: { look: DesktopLook; change(to: Partial<DesktopLook>): void }) {
+function Colors({ look, change }: { look: ColorLook; change(to: Partial<ColorLook>): void }) {
   const colors = (key: "background" | "text", first: [Choice, string]) => {
     const value = look[key];
     const own = parseHex(value);
@@ -257,6 +270,44 @@ function Colors({ look, change }: { look: DesktopLook; change(to: Partial<Deskto
   );
 }
 
+/** Whether tasks have a line with their folder, chosen from `items`, and how due dates are written. */
+function Rows<F extends WidgetFolders>({
+  folders,
+  items,
+  due,
+  change,
+}: {
+  folders: F;
+  items: [F, string][];
+  due: WidgetDue;
+  change(to: { folders?: F; due?: WidgetDue }): void;
+}) {
+  const auto = items.some(([f]) => f === "auto");
+  return (
+    <>
+      <h2 className="group-title">{tr("文件夹")}</h2>
+      <div style={{ margin: "0 16px" }}>
+        <Seg<F> label={tr("文件夹")} items={items} value={folders} onChange={(f) => change({ folders: f })} />
+      </div>
+      <p className="group-note">{auto ? tr("事项下面一行写所在的文件夹。自动：小组件够高时才写；“接下来”“一周”里，颜色已经分得出文件夹时也不写。") : tr("事项下面一行写所在的文件夹。")}</p>
+      <h2 className="group-title">{tr("截止时间")}</h2>
+      <div style={{ margin: "0 16px" }}>
+        <Seg<WidgetDue>
+          label={tr("截止时间")}
+          items={[
+            ["follow", tr("跟随“倒数日”")],
+            ["date", tr("日期")],
+            ["countdown", tr("还有几天")],
+          ]}
+          value={due}
+          onChange={(d) => change({ due: d })}
+        />
+      </div>
+      <p className="group-note">{tr("跟随时和 App 一样，按“外观”里的“倒数日”写。")}</p>
+    </>
+  );
+}
+
 function TextSize({ value, onChange }: { value: WidgetTextSize; onChange(size: WidgetTextSize): void }) {
   return (
     <>
@@ -276,17 +327,23 @@ function Preview({
   dark,
   size,
   head,
+  folders,
+  due: written,
 }: {
-  look: DesktopLook;
+  look: ColorLook;
   dark: boolean;
   size: WidgetTextSize;
   head: Pick<WidgetLook, "title" | "refresh" | "add">;
+  /** Whether tasks have a second line with their folder. */
+  folders: boolean;
+  due: WidgetDue;
 }) {
   const { board } = useView();
   const tasks = readyIn(board, nextFilter(board)).slice(0, 3);
   const c = widgetColors(look, dark, nativePalettes(useAccent()));
   const taskColor = useTaskColor();
-  const countdown = useCountdown();
+  const followed = useCountdown();
+  const countdown = written === "follow" ? followed : written === "countdown";
   const now = new Date();
   const headed = head.title || head.refresh || head.add;
   return (
@@ -319,10 +376,8 @@ function Preview({
               const due = t.due ?? by?.due;
               const kind = due && dueKind(due, now);
               const hex = taskColor(t);
-              return (
-                <div key={t.id} className="widget-row">
-                  <span className="widget-circle" style={hex ? { "--w-primary": roles(hex)[c.tone] } : undefined} />
-                  <span className="widget-title">{t.title}</span>
+              const meta = (
+                <>
                   {due && (
                     <span className="widget-meta" style={{ color: kind === "overdue" ? c.overdue : kind === "today" ? c.today : c.secondary }}>
                       {t.due ? "" : tr("后续 ")}
@@ -333,6 +388,27 @@ function Preview({
                     <span className="widget-meta" style={{ color: c.today, fontWeight: 500 }}>
                       {tr("晚于后续")}
                     </span>
+                  )}
+                </>
+              );
+              return (
+                <div key={t.id} className="widget-row">
+                  <span className="widget-circle" style={hex ? { "--w-primary": roles(hex)[c.tone] } : undefined} />
+                  {folders ? (
+                    <span className="widget-lines">
+                      <span className="widget-title">{t.title}</span>
+                      <span className="widget-sub">
+                        <span className="widget-place" style={{ color: c.secondary }}>
+                          {t.folder_id && board.place(t.folder_id)}
+                        </span>
+                        {meta}
+                      </span>
+                    </span>
+                  ) : (
+                    <>
+                      <span className="widget-title">{t.title}</span>
+                      {meta}
+                    </>
                   )}
                 </div>
               );

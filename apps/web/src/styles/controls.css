@@ -103,6 +103,9 @@
 .widget-circle { position: absolute; left: 16px; width: 18px; height: 18px; border: 2px solid var(--w-primary); border-radius: 50%; }
 .widget-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .widget-meta { font-size: calc(12px * var(--scale)); white-space: nowrap; }
+.widget-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.widget-sub { display: flex; align-items: baseline; gap: 8px; }
+.widget-place { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(12px * var(--scale)); }
 .widget-note { padding: 12px 14px; font-size: 14px; }
 .widget-picker { margin: 12px 16px 0; }
 .range { flex: 1; min-width: 0; accent-color: var(--primary); }

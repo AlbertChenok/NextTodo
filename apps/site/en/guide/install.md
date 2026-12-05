@@ -31,7 +31,7 @@ If notifications come without sound or a banner, the phone most likely made a ne
 
 Long-press an empty spot on the home screen, choose "Widgets", find NextTodo and drag one onto the home screen. There are five:
 
-- **Next**: lists what you can do, to check off right there; the + at the top right opens the add box with the keyboard. Offline, what you check off is kept and sent once online. It starts at 4×2 and can be resized by dragging its edges, down to 1 cell: under 3 cells tall each task takes one line without its folder, to fit more; taller, each takes two lines, the second with its folder.
+- **Next**: lists what you can do, to check off right there; the + at the top right opens the add box with the keyboard. Offline, what you check off is kept and sent once online. It starts at 4×2 and can be resized by dragging its edges, down to 1 cell: under 3 cells tall each task takes one line without its folder, to fit more; taller, each takes two lines, the second with its folder. The settings can also show or hide folders whatever the size, see below.
 - **Agenda**: tasks due in the 7 days from today, by day, overdue ones first; later times of repeating tasks are listed on their days too, marked "A later time". It's for looking: tap a task to open its details, the title "Agenda" to open the calendar.
 - **Week**: pick a day to see what's due then; tap a circle to complete a task, + to add one on the day picked.
 - **Timeline**: the week's tasks by the hour; tap an empty slot to add a task at that hour, a day at the top to open that day's timeline in the app.
@@ -39,7 +39,7 @@ Long-press an empty spot on the home screen, choose "Widgets", find NextTodo and
 
 Next and Agenda can shrink to 1 cell, dropping the check circles and buttons when too small.
 
-Widgets follow the app's accent color, and with "Tasks in folder colors" on, tasks take their folder's color. In the app's "Settings → Widgets" you can also set the background color, opacity, text color and size, the title bar, and whether Week starts today or on the first day of the week.
+Widgets follow the app's accent color, and with "Tasks in folder colors" on, tasks take their folder's color. In the app's "Settings → Widgets" you can also set the background color, opacity, text color and size, the title bar, whether tasks name their folder ("Folders": Auto, Show, Hide), whether due dates are dates or days left ("Due date": by default following "Countdown" in "Appearance"), and whether Week starts today or on the first day of the week.
 
 ### Quick add {#android-quick-add}
 
@@ -132,6 +132,7 @@ To keep Next, the calendar or a folder on the desktop, click "Add widget" in "Se
 - They can check off tasks and quick add too; click the name at the top to switch views.
 - Drag the top row to move one, its edges to resize it.
 - To keep one above other windows, tick "Always on top" in its view menu.
+- Their look is set in "Settings → Widgets": the background color, opacity, text color and size, whether tasks name their folder, and whether due dates are dates or days left.
 - To remove one, click the remove button on its row in the settings, or choose "Remove this widget" at the end of its view menu.
 
 ## Windows

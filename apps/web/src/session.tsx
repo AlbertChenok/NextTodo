@@ -29,6 +29,7 @@ import * as older from "./sync/older";
 import { type Connection, Socket } from "./sync/socket";
 import { type Saved, Store } from "./sync/store";
 import { forUser, useFeedback } from "./ui/feedback";
+import { useWidgetDue } from "./widget";
 import { tr } from "./i18n";
 
 const LOGIN = "nexttodo.login";
@@ -558,7 +559,13 @@ export const usePrefs = () => prefsOf(useView().board);
 
 export const useWeekStart = () => weekStartOf(usePrefs());
 
-export const useCountdown = () => usePrefs().countdown === true;
+/** Whether due dates are written as the days left: as “倒数日” says, or in a desktop widget as its own look
+ * does (docs/desktop.md#桌面小组件). */
+export function useCountdown() {
+  const on = usePrefs().countdown === true;
+  const due = useWidgetDue();
+  return due === "follow" ? on : due === "countdown";
+}
 
 /** Changes settings that go with the account; `null` takes one back to the default. Not in the history,
  * and not undone. Until the account's are known they cannot be changed. */

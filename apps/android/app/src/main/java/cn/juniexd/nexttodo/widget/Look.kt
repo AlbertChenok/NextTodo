@@ -52,9 +52,21 @@ data class Look(
     val size: String = "standard",
     /** The “一周” widget's days: `today` and the six after, or this `week`, from the day weeks start on. */
     val week: String = "today",
+    /** Whether tasks have a second line with their folder: `auto` as the widget's height and the folders'
+     * colours have it, always (`show`) or never (`hide`). */
+    val folders: String = "auto",
+    /** Due dates as the app's “倒数日” has them (`follow`), or always as a `date` or the days left (`countdown`). */
+    val due: String = "follow",
 ) {
     /** How much larger or smaller than standard the text is. */
     val scale get() = SCALES.getValue(size)
+
+    /** Whether tasks take one line each, `auto` being what the widget would have of itself. */
+    fun oneLine(auto: Boolean) = when (folders) {
+        "show" -> false
+        "hide" -> true
+        else -> auto
+    }
 
     fun json(): JSONObject = JSONObject()
         .put("background", background)
@@ -65,6 +77,8 @@ data class Look(
         .put("add", add)
         .put("size", size)
         .put("week", week)
+        .put("folders", folders)
+        .put("due", due)
 
     /** Kept in `edit`, a key each. */
     fun write(edit: SharedPreferences.Editor): SharedPreferences.Editor = edit
@@ -76,6 +90,8 @@ data class Look(
         .putBoolean(ADD, add)
         .putString(SIZE, size)
         .putString(WEEK, week)
+        .putString(FOLDERS, folders)
+        .putString(DUE, due)
 
     companion object {
         private val SCALES = mapOf("small" to 0.88f, "standard" to 1f, "large" to 1.15f)
@@ -88,6 +104,9 @@ data class Look(
         /** The key the text size has had since before the rest. */
         private const val SIZE = "text_size"
         private const val WEEK = "week"
+        /** Not `folders`, the key the widgets' folder filter has (`Filter`). */
+        private const val FOLDERS = "show_folders"
+        private const val DUE = "due_as"
 
         /** As the app gives it. */
         fun from(o: JSONObject) = Look(
@@ -99,6 +118,8 @@ data class Look(
             o.getBoolean("add"),
             o.getString("size").also { require(it in SCALES) { "size $it is none of small, standard and large" } },
             o.getString("week").also { require(it == "today" || it == "week") { "week $it is neither today nor week" } },
+            o.getString("folders").also { require(it in listOf("auto", "show", "hide")) { "folders $it is none of auto, show and hide" } },
+            o.getString("due").also { require(it in listOf("follow", "date", "countdown")) { "due $it is none of follow, date and countdown" } },
         )
 
         /** As kept in `prefs`; as at first where nothing is. */
@@ -114,6 +135,8 @@ data class Look(
                 prefs.getString(SIZE, d.size)!!,
                 // `monday` before weeks could start on Sunday.
                 prefs.getString(WEEK, d.week)!!.let { if (it == "monday") "week" else it },
+                prefs.getString(FOLDERS, d.folders)!!,
+                prefs.getString(DUE, d.due)!!,
             )
         }
     }

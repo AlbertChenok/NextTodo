@@ -147,8 +147,13 @@ object Widget {
         restyle(context) { prefs -> (prefs.getString(PALETTES, null) != palettes).also { if (it) prefs.edit().putString(PALETTES, palettes).apply() } }
     }
 
-    /** Whether the widgets write due dates as the days left: the app's “倒数日” (docs/ui.md#事项行). */
-    fun countdown(context: Context) = prefs(context).getBoolean(COUNTDOWN, false)
+    /** Whether the widgets write due dates as the days left: as the look's `due` says, by default the app's
+     * “倒数日” (docs/ui.md#事项行). */
+    fun countdown(context: Context) = when (look(context).due) {
+        "date" -> false
+        "countdown" -> true
+        else -> prefs(context).getBoolean(COUNTDOWN, false)
+    }
 
     /** Keeps `on` as `countdown`, and draws the widgets again should it have changed. */
     suspend fun setCountdown(context: Context, on: Boolean) =

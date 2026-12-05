@@ -20,6 +20,7 @@ import { Icon } from "../ui/icons";
 import { ContextMenu, type MenuItem } from "../ui/menu";
 import { useTidy } from "./FolderMenu";
 import { Suggestions } from "./suggestions";
+import { useFolderPaths } from "../widget";
 import { tr } from "../i18n";
 
 const firstLine = (j: AiJob) => j.text.trim().split("\n")[0];
@@ -137,6 +138,7 @@ const TO_TIDY = tr("交给 AI 整理事项");
 
 function JobRow({ job: j, board, path, onOpen, onTidy }: { job: AiJob; board: Board; path?: boolean; onOpen(): void; onTidy(): void }) {
   const actions = useJobActions();
+  const paths = useFolderPaths();
   const retries = j.state === "failed" && !j.to_tidy;
   const menu: MenuItem[] = [
     ...(j.to_tidy ? [{ icon: WandSparkles, label: TO_TIDY, onSelect: onTidy }] : []),
@@ -160,7 +162,7 @@ function JobRow({ job: j, board, path, onOpen, onTidy }: { job: AiJob; board: Bo
           <button type="button" className="task-main">
             <span className="task-title">{heading(j, board)}</span>
             <span className="task-meta">
-              {path && j.folder_id && <span className="m-path">{board.place(j.folder_id)}</span>}
+              {path && paths && j.folder_id && <span className="m-path">{board.place(j.folder_id)}</span>}
               <span className="job-status">{status(j)}</span>
             </span>
           </button>

@@ -10,6 +10,13 @@ export type WidgetTextSize = "small" | "standard" | "large";
 /** The “一周” widget's days: today and the six after, or this week, from the day weeks start on. */
 export type WidgetWeek = "today" | "week";
 
+/** Whether tasks have a line with their folder: as the widget's size and the folders' colours have it
+ * (Android only), always, or never. */
+export type WidgetFolders = "auto" | "show" | "hide";
+
+/** Due dates as the app's “倒数日” has them, or always as a date or the days left. */
+export type WidgetDue = "follow" | "date" | "countdown";
+
 /** A colour is `white`, `black` or `#rrggbb`. */
 export interface WidgetLook {
   /** `system`, or a colour. */
@@ -24,6 +31,8 @@ export interface WidgetLook {
   add: boolean;
   size: WidgetTextSize;
   week: WidgetWeek;
+  folders: WidgetFolders;
+  due: WidgetDue;
 }
 
 /** The colours the native parts take, light and dark (`Palette.kt`): the widgets, and on Android the

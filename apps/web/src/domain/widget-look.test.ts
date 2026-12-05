@@ -3,7 +3,7 @@ import { type WidgetLook, nativePalettes, widgetColors } from "./widget-look";
 
 const emerald = nativePalettes("emerald");
 
-const look: WidgetLook = { background: "system", opacity: 100, text: "auto", title: true, refresh: true, add: true, size: "standard", week: "today" };
+const look: WidgetLook = { background: "system", opacity: 100, text: "auto", title: true, refresh: true, add: true, size: "standard", week: "today", folders: "auto", due: "follow" };
 
 test("by default the widgets are as the system is, light or dark", () => {
   expect([widgetColors(look, false, emerald).text, widgetColors(look, true, emerald).text]).toEqual(["#171D1A", "#DEE4DF"]);

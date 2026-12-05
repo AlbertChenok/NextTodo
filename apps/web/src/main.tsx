@@ -22,7 +22,7 @@ import { restorePage } from "./views/Panel";
 import "./index.css";
 import { applyTheme } from "./theme";
 import { language } from "./i18n";
-import { paintWidget } from "./widget";
+import { paintWidget } from "./paint-widget";
 import { applyZoom } from "./zoom";
 
 listenForFailures();

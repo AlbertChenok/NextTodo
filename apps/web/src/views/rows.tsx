@@ -30,6 +30,7 @@ import { FolderGlyph, styled, useTaskColor } from "./folder-look";
 import { tint } from "../ui/tint";
 import { Avatars, FolderName } from "./share";
 import { TagsMeta } from "./tags";
+import { useFolderPaths } from "../widget";
 import { tr } from "../i18n";
 
 export interface RowActions {
@@ -99,10 +100,11 @@ export function TaskRow({
   const marks = useMarks();
   const status = board.status(t);
   const countdown = useCountdown() && status !== "done" && status !== "dropped";
+  const paths = useFolderPaths();
   const unlocks = status === "ready" ? board.unlocks(t).length : 0;
   const meta: ReactNode[] = [];
   if (status === "dropped") meta.push(<span key="dropped">{tr("已放弃")}</span>);
-  if (path && t.folder_id) meta.push(<PathMeta key="path" board={board} folder={t.folder_id} />);
+  if (path && paths && t.folder_id) meta.push(<PathMeta key="path" board={board} folder={t.folder_id} />);
   if (t.done_at === null && doneToday(t, isoDate(now))) {
     meta.push(
       <span key="today" className="m-done-today">
@@ -269,6 +271,7 @@ export function Occurrence({
 }) {
   const { board } = useView();
   const color = useTaskColor();
+  const paths = useFolderPaths();
   return (
     <div className={board.mine(task) ? "row task occurrence" : "row task occurrence theirs"} onClick={onOpen}>
       <div className="row-inner">
@@ -280,7 +283,7 @@ export function Occurrence({
             <span className="task-title">{task.title}</span>
           </span>
           <span className="task-meta">
-            {task.folder_id && <PathMeta board={board} folder={task.folder_id} />}
+            {paths && task.folder_id && <PathMeta board={board} folder={task.folder_id} />}
             <span>{meta}</span>
             {!!task.tags?.length && <TagsMeta tags={task.tags} />}
           </span>

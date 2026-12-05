@@ -70,7 +70,7 @@ class AgendaWidget : GlanceAppWidget() {
 private fun AgendaContent(context: Context, shown: Agendas) {
     val now = shown.now
     val look = shown.look
-    val compact = LocalSize.current.height < COMPACT_BELOW
+    val compact = look.oneLine(LocalSize.current.height < COMPACT_BELOW)
     val narrow = LocalSize.current.width < NARROW_BELOW
     val calendar = open(context, "nexttodo://calendar")
     Card {
