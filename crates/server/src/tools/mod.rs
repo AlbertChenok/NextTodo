@@ -144,7 +144,7 @@ tools! {
     Write "move"(MoveArgs) => write::move_to, "把事项或文件夹移到一个已有的文件夹，/ 是根目录。移进、移出共享的文件夹时去掉连到外面的依赖和无法查看新位置的负责人，并换成新主人的编号。";
     Write "style"(StyleArgs) => write::style, "设文件夹的颜色和图标，只用在文件夹的图标上；给 null 改回默认，不给的不改。";
     Write "set_prefs"(SetPrefsArgs) => write::set_prefs, "修改用户跟着账号的设置，只改给出的，每台设备都跟着变；用户明确要改设置时才用。不进改动记录，不能撤销。";
-    Write "tag"(TagArgs) => write::tag, "改标签的名字（改成已有的就是合并）、颜色和是否在月历上标出，或删除标签；改名和删除只改我能编辑的事项，可以撤销。给事项加、减标签用 add 的 tags 和 edit 的 tag、untag。";
+    Write "tag"(TagArgs) => write::tag, "改标签的名字（改成已有的就是合并）、颜色和是否在月历上标出，或删除标签；只给 name 时新建这个标签（已有的报错），还没有事项带着也列在我的标签里；改名和删除只改我能编辑的事项，可以撤销。给事项加、减标签用 add 的 tags 和 edit 的 tag、untag。";
     Write "copy"(CopyArgs) => write::copy, "复制一个事项，或者复制文件夹，连同其中的子文件夹、事项、附件和它们之间的依赖。副本里的事项都是待办，开始、截止、提醒和重复不变；复制的事项带着附件，不连依赖。用来再记一件差不多的事，或者把一套流程当模板反复用。";
     Destructive "delete"(DeleteArgs) => write::delete, "删除事项或文件夹；文件夹连同其中的子文件夹和事项一并删除。可用 undo 撤销。";
     Write "dep_add"(DepArgs) => write::dep_add, "加一条依赖：before 完成后才能做 after。只能连私人的事项之间，或同一个共享的文件夹里的事项之间；会成环时拒绝，并列出环上的事项。";

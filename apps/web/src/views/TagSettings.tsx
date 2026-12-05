@@ -1,16 +1,17 @@
 // The user's tags in the settings (docs/design/tags.md#颜色和日历标记): each one's colour and whether its
-// tasks are marked on the month calendar, renaming and deleting it.
+// tasks are marked on the month calendar, renaming and deleting it; making one before any task has it.
 
-import { ChevronRight, Search } from "lucide-react";
+import { ChevronRight, Plus, Search } from "lucide-react";
 import { useRef, useState } from "react";
 import type { FolderColor } from "../api/types/FolderColor";
 import type { Tag } from "../api/types/Tag";
 import { type Hex, roles } from "../domain/color";
 import { BLUE, FOLDER_COLORS, hexOfColor } from "../domain/folder-color";
-import { styled } from "../domain/tags";
+import { MAX_TAG_STYLES, styled, tagsOf } from "../domain/tags";
 import { checkTag } from "../domain/text";
 import { retagFilter } from "../next-filter";
-import { useCommit, usePrefs, useSetPrefs, useUndo, useView } from "../session";
+import { prefsOf } from "../prefs";
+import { useCommit, usePrefs, useSession, useSetPrefs, useUndo, useView } from "../session";
 import { ColorPicker } from "../ui/color-picker";
 import { Swatch, Switch } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
@@ -26,11 +27,50 @@ const byName = new Intl.Collator("zh-CN").compare;
 export function TagSettings() {
   const tags = useTags();
   const color = useTagColor();
+  const setPrefs = useSetPrefs();
+  const { store } = useSession();
+  const { prompt } = useFeedback();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Tag | null>(null);
-  if (!tags.length) return <p className="empty">{tr("还没有标签。添加事项时在标题里写“#早上”，或在详情里加上。")}</p>;
   const typed = query.trim().replace(/^#/, "").toLowerCase();
   const shown = tags.filter((u) => u.name.toLowerCase().includes(typed)).sort((a, b) => byName(a.name, b.name));
+  // Kept with the account's settings until it is deleted, no task having it yet. Checked against and
+  // added to the settings as they are once named: others may have changed them meanwhile.
+  const make = async () => {
+    const stylesNow = () => prefsOf(store.getView().board).tag_styles ?? [];
+    const name = await prompt({
+      title: tr("新建标签"),
+      label: tr("名称"),
+      value: query.trim().replace(/^#/, ""),
+      ok: tr("新建"),
+      check: (s) => {
+        const c = checkTag(s);
+        if (!c.ok) return c;
+        const styles = stylesNow();
+        if (tagsOf(store.getView().board.snapshot.tasks, styles).some((u) => u.name === c.value)) return { ok: false, error: tr("已有这个标签") };
+        if (styles.length >= MAX_TAG_STYLES) return { ok: false, error: tr("设置里的标签最多 {{MAX_TAG_STYLES}} 个", { MAX_TAG_STYLES }) };
+        return c;
+      },
+    });
+    if (name !== null && setPrefs({ tag_styles: styled(stylesNow(), name, undefined, undefined) })) setOpen(name);
+  };
+  const add = (
+    <button className="row add-row" onClick={() => void make()}>
+      <div className="row-inner">
+        <Icon of={Plus} />
+        <span className="folder-main">
+          <span>{tr("新建标签")}</span>
+        </span>
+      </div>
+    </button>
+  );
+  if (!tags.length)
+    return (
+      <>
+        <p className="empty">{tr("还没有标签。添加事项时在标题里写“#早上”，或在详情里加上。")}</p>
+        <div className="group">{add}</div>
+      </>
+    );
   return (
     <>
       {tags.length > SEARCHED && (
@@ -55,9 +95,13 @@ export function TagSettings() {
               </div>
             </button>
           ))}
+          {add}
         </div>
       ) : (
-        <p className="empty">{tr("没有名字包含“{{v1}}”的标签。", { v1: query.trim() })}</p>
+        <>
+          <p className="empty">{tr("没有名字包含“{{v1}}”的标签。", { v1: query.trim() })}</p>
+          <div className="group">{add}</div>
+        </>
       )}
       {open !== null && <TagSheet name={open} onRename={setOpen} onClose={() => setOpen(null)} />}
     </>
@@ -109,7 +153,9 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
     });
   };
   const remove = async () => {
-    if (!(await confirm({ title: tr("从所有事项上去掉“#{{name}}”？", { name }), body: kept ? tr("只能看的文件夹里的 {{count}} 项不变。可撤销。", { count: kept }) : tr("可撤销。"), ok: tr("删除"), danger: true }))) return;
+    // One made in the settings may be on no task yet.
+    const title = board.snapshot.tasks.some((t) => t.tags?.includes(name)) ? tr("从所有事项上去掉“#{{name}}”？", { name }) : tr("删除“#{{name}}”？", { name });
+    if (!(await confirm({ title, body: kept ? tr("只能看的文件夹里的 {{count}} 项不变。可撤销。", { count: kept }) : tr("可撤销。"), ok: tr("删除"), danger: true }))) return;
     const r = commit([{ op: "tag.delete", name }]);
     if (!r) return;
     onClose();

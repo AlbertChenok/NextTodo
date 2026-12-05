@@ -103,3 +103,20 @@ async fn renaming_or_deleting_a_tag_changes_what_the_user_may_and_their_settings
     t.ok(&bob, "undo", json!({ "batch": set["data"]["batch"] })).await;
     assert_eq!(settings().await.0, json!([]));
 }
+
+#[tokio::test]
+async fn a_tag_made_before_any_task_has_it_stays_until_deleted() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    let listed = async || t.ok(&alice, "tags", json!({})).await["data"]["tags"].clone();
+    t.ok(&alice, "tag", json!({ "name": "纪念日" })).await;
+    assert_eq!(listed().await, json!([{ "name": "纪念日", "open": 0, "all": 0 }]));
+    assert_eq!(t.tool(&alice, "tag", json!({ "name": "纪念日" })).await.status, StatusCode::CONFLICT);
+    t.ok(&alice, "tag", json!({ "name": "纪念日", "color": "red" })).await;
+    t.ok(&alice, "tag", json!({ "name": "纪念日", "color": null })).await;
+    assert_eq!(listed().await, json!([{ "name": "纪念日", "open": 0, "all": 0 }]), "without its colour it stays");
+    t.ok(&alice, "tag", json!({ "name": "纪念日", "delete": true })).await;
+    assert_eq!(listed().await, json!([]));
+    t.ok(&alice, "add", json!({ "title": "跑步", "tags": ["早上"] })).await;
+    assert_eq!(t.tool(&alice, "tag", json!({ "name": "早上" })).await.status, StatusCode::CONFLICT, "one a task has is there too");
+}

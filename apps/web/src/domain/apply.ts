@@ -1138,7 +1138,7 @@ class Applier {
           filters: putBack(cur.filters, e.before.filters, e.after.filters, (f) => f.name),
         };
         if ((prefs.tag_styles?.length ?? 0) > MAX_TAG_STYLES) {
-          throw new Rejected("conflict", tr("最多给 {{MAX_TAG_STYLES}} 个标签设颜色和标记", { MAX_TAG_STYLES }));
+          throw new Rejected("conflict", tr("设置里的标签最多 {{MAX_TAG_STYLES}} 个", { MAX_TAG_STYLES }));
         }
         if (!same(cur, prefs)) this.push({ kind: "prefs", before: cur, after: prefs });
       } else if (e.kind === "person") {

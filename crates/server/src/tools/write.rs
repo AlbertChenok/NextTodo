@@ -920,20 +920,22 @@ pub fn style(w: &WriteCx, a: StyleArgs) -> Result<Write, ApiError> {
     Ok(vec![Op::FolderUpdate { id, name: None, parent_id: None, sort_key: None, color: a.color, icon: a.icon }].into())
 }
 
-/// Renames or deletes a tag, or sets its colour and mark (docs/design/tags.md#颜色和日历标记).
+/// Renames or deletes a tag, or sets its colour and mark; given only its name, makes it, for it to be
+/// there before any task has it (docs/design/tags.md#标签是什么).
 pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
-    let styling = a.color.is_some() || a.mark.is_some();
     if a.delete {
-        if styling || a.rename.is_some() {
+        if a.color.is_some() || a.mark.is_some() || a.rename.is_some() {
             return Err(ApiError::invalid(tr!("delete 不能和其他参数一起给"), Some("delete".into())));
         }
         return Ok(vec![Op::TagDelete { name: a.name }].into());
     }
-    if !styling && a.rename.is_none() {
-        return Err(ApiError::invalid(tr!("rename、color、mark、delete 至少给一个"), None));
-    }
-    let mut ops = Vec::new();
+    let made = a.color.is_none() && a.mark.is_none() && a.rename.is_none();
     let mut styles = store::prefs(w.c, w.user)?.tag_styles.unwrap_or_default();
+    if made && (styles.get().iter().any(|s| s.name == a.name) || w.board.tasks().any(|t| t.tags.contains(&a.name))) {
+        return Err(ApiError::conflict(tr!("已有标签 #{{name}}", name = a.name.as_str())));
+    }
+    let styling = made || a.color.is_some() || a.mark.is_some();
+    let mut ops = Vec::new();
     if let Some(to) = a.rename.clone() {
         styles = styles.renamed(&a.name, Some(&to));
         ops.push(Op::TagRename { from: a.name.clone(), to });

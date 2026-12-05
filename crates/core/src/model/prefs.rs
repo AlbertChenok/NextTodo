@@ -314,19 +314,20 @@ impl TagStyles {
     }
 
     /// As they are once tag `from` is renamed `to`, or with none deleted: its style goes to the new
-    /// name, unless that has one of its own (docs/design/tags.md#颜色和日历标记).
+    /// name, unless that has a colour or a mark of its own (docs/design/tags.md#颜色和日历标记).
     pub fn renamed(&self, from: &Tag, to: Option<&Tag>) -> TagStyles {
         let mut kept: Vec<TagStyle> = self.0.iter().filter(|s| s.name != *from).cloned().collect();
         if let (Some(to), Some(style)) = (to, self.0.iter().find(|s| s.name == *from))
-            && !kept.iter().any(|s| s.name == *to)
+            && !kept.iter().any(|s| s.name == *to && (s.color.is_some() || s.mark))
         {
+            kept.retain(|s| s.name != *to);
             kept.push(TagStyle { name: to.clone(), ..style.clone() });
         }
         TagStyles(kept)
     }
 
-    /// With tag `name` in the colour `color` gives and marked as `mark` says, where given: in no colour
-    /// and not marked, it has no style.
+    /// With tag `name` in the colour `color` gives and marked as `mark` says, where given; kept in no
+    /// colour and not marked too, as a tag made before any task has it (docs/design/tags.md#标签是什么).
     pub fn styled(&self, name: &Tag, color: Option<Option<FolderColor>>, mark: Option<bool>) -> Result<TagStyles, String> {
         let was = self.0.iter().find(|s| s.name == *name);
         let style = TagStyle {
@@ -335,9 +336,7 @@ impl TagStyles {
             mark: mark.unwrap_or_else(|| was.is_some_and(|s| s.mark)),
         };
         let mut kept: Vec<TagStyle> = self.0.iter().filter(|s| s.name != *name).cloned().collect();
-        if style.color.is_some() || style.mark {
-            kept.push(style);
-        }
+        kept.push(style);
         kept.try_into()
     }
 }
@@ -375,7 +374,7 @@ impl TryFrom<Vec<TagStyle>> for TagStyles {
 
     fn try_from(v: Vec<TagStyle>) -> Result<Self, String> {
         if v.len() > MAX_TAG_STYLES {
-            Err(tr!("最多给 {{MAX_TAG_STYLES}} 个标签设颜色和标记", MAX_TAG_STYLES = MAX_TAG_STYLES))
+            Err(tr!("设置里的标签最多 {{MAX_TAG_STYLES}} 个", MAX_TAG_STYLES = MAX_TAG_STYLES))
         } else if v.iter().enumerate().any(|(i, s)| v[..i].iter().any(|t| t.name == s.name)) {
             Err(tr!("同一个标签只能设一次"))
         } else {
