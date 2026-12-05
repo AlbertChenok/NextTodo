@@ -56,7 +56,14 @@ export function applyTheme() {
   else if (app === "android" && !inCard) void NextTodo.setSystemBars({ color: surface, dark: isDark() });
 }
 
-const crossFade = (change: () => void) => (document.startViewTransition ? document.startViewTransition(change) : change());
+// Skipped, on a hidden page (the menu bar's panel as it opens) or as the next one starts, the
+// cross-fade still makes the change, only at once.
+const crossFade = (change: () => void) => {
+  if (!document.startViewTransition) return change();
+  document.startViewTransition(change).ready.catch((e: unknown) => {
+    if (!(e instanceof DOMException)) throw e;
+  });
+};
 
 const changed = () => {
   applyTheme();
