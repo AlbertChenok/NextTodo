@@ -19,7 +19,18 @@ The links always download the latest version. The system may block the first lau
 
 ## 2. Choose how to use it {#modes}
 
-The first time the app opens, pick one of two ways:
+The first time the app opens, pick one of two ways: use it on this device, or connect to a server. On the device, several devices can sync through a cloud drive, or phones can connect to the computer:
+
+<div class="modes">
+<img class="light-only" src="../../../../docs/images/en/modes-alone-light.svg" alt="One device: no account, the data stays on this phone or computer, backed up to a file">
+<img class="dark-only" src="../../../../docs/images/en/modes-alone-dark.svg" alt="One device: no account, the data stays on this phone or computer, backed up to a file">
+<img class="light-only" src="../../../../docs/images/en/modes-drive-light.svg" alt="Through a drive: a phone and a computer on the same cloud drive, changes arriving within tens of seconds">
+<img class="dark-only" src="../../../../docs/images/en/modes-drive-dark.svg" alt="Through a drive: a phone and a computer on the same cloud drive, changes arriving within tens of seconds">
+<img class="light-only" src="../../../../docs/images/en/modes-lan-light.svg" alt="Phone to computer: phones and browsers on the same network connect to the app on a computer, in real time">
+<img class="dark-only" src="../../../../docs/images/en/modes-lan-dark.svg" alt="Phone to computer: phones and browsers on the same network connect to the app on a computer, in real time">
+<img class="light-only" src="../../../../docs/images/en/modes-server-light.svg" alt="Your own server: phones, computers and the web, other people and agents all on the server, in real time">
+<img class="dark-only" src="../../../../docs/images/en/modes-server-dark.svg" alt="Your own server: phones, computers and the web, other people and agents all on the server, in real time">
+</div>
 
 | | Use on this device | Connect to a server |
 |---|---|---|

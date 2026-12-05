@@ -30,6 +30,17 @@ html.dark .light-only {
   display: none;
 }
 
+/* The ways to use it (guide/index.md), a picture each: two by two, one under another on a phone. */
+.modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.modes img {
+  width: 100%;
+}
+
 /* The video on the home page, as wide as the screenshots. */
 .video {
   display: block;

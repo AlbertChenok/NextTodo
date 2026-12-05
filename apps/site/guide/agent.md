@@ -7,6 +7,9 @@ agent 有两种接入方式，任选其一：
 - **MCP**：agent 直接连 NextTodo，配置一次即可。
 - **命令行**：先装好命令行 `nexttodo`，agent 通过它读写待办；再装上 skill，agent 就知道怎么用。
 
+<img class="light-only" src="../../../docs/images/steps-agent-light.svg" width="360" alt="三步：在“设置 → agent 接入”里生成令牌；把 Claude Code 或 Codex 的配置交给 agent，或者用命令行；agent 的改动同步到各台设备，提示条上能撤销">
+<img class="dark-only" src="../../../docs/images/steps-agent-dark.svg" width="360" alt="三步：在“设置 → agent 接入”里生成令牌；把 Claude Code 或 Codex 的配置交给 agent，或者用命令行；agent 的改动同步到各台设备，提示条上能撤销">
+
 ## 1. 生成令牌
 
 令牌是给 agent 用的通行证，每个 agent 用一个，方便分清谁做了什么。

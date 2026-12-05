@@ -206,6 +206,7 @@ NEXTTODO_HOST=myserver NEXTTODO_DIR=/srv/nexttodo NEXTTODO_PORT=8080 deploy/depl
 
 - 不用 GitHub Actions 构建。发布要求工作区干净；和上次发布的内容相同时不提交。
 - 截图用 `docs/images` 里的，和 README 共用一份；英文页和 `README.en.md` 用 `docs/images/en` 里英文界面的，文件名相同。教程里的手机截图（`guide-*.webp`）是 Android 模拟器上示例数据的界面，只有浅色；截到的界面改了要重截。
+- 示意图（`modes-*.svg` 几种用法、`steps-*.svg` 几步怎么做）由 `apps/site/diagrams.mjs` 画，中英文、深浅色各一份：改图就改这个脚本，再运行 `node apps/site/diagrams.mjs`，不直接改 SVG。
 - “常见问题”（`guide/faq.md`）收 QQ 群里问得多的问题：每条先给结论，步骤链接到教程里写过的地方，不另写一遍。
 - “使用教程”（`apps/site/guide/`）写给什么都不懂的用户：一步步讲清怎么做，按钮和菜单的叫法和 App 里的一致；设计和实现的细节留在 `docs/`，教程链接过去。App 里的帮助链接指向这些页面（`apps/web/src/ui/help.tsx` 的调用处），改页面路径或标题锚点时一起改。
 - 站内搜索用浏览器的 `Intl.Segmenter` 把中文切成词（Chrome 87、Safari 14.1、Firefox 125 起），更早的浏览器里只有搜索用不了。

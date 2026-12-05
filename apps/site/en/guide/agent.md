@@ -7,6 +7,9 @@ An agent can connect in one of two ways:
 - **MCP**: the agent talks to NextTodo directly, set up once.
 - **Command line**: install the `nexttodo` command line, through which the agent reads and writes your tasks; then install the skill, and the agent knows how to use it.
 
+<img class="light-only" src="../../../../docs/images/en/steps-agent-light.svg" width="400" alt="Three steps: create a token in Settings → Agents; give the agent the Claude Code or Codex setup, or use the command line; its changes sync to every device, and Undo on the bar takes them back">
+<img class="dark-only" src="../../../../docs/images/en/steps-agent-dark.svg" width="400" alt="Three steps: create a token in Settings → Agents; give the agent the Claude Code or Codex setup, or use the command line; its changes sync to every device, and Undo on the bar takes them back">
+
 ## 1. Create a token
 
 A token is an agent's pass. Give each agent its own, to tell who did what.

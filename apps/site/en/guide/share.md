@@ -4,6 +4,9 @@ When several people work on a project, share a folder with them: they can all se
 
 Sharing needs a server, and the others need accounts on the same server (see [Invite others](./server#invite)). It isn't available when using the app on the device.
 
+<img class="light-only" src="../../../../docs/images/en/steps-share-light.svg" width="400" alt="Three steps: pick Share… in the folder's … menu and enter a username; they see it in Shared with me, and you pick Can edit or View only; a task with assignees is listed only in their Next">
+<img class="dark-only" src="../../../../docs/images/en/steps-share-dark.svg" width="400" alt="Three steps: pick Share… in the folder's … menu and enter a username; they see it in Shared with me, and you pick Can edit or View only; a task with assignees is listed only in their Next">
+
 ## Share a folder
 
 1. Choose "Share…" in the folder's "…" menu (or right-click it on a computer).

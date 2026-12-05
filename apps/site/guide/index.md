@@ -19,7 +19,18 @@ NextTodo 是一个待办应用。和普通待办不同的是，事项之间可�
 
 ## 2. 选择用法 {#modes}
 
-第一次打开 App 时，要在两种用法之间选一种：
+第一次打开 App 时，要在两种用法之间选一种：在本机使用，或者连接服务器。在本机使用时，几台设备之间可以借网盘同步，也可以让手机连到电脑上：
+
+<div class="modes">
+<img class="light-only" src="../../../docs/images/modes-alone-light.svg" alt="只用一台设备：不用账号，数据只在这台手机或电脑上，可以备份成文件">
+<img class="dark-only" src="../../../docs/images/modes-alone-dark.svg" alt="只用一台设备：不用账号，数据只在这台手机或电脑上，可以备份成文件">
+<img class="light-only" src="../../../docs/images/modes-drive-light.svg" alt="借网盘同步：手机和电脑连着同一个网盘，改动几十秒内到">
+<img class="dark-only" src="../../../docs/images/modes-drive-dark.svg" alt="借网盘同步：手机和电脑连着同一个网盘，改动几十秒内到">
+<img class="light-only" src="../../../docs/images/modes-lan-light.svg" alt="手机连电脑：同一个网络里的手机和浏览器连到电脑上的 App，实时同步">
+<img class="dark-only" src="../../../docs/images/modes-lan-dark.svg" alt="手机连电脑：同一个网络里的手机和浏览器连到电脑上的 App，实时同步">
+<img class="light-only" src="../../../docs/images/modes-server-light.svg" alt="自己的服务器：手机、电脑和网页、别人和 agent 都连着服务器，实时同步">
+<img class="dark-only" src="../../../docs/images/modes-server-dark.svg" alt="自己的服务器：手机、电脑和网页、别人和 agent 都连着服务器，实时同步">
+</div>
 
 | | 在本机使用 | 连接服务器 |
 |---|---|---|

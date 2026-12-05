@@ -19,7 +19,10 @@ Choose "Use on this device" the first time the app opens. If you're signed in to
 
 ## Sync through a cloud drive {#drive}
 
-When phones and computers all work on their own, a cloud drive can sync them, without a server. WebDAV drives (like Nutstore) and S3-compatible object storage (like Qiniu and MinIO) work. Turning it on first checks the drive can be used for syncing, and says why if not.
+When phones and computers all work on their own, a cloud drive can sync them, without a server. WebDAV drives (like Nutstore) and S3-compatible object storage (like Qiniu, Aliyun OSS and MinIO) work. Turning it on first checks the drive can be used for syncing, and says why if not.
+
+<img class="light-only" src="../../../../docs/images/en/steps-drive-light.svg" width="400" alt="Three steps: get the drive ready; on the first device, fill it in under Settings → Local mode → Sync through a cloud drive and tap Turn on sync; on other devices, fill in the same drive and folder, and they take the data on it">
+<img class="dark-only" src="../../../../docs/images/en/steps-drive-dark.svg" width="400" alt="Three steps: get the drive ready; on the first device, fill it in under Settings → Local mode → Sync through a cloud drive and tap Turn on sync; on other devices, fill in the same drive and folder, and they take the data on it">
 
 ### The first device
 
@@ -72,6 +75,9 @@ Tap "Stop syncing" in "Sync through a cloud drive". The device keeps its data; l
 ## Let other devices connect {#lan}
 
 The computer apps (macOS, Windows, Linux) on their own device can let phones, another computer and browsers on the same local network connect: no server or drive, and changes sync in real time. With a mesh network like Tailscale or ZeroTier, they can connect from outside the Wi-Fi too. The computer is their server: while it's off or offline, the others keep working offline, catching up when they reach it.
+
+<img class="light-only" src="../../../../docs/images/en/steps-lan-light.svg" width="400" alt="Three steps: on the computer, turn on Let other devices connect in Settings → Local mode; click Add a device for a QR code and a pairing code; on the phone's sign-in page, tap Connect by QR code and scan it">
+<img class="dark-only" src="../../../../docs/images/en/steps-lan-dark.svg" width="400" alt="Three steps: on the computer, turn on Let other devices connect in Settings → Local mode; click Add a device for a QR code and a pairing code; on the phone's sign-in page, tap Connect by QR code and scan it">
 
 ### On the computer
 

@@ -44,7 +44,7 @@ App 可以只在本机使用，不需要服务器和账号，几台设备之间�
 - **离线可用**：操作在本地立即生效，联网后同步到所有设备；默认提醒、主题色这类常用设置也跟着账号同步。
 - **AI 整理**：把随手写的一大段话交给自己配置的大模型（OpenAI 兼容接口，预设 DeepSeek、通义千问、OpenAI，也可以填其他兼容的地址，包括在自己电脑上运行的 Ollama），在后台整理成带依赖的事项，原文的信息不丢；模型能看懂图片时，附带的截图和照片也一起整理。也可以用自己的话让 AI 整理一个文件夹里的事项：改写、调整先后和截止时间、完成、删除、移动、新建、给文件夹配颜色和图标，逐条确认后再应用，也可以整理完直接应用。可以存几套模型配置随时换用，看得到每次调用花了多少 token。日历里交给 AI 的，没说日子的记到选中的那天。配置可以只存在本机，也可以加密保存在服务器上，本机模式借网盘同步时可以随网盘同步到各设备。
 - **agent 接入**：命令行、MCP 和 HTTP 接口使用同一组工具，支持一次提交整份计划，也能添加和读取附件；令牌分只读和读写。
-- **本机模式**：Android、iOS、macOS、Windows 和 Linux App 可以不连服务器，数据存在这台设备上，可以备份和恢复，也能用备份文件和服务器互相搬数据；也可以借 WebDAV 网盘（如坚果云）或 S3 兼容的对象存储（如七牛云、MinIO）在几台设备之间同步，界面上写着上次同步的时间，点一下立即同步。电脑上的 App 还可以让同一局域网（或 Tailscale 这类组网）里的手机、电脑和浏览器用配对码连进来，实时同步，手机 App 还可以扫码连接。
+- **本机模式**：Android、iOS、macOS、Windows 和 Linux App 可以不连服务器，数据存在这台设备上，可以备份和恢复，也能用备份文件和服务器互相搬数据；也可以借 WebDAV 网盘（如坚果云）或 S3 兼容的对象存储（如七牛云、阿里云 OSS、MinIO）在几台设备之间同步，界面上写着上次同步的时间，点一下立即同步。电脑上的 App 还可以让同一局域网（或 Tailscale 这类组网）里的手机、电脑和浏览器用配对码连进来，实时同步，手机 App 还可以扫码连接。
 - **多账号**：服务器第一次启动时，凭日志里的设置码在网页或 App 上创建管理员。管理员生成邀请码，其他人凭邀请码注册，数据彼此独立，需要时共享文件夹；管理员可以重设别人的密码、删除账号。
 - **Android 小组件和日历**：五个小组件：“接下来”直接勾选完成或快速添加，“日程”列出已逾期和 7 天内截止的事项，“一周”“时间轴”“月历”按天、按钟点、按月看；外观可以调，颜色跟着主题色和文件夹的颜色。不打开 App 也能从图标菜单、控制中心或别的 App 的分享弹出快速添加。带截止时间的事项可以写进系统日历。
 - **菜单栏小窗**：桌面 App 点菜单栏或托盘图标（也可以设全局快捷键）随时弹出小窗，也可以设成点图标直接打开主窗口；小窗里看接下来要做的事、日程或月历，勾选完成、快速添加；桌面上还可以摆几个小组件，各看接下来、日历或某个文件夹，可以置顶。
@@ -84,6 +84,13 @@ App 第一次打开时，在两种用法之间选一种，两者的数据互不�
 
 - **在本机使用**：不需要服务器和账号，数据存在这台设备上，可以备份和恢复，也可以借网盘在几台设备之间同步，或者让手机连到电脑上的 App。
 - **连接服务器**：在多台设备之间同步，也可以用网页版。需要先用 Docker 部署服务端，步骤见官网的[部署服务器](https://juniexd.github.io/NextTodo/guide/server)，细节见[部署文档](docs/deploy.md)。
+
+<p>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/modes-alone-dark.svg"><img src="docs/images/modes-alone-light.svg" width="49%" alt="只用一台设备：不用账号，数据只在这台手机或电脑上，可以备份成文件"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/modes-drive-dark.svg"><img src="docs/images/modes-drive-light.svg" width="49%" alt="借网盘同步：手机和电脑连着同一个网盘，改动几十秒内到"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/modes-lan-dark.svg"><img src="docs/images/modes-lan-light.svg" width="49%" alt="手机连电脑：同一个网络里的手机和浏览器连到电脑上的 App，实时同步"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/modes-server-dark.svg"><img src="docs/images/modes-server-light.svg" width="49%" alt="自己的服务器：手机、电脑和网页、别人和 agent 都连着服务器，实时同步"></picture>
+</p>
 
 ### 3. 接入 agent
 

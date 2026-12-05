@@ -84,6 +84,14 @@ To sync a phone and a computer only on your home network, "[Let other devices co
 
 No. Shared folders need a [server](./server), with everyone using accounts on the same one; see [Shared folders](./share).
 
+### The computer shows several addresses: which one does the phone use? {#lan-address}
+
+Under "Let other devices connect" are the computer's addresses: the one the system goes online with first, then those of mesh networks like Tailscale and ZeroTier (Tailscale's start with `100.`). With the phone and the computer on the same Wi-Fi, use the first; apart, with the mesh network on both, use its address. Scanning the QR code needs no choice: the phone tries each address and uses the one that answers. See [Let other devices connect](./local#lan).
+
+### Turning on "Let other devices connect", another program is using the port {#lan-port}
+
+The port is 7878 by default. When another program is using it as you turn this on, the app finds a free one after it and says "Port 7878 is in use; using 7879 instead". Devices connected before keep the old address and need to connect again with the new one. For a port of your choice, change it on the "Port" row.
+
 ## Next and start times
 
 ### A task I added isn't in Next {#missing}
@@ -183,6 +191,14 @@ Yes. On Android, drag a widget's edges to resize it; its background color, opaci
 ### Can a widget be 2×2? {#widget-size}
 
 Next and Agenda can shrink to 1 cell. A widget is placed at its default size: once it's on the home screen, long-press it and drag its edges to shrink it. Week, Timeline and Month lay out 7 days, so they're at least 4 cells wide and 3 tall.
+
+### Can desktop widgets tuck in at the screen's edges? {#widget-dock}
+
+On macOS and Windows, yes. Drag a widget to the screen's left, right or top edge and it sticks there; when the pointer leaves, it slides into the edge, leaving a strip, and slides out when the pointer is on that strip. On a Mac it sticks beside the Dock and under the menu bar too. If you don't want it, turn off "Tuck in at screen edges" in "Settings → Widgets".
+
+### I forgot the privacy lock's PIN {#forgot-pin}
+
+Tap "Forgot the PIN?" on the lock screen and enter the recovery code you noted when setting up the lock; if the account has a password, you can also tap "Unlock with the account password" (in local mode, and on devices paired to a computer, there is none: only the recovery code works). Then set a new PIN. See [Privacy lock](./basics#lock).
 
 ### Can I see my tasks in the iPhone's calendar or Google Calendar? {#calendar-apps}
 
