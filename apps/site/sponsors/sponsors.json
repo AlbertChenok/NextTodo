@@ -1,4 +1,67 @@
 {
-  "people": [],
-  "unnamed": 0
+  "said": [
+    {
+      "avatar": "1.jpg",
+      "size": 1,
+      "note": "感谢群主"
+    },
+    {
+      "avatar": "1.jpg",
+      "size": 1,
+      "note": "感谢大佬的更新，软件越来越好用了"
+    },
+    {
+      "avatar": "2.jpg",
+      "size": 1,
+      "note": "加油~"
+    },
+    {
+      "avatar": "1.jpg",
+      "size": 1,
+      "note": "软件太好用了"
+    },
+    {
+      "avatar": "3.jpg",
+      "size": 1,
+      "note": "请大佬喝一杯蜜雪冰城"
+    },
+    {
+      "avatar": "1.jpg",
+      "size": 1,
+      "note": "太好用了+1"
+    },
+    {
+      "avatar": "4.jpg",
+      "size": 1,
+      "note": "是个新人，出手也不够大方，不好意思"
+    },
+    {
+      "avatar": "5.jpg",
+      "size": 1,
+      "note": "作者加油，为日历视图小组件大大点赞"
+    },
+    {
+      "avatar": "6.jpg",
+      "size": 2,
+      "note": "加油💪"
+    },
+    {
+      "avatar": "7.jpg",
+      "size": 1,
+      "note": "作者加油！"
+    },
+    {
+      "avatar": "8.jpg",
+      "size": 1,
+      "note": "你开发的软件很好！如果将来有软件开发的需求，找你"
+    },
+    {
+      "avatar": "9.jpg",
+      "size": 1,
+      "note": "感谢大佬，微薄之力"
+    }
+  ],
+  "friends": 10,
+  "gifts": 13,
+  "unnamed": 1
 }

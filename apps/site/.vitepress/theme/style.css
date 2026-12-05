@@ -44,8 +44,9 @@ html.dark .light-only {
   white-space: nowrap;
 }
 
-/* The sponsor page (sponsor.md): the words, and beside them on a wide screen the code to pay with, on
-   white whatever the theme, which scanners read best. */
+/* The sponsor page (sponsor.md): the words, and beside them on a wide screen the code to pay with, framed
+   in WeChat's green as its own codes are, to be known at a glance; the code itself on white whatever the
+   theme, which scanners read best. */
 .sponsor-top {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -54,11 +55,24 @@ html.dark .light-only {
 }
 .sponsor-qr {
   margin: 16px 0;
-  padding: 14px 14px 10px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 16px;
-  background: #fff;
+  padding: 10px 12px 12px;
+  border-radius: 18px;
+  background: #07c160;
   text-align: center;
+}
+.sponsor-qr .sponsor-brand {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: 0.08em;
+  color: #fff;
+}
+.sponsor-qr figure {
+  margin: 0;
+  padding: 12px 12px 8px;
+  border-radius: 12px;
+  background: #fff;
 }
 .sponsor-qr img {
   display: block;
