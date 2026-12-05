@@ -187,6 +187,7 @@ Tauri 构建前先运行 `apps/desktop/cli.sh`（`beforeBuildCommand`、`beforeD
 | Windows（x64） | `pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis` | NSIS 安装程序和它的签名 |
 | Linux（x86_64） | `./linux.sh` | AppImage、deb、rpm 和它们的签名 |
 
+- release 版去掉符号表（`strip = true`）：macOS 上的主程序从约 43.8 MB 减到 31.9 MB，dmg 小约 1.5 MB；Windows 的符号本来就不在 exe 里，大小不变。panic 的消息和触发的位置照样有，设了 `RUST_BACKTRACE` 时调用栈里只剩地址、没有函数名。不开 LTO：它只再省约 4 MB 装好后的大小，下载不变，却让构建的内存峰值到 2.4 GB（thin 也有 2 GB），超过 Linux 版构建所在 Docker 的 2 GB。
 - Intel 版在 Apple 芯片的 Mac 上交叉编译，要 `rustup target add x86_64-apple-darwin`；可以在同一台 Mac 上用 Rosetta 运行它来检查。
 - Windows 版用 `cargo-xwin` 交叉编译，要 `rustup target add x86_64-pc-windows-msvc`、`cargo install cargo-xwin`、Homebrew 的 `nsis` 和 `llvm`（`llvm` 的 `bin` 要在 `PATH` 里，里面有 `clang-cl` 和 `llvm-rc`）。第一次构建会下载 Windows SDK，可以用 `XWIN_CACHE_DIR` 指定放在哪里。
 - Linux 版由 `linux.sh` 在 Docker 里编译：Tauri 只能在 Linux 上编 Linux 版。镜像 `linux/Dockerfile` 装 Tauri 要的开发库、和 Mac 上同一版本的 Rust 和 Tauri CLI；在 Apple 芯片的 Mac 上模拟 x86_64 运行。deb 和 rpm 在 Ubuntu 22.04 上编，要 glibc 2.35 以上；AppImage 在 24.04 上编，要 glibc 2.39 以上：它自带的 libsoup（WebKitGTK 的网络库）用 22.04 的 3.0 时，同步经 HTTP 代理连接会让 WebKit 的网络进程崩溃。仓库挂进容器，下载的 crate 和编译产物放在 Docker 卷里（编译产物两个系统各一个卷），不碰 Mac 上的 `target`；AppImage、deb 和签名复制到 `src-tauri/target/linux-amd64/`。要先开着 Docker Desktop。`ARCH=arm64 ./linux.sh` 编 ARM 版，只用来在 ARM 虚拟机里试，不发布。

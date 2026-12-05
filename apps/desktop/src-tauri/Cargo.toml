@@ -99,3 +99,7 @@ allow_attributes_without_reason = "warn"
 # As in the main workspace: only files and lines in debug builds.
 [profile.dev]
 debug = "line-tables-only"
+
+# Without the symbols: a third smaller (docs/desktop.md#构建).
+[profile.release]
+strip = true
