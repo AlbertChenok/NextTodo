@@ -105,7 +105,13 @@ For things that didn't happen and won't, tap "Drop task" at the bottom of the de
 
 ## Batch actions
 
-To complete, chain, move or delete several tasks at once: choose "Batch actions" in the "…" menu at the top of a folder page, tap the tasks, then tap an action button (at the bottom on phones, at the top on computers). "Chain" links them in the order they're on the page, top to bottom, each waiting for the one before. On computers you can also start by Ctrl-clicking a task (⌘ on a Mac), and Shift-click to pick a range. "Batch actions" on the "Done" page reopens or deletes several at once. Every batch action can be undone in one step.
+To complete, chain, move or delete several tasks at once:
+
+1. Choose "Batch actions" in the "…" menu at the top of a folder page. On computers you can also start by Ctrl-clicking a task (⌘ on a Mac).
+2. Tap the tasks. On computers, Shift-click picks a range.
+3. Tap an action button (at the bottom on phones, at the top on computers).
+
+"Chain" links them in the order they're on the page, top to bottom, each waiting for the one before. "Batch actions" on the "Done" page reopens or deletes several at once. Every batch action can be undone in one step.
 
 ## Folders
 
@@ -143,7 +149,12 @@ Switch "List" to "Graph" at the top of a folder page to see the folder's depende
 
 Tap "Due" in the details and pick a date, adding a time if needed: from the list, or typed at the top, like 9:07.
 
-Some things must be done within days after the step before, like claiming expenses within 30 days of getting the invoice: choose "After prerequisites" at the very top of the due time dialog, then set "Within" how many days (0 is the same day). While the prerequisites aren't done it has no due date, and the folder says "Within 30 days after prerequisites"; the moment they're all done or dropped, the date is set, and from then on it's like any due time. Without prerequisites, or with them all done already, it counts from today; with a later start time, from the day it starts. Repeating tasks can't be set this way.
+Some things must be done within days after the step before, like claiming expenses within 30 days of getting the invoice: choose "After prerequisites" at the very top of the due time dialog, then set "Within" how many days (0 is the same day).
+
+- While the prerequisites aren't done it has no due date, and the folder says "Within 30 days after prerequisites".
+- The moment they're all done or dropped, the date is set, and from then on it's like any due time.
+- Without prerequisites, or with them all done already, it counts from today; with a later start time, from the day it starts.
+- Repeating tasks can't be set this way.
 
 Reminders are on the "Reminders" row below "Due" in the details; tap it to pick as many as you like:
 
@@ -153,11 +164,20 @@ Reminders are on the "Reminders" row below "Due" in the details; tap it to pick 
 
 For anything not in the menu, choose "Custom…". When the due or start time changes, the reminders counted from it move along.
 
-Reminders you often use can be set as defaults in "Settings → Reminders", picked for you when a task gets a due time. In the phone and computer apps, the same page has three more: for things to see on time, like what to bring or an address written in the description, turn on "Show description", adding the description's first line to notifications; to keep tasks off the lock screen from others' eyes, turn on "Hide notification content", and reminders say only "Task reminders", without the task's title or folder; turn on "Daily digest", and each day at the time you pick (like 23:30 before bed), it notifies you once of the open tasks due today and overdue, staying quiet when they're all done.
+Reminders you often use can be set as defaults in "Settings → Reminders", picked for you when a task gets a due time. In the phone and computer apps, the same page has three more:
+
+- **Show description**: for things to see on time, like what to bring or an address written in the description; adds the description's first line to notifications.
+- **Hide notification content**: keeps tasks off the lock screen from others' eyes; reminders say only "Task reminders", without the task's title or folder.
+- **Daily digest**: each day at the time you pick (like 23:30 before bed), notifies you once of the open tasks due today and overdue, staying quiet when they're all done.
 
 The phone and computer apps pop up reminders on time (the computer app must be running; with its window closed counts). On the computer, those due while it was off or the app wasn't running pop up when the app next starts, if within the last 72 hours. Tasks past their due time and not done turn red.
 
-On Android, reminders pop up at the top of the screen: tap "Done" right there without opening the app, or "Snooze" to put it off 15 minutes to 24 hours, only this time on this phone, without changing the due time. If you're afraid of missing them, turn on "Pop-up reminders" in "Settings → Reminders": a card pops up at the bottom of the screen on time, staying until tapped; if the screen was locked at the time and it hasn't been dealt with, it pops up after unlocking. Tap "Got it" on the card to dismiss the reminder and its notification, with no more reminding.
+On Android, reminders pop up at the top of the screen:
+
+- Tap "Done" right there, without opening the app.
+- Or tap "Snooze" to put it off 15 minutes to 24 hours, only this time on this phone, without changing the due time.
+
+If you're afraid of missing them, turn on "Pop-up reminders" in "Settings → Reminders": a card pops up at the bottom of the screen on time, staying until tapped; if the screen was locked at the time and it hasn't been dealt with, it pops up after unlocking. Tap "Got it" on the card to dismiss the reminder and its notification, with no more reminding.
 
 On iPhone, the system pops up reminders too, without the app open. Long-press a notification to mark it "Done", or snooze it 15 minutes, 1 hour or 3 hours.
 
@@ -288,7 +308,16 @@ Connected to a server, it needs a connection.
 
 ## Appearance
 
-In "Settings → Appearance", choose the language (Follow system, 简体中文, English), the theme (Follow system, Light, Dark) and the accent color: Emerald (the default), grass green, cyan, blue, indigo, purple, pink, gray, or "Custom" for your own. "Tasks in folder colors" is on by default: check circles, the calendar's dots and ready task blocks, and ready nodes in the graph take their folder's color, showing at a glance what kind each is; overdue and waiting ones keep the colors that show their state. Folders without a color take their parent's, and the accent color when none has one. With "Countdown" on, due dates of tasks not done read "20 days left" or "3 days overdue"; today, tomorrow and yesterday stay as they are, and the details still give the date. Whether the calendar's week starts on Monday or Sunday, whether it shows lunar days, "Holidays" and "Timeline view" are set here too. The language, the accent color, tasks in folder colors, countdown and these calendar settings [follow the account](#prefs); the theme follows the device.
+In "Settings → Appearance" you can set:
+
+- **Language**: Follow system, 简体中文, English.
+- **Theme**: Follow system, Light, Dark.
+- **Accent color**: Emerald (the default), grass green, cyan, blue, indigo, purple, pink, gray, or "Custom" for your own.
+- **Tasks in folder colors**: on by default. Check circles, the calendar's dots and ready task blocks, and ready nodes in the graph take their folder's color, showing at a glance what kind each is; overdue and waiting ones keep the colors that show their state. Folders without a color take their parent's, and the accent color when none has one.
+- **Countdown**: when on, due dates of tasks not done read "20 days left" or "3 days overdue"; today, tomorrow and yesterday stay as they are, and the details still give the date.
+- **Calendar**: whether the week starts on Monday or Sunday, whether it shows lunar days, "Holidays" and "Timeline view".
+
+The language, the accent color, tasks in folder colors, countdown and these calendar settings [follow the account](#prefs); the theme follows the device.
 
 On Android and iPhone you can also change the home screen icon in "App icon": 8 colors and black and white, each on a dark or white background. With "Follow accent color" on, the icon changes with the accent color; a custom accent color takes the nearest. On Android it changes after you leave NextTodo, and some launchers move the icon elsewhere; on iPhone the system pops up a note when it changes.
 
@@ -296,7 +325,18 @@ On Android and iPhone you can also change the home screen icon in "App icon": 8 
 
 ## Settings that follow the account {#prefs}
 
-These settings are kept in the account: changed on one device, the others follow, with no need to set each one: default reminders, the language, the accent color, tasks in folder colors, countdown, the calendar's "First day of the week", "Lunar calendar", "Holidays" and "Timeline view", "Keep recently done", quick add's "Add to" and its fixed folder, "Show others' tasks in the calendar" in the sharing panel, [tags'](#tags) colors and month view marks, saved filters, the quick prompts of [AI organize](./ai#tidy), whether AI organize keeps the pictures it has read, and the [AI setups](./ai) when "Storage" is "Sync to the server" or "Sync to the cloud drive". Connected to a server, they're kept on it; used on the device, they sync with the drive when syncing through one, and stay on the device otherwise.
+These settings are kept in the account: changed on one device, the others follow, with no need to set each one:
+
+- Default reminders.
+- The language, the accent color, tasks in folder colors, countdown.
+- The calendar's "First day of the week", "Lunar calendar", "Holidays" and "Timeline view".
+- "Keep recently done".
+- Quick add's "Add to" and its fixed folder.
+- "Show others' tasks in the calendar" in the sharing panel.
+- [Tags'](#tags) colors and month view marks, saved filters.
+- The quick prompts of [AI organize](./ai#tidy), whether AI organize keeps the pictures it has read, and the [AI setups](./ai) when "Storage" is "Sync to the server" or "Sync to the cloud drive".
+
+Connected to a server, they're kept on it; used on the device, they sync with the drive when syncing through one, and stay on the device otherwise.
 
 - Other settings are set on each device, like the theme (light or dark), the interface size, widgets, notifications and the privacy lock.
 - Changes made offline catch up when online, though AI setups need a connection to save; when two devices change the same setting, the one reaching the server (or drive) later wins.
@@ -349,8 +389,15 @@ These rules don't always show in the app; check them when you wonder "where did 
 
 ### Order
 
-- Next groups tasks by due time: overdue, today, within 7 days, later, and no due time. Tasks with due times go from earliest to latest, and a date without an hour counts as the end of that day. A task holding up a follow-up with a due time is grouped and ordered by the earlier of its own due time and its follow-up's: with the report due Nov 28, "Look up sources", without a due time, is ordered by Nov 28 too, its row saying "Follow-up Nov 28"; one with its own due time, but later than its follow-up's, goes by the follow-up's too, with "Later than follow-up" after its due time, most likely set wrong. This only affects order and hints: it doesn't set a due time, put it in the calendar or remind you. Tasks without due times follow the order of their folders in the left column, top to bottom, and within a folder the order you dragged them in. Next can't be reordered by dragging.
-- In a folder, tasks are ordered by dependencies first, with linked ones together: follow-ups right after their prerequisite, one chain finished before the next task; one with several prerequisites follows whichever of them is last. Dependencies through other folders count too (A waits for X outside, which waits for B: A goes below B), until the task between is done. Tasks without prerequisites, and follow-ups of the same prerequisite, keep the order you dragged them in.
+- Next groups tasks by due time: overdue, today, within 7 days, later, and no due time.
+  - Tasks with due times go from earliest to latest, and a date without an hour counts as the end of that day.
+  - A task holding up a follow-up with a due time is grouped and ordered by the earlier of its own due time and its follow-up's: with the report due Nov 28, "Look up sources", without a due time, is ordered by Nov 28 too, its row saying "Follow-up Nov 28". One with its own due time, but later than its follow-up's, goes by the follow-up's too, with "Later than follow-up" after its due time, most likely set wrong. This only affects order and hints: it doesn't set a due time, put it in the calendar or remind you.
+  - Tasks without due times follow the order of their folders in the left column, top to bottom, and within a folder the order you dragged them in.
+  - Next can't be reordered by dragging.
+- In a folder, tasks are ordered by dependencies first, with linked ones together:
+  - Follow-ups come right after their prerequisite, one chain finished before the next task; one with several prerequisites follows whichever of them is last.
+  - Dependencies through other folders count too (A waits for X outside, which waits for B: A goes below B), until the task between is done.
+  - Tasks without prerequisites, and follow-ups of the same prerequisite, keep the order you dragged them in.
 - Done tasks go to the bottom of the folder, the latest first.
 
 ### Due dates and reminders

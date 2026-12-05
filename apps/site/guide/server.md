@@ -28,24 +28,36 @@ docker compose up -d
 
 这几行依次：建一个目录，下载配置文件，建好存放数据的 `data` 目录（NextTodo 在容器里以 65534 号用户运行，目录要归它），启动 NextTodo。数据库和每日快照都在 `data` 里。
 
-最后一步拉取镜像很慢或者超时的，多半是服务器连不上镜像所在的 GHCR（`ghcr.io`），在中国大陆很常见。可以改从国内的 GHCR 镜像站拉取：按 Ctrl+C 停下，打开 `nexttodo` 目录里的 `.env` 文件（没有就新建一个，比如运行 `nano .env`），另起一行写上下面这行，保存后再运行 `docker compose up -d`。
+最后一步拉取镜像很慢或者超时的，多半是服务器连不上镜像所在的 GHCR（`ghcr.io`），在中国大陆很常见。可以改从国内的 GHCR 镜像站拉取：
 
-```sh
-NEXTTODO_IMAGE=ghcr.nju.edu.cn/juniexd/nexttodo:latest
-```
+1. 按 Ctrl+C 停下。
+2. 打开 `nexttodo` 目录里的 `.env` 文件（没有就新建一个，比如运行 `nano .env`），另起一行写上下面这行，保存：
+
+   ```sh
+   NEXTTODO_IMAGE=ghcr.nju.edu.cn/juniexd/nexttodo:latest
+   ```
+
+3. 再运行 `docker compose up -d`。
+
+另外几点：
 
 - `.env` 里已经有 `NEXTTODO_IMAGE` 的（比如固定了版本），不要另加一行，只把镜像地址里的域名换成 `ghcr.nju.edu.cn`，镜像名和冒号后的版本号不变。
 - 这是南京大学的镜像站，它拉不下来时换成毫秒镜像的 `ghcr.1ms.run`。镜像站是第三方提供的，以后可能失效。
 - 服务器能用代理的，也可以[给 Docker 配上代理](https://docs.docker.com/engine/daemon/proxy/)，直接从 `ghcr.io` 拉取。这样 `.env` 里不用写这一行，已经写了的把域名改回 `ghcr.io`。
 - 镜像站上的 `latest` 可能过一阵才换成新版本。[用命令升级](#用命令升级)时拉到的还是旧版本，就把这一行末尾的 `latest` 换成新的版本号。这样就固定在这个版本了，以后每次升级都要改版本号。
-- 镜像在 Docker Hub 上也有一份（`juniexd/nexttodo`），用得上 Docker Hub 的加速：Docker 设置里配了 `registry-mirrors` 的，这一行写 `NEXTTODO_IMAGE=juniexd/nexttodo:latest`；用 `docker.1ms.run` 这类 Docker Hub 镜像站的，写 `NEXTTODO_IMAGE=docker.1ms.run/juniexd/nexttodo:latest`。`registry-mirrors` 对 `ghcr.io` 的地址不起作用。Docker Hub 上只有开始同步到那里以后的版本，固定了更早版本号的，继续用 GHCR 或它的镜像站。
+- 镜像在 Docker Hub 上也有一份（`juniexd/nexttodo`），用得上 Docker Hub 的加速：
+  - Docker 设置里配了 `registry-mirrors` 的，这一行写 `NEXTTODO_IMAGE=juniexd/nexttodo:latest`。`registry-mirrors` 对 `ghcr.io` 的地址不起作用。
+  - 用 `docker.1ms.run` 这类 Docker Hub 镜像站的，写 `NEXTTODO_IMAGE=docker.1ms.run/juniexd/nexttodo:latest`。
+  - Docker Hub 上只有开始同步到那里以后的版本，固定了更早版本号的，继续用 GHCR 或它的镜像站。
 
 ### 在 NAS 的 Docker 界面里部署 {#nas-gui}
 
 NAS 的 Docker 里搜索 `juniexd/nexttodo` 能找到 NextTodo 的镜像；只搜 `nexttodo`，搜到的同名镜像多是别人的项目。部署用 NAS 的 Compose 功能（群晖 Container Manager 里叫“项目”，极空间、飞牛等叫“Compose”），端口、数据文件夹这些设置都写在配置里：
 
 1. 在 NAS 上建一个文件夹，比如 `docker/nexttodo`，里面再建一个 `data` 文件夹。
-2. 新建项目，路径选这个文件夹，内容粘贴 [compose.yaml](https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml) 的全文。拉取很慢的，把 `image:` 后面换成 `juniexd/nexttodo:latest`（从 Docker Hub 拉取，NAS 里设置了加速的用得上），或者上面镜像站的地址，如 `ghcr.nju.edu.cn/juniexd/nexttodo:latest`。
+2. 新建项目，路径选这个文件夹，内容粘贴 [compose.yaml](https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml) 的全文。
+
+   拉取很慢的，把 `image:` 后面换成 `juniexd/nexttodo:latest`（从 Docker Hub 拉取，NAS 里设置了加速的用得上），或者上面镜像站的地址，如 `ghcr.nju.edu.cn/juniexd/nexttodo:latest`。
 3. 只在局域网里用、不配反向代理的，把 `ports` 一行开头的 `127.0.0.1:` 删掉，再按[直接用 HTTP](#http) 访问。
 4. 启动后容器反复重启、日志里有 `Permission denied` 的，是容器写不了 `data` 文件夹：在 NAS 的文件管理里给它加上所有人（Everyone）的读写权限，再重启项目。
 
@@ -120,7 +132,14 @@ server {
 
 ### 面板和 NAS 自带的反向代理
 
-1Panel、宝塔、群晖这类面板通常有“反向代理”或“网站”功能。新建一个，按上面的表格填写：目标（后端）地址填 `http://127.0.0.1:8080`，打开 WebSocket 支持，申请或上传证书。有的面板没有 WebSocket 开关，要在自定义配置里加上和上面 Nginx 一样的 `Upgrade`、`Connection` 两行。上传大小的限制也要放到 30 MB 以上（Nginx 系的面板就是 `client_max_body_size`），否则较大的附件传不上去。具体在哪里设置，见面板自己的文档。
+1Panel、宝塔、群晖这类面板通常有“反向代理”或“网站”功能。新建一个，按上面的表格填写：
+
+- 目标（后端）地址填 `http://127.0.0.1:8080`。
+- 打开 WebSocket 支持。有的面板没有这个开关，要在自定义配置里加上和上面 Nginx 一样的 `Upgrade`、`Connection` 两行。
+- 上传大小的限制放到 30 MB 以上（Nginx 系的面板就是 `client_max_body_size`），否则较大的附件传不上去。
+- 申请或上传证书。
+
+具体在哪里设置，见面板自己的文档。
 
 ### 只用 IP 地址 {#ip}
 
@@ -153,16 +172,27 @@ server {
 
 只在家里的局域网，或 Tailscale、ZeroTier 这类组网里用时，可以不要证书和反向代理，直接用 HTTP 连 NextTodo：
 
-1. 把 `compose.yaml` 里 `ports` 一行开头的 `127.0.0.1` 换成这台机器的局域网 IP（用 Tailscale 这类组网的，换成组网里的 IP），比如 `- "192.168.1.10:${NEXTTODO_PORT:-8080}:8080"`，再运行 `docker compose up -d`。这样只有这个网络里的设备连得上；这台机器最好在路由器里设成固定 IP。不要删掉整个 IP：那样会在所有网卡上监听，机器有公网地址时，公网也能连上这个不加密的端口。
+1. 把 `compose.yaml` 里 `ports` 一行开头的 `127.0.0.1` 换成这台机器的局域网 IP（用 Tailscale 这类组网的，换成组网里的 IP），比如 `- "192.168.1.10:${NEXTTODO_PORT:-8080}:8080"`，再运行 `docker compose up -d`。
+
+   这样只有这个网络里的设备连得上；这台机器最好在路由器里设成固定 IP。不要删掉整个 IP：那样会在所有网卡上监听，机器有公网地址时，公网也能连上这个不加密的端口。
 2. 浏览器打开 `http://` 加这台机器的局域网 IP 和端口，比如 `http://192.168.1.10:8080`。App 里的服务器地址填 `192.168.1.10:8080` 就行，局域网的地址不写协议时按 `http://` 连。
 
-HTTP 不加密：同一网络里的人能看到你的密码和待办，也能篡改。只在信任的网络里这样用。经公网访问的最好配上 HTTPS；一定要用 HTTP 的，第 1 步里 `ports` 一行开头不写 IP（`- "${NEXTTODO_PORT:-8080}:8080"`），云服务器的安全组还要放行这个端口，App 里的服务器地址要写上 `http://`（比如 `http://203.0.113.10:8080`）。
+::: warning HTTP 不加密
+同一网络里的人能看到你的密码和待办，也能篡改。只在信任的网络里这样用。
+
+经公网访问的最好配上 HTTPS。一定要用 HTTP 的，第 1 步里 `ports` 一行开头不写 IP（`- "${NEXTTODO_PORT:-8080}:8080"`），云服务器的安全组还要放行这个端口，App 里的服务器地址要写上 `http://`（比如 `http://203.0.113.10:8080`）。
+:::
 
 网页版经 HTTP 打开时，断网后刷新就打不开页面（已经打开的照常可以离线用），也不能拷贝图片。
 
 ### 检查
 
-用浏览器打开 `https://todo.example.com`（只用 IP 的打开 `https://` 加 IP；[直接用 HTTP](#http) 的打开 `http://` 加 IP 和端口），能看到 NextTodo 的登录页就成功了。用 HTTPS 的，地址栏还要没有证书警告。WebSocket 是否正常，要在下一步登录以后才看得出来，见[遇到问题](#troubleshooting)。
+用浏览器打开 NextTodo 的地址，能看到登录页就成功了：
+
+- 配了域名的，打开 `https://todo.example.com`；只用 IP 的，打开 `https://` 加 IP。地址栏还要没有证书警告。
+- [直接用 HTTP](#http) 的，打开 `http://` 加 IP 和端口。
+
+WebSocket 是否正常，要在下一步登录以后才看得出来，见[遇到问题](#troubleshooting)。
 
 ## 3. 创建管理员并登录 {#account}
 
@@ -252,7 +282,10 @@ docker compose exec nexttodo /nexttodo-server delete-user bob
 
 打开以后，这台服务器上的每个用户都能让它访问内网里的地址，只在信任所有用户时打开。
 
-NextTodo 在容器里，`127.0.0.1` 指的是容器自己。同一台机器上的 Ollama，接口地址要填这台机器的局域网 IP，比如 `http://192.168.1.10:11434/v1`，还要让 Ollama 监听这个地址（设环境变量 `OLLAMA_HOST=192.168.1.10`）。Ollama 没有密码，不要让它监听公网地址或所有地址（`0.0.0.0`），否则别人也能用它。
+NextTodo 在容器里，`127.0.0.1` 指的是容器自己。同一台机器上的 Ollama：
+
+- 接口地址要填这台机器的局域网 IP，比如 `http://192.168.1.10:11434/v1`。
+- 还要让 Ollama 监听这个地址（设环境变量 `OLLAMA_HOST=192.168.1.10`）。Ollama 没有密码，不要让它监听公网地址或所有地址（`0.0.0.0`），否则别人也能用它。
 
 ## 7. 发邮件提醒 {#mail}
 
@@ -272,13 +305,22 @@ NextTodo 在容器里，`127.0.0.1` 指的是容器自己。同一台机器上�
 2. 打开 `compose.yaml` 看看，`environment` 一段里没有 `NEXTTODO_SMTP_HOST` 的，是加入邮件提醒以前下载的：按[第 1 步](#start)里 `curl -fsSLO` 那一行重新下载一次，覆盖旧的；自己改过它的，照新版补上 `NEXTTODO_SMTP_` 开头的几行和 `NEXTTODO_MAIL_FROM`。
 3. 运行 `docker compose up -d`。
 
-写得不对（比如端口不是数字）时 NextTodo 启动不了，`docker compose logs nexttodo` 里写着是哪一项。地址、授权码填错，或者连不上发信服务器的，要到发验证码、发提醒时才失败：用户会看到验证码发不出去，原因写在日志里。配好后自己先在“设置 → 提醒”里验证一次邮箱试试。
+- 写得不对（比如端口不是数字）时 NextTodo 启动不了，`docker compose logs nexttodo` 里写着是哪一项。
+- 地址、授权码填错，或者连不上发信服务器的，要到发验证码、发提醒时才失败：用户会看到验证码发不出去，原因写在日志里。
+
+配好后自己先在“设置 → 提醒”里验证一次邮箱试试。
 
 ## 升级 {#升级}
 
-出了新版本时，管理员打开 NextTodo 会看到提示条“服务器可升级到 0.1.N”，“设置 → 服务器”里也写着。想第一时间知道，可以在 [GitHub 仓库](https://github.com/JunieXD/NextTodo)右上角点 **Watch** → **Custom**，勾选 **Releases** 后点 **Apply**，发布新版本时 GitHub 会发邮件通知。
+出了新版本时，管理员打开 NextTodo 会看到提示条“服务器可升级到 0.1.N”，“设置 → 服务器”里也写着。
 
-升级有两种方法，结果一样，可以混用。数据会自动升级，不用另外操作。Android 和电脑上的 App 不用手动升级：服务器升级后，它们会自动获取新版本。iOS 的 App 在 SideStore 里更新，见[下载和安装](./install#更新)。App 比服务器新时（比如 iOS 的 App 先更新了），不是管理员的人会看到提示“服务器的版本比 App 旧，部分改动可能无法保存，请联系管理员升级服务器”。
+想第一时间知道，可以在 [GitHub 仓库](https://github.com/JunieXD/NextTodo)右上角点 **Watch** → **Custom**，勾选 **Releases** 后点 **Apply**，发布新版本时 GitHub 会发邮件通知。
+
+升级有两种方法，结果一样，可以混用。数据会自动升级，不用另外操作。
+
+- Android 和电脑上的 App 不用手动升级：服务器升级后，它们会自动获取新版本。
+- iOS 的 App 在 SideStore 里更新，见[下载和安装](./install#更新)。
+- App 比服务器新时（比如 iOS 的 App 先更新了），不是管理员的人会看到提示“服务器的版本比 App 旧，部分改动可能无法保存，请联系管理员升级服务器”。
 
 ### 在设置里升级
 
@@ -300,7 +342,10 @@ docker compose pull && docker compose up -d
 
 ## 备份
 
-服务器每天在 `data/snapshots/` 里保存一份数据库快照，保留最近 7 份。附件的文件不在快照里，在 `data/files/`。把这些快照和 `data/files/` 定期复制到别处，就是备份。从快照恢复的步骤见[部署文档](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复)。
+- 服务器每天在 `data/snapshots/` 里保存一份数据库快照，保留最近 7 份。
+- 附件的文件不在快照里，在 `data/files/`。
+
+把这些快照和 `data/files/` 定期复制到别处，就是备份。从快照恢复的步骤见[部署文档](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复)。
 
 每个用户也可以在设置里导出自己的数据，用来搬到本机或别的服务器，见[搬到服务器和搬回本机](./local#move)；它不能代替整台服务器的备份。
 

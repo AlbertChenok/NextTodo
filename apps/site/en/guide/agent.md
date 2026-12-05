@@ -32,7 +32,10 @@ On Linux with the deb, the command line came with the app: go straight to step 3
 2. On macOS the system may ask for your login password to confirm.
 3. Open a new terminal window and run `nexttodo --version`: it should match the "App version" in "Settings → About".
 
-If it doesn't, you installed the command line another way before, and the terminal uses that one. To see which one it uses, run `which -a nexttodo` on macOS and Linux, or `where.exe nexttodo` on Windows (in PowerShell or the Command Prompt): it's the first line. Once you're sure it's a NextTodo command line you installed yourself (with `cargo install` or the install script, say), uninstall or delete it the way you installed it; on macOS you can also put `/usr/local/bin` before its folder in your shell's config file.
+If it doesn't, you installed the command line another way before, and the terminal uses that one:
+
+1. To see which one it uses, run `which -a nexttodo` on macOS and Linux, or `where.exe nexttodo` on Windows (in PowerShell or the Command Prompt): it's the first line.
+2. Once you're sure it's a NextTodo command line you installed yourself (with `cargo install` or the install script, say), uninstall or delete it the way you installed it. On macOS you can also put `/usr/local/bin` before its folder in your shell's config file.
 
 The command line updates with the app. On macOS, move the app into the "Applications" folder first; see [Download and install](./install#macos).
 

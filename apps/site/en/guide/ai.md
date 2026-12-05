@@ -77,7 +77,12 @@ When it fails, the row says why. Tap it to try again, change the text and try ag
 
 AI add only creates tasks. Sentences in the text that change, complete or delete existing tasks (like "delete buy milk" or "move the weekly meeting to Thursday") don't become new tasks: they stay on that row alone, saying "Only new tasks can be added here; to change existing ones, use AI organize". Tap "Have AI organize tasks" to hand them to this folder's [AI organize](#tidy), where you can change them before sending.
 
-What's sent to the provider: the text, the time it was sent, the folder's path and the [AI notes](#notes) used, and the numbers, titles, due times and dependencies of the folder's open tasks (up to 50), so AI can put new tasks after existing ones. In a shared folder, also the display names and usernames of the owner and members, to set assignees as the text says. With attachments, also their names and types, and the images themselves when "Read images" is on. Existing tasks' descriptions aren't sent.
+What's sent to the provider:
+
+- The text, the time it was sent, the folder's path and the [AI notes](#notes) used.
+- The numbers, titles, due times and dependencies of the folder's open tasks (up to 50), so AI can put new tasks after existing ones. Existing tasks' descriptions aren't sent.
+- In a shared folder, also the display names and usernames of the owner and members, to set assignees as the text says.
+- With attachments, also their names and types, and the images themselves when "Read images" is on.
 
 ### Attachments and images {#images}
 
@@ -89,7 +94,15 @@ Paste or drag images and files into the add box to send them with the text; with
 
 ## 4. Organize existing tasks {#tidy}
 
-Tell AI in your own words what to do with a folder's tasks: rewrite titles and descriptions, add or change dependencies, change start and due times, reminders and repeats, mark them done or open them again, delete, move, create, reorder, and give this folder and its subfolders colors and icons (only those you can change yourself). Tasks in subfolders count too: say "move everything overdue to today" at the top level, and overdue tasks in every folder change; shared folders (yours shared with others, and others' shared with you) are organized from inside them. Reordering sorts only this level; assignees aren't changed. AI only suggests by default, changing things once you confirm; or choose to apply when it's done.
+Tell AI in your own words what to do with a folder's tasks. It can:
+
+- Rewrite titles and descriptions, add or change dependencies, change start and due times, reminders and repeats.
+- Mark tasks done or open them again, delete, move, create, and reorder them (sorting only this level).
+- Give this folder and its subfolders colors and icons (only those you can change yourself).
+
+Assignees aren't changed. Tasks in subfolders count too: say "move everything overdue to today" at the top level, and overdue tasks in every folder change; shared folders (yours shared with others, and others' shared with you) are organized from inside them.
+
+AI only suggests by default, changing things once you confirm; or choose to apply when it's done.
 
 1. Tap the magic wand "AI organize" before "…" next to the folder's title (or right-click the folder on a computer and choose it).
 2. Write what you want, like "book the hotel before the flights", "push the report back to next Friday" or "merge duplicate tasks"; or tap a quick prompt below the box, like the built-in "Clean up titles and descriptions"; tap several in a row to combine them. Tap "Edit" at the end to rename, change or delete them, or add your own; quick prompts follow your account, the same on every device. Enter makes a new line; tap "Organize" to send. In the web version and the computer apps, the send key works too, as in the section above.

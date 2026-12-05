@@ -28,24 +28,36 @@ docker compose up -d
 
 These lines make a folder, download the config file, make the `data` folder for the data (NextTodo runs as user 65534 in the container, so the folder must be its), and start NextTodo. The database and the daily snapshots are all in `data`.
 
-If pulling the image in the last step is very slow or times out, the server most likely can't reach GHCR (`ghcr.io`), where the image is; this is common in mainland China. You can pull from a GHCR mirror in China instead: press Ctrl+C to stop, open the `.env` file in the `nexttodo` folder (or make one, by running `nano .env` say), add the line below on a line of its own, save, and run `docker compose up -d` again.
+If pulling the image in the last step is very slow or times out, the server most likely can't reach GHCR (`ghcr.io`), where the image is; this is common in mainland China. You can pull from a GHCR mirror in China instead:
 
-```sh
-NEXTTODO_IMAGE=ghcr.nju.edu.cn/juniexd/nexttodo:latest
-```
+1. Press Ctrl+C to stop.
+2. Open the `.env` file in the `nexttodo` folder (or make one, by running `nano .env` say), add the line below on a line of its own, and save:
+
+   ```sh
+   NEXTTODO_IMAGE=ghcr.nju.edu.cn/juniexd/nexttodo:latest
+   ```
+
+3. Run `docker compose up -d` again.
+
+A few more points:
 
 - If `.env` has `NEXTTODO_IMAGE` already (to pin a version, say), don't add another line: just change the domain in the image address to `ghcr.nju.edu.cn`, keeping the image name and the version after the colon.
 - This is Nanjing University's mirror; when it can't pull, switch to `ghcr.1ms.run`, 1ms's mirror. Mirrors are run by third parties and may stop working.
 - If the server can use a proxy, you can also [give Docker a proxy](https://docs.docker.com/engine/daemon/proxy/) and pull from `ghcr.io` directly. Then `.env` needs no such line; if it has one, change the domain back to `ghcr.io`.
 - A mirror's `latest` may take a while to become the new version. If [upgrading with a command](#upgrade-with-a-command) still pulls the old version, change `latest` at the end of the line to the new version number. That pins this version, so every upgrade then means changing the number.
-- The image is on Docker Hub too (`juniexd/nexttodo`), so what speeds up Docker Hub works for it: with `registry-mirrors` set in Docker's settings, write `NEXTTODO_IMAGE=juniexd/nexttodo:latest` on that line; with a Docker Hub mirror like `docker.1ms.run`, write `NEXTTODO_IMAGE=docker.1ms.run/juniexd/nexttodo:latest`. `registry-mirrors` does nothing for `ghcr.io` addresses. Docker Hub only has the versions since the image started going there; if you pinned an earlier version, stay with GHCR or its mirror.
+- The image is on Docker Hub too (`juniexd/nexttodo`), so what speeds up Docker Hub works for it:
+  - With `registry-mirrors` set in Docker's settings, write `NEXTTODO_IMAGE=juniexd/nexttodo:latest` on that line. `registry-mirrors` does nothing for `ghcr.io` addresses.
+  - With a Docker Hub mirror like `docker.1ms.run`, write `NEXTTODO_IMAGE=docker.1ms.run/juniexd/nexttodo:latest`.
+  - Docker Hub only has the versions since the image started going there; if you pinned an earlier version, stay with GHCR or its mirror.
 
 ### Deploying in a NAS's Docker app {#nas-gui}
 
 Searching a NAS's Docker app for `juniexd/nexttodo` finds NextTodo's image; searching for just `nexttodo` mostly finds other people's projects of the same name. Deploy with the NAS's Compose feature ("Project" in Synology's Container Manager, "Compose" on ZSpace, fnOS and others), whose configuration holds the port, the data folder and the other settings:
 
 1. Make a folder on the NAS, `docker/nexttodo` say, and a `data` folder inside it.
-2. Create a project in that folder and paste the whole of [compose.yaml](https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml) as its content. If pulling is very slow, put `juniexd/nexttodo:latest` after `image:` (pulled from Docker Hub, sped up if the NAS has an accelerator set), or a mirror's address above, like `ghcr.nju.edu.cn/juniexd/nexttodo:latest`.
+2. Create a project in that folder and paste the whole of [compose.yaml](https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml) as its content.
+
+   If pulling is very slow, put `juniexd/nexttodo:latest` after `image:` (pulled from Docker Hub, sped up if the NAS has an accelerator set), or a mirror's address above, like `ghcr.nju.edu.cn/juniexd/nexttodo:latest`.
 3. Used only on your home network without a reverse proxy, delete `127.0.0.1:` at the start of the `ports` line, then open it as in [Plain HTTP](#http).
 4. If the container keeps restarting with `Permission denied` in its log, it can't write to the `data` folder: in the NAS's file manager give everyone (Everyone) read and write access to it, then restart the project.
 
@@ -120,7 +132,14 @@ server {
 
 ### Panels' and NAS's own reverse proxies
 
-Panels like 1Panel, BT Panel and Synology usually have a "Reverse proxy" or "Website" feature. Make a new one and fill it in as the table above says: `http://127.0.0.1:8080` for the target (backend) address, WebSocket support on, and a certificate issued or uploaded. Some panels have no WebSocket switch: add the same `Upgrade` and `Connection` lines as in the Nginx setup above to the custom config. Raise the upload size limit above 30 MB too (`client_max_body_size` in Nginx-based panels), or larger attachments won't upload. Where to set these is in the panel's own docs.
+Panels like 1Panel, BT Panel and Synology usually have a "Reverse proxy" or "Website" feature. Make a new one and fill it in as the table above says:
+
+- `http://127.0.0.1:8080` for the target (backend) address.
+- WebSocket support on. Some panels have no WebSocket switch: add the same `Upgrade` and `Connection` lines as in the Nginx setup above to the custom config.
+- The upload size limit raised above 30 MB (`client_max_body_size` in Nginx-based panels), or larger attachments won't upload.
+- A certificate issued or uploaded.
+
+Where to set these is in the panel's own docs.
 
 ### IP address only {#ip}
 
@@ -153,16 +172,27 @@ Other tools work too, as long as they support Let's Encrypt's `shortlived` profi
 
 Used only on your home network, or in a mesh network like Tailscale or ZeroTier, NextTodo can go without a certificate or reverse proxy, reached over plain HTTP:
 
-1. Change the `127.0.0.1` at the start of the `ports` line in `compose.yaml` to this machine's LAN IP (its IP in the mesh network, for Tailscale and the like), like `- "192.168.1.10:${NEXTTODO_PORT:-8080}:8080"`, and run `docker compose up -d`. Then only devices on that network can connect; best give this machine a fixed IP in your router. Don't remove the IP altogether: it would then listen on every network interface, and if the machine has a public address, the internet could reach this unencrypted port too.
+1. Change the `127.0.0.1` at the start of the `ports` line in `compose.yaml` to this machine's LAN IP (its IP in the mesh network, for Tailscale and the like), like `- "192.168.1.10:${NEXTTODO_PORT:-8080}:8080"`, and run `docker compose up -d`.
+
+   Then only devices on that network can connect; best give this machine a fixed IP in your router. Don't remove the IP altogether: it would then listen on every network interface, and if the machine has a public address, the internet could reach this unencrypted port too.
 2. Open `http://` with this machine's LAN IP and port in a browser, like `http://192.168.1.10:8080`. In the app, `192.168.1.10:8080` is enough as the server address: local addresses without a scheme connect over `http://`.
 
-HTTP isn't encrypted: people on the same network can see your password and tasks, and tamper with them. Use it only on networks you trust. Over the internet, HTTPS is best; if it must be HTTP, write no IP at the start of the `ports` line in step 1 (`- "${NEXTTODO_PORT:-8080}:8080"`), open the port in the cloud server's security group too, and write `http://` in the app's server address (like `http://203.0.113.10:8080`).
+::: warning HTTP isn't encrypted
+People on the same network can see your password and tasks, and tamper with them. Use it only on networks you trust.
+
+Over the internet, HTTPS is best. If it must be HTTP, write no IP at the start of the `ports` line in step 1 (`- "${NEXTTODO_PORT:-8080}:8080"`), open the port in the cloud server's security group too, and write `http://` in the app's server address (like `http://203.0.113.10:8080`).
+:::
 
 Opened over HTTP, the web version can't be reloaded while offline (pages already open work offline as usual), and can't copy images.
 
 ### Check
 
-Open `https://todo.example.com` in a browser (`https://` with the IP for IP only; `http://` with the IP and port for [plain HTTP](#http)): seeing NextTodo's sign-in page means it worked. Over HTTPS, the address bar must show no certificate warning too. Whether WebSocket works shows only after signing in, in the next step; see [Troubleshooting](#troubleshooting).
+Open NextTodo's address in a browser: seeing its sign-in page means it worked.
+
+- With a domain, open `https://todo.example.com`; with an IP only, `https://` with the IP. The address bar must show no certificate warning too.
+- For [plain HTTP](#http), open `http://` with the IP and port.
+
+Whether WebSocket works shows only after signing in, in the next step; see [Troubleshooting](#troubleshooting).
 
 ## 3. Create the admin and sign in {#account}
 
@@ -252,7 +282,10 @@ By default the server only reaches model APIs over HTTPS on the internet, so no 
 
 Once on, every user on this server can have it reach internal addresses: turn it on only if you trust all of them.
 
-NextTodo is in a container, where `127.0.0.1` is the container itself. For Ollama on the same machine, the API URL must use this machine's LAN IP, like `http://192.168.1.10:11434/v1`, and Ollama must listen on it (set the environment variable `OLLAMA_HOST=192.168.1.10`). Ollama has no password: don't let it listen on a public address or on every address (`0.0.0.0`), or others can use it too.
+NextTodo is in a container, where `127.0.0.1` is the container itself. For Ollama on the same machine:
+
+- The API URL must use this machine's LAN IP, like `http://192.168.1.10:11434/v1`.
+- Ollama must listen on it (set the environment variable `OLLAMA_HOST=192.168.1.10`). Ollama has no password: don't let it listen on a public address or on every address (`0.0.0.0`), or others can use it too.
 
 ## 7. Send email reminders {#mail}
 
@@ -272,13 +305,22 @@ Mailboxes like QQ Mail and 163 Mail can send: turn on the SMTP service in the we
 2. Look in `compose.yaml`: if its `environment` section has no `NEXTTODO_SMTP_HOST`, it was downloaded before email reminders came: download it again with the `curl -fsSLO` line in [step 1](#start), replacing the old one; if you changed it yourself, add the lines starting with `NEXTTODO_SMTP_` and `NEXTTODO_MAIL_FROM` as in the new one.
 3. Run `docker compose up -d`.
 
-If something is written wrong (like a port that isn't a number), NextTodo won't start, and `docker compose logs nexttodo` says which one. A wrong address or authorization code, or a sending server that can't be reached, fails only when sending a verification code or a reminder: users see that the code couldn't be sent, and the reason is in the log. Once set up, verify an email address yourself in "Settings → Reminders" to try it.
+- If something is written wrong (like a port that isn't a number), NextTodo won't start, and `docker compose logs nexttodo` says which one.
+- A wrong address or authorization code, or a sending server that can't be reached, fails only when sending a verification code or a reminder: users see that the code couldn't be sent, and the reason is in the log.
+
+Once set up, verify an email address yourself in "Settings → Reminders" to try it.
 
 ## Upgrades {#升级}
 
-When a new version is out, the admin sees "The server can be upgraded to 0.1.N" on the bar on opening NextTodo, and in "Settings → Server" too. To know at once, click **Watch** → **Custom** at the top right of the [GitHub repository](https://github.com/JunieXD/NextTodo), tick **Releases** and click **Apply**: GitHub emails you on each new release.
+When a new version is out, the admin sees "The server can be upgraded to 0.1.N" on the bar on opening NextTodo, and in "Settings → Server" too.
 
-There are two ways to upgrade, with the same result, and they can be mixed. The data upgrades by itself, with nothing else to do. The Android and computer apps need no manual upgrade: after the server upgrades, they get the new version themselves. The iOS app updates in SideStore, see [Download and install](./install#updates). When an app is newer than the server (the iOS app updated first, say), people who aren't the admin see "The server is older than the app, and some changes may not save; ask the admin to upgrade it".
+To know at once, click **Watch** → **Custom** at the top right of the [GitHub repository](https://github.com/JunieXD/NextTodo), tick **Releases** and click **Apply**: GitHub emails you on each new release.
+
+There are two ways to upgrade, with the same result, and they can be mixed. The data upgrades by itself, with nothing else to do.
+
+- The Android and computer apps need no manual upgrade: after the server upgrades, they get the new version themselves.
+- The iOS app updates in SideStore, see [Download and install](./install#updates).
+- When an app is newer than the server (the iOS app updated first, say), people who aren't the admin see "The server is older than the app, and some changes may not save; ask the admin to upgrade it".
 
 ### Upgrade in the settings
 
@@ -300,7 +342,10 @@ If `NEXTTODO_IMAGE` in `.env` pins a version, change its version number to the n
 
 ## Backup
 
-Each day the server saves a database snapshot in `data/snapshots/`, keeping the latest 7. Attachments' files aren't in the snapshots: they're in `data/files/`. Copying these snapshots and `data/files/` elsewhere regularly makes a backup. How to restore from a snapshot is in the [deployment docs](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复) (in Chinese).
+- Each day the server saves a database snapshot in `data/snapshots/`, keeping the latest 7.
+- Attachments' files aren't in the snapshots: they're in `data/files/`.
+
+Copying these snapshots and `data/files/` elsewhere regularly makes a backup. How to restore from a snapshot is in the [deployment docs](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#备份和恢复) (in Chinese).
 
 Each user can also export their own data in the settings, to move it to a device or another server; see [Moving to a server and back](./local#move). It's no substitute for backing up the whole server.
 

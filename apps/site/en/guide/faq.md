@@ -86,7 +86,13 @@ No. Shared folders need a [server](./server), with everyone using accounts on th
 
 ### The computer shows several addresses: which one does the phone use? {#lan-address}
 
-Under "Let other devices connect" are the computer's addresses: the one the system goes online with first, then those of mesh networks like Tailscale and ZeroTier (Tailscale's start with `100.`). With the phone and the computer on the same Wi-Fi, use the first; apart, with the mesh network on both, use its address. Scanning the QR code needs no choice: the phone tries each address and uses the one that answers. See [Let other devices connect](./local#lan).
+Under "Let other devices connect" are the computer's addresses: the one the system goes online with first, then those of mesh networks like Tailscale and ZeroTier (Tailscale's start with `100.`).
+
+- With the phone and the computer on the same Wi-Fi, use the first.
+- Apart, with the mesh network on both, use its address.
+- Scanning the QR code needs no choice: the phone tries each address and uses the one that answers.
+
+See [Let other devices connect](./local#lan).
 
 ### Turning on "Let other devices connect", another program is using the port {#lan-port}
 
@@ -116,7 +122,12 @@ Next lists only what you can do now. For the next few days, see the [calendar](.
 
 ### On Android, notifications come on time but silently, without popping up at the top of the screen {#silent}
 
-Many Android phones make a newly installed app's notifications silent, or without banners, by default. Open the app's "Settings → Reminders", tap "Open settings" on the "Sound and vibration" row, and turn on sound, vibration and banners (called floating notifications on some phones) in the system settings. When these notifications are turned down or silenced, the row says "“Reminders” notifications are turned down or silenced; they may not sound or pop up on time". On Xiaomi, Redmi and other phones running HyperOS, also allow autostart and set the battery saver to "No restrictions", see [Android](./install#android).
+Many Android phones make a newly installed app's notifications silent, or without banners, by default:
+
+1. Open the app's "Settings → Reminders" and tap "Open settings" on the "Sound and vibration" row.
+2. Turn on sound, vibration and banners (called floating notifications on some phones) in the system settings.
+
+When these notifications are turned down or silenced, the row says "“Reminders” notifications are turned down or silenced; they may not sound or pop up on time". On Xiaomi, Redmi and other phones running HyperOS, also allow autostart and set the battery saver to "No restrictions", see [Reminders on Android](./install#android-reminders).
 
 <img src="../../../../docs/images/en/guide-reminders.webp" width="270" alt="Settings → Reminders, with Open settings on the right of the Sound and vibration row">
 
@@ -126,7 +137,12 @@ Both are NextTodo's reminders. With "Pop-up reminders" on, a card pops up at the
 
 ### On Android, reminders stop soon after the app goes to the background {#background}
 
-On time, the system wakes the app to send a reminder. When the system freezes the app or won't let it start by itself, reminders are held back until the app is opened again. In the app's "Settings → System", tap "Open settings" on the "Autostart and battery" row, allow autostart, and set the battery saver to "No restrictions" (on Xiaomi, Redmi and other HyperOS phones, autostart alone, or adding the app to the battery optimization whitelist alone, isn't enough). When the server you're connected to can send email, you can also turn on [email reminders](./basics#email) in "Settings → Reminders", to see them in your inbox even if the phone stayed quiet.
+On time, the system wakes the app to send a reminder. When the system freezes the app or won't let it start by itself, reminders are held back until the app is opened again:
+
+1. In the app's "Settings → System", tap "Open settings" on the "Autostart and battery" row.
+2. Allow autostart, and set the battery saver to "No restrictions". On Xiaomi, Redmi and other HyperOS phones, autostart alone, or adding the app to the battery optimization whitelist alone, isn't enough.
+
+When the server you're connected to can send email, you can also turn on [email reminders](./basics#email) in "Settings → Reminders", to see them in your inbox even if the phone stayed quiet.
 
 ### No reminders on the computer {#desktop-reminders}
 
