@@ -12,7 +12,7 @@ import type { RepeatFrom } from "../api/types/RepeatFrom";
 import type { RepeatUnit } from "../api/types/RepeatUnit";
 import { MAX_REMINDERS, day, formatDue, inOrder, isoDate, monthDay, monthGrid, monthName, monthTitle, nextFive, nthWeekdayCircle, nthWeekdayLong, parseTime, startLabel, upperFirst, weekdays, yearTitle } from "../domain/dates";
 import { dayName, lunarDate, lunarText } from "../domain/lunar";
-import { WORKDAYS, daysBefore, legalLabel, nextDue, plus, repeatLabel, usual } from "../domain/repeat";
+import { WORKDAYS, daysBefore, firstPicked, legalLabel, nextDue, plus, repeatLabel, usual } from "../domain/repeat";
 import { defaultReminders } from "../remind-settings";
 import { useView, useWeekStart } from "../session";
 import { useBack } from "../ui/back";
@@ -116,6 +116,10 @@ export function DueEditor({
   // The day the repeat goes by: the one this time was moved from, while the date and the rule are as they were.
   const ruled = due && was && repeat && date === due.date && sameRule(repeat, was) ? usual(due) : date;
   const shownDays = days ?? [dayOf(ruled)];
+  const pick = (picked: number[], weekly: boolean) => {
+    setDays(picked);
+    setDate(firstPicked(date, weekly, picked) ?? date);
+  };
   // Days picked are a menu item of their own, named by them as 每个工作日 is: picking any other item is
   // then a change, all the menu reports, and starts over without them.
   const workdays = repeat?.every === 1 && repeat.unit === "week" && repeat.days?.join() === WORKDAYS.join();
@@ -239,7 +243,8 @@ export function DueEditor({
             // For the type: "days" is listed only while it is the value, which isn't picked anew.
             if (k === "days") return;
             setKind(k === "workdays" || k === "legal" ? "week" : k);
-            setDays(k === "workdays" || k === "legal" ? WORKDAYS : null);
+            if (k === "workdays") pick(WORKDAYS, true);
+            else setDays(k === "legal" ? WORKDAYS : null);
             setLunar(false);
             setLegal(k === "legal" ? (legalRegion ?? null) : null);
           }}
@@ -262,7 +267,7 @@ export function DueEditor({
         )}
         {on === "week" && !legal && (
           <Controls name={tr("周几")}>
-            <Days label={tr("周几")} texts={WEEKDAYS.map(nthWeekdayCircle)} name={(_, i) => nthWeekdayLong(i)} value={shownDays} onChange={setDays} />
+            <Days label={tr("周几")} texts={WEEKDAYS.map(nthWeekdayCircle)} name={(_, i) => nthWeekdayLong(i)} value={shownDays} onChange={(d) => pick(d, true)} />
           </Controls>
         )}
         {monthly && (
@@ -283,7 +288,7 @@ export function DueEditor({
         ) : (
           on === "month" && (
             <Controls name={tr("几号")}>
-              <Days label={tr("几号")} texts={MONTHDAYS} name={(t) => tr("{{t}} 号", { t })} value={shownDays} onChange={setDays} />
+              <Days label={tr("几号")} texts={MONTHDAYS} name={(t) => tr("{{t}} 号", { t })} value={shownDays} onChange={(d) => pick(d, false)} />
             </Controls>
           )
         )}
@@ -441,6 +446,12 @@ export function Calendar({
   const today = isoDate(useNow());
   const noted = useDayShown();
   const [shown, setShown] = useState(() => monthOf(day(value || (min && min > today ? min : today))));
+  // Changed from outside, as the repeat's days move it, the day picked is shown too.
+  const [was, setWas] = useState(value);
+  if (value !== was) {
+    setWas(value);
+    if (value) setShown(monthOf(day(value)));
+  }
   const [months, setMonths] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const out = (iso: string) => (min !== undefined && iso < min) || (max !== undefined && iso > max);

@@ -163,6 +163,16 @@ export function shifted(date: string, from: string, to: string): string {
   return iso(new Date(utcDay(date) + utcDay(to) - utcDay(from)));
 }
 
+/** The first day from `date` on that a repeat on `days` falls on: days of the week, 1 for Monday, or of
+ * the month, a month's last for those it lacks (docs/ui/dialogs.md). Null when none is before 10000. */
+export function firstPicked(date: string, weekly: boolean, days: number[]): string | null {
+  for (let t = new Date(utcDay(date)); t.getUTCFullYear() <= 9999; t = new Date(t.getTime() + DAY)) {
+    const last = daysIn(t.getUTCFullYear(), t.getUTCMonth() + 1);
+    if (weekly ? days.includes(((t.getUTCDay() + 6) % 7) + 1) : days.some((n) => Math.min(n, last) === t.getUTCDate())) return iso(t);
+  }
+  return null;
+}
+
 /** 每个法定工作日 by `region`'s days off, which it names when not mainland China's. */
 export const legalLabel = (region: Region) => (region === "CN" ? tr("每个法定工作日") : tr("每个法定工作日（{{region}}）", { region: regionName(region) }));
 
