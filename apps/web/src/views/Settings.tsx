@@ -135,7 +135,7 @@ export function SettingsHome() {
                 <span className="token-ic">
                   <Icon of={icon(s)} size={18} />
                 </span>
-                {s === "local" ? (
+                {s === "local" && !webLocal ? (
                   <LocalCard />
                 ) : (
                   <>
