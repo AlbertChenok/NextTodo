@@ -127,7 +127,7 @@ With the window closed, NextTodo stays in the system tray, syncing and reminding
 
 ## Web
 
-With no app and no server, open the [app page](https://juniexd.github.io/NextTodo/app/) and start; it's also a way to try NextTodo first. The data stays in that browser, doesn't sync with other devices, and goes if the browser's data is cleared, so back it up now and then in "Settings → Local mode". On a phone, added to the home screen, it opens like an app, offline too. Pages opened inside WeChat or QQ lose their data when the app clears its cache: tap "⋯" at the top right to open it in a browser.
+With no app and no server, open the [app page](https://juniexd.github.io/NextTodo/app/) and start; it's also a way to try NextTodo first. The data stays in that browser, doesn't sync with other devices, and goes if the browser's data is cleared, so back it up now and then in "Settings → Local mode". On a phone, added to the home screen, it opens with a tap, offline too; the page says how to add it in your browser. Pages opened inside WeChat or QQ lose their data when the app clears its cache: tap "⋯" at the top right to open it in a browser.
 
 Connected to a server, open the server's address in a browser and sign in. This web version can be installed as a window of its own: in Chrome and Edge, click the "Install" icon on the right of the address bar; in Safari on iPhone and iPad, tap "Share → Add to Home Screen".
 

@@ -25,6 +25,7 @@ Write the title in the add box and press Enter. The add box is at the bottom of 
 - Added in Next, it goes in the folder picked in the add box, by default the one picked last time. To always add to the same folder, choose "A fixed one" for "Quick add" in "Settings → Lists and adding", then pick the folder.
 - Text not yet sent stays in the box, even when you switch pages or close the app.
 - Paste or drag images and files into the add box, and the new task takes them; see [Attachments](#attachments).
+- Write `#morning` to give the new task a tag, see [Tags](#tags); write `@Renovation` to add it straight to the "Renovation" folder, without picking it first. At `#` or `@`, the tags and folders you have are listed: tap one to fill it in.
 
 To write a long passage and have AI split it into tasks, see [AI](./ai).
 
@@ -117,6 +118,17 @@ To complete, chain, move or delete several tasks at once: choose "Batch actions"
 
 Tasks in a folder are ordered by their dependencies, and the "track" on the left draws them: circles are the nodes on the track, and lines run from prerequisites to follow-ups.
 
+## Tags {#tags}
+
+Folders keep projects apart; tags sort tasks across folders: things for the morning, errands, calls. A task can have up to 10 tags.
+
+- **Add tags**: write `Groceries #morning` in the add box, and the task is titled "Groceries" with the tag "morning"; all digits (like `#42`) is a task number, not a tag. Or tick them in the "Tags" row of the details, or add and remove them on the selected tasks in [batch actions](#batch-actions).
+- **Filter**: in the filter of "Next" and the calendar, the "Tags" group comes first; pick some to see only the tasks with them. Save a filter you use often with "Save", and switch to it later at the top of the dialog.
+- **Search**: write `#morning` in the search box to find tasks with that tag, alone or with other words, like `#morning call`.
+- **Colors and the month view**: in "Settings → Tags", give a tag a color, and `#morning` in task rows takes it; turn on "Mark in the month view", and the month view writes the tag's name under the day a task with it is due. New tags, renaming (to an existing name, merging the two) and deleting are here too.
+- Tags go with the task: everyone in a shared folder sees the same tags, and those who can edit can add and remove them; colors, month view marks and saved filters are each person's own, [following the account](#prefs).
+- In [AI organize](./ai), `#morning` in the text becomes a tag.
+
 ## Graph
 
 Switch "List" to "Graph" at the top of a folder page to see the folder's dependencies as a graph.
@@ -143,7 +155,7 @@ For anything not in the menu, choose "Custom…". When the due or start time cha
 
 Reminders you often use can be set as defaults in "Settings → Reminders", picked for you when a task gets a due time. In the phone and computer apps, the same page has three more: for things to see on time, like what to bring or an address written in the description, turn on "Show description", adding the description's first line to notifications; to keep tasks off the lock screen from others' eyes, turn on "Hide notification content", and reminders say only "Task reminders", without the task's title or folder; turn on "Daily digest", and each day at the time you pick (like 23:30 before bed), it notifies you once of the open tasks due today and overdue, staying quiet when they're all done.
 
-The phone and computer apps pop up reminders on time (the computer app must be running; with its window closed counts). Tasks past their due time and not done turn red.
+The phone and computer apps pop up reminders on time (the computer app must be running; with its window closed counts); those due while the computer was off or the app closed pop up when it next starts, if within the last 72 hours. Tasks past their due time and not done turn red.
 
 On Android, reminders pop up at the top of the screen: tap "Done" right there without opening the app, or "Snooze" to put it off 15 minutes to 24 hours, only this time on this phone, without changing the due time. If you're afraid of missing them, turn on "Pop-up reminders" in "Settings → Reminders": a card pops up at the bottom of the screen on time, staying until tapped; if the screen was locked at the time and it hasn't been dealt with, it pops up after unlocking. Tap "Got it" on the card to dismiss the reminder and its notification, with no more reminding.
 
@@ -276,7 +288,7 @@ Connected to a server, it needs a connection.
 
 ## Appearance
 
-In "Settings → Appearance", choose the theme (Follow system, Light, Dark) and the accent color: Emerald (the default), grass green, cyan, blue, indigo, purple, pink, gray, or "Custom" for your own. "Tasks in folder colors" is on by default: check circles, the calendar's dots and ready task blocks, and ready nodes in the graph take their folder's color, showing at a glance what kind each is; overdue and waiting ones keep the colors that show their state. Folders without a color take their parent's, and the accent color when none has one. Whether the calendar's week starts on Monday or Sunday, whether it shows lunar days, "Holidays" and "Timeline view" are set here too. The accent color, tasks in folder colors and these calendar settings [follow the account](#prefs); the theme follows the device.
+In "Settings → Appearance", choose the language (Follow system, 简体中文, English), the theme (Follow system, Light, Dark) and the accent color: Emerald (the default), grass green, cyan, blue, indigo, purple, pink, gray, or "Custom" for your own. "Tasks in folder colors" is on by default: check circles, the calendar's dots and ready task blocks, and ready nodes in the graph take their folder's color, showing at a glance what kind each is; overdue and waiting ones keep the colors that show their state. Folders without a color take their parent's, and the accent color when none has one. With "Countdown" on, due dates of tasks not done read "20 days left" or "3 days overdue"; today, tomorrow and yesterday stay as they are, and the details still give the date. Whether the calendar's week starts on Monday or Sunday, whether it shows lunar days, "Holidays" and "Timeline view" are set here too. The language, the accent color, tasks in folder colors, countdown and these calendar settings [follow the account](#prefs); the theme follows the device.
 
 On Android and iPhone you can also change the home screen icon in "App icon": 8 colors and black and white, each on a dark or white background. With "Follow accent color" on, the icon changes with the accent color; a custom accent color takes the nearest. On Android it changes after you leave NextTodo, and some launchers move the icon elsewhere; on iPhone the system pops up a note when it changes.
 
@@ -284,7 +296,7 @@ On Android and iPhone you can also change the home screen icon in "App icon": 8 
 
 ## Settings that follow the account {#prefs}
 
-These settings are kept in the account: changed on one device, the others follow, with no need to set each one: default reminders, the accent color, tasks in folder colors, the calendar's "First day of the week", "Lunar calendar", "Holidays" and "Timeline view", "Keep recently done", quick add's "Add to" and its fixed folder, "Show others' tasks in the calendar" in the sharing panel, the quick prompts of [AI organize](./ai#tidy), and the [AI setups](./ai) when "Storage" is "Sync to the server" or "Sync to the cloud drive". Connected to a server, they're kept on it; used on the device, they sync with the drive when syncing through one, and stay on the device otherwise.
+These settings are kept in the account: changed on one device, the others follow, with no need to set each one: default reminders, the language, the accent color, tasks in folder colors, countdown, the calendar's "First day of the week", "Lunar calendar", "Holidays" and "Timeline view", "Keep recently done", quick add's "Add to" and its fixed folder, "Show others' tasks in the calendar" in the sharing panel, [tags'](#tags) colors and month view marks, saved filters, the quick prompts of [AI organize](./ai#tidy), whether AI organize keeps the pictures it has read, and the [AI setups](./ai) when "Storage" is "Sync to the server" or "Sync to the cloud drive". Connected to a server, they're kept on it; used on the device, they sync with the drive when syncing through one, and stay on the device otherwise.
 
 - Other settings are set on each device, like the theme (light or dark), the interface size, widgets, notifications and the privacy lock.
 - Changes made offline catch up when online, though AI setups need a connection to save; when two devices change the same setting, the one reaching the server (or drive) later wins.
@@ -298,13 +310,24 @@ Others sometimes use your work computer? Turn on the privacy lock in the web and
 2. Enter a PIN of 4 to 6 digits, then again.
 3. Note the recovery code shown (in a password manager, say), and click "I've saved it".
 
-- It locks after 5 minutes idle by default, which can be 1, 15 or 30 minutes instead. To lock at once: on computers, click the lock beside your avatar in the left column, or "Lock" in the menu of the computer app's menu bar (tray) icon.
+- It locks after 5 minutes idle by default, which can be 1, 15 or 30 minutes, 1 hour or a custom time instead, or "Never". The desktop app starts locked. To lock at once: on computers, click the lock beside your avatar in the left column, or "Lock" in the menu of the computer app's menu bar (tray) icon.
 - While locked, reminders pop up as usual, saying only "Task reminders", not what they're about.
 - Turning off the privacy lock, changing the PIN and getting a new recovery code all need the current PIN first (or the recovery code, or the account password), so no one can turn it off or switch it to their own while it's unlocked.
 - Forgot the PIN: tap "Forgot the PIN?" on the lock screen and enter the recovery code; when the account has a password, you can also tap "Unlock with the account password" and enter it (in local mode, and on devices paired to a computer, there is none: only the recovery code works). Then set a new PIN.
 - After 5 wrong PINs in a row, the lock screen switches to the recovery code, and the account password, when there is one, works there too.
 - The privacy lock is on this device only: other devices turn it on for themselves. It only keeps others from looking, without encrypting the data.
 - Opened over `http://` (except `localhost`), the web version can't use the privacy lock: open it over `https://`.
+
+### Lock and unlock from another device {#remote}
+
+Forgot to lock your computer, or want to leave it open for someone to look at? A tap on your phone does it.
+
+- The web and desktop apps with the privacy lock on show up on the account's other devices, in "Settings → Privacy lock" under "Other devices", saying whether they're locked; tap "Lock" or "Unlock". The phone apps have no privacy lock: their settings show "Privacy lock" only when there are such devices, with just this group in it.
+- **Lock**: a device that is offline locks once it is back online. Its lock screen reads "Locked from iPhone" (the name of the device that locked it).
+- **Unlock**: the device unlocks at once, with no PIN, then says "Unlocked from iPhone". An unlock that hasn't reached it within 2 minutes of the tap is void, so that a device coming online much later doesn't unlock with no one there.
+- Connected to a server, it takes a second or two; syncing through a cloud drive, it waits until that device next reads the drive, usually within half a minute.
+- Agents can do it too (with a read-write token): `nexttodo devices` lists these devices, `nexttodo lock <name or ID>` locks one, and `--unlock` unlocks it.
+- Turning the privacy lock off or signing out takes the device off the list; one left behind after clearing the browser's data or uninstalling the app can be removed: tap it and choose "Remove from the list".
 
 With neither the recovery code nor the account password, clear the data of NextTodo's web part on this device, and the lock is gone. Data already synced to the server, and tasks kept by the computer version used as "Use on this device", aren't affected; what goes with it: this device's settings like the theme, changes not yet synced to the server (made offline, say), and text and attachments in quick add not yet added. So go online first and let the changes sync before clearing. Connected to a server, you need to sign in again afterwards.
 
