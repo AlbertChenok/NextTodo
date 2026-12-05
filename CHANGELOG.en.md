@@ -2,6 +2,17 @@
 
 A section for each release, the latest first, the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
+## 0.1.634 · 2026-12-06
+
+### Improvements
+
+- The app page and the web version opened over HTTPS check for new versions themselves and reload when idle once one is downloaded; they can also be checked by hand in About.
+
+### Fixes
+
+- Fixed the web version and the app page staying on the old version after a refresh, and not updating when added to the home screen.
+- Fixed the whole page being pushed up when the keyboard opens in Android browsers such as Chrome and Edge.
+
 ## 0.1.625 · 2026-12-05
 
 ### New features
