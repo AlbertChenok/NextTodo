@@ -9,6 +9,20 @@
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>NextTodo</title>
+    <script>
+      // Before the first paint, which comes before the app's modules run: light or dark, and the surface
+      // the page last had in it (theme.ts), for it not to show another colour for a moment as it loads.
+      (() => {
+        const theme = localStorage.getItem("nexttodo.theme");
+        const dark = theme === "dark" || (theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        const root = document.documentElement;
+        root.dataset.theme = dark ? "dark" : "light";
+        const surface = localStorage.getItem(`nexttodo.surface.${root.dataset.theme}`);
+        if (!surface) return;
+        root.style.setProperty("--surface", surface);
+        document.querySelector('meta[name="theme-color"]').setAttribute("content", surface);
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>

@@ -29,8 +29,9 @@ export function startOwn(): Hex {
   return hex;
 }
 
-/** The colours put on the page for the accent, to take off for another. */
-let applied: string[] = [];
+/** The colours put on the page for the accent, to take off for another; at first the surface put there
+ * before the first paint, by index.html. */
+let applied = ["--surface"];
 
 export function applyTheme() {
   const root = document.documentElement;
@@ -43,6 +44,12 @@ export function applyTheme() {
   // Older engines keep the space before a custom property's value.
   const surface = getComputedStyle(root).getPropertyValue("--surface").trim();
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", surface);
+  // For index.html to paint the next load with, in either: the other as the accent makes it, or for the
+  // default, whose are the CSS's, none until it is shown.
+  const other = isDark() ? "light" : "dark";
+  localStorage.setItem(`nexttodo.surface.${root.dataset.theme}`, surface);
+  if (a === "emerald") localStorage.removeItem(`nexttodo.surface.${other}`);
+  else localStorage.setItem(`nexttodo.surface.${other}`, colors(hueOf(a), !isDark())["--surface"]);
   // Left alone, the apps color the status bar's icons by the system's appearance, not the page's.
   if (app === "ios") void SystemBars.setStyle({ style: isDark() ? SystemBarsStyle.Dark : SystemBarsStyle.Light });
   // The quick add card leaves the bars to the app it is over.

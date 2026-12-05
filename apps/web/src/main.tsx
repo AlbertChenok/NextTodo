@@ -16,6 +16,7 @@ import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { listenForFailures } from "./ui/failures";
 import { preloadMarkdown } from "./ui/lazy-markdown";
 import { limitBrowserMenu } from "./ui/menu";
+import { arrive } from "./prefs";
 import { restorePage } from "./views/Panel";
 import "./index.css";
 import { applyTheme } from "./theme";
@@ -24,6 +25,7 @@ import { paintWidget } from "./widget";
 import { applyZoom } from "./zoom";
 
 listenForFailures();
+arrive();
 if (phoneApp) void mobile.NextTodo.setLanguage({ language });
 if (app === "desktop") void desktop.setLanguage(language);
 applyTheme();
