@@ -32,9 +32,9 @@ export function useTags(): TagUse[] {
   return useMemo(() => tagsOf(board.snapshot.tasks, styles ?? []), [board, styles]);
 }
 
-/** What a calendar writes under a day for a task with a tag marked: its title, in that tag's colour, or the
- * theme's for none. */
-export type Mark = { title: string; hex: Hex | null };
+/** What a calendar writes under a day a task with a tag marked is due: the tag's name, in its colour, or
+ * the theme's for none. */
+export type Mark = { tag: Tag; hex: Hex | null };
 
 /** The mark of each day from `from` to `to` that has one (docs/design/tags.md#颜色和日历标记). */
 export function useMarked(from: string, to: string): Map<string, Mark> {
@@ -45,7 +45,7 @@ export function useMarked(from: string, to: string): Map<string, Mark> {
   const marked = new Set(styles?.filter((s) => s.mark).map((s) => s.name));
   if (!marked.size) return new Map();
   const days = markedBetween(board, from, to, (t) => t.tags?.find((g) => marked.has(g)), shows);
-  return new Map([...days].map(([day, { task, tag }]) => [day, { title: task.title, hex: color(tag) }]));
+  return new Map([...days].map(([day, { tag }]) => [day, { tag, hex: color(tag) }]));
 }
 
 /** A task's tags, last in its row's details. */

@@ -115,8 +115,8 @@
 .cal-lunar { margin-left: 8px; font-size: 14px; font-weight: 400; color: var(--on-surface-variant); }
 /* Festivals, solar terms, 休 and 班 (docs/ui/calendar.md). */
 :is(.cal-grid, .cal-days, .tg-day, .cal-titled) small.day-note, .cal-date .day-note { color: var(--primary); }
-/* A task marked on the day (docs/design/tags.md#颜色和日历标记), in its tag's colour, cut short where it
-   doesn't fit. */
+/* A tag marked on the day (docs/design/tags.md#颜色和日历标记), in its colour, cut short where it doesn't
+   fit. */
 :is(.cal-grid, .tg-day, .cal-titled) small.day-note.fc { color: var(--fc-accent); }
 /* In a circle of its colour: the letter alone, coloured, is easily missed. Over the tile's corner, as a
    badge: inside it, it would cover two figures in a narrow tile. */

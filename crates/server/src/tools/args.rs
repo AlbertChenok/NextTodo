@@ -533,7 +533,7 @@ pub struct TagArgs {
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(with = "Option<String>", description = "颜色，取值同 style 的 color；null 改回默认；不给就不改")]
     pub color: Option<Option<FolderColor>>,
-    #[schemars(description = "在月历上标出：截止在那天的带这个标签的事项，标题写在日期下面（纪念日、生日）；不给就不改")]
+    #[schemars(description = "在月历上标出：带这个标签的事项截止的那天，日期下面写上标签名（纪念日、生日）；不给就不改")]
     pub mark: Option<bool>,
     #[serde(default)]
     #[schemars(description = "从我能编辑的事项上去掉这个标签，连同颜色和标记；和其他参数不能一起给")]

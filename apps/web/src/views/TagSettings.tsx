@@ -152,7 +152,7 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
         </div>
       )}
       <div className="group tag-mark">
-        <Switch label={tr("在月历上标出")} sub={tr("截止在那天的事项，标题写在日期下面")} on={!!style?.mark} onChange={(on) => restyle(undefined, on)} />
+        <Switch label={tr("在月历上标出")} sub={tr("带它的事项截止的那天，日期下面写上标签名")} on={!!style?.mark} onChange={(on) => restyle(undefined, on)} />
       </div>
       <div className="group tag-delete">
         <button className="row danger" onClick={() => void remove()}>

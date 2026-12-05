@@ -88,8 +88,8 @@ export function endedBetween(board: Board, from: string, to: string, shows: Show
   return days;
 }
 
-/** The task written under each day from `from` to `to` that has one (docs/design/tags.md#颜色和日历标记),
- * with the tag it is written for, which `marks` gives: of the tasks the calendar `shows` with such a tag,
+/** The task each day from `from` to `to` that has one is marked for (docs/design/tags.md#颜色和日历标记),
+ * with the tag written under the day, which `marks` gives: of the tasks the calendar `shows` with such a tag,
  * those due that day, open, coming again then or done that time, not given up; the first due, of those
  * due at once the first as `dueBetween` and `endedBetween` list them. */
 export function markedBetween(board: Board, from: string, to: string, marks: (t: Task) => Tag | undefined, shows: Shows): Map<string, { task: Task; tag: Tag }> {
