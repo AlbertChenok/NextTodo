@@ -1,6 +1,6 @@
 //! An S3-compatible object store (docs/local/drive.md#只在不存在时写入): a file is written where none is
-//! with `If-None-Match: *`, or on Qiniu, whose S3 interface writes over it all the same, with its own
-//! upload. Requests are signed as AWS Signature Version 4 has it, with HMAC-SHA256; Qiniu's uploads
+//! with `If-None-Match: *`; on Aliyun OSS, which turns that down, with its own header; or on Qiniu, whose
+//! S3 interface writes over it all the same, with its own upload. Requests are signed as AWS Signature Version 4 has it, with HMAC-SHA256; Qiniu's uploads
 //! with HMAC-SHA1, as it has them.
 
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -31,6 +31,7 @@ pub(crate) struct S3 {
     prefix: String,
     keys: Keys,
     qiniu: Option<Qiniu>,
+    oss: bool,
 }
 
 /// Where a bucket of Qiniu's is written to, with its own upload.
@@ -64,7 +65,9 @@ impl S3 {
         if host.is_empty() || host.contains('/') {
             return Err(tr!("接口地址只写到域名或端口为止"));
         }
-        let qiniu = qiniu_up(host).map(|up| Qiniu { up: format!("{scheme}://{up}"), bucket: bucket.to_owned() });
+        let name = host.split_once(':').map_or(host, |(name, _port)| name);
+        let qiniu = qiniu_up(name).map(|up| Qiniu { up: format!("{scheme}://{up}"), bucket: bucket.to_owned() });
+        let oss = name.ends_with(".aliyuncs.com");
         let (host, bucket_path) =
             if path_style { (host.to_owned(), format!("/{}", encode(bucket))) } else { (format!("{bucket}.{host}"), String::new()) };
         let prefix = folder.split('/').filter(|p| !p.is_empty()).map(|p| format!("{p}/")).collect();
@@ -76,6 +79,7 @@ impl S3 {
             prefix,
             keys: Keys { access: access.to_owned(), secret: secret.to_owned(), region: region.to_owned() },
             qiniu,
+            oss,
         })
     }
 
@@ -151,14 +155,17 @@ impl Remote for S3 {
         if let Some(q) = &self.qiniu {
             return self.upload(q, path, body);
         }
-        let res = self.send("PUT", Some(path), "", &[("if-none-match", "*")], body)?;
-        match res.status().as_u16() {
-            200 => Ok(Created::Written),
-            412 => Ok(Created::Exists),
+        let only_new = if self.oss { ("x-oss-forbid-overwrite", "true") } else { ("if-none-match", "*") };
+        let res = self.send("PUT", Some(path), "", &[only_new], body)?;
+        match (res.status().as_u16(), self.oss) {
+            (200, _) => Ok(Created::Written),
+            (412, false) => Ok(Created::Exists),
             // Another write of it is under way: this one may go in yet, or not.
-            409 => Err(Failed::Unknown(tr!("网盘正在写入同一个文件"))),
-            501 => Err(Failed::Unsent(tr!("这个网盘不支持只在不存在时写入"))),
-            status => Err(refused(status)),
+            (409, false) => Err(Failed::Unknown(tr!("网盘正在写入同一个文件"))),
+            // Also when its encryption key can't be used.
+            (409, true) if String::from_utf8_lossy(&http::body(res)?).contains("<Code>FileAlreadyExists</Code>") => Ok(Created::Exists),
+            (501, _) => Err(Failed::Unsent(tr!("这个网盘不支持只在不存在时写入"))),
+            (status, _) => Err(refused(status)),
         }
     }
 
