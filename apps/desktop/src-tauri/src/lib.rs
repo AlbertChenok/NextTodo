@@ -101,6 +101,21 @@ fn run_id() -> u64 {
     *RUN
 }
 
+/// The computer's name, which tells it apart among the user's devices (docs/design.md#远程锁定和解锁);
+/// none where it can't be read.
+#[tauri::command]
+fn computer_name() -> Option<String> {
+    // The name the user gave it, not the network's.
+    #[cfg(target_os = "macos")]
+    let name =
+        std::process::Command::new("scutil").args(["--get", "ComputerName"]).output().ok().and_then(|o| String::from_utf8(o.stdout).ok());
+    #[cfg(windows)]
+    let name = std::env::var("COMPUTERNAME").ok();
+    #[cfg(target_os = "linux")]
+    let name = std::fs::read_to_string("/etc/hostname").ok();
+    name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty())
+}
+
 /// On Windows reminders open their task by a link (`reminders::task_of`): the page of the web app it
 /// opens.
 #[cfg(windows)]
@@ -207,6 +222,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_main,
             run_id,
+            computer_name,
             panel::hide_panel,
             reminders::set_reminders,
             reminders::clear_reminders,

@@ -4,6 +4,7 @@ import type { Attachment } from "./Attachment";
 import type { Change } from "./Change";
 import type { Completion } from "./Completion";
 import type { Dependency } from "./Dependency";
+import type { Device } from "./Device";
 import type { Folder } from "./Folder";
 import type { Link } from "./Link";
 import type { Person } from "./Person";
@@ -16,4 +17,4 @@ import type { Updated } from "./Updated";
  * One entity change made by a mutation. In JSON it is `{kind, before, after}`, where `before` is
  * `null` for a creation and `after` is `null` for a deletion.
  */
-export type Effect = { "kind": "folder" } & Change<Folder> | { "kind": "task" } & Change<Task> | { "kind": "dependency" } & Link<Dependency> | { "kind": "completion" } & Link<Completion> | { "kind": "attachment" } & Change<Attachment> | { "kind": "ai_job" } & Change<AiJob> | { "kind": "share" } & Change<Share> | { "kind": "person" } & Change<Person> | { "kind": "prefs" } & Updated<Prefs>;
+export type Effect = { "kind": "folder" } & Change<Folder> | { "kind": "task" } & Change<Task> | { "kind": "dependency" } & Link<Dependency> | { "kind": "completion" } & Link<Completion> | { "kind": "attachment" } & Change<Attachment> | { "kind": "ai_job" } & Change<AiJob> | { "kind": "share" } & Change<Share> | { "kind": "person" } & Change<Person> | { "kind": "prefs" } & Updated<Prefs> | { "kind": "device" } & Change<Device>;

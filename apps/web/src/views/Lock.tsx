@@ -1,10 +1,12 @@
 // The privacy lock's screen, and its page of the settings (docs/ui/lock.md).
 
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Globe, Monitor, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ApiError, api, app } from "../api/http";
+import { ApiError, api, app, phoneApp } from "../api/http";
+import type { Device } from "../api/types/Device";
+import { UNLOCK_WITHIN_MS, devicesOf, pending, requestOf, thisDevice } from "../devices";
 import type { Checked } from "../domain/text";
-import { useSession } from "../session";
+import { useCommit, useSession, useView } from "../session";
 import {
   IDLE,
   MAX_TRIES,
@@ -14,6 +16,7 @@ import {
   isCode,
   isCurrent,
   lockNow,
+  lockedBy,
   newCode,
   setCode,
   setIdle,
@@ -28,6 +31,7 @@ import {
 import { Copyable, Password, Select, Switch } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
+import { MenuButton } from "../ui/menu";
 import { tr } from "../i18n";
 
 /** Takes the place of the app, in every window, while it is locked; `password`, whether the user has
@@ -37,13 +41,14 @@ export function LockScreen({ lock, password }: { lock: PrivacyLock; password: bo
   const [step, setStep] = useState<"pin" | "recover" | "new">("pin");
   // Too many wrong PINs, here or in another tab.
   const at = step === "pin" && tries >= MAX_TRIES ? "recover" : step;
+  const by = lockedBy();
   return (
     <div className="login" data-tauri-drag-region="deep">
       <div className="login-card">
         <div className="login-brand">
           <img className="brand-mark" src={`${import.meta.env.BASE_URL}icon.svg`} alt="" />
           <h1>{tr("NextTodo 已锁定")}</h1>
-          {at === "new" && <p>{tr("设一个新的 PIN")}</p>}
+          {at === "new" ? <p>{tr("设一个新的 PIN")}</p> : by && <p>{tr("已在 {{device}} 上锁定", { device: by })}</p>}
         </div>
         {at === "pin" && <PinEntry lock={lock} onPin={(pin) => tryPin(lock, pin)} onForgot={() => setStep("recover")} />}
         {at === "recover" && <Recover lock={lock} password={password} action={tr("解锁")} onBack={tries < MAX_TRIES ? () => setStep("pin") : undefined} onRecovered={() => setStep("new")} />}
@@ -292,6 +297,15 @@ export function LockPage() {
   const close = () => setOpen(null);
   // Turned off in another tab, say: what was open for that lock goes, not to come back with another.
   if (!lock && open !== null && open !== "on") setOpen(null);
+  // Phones have a lock screen of their own: here they lock and unlock the user's other devices.
+  if (phoneApp) {
+    return (
+      <>
+        <p className="group-note">{tr("手机用系统的锁屏。这里可以锁定或解锁你的其他设备")}</p>
+        <OtherDevices />
+      </>
+    );
+  }
   if (!canLock()) return <p className="group-note">{tr("经 HTTP 打开时无法使用隐私锁，请改用 HTTPS")}</p>;
   return (
     <>
@@ -305,7 +319,7 @@ export function LockPage() {
             <Entry onClick={() => setOpen("pin")}>{tr("修改 PIN")}</Entry>
             <Entry onClick={() => setOpen("code")}>{tr("换一个恢复码")}</Entry>
           </div>
-          {lock.idle === null && <p className="group-note">{app === "desktop" ? tr("只在立即锁定和 App 启动时锁定") : tr("只在立即锁定时锁定")}</p>}
+          {lock.idle === null && <p className="group-note">{app === "desktop" ? tr("只在立即锁定、远程锁定和 App 启动时锁定") : tr("只在立即锁定和远程锁定时锁定")}</p>}
           <div className="group">
             <button className="row" onClick={lockNow}>
               <div className="row-inner">{tr("立即锁定")}</div>
@@ -313,10 +327,77 @@ export function LockPage() {
           </div>
         </>
       )}
+      <OtherDevices />
       {open === "on" && <TurnOn onClose={close} />}
       {open === "off" && lock && <TurnOff lock={lock} onClose={close} />}
       {open === "pin" && lock && <ChangePin lock={lock} onClose={close} />}
       {open === "code" && lock && <ChangeCode lock={lock} onClose={close} />}
+    </>
+  );
+}
+
+/** The user's other devices with the privacy lock on, to lock and unlock from here
+ * (docs/design.md#远程锁定和解锁). */
+function OtherDevices() {
+  const session = useSession();
+  const { board } = useView();
+  const { confirm, snack } = useFeedback();
+  const commit = useCommit();
+  const me = thisDevice(session.user.id);
+  const others = (board.snapshot.devices ?? []).filter((d) => d.id !== me);
+  // When the unlocks asked from here were asked, to say so of one not done in time.
+  const asked = useRef(new Set<number>());
+  // Moved on as an unlock asked runs out, for its row to go back to locked.
+  const [now, setNow] = useState(() => Date.now());
+  const out = Math.min(...others.flatMap((d) => (d.request && !d.request.lock ? [d.request.at + UNLOCK_WITHIN_MS] : [])).filter((t) => t > now));
+  useEffect(() => {
+    if (out === Infinity) return;
+    const timer = setTimeout(() => {
+      const at = Date.now();
+      setNow(at);
+      for (const d of devicesOf(session.store) ?? []) {
+        const r = d.request;
+        if (r && !r.lock && at - r.at >= UNLOCK_WITHIN_MS && asked.current.delete(r.at)) snack(tr("没能解锁：那台设备不在线"));
+      }
+    }, out - Date.now());
+    return () => clearTimeout(timer);
+  }, [out, session, snack]);
+  const ask = async (d: Device) => {
+    const op = await requestOf(d);
+    if (commit([op]) && !op.lock) asked.current.add(op.at);
+  };
+  const remove = async (d: Device) => {
+    if (await confirm({ title: tr("移除“{{device}}”？", { device: d.name }), body: tr("它还开着隐私锁的话，联网后会重新出现。"), ok: tr("移除"), danger: true })) {
+      commit([{ op: "device.remove", id: d.id }]);
+    }
+  };
+  if (!others.length) return null;
+  return (
+    <>
+      <h2 className="group-title">{tr("其他设备")}</h2>
+      <div className="group">
+        {others.map((d) => {
+          const r = pending(d, now);
+          return (
+            <div key={d.id} className="row prop-split">
+              <div className="row-inner">
+                <MenuButton className="prop-main" align="start" items={[{ icon: Trash2, label: tr("从列表移除"), danger: true, onSelect: () => void remove(d) }]}>
+                  <span className="token-ic">
+                    <Icon of={d.desktop ? Monitor : Globe} size={18} />
+                  </span>
+                  <span className="folder-main">
+                    <span>{d.name}</span>
+                    <span className="folder-sub">{r ? (r.lock ? tr("正在锁定…") : tr("正在解锁…")) : d.locked ? tr("已锁定") : tr("未锁定")}</span>
+                  </span>
+                </MenuButton>
+                <button className="text-btn device-ask" disabled={r !== null} onClick={() => void ask(d)}>
+                  {d.locked ? tr("解锁") : tr("锁定")}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </>
   );
 }

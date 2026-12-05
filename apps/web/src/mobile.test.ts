@@ -19,7 +19,7 @@ test("a reminder can't be done straight away once a repeating prerequisite holds
       task(2, "做阅读", { due: { date: "2026-11-13", time: "00:00", reminders: [{ before: 0 }] } }),
     ],
     dependencies: [{ before: id(1), after: id(2), created_at: 0 }],
-    completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {},
+    completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [],
   };
   // The board as of 23:59, handed over before midnight and again just after it.
   const board = new Board(snapshot, { today: "2026-11-12", time: "23:59" }, ME);
@@ -38,7 +38,7 @@ test("the agenda widget lists what is due and what has ended in the folders pick
       task(4, "写周报", { folder_id: id(10), due: { date: "2026-11-13" }, done_at: 1 }),
       task(5, "旧报告", { folder_id: id(10), due: { date: "2026-09-27" } }),
     ],
-    dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {},
+    dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [],
   };
   const { overdue, days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [id(10)], tags: [] });
   // October's six weeks begin on Monday 28 September.
@@ -59,7 +59,7 @@ test("the agenda widget says which tasks can be done now, and which time of a re
       task(3, "收集数据", {}),
     ],
     dependencies: [{ before: id(3), after: id(2), created_at: 0 }],
-    completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {},
+    completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {}, devices: [],
   };
   const { days } = widgetAgenda(new Board(snapshot, { today: "2026-11-20" }, ME), { folders: [null], tags: [] });
   const due = days.find((d) => d.date === "2026-11-19")!.tasks;

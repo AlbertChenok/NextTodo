@@ -40,6 +40,9 @@
 .prop-side { flex: none; align-self: stretch; width: 52px; display: grid; place-items: center; }
 .prop-side svg { transition: color .15s; }
 @media (hover: hover) { .prop-side:hover svg { color: var(--on-surface); } }
+/* Locks or unlocks another device (docs/ui/lock.md): a text button at the end of the row instead. */
+.device-ask { flex: none; margin: 0 6px; }
+.device-ask:disabled { color: var(--outline); }
 .d-sec { margin: 22px 32px 8px; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
 .d-sec h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--on-surface-variant); }
 .d-sec p { margin: 2px 0 0; font-size: 12px; color: var(--outline); }

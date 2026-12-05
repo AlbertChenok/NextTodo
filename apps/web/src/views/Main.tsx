@@ -13,6 +13,7 @@ import type { Board } from "../domain/board";
 import { startLabel } from "../domain/dates";
 import { inPanel } from "../desktop";
 import { inCard } from "../mobile";
+import { takeUnlockedBy } from "../devices";
 import { type Session, SessionContext, useSession, useUndo } from "../session";
 import { forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
@@ -85,6 +86,11 @@ const RECENT_MS = 2 * 60_000;
 function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
   const session = useSession();
   const { snack } = useFeedback();
+  // Shown again, unlocked from another of the user's devices: by which.
+  useEffect(() => {
+    const by = takeUnlockedBy();
+    if (by) snack(tr("已在 {{device}} 上解锁", { device: by }));
+  }, [snack]);
   const undo = useUndo();
   const { select } = useSelection();
   const [, navigate] = useLocation();
@@ -98,7 +104,8 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
       arrived(entries) {
         const board = session.store.getView().board;
         // Not a job starting or failing: its row shows that; nor settings, which show as they are.
-        const told = (e: LogEntry) => e.effects.some((x) => !((x.kind === "ai_job" && x.before && x.after) || x.kind === "prefs"));
+        // Nor the devices the privacy lock locks from elsewhere, which say so themselves.
+        const told = (e: LogEntry) => e.effects.some((x) => !((x.kind === "ai_job" && x.before && x.after) || x.kind === "prefs" || x.kind === "device"));
         // The latest worth telling.
         for (const e of entries.filter((e) => e.created_at > Date.now() - RECENT_MS).reverse()) {
           if (e.user === board.me) {

@@ -298,13 +298,14 @@ test("a fresh copy keeps the queued changes on top", () => {
   expect(store.since).toBe(90);
 });
 
-test("a copy without the settings that go with the account gets them on connecting", () => {
+test("a copy without the settings that go with the account, or its devices, gets them on connecting", () => {
   // Downloaded while the server was too old to keep them.
   const { store } = setup({ ...Store.empty(), seq: 3, base: { folders: [], tasks: [], dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [] } });
   expect(() => store.commit([{ op: "prefs.set", keep_done: 2 }])).toThrow(Rejected);
-  store.receive([], 3, { keep_done: 4 });
+  store.receive([], 3, { prefs: { keep_done: 4 }, devices: [] });
   store.commit([{ op: "prefs.set", keep_done: 2, if_unset: true }]);
   expect(store.getView().board.snapshot.prefs).toEqual({ keep_done: 4 });
+  expect(store.getView().board.snapshot.devices).toEqual([]);
 });
 
 test("a change the fresh copy already has leaves the queue when the server acknowledges it again", async () => {

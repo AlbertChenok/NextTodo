@@ -5,8 +5,8 @@ use std::num::NonZeroU32;
 
 use nexttodo_core::board::Now;
 use nexttodo_core::model::{
-    AiJob, Attachment, Completion, Completions, Dependency, Effect, Filter, Folder, Holder, JobKind, JobState, JobText, Prefs, RepeatFrom,
-    Role, SortKey, Tag, Task, Updated,
+    AiJob, Attachment, Completion, Completions, Dependency, Device, Effect, Filter, Folder, Holder, JobKind, JobState, JobText,
+    LockRequest, Prefs, RepeatFrom, Role, SortKey, Tag, Task, Updated,
 };
 use nexttodo_core::ops::Op;
 use nexttodo_core::tr;
@@ -541,6 +541,20 @@ impl Cx<'_> {
                 set(&mut p.system_language, system_language, *if_unset);
                 self.set_prefs(before, p)
             }
+            Op::DeviceSet { id, name, desktop, locked, answered } => {
+                let before = self.device(*id)?;
+                let request = before.as_ref().and_then(|d| d.request.clone()).filter(|r| Some(r.at) != *answered);
+                self.set_device(before, Device { id: *id, name: name.clone(), desktop: *desktop, locked: *locked, request })
+            }
+            Op::DeviceRequest { id, lock, by, at } => {
+                let before = self.device(*id)?.ok_or_else(|| ApiError::not_found(tr!("这台设备已不在列表里")))?;
+                let request = LockRequest { lock: *lock, by: by.clone(), at: *at };
+                self.set_device(Some(before.clone()), Device { request: Some(request), ..before })
+            }
+            Op::DeviceRemove { id } => match self.device(*id)? {
+                Some(d) => self.delete_device(d),
+                None => Ok(()),
+            },
             Op::Undo { mutation } => self.undo(*mutation),
         }
     }

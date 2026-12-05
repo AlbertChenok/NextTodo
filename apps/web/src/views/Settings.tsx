@@ -6,7 +6,7 @@ import { useLocation } from "wouter";
 import { app, desktopOs, phoneApp, webLocal } from "../api/http";
 import * as local from "../local";
 import { useServerVersions } from "../server-update";
-import { useSession } from "../session";
+import { useSession, useView } from "../session";
 import { Icon } from "../ui/icons";
 import { newer, usePending } from "../updates";
 import { About } from "./About";
@@ -73,13 +73,15 @@ const icon = (section: Exclude<SettingsSection, "account">) => (section === "ser
  * listens on the phone alone, which has no command line. */
 function useSections(): SettingsSection[][] {
   const { user } = useSession();
+  const { devices } = useView().board.snapshot;
   const inLocal = local.inLocalMode();
   const apps = app === "android" || app === "desktop";
   // Under Wayland, Linux lets a window neither place itself nor stay on top (docs/desktop.md#linux).
   const widgets = app === "android" || (app === "desktop" && desktopOs !== "Linux");
-  // Phones have a lock screen of their own (docs/design.md#隐私锁).
+  // Phones have a lock screen of their own (docs/design.md#隐私锁): theirs locks the user's other
+  // devices, once there are some.
   const groups: SettingsSection[][] = [
-    [inLocal ? "local" : "account", "log", ...(phoneApp ? [] : (["lock"] as const))],
+    [inLocal ? "local" : "account", "log", ...(!phoneApp || devices?.length ? (["lock"] as const) : [])],
     // Widgets and the system's settings only in the apps, the web has the browser's; with a server, the
     // calendar to subscribe to everywhere (docs/design/ical.md).
     ["appearance", "lists", "tags", "reminders", ...(widgets ? (["widget"] as const) : []), ...(apps || !inLocal ? (["system"] as const) : [])],

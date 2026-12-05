@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { webLocal } from "./api/http";
+import { watchDevices } from "./devices";
 import * as local from "./local";
 import { Session } from "./session";
 import { Root } from "./ui/Root";
@@ -52,6 +53,8 @@ export function App() {
   const [state, setState] = useState(first);
   const lock = usePrivacyLock();
   const locked = useLocked();
+  const session = state.kind === "in" ? state.session : null;
+  useEffect(() => (session && !inPanel && !inCard ? watchDevices(session) : undefined), [session]);
   // The first page has rendered, the sign-in page or the app: a build being tried works. Should it
   // fail to render, the error boundary takes its place, and this never runs.
   const shown = state.kind !== "loading";
@@ -117,10 +120,10 @@ export function App() {
       </Root>
     );
   }
-  const { session } = state;
+  const { session: open } = state;
   // The session goes on underneath, syncing and handing over reminders. The local user has no password.
   if (lock && locked) {
-    const password = !session.user.local;
+    const password = !open.user.local;
     return (
       <Root className={inPanel ? "app phone panel" : "app"}>
         {inPanel ? <PanelLocked lock={lock} password={password} /> : <LockScreen lock={lock} password={password} />}
@@ -128,6 +131,6 @@ export function App() {
     );
   }
   // Only while still in this session: a sign-out may finish after the user signed in again.
-  const signedOut = (notice?: string) => setState((s) => (s.kind === "in" && s.session === session ? { kind: "out", notice } : s));
-  return <Main key={session.user.id} session={session} onSignedOut={signedOut} />;
+  const signedOut = (notice?: string) => setState((s) => (s.kind === "in" && s.session === open ? { kind: "out", notice } : s));
+  return <Main key={open.user.id} session={open} onSignedOut={signedOut} />;
 }

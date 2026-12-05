@@ -24,6 +24,8 @@ export interface PrivacyLock {
 
 const LOCK = "nexttodo.lock";
 const LOCKED = "nexttodo.locked";
+/** The device of the user's that locked it from elsewhere (docs/design.md#远程锁定和解锁). */
+const BY = "nexttodo.lockedBy";
 /** The run of the desktop app the pages last locked for as it started. */
 const RUN = "nexttodo.run";
 /** Wrong PINs since the last unlock. */
@@ -66,6 +68,8 @@ export const privacyLock = (): PrivacyLock | null => (lock !== undefined ? lock 
 export const isLocked = () => privacyLock() !== null && localStorage.getItem(LOCKED) === "1";
 
 export const wrongTries = () => Number(localStorage.getItem(TRIES) ?? 0);
+
+export const lockedBy = () => localStorage.getItem(BY);
 
 function save(l: PrivacyLock | null) {
   if (l) localStorage.setItem(LOCK, JSON.stringify(l));
@@ -138,18 +142,26 @@ function leaveEdits() {
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 }
 
-export function lockNow() {
+function lockBy(by: string | null) {
   if (!privacyLock()) return;
   leaveEdits();
+  if (by === null) localStorage.removeItem(BY);
+  else localStorage.setItem(BY, by);
   localStorage.setItem(LOCKED, "1");
   changed();
 }
+
+export const lockNow = () => lockBy(null);
+
+/** Locks as another of the user's devices asked, `by`, which the lock screen names. */
+export const lockFrom = (by: string) => lockBy(by);
 
 /** Unlocks every tab and window: the PIN was right, the user signed in, or proved who they are some
  * other way and set a new PIN. */
 export function unlock() {
   localStorage.removeItem(LOCKED);
   localStorage.removeItem(TRIES);
+  localStorage.removeItem(BY);
   localStorage.setItem(ACTIVE, String(Date.now()));
   changed();
 }

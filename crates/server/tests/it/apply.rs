@@ -201,6 +201,8 @@ impl World {
         let prefs = &snap["prefs"];
         let listed = |key: &str| if prefs[key].is_null() { json!([]) } else { prefs[key].clone() };
         seen.insert("prefs".into(), json!({ "tag_styles": listed("tag_styles"), "filters": listed("filters") }));
+        let request = |r: &Value| if r.is_null() { Value::Null } else { json!({ "lock": r["lock"], "by": r["by"] }) };
+        seen.insert("devices".into(), by("devices", &|d| json!({ "locked": d["locked"], "request": request(&d["request"]) })));
         seen
     }
 }

@@ -6,6 +6,7 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { ApiError, api, app, connectedLocally, dropSession, native, phoneApp, syncToken, syncUrl } from "./api/http";
 import type { Attachment } from "./api/types/Attachment";
+import type { DeviceId } from "./api/types/DeviceId";
 import type { Changes } from "./api/types/Changes";
 import type { DriveSync } from "./api/types/DriveSync";
 import type { Effect } from "./api/types/Effect";
@@ -16,6 +17,7 @@ import type { MutationId } from "./api/types/MutationId";
 import type { Op } from "./api/types/Op";
 import type { SeqSnapshot } from "./api/types/SeqSnapshot";
 import type { User } from "./api/types/User";
+import { devicesOf, thisDevice } from "./devices";
 import { Rejected } from "./domain/apply";
 import { prefsOf, weekStartOf } from "./prefs";
 import * as mobile from "./mobile";
@@ -58,18 +60,24 @@ function cachedLogin(): Login | null {
 }
 
 /** Set from the start of a sign-out until it is done, on the server and on this device, to the sign-in
- * it ends: cut short, it is finished the next time the app opens, rather than the app being signed in
- * again by the cookie or opened from what is left. Whoever signs in next clears it. */
+ * it ends, with this device if it is to come off the user's list for remote locking: cut short, it is
+ * finished the next time the app opens, rather than the app being signed in again by the cookie or
+ * opened from what is left. Whoever signs in next clears it. */
 const SIGNED_OUT = "nexttodo.signedOut";
 
-function pendingSignOut(): Login | null {
+type SignOut = Login & { device?: DeviceId };
+
+function pendingSignOut(): SignOut | null {
   const marked = localStorage.getItem(SIGNED_OUT);
   return marked && JSON.parse(marked);
 }
 
-/** Ends the browser's session on the server; whether that is done, or was already. */
-async function logout(): Promise<boolean> {
+/** Ends the browser's session on the server, `device` off the user's list first while it still can
+ * (docs/design.md#远程锁定和解锁); whether that is done, or the session ended already, which leaves
+ * the device on the list for the user to remove. */
+async function logout(device?: DeviceId): Promise<boolean> {
   try {
+    if (device) await api("POST", "/mutations", { id: uuidv7(), ops: [{ op: "device.remove", id: device }] });
     await api("POST", "/auth/logout");
   } catch (e) {
     // A 401 means it has ended already.
@@ -408,14 +416,21 @@ export class Session {
     if (!keep && this.loggedOut && pendingSignOut()?.id === this.login) localStorage.removeItem(SIGNED_OUT);
   }
 
+  /** Whether the user is signing out on this device, in this tab or another. */
+  get leaving() {
+    return pendingSignOut()?.user.id === this.user.id;
+  }
+
   /** Signs out on the server, unless the browser has signed in again since in another tab: the
    * cookie is that sign-in's now. Then ends the session as `close` does. */
   async signOut() {
     this.signingOut = true;
     await turn(async () => {
       if (cachedLogin()?.id !== this.login) return;
-      localStorage.setItem(SIGNED_OUT, JSON.stringify({ id: this.login, user: this.user } satisfies Login));
-      this.loggedOut = await logout();
+      // Whether it is on the list or not, nor coming off it in a change not sent yet, which goes now.
+      const out: SignOut = { id: this.login, user: this.user, ...(devicesOf(this.store) && { device: thisDevice(this.user.id) }) };
+      localStorage.setItem(SIGNED_OUT, JSON.stringify(out));
+      this.loggedOut = await logout(out.device);
     });
     await this.close();
   }
@@ -436,10 +451,10 @@ async function claim(user: User, copy: string): Promise<Session | Login> {
 /** A session in `login` with a fresh copy from the server, unless the device has signed out, or in
  * as someone else, while it downloaded. */
 async function fresh({ id, user }: Login, copy: string): Promise<Session> {
-  const { seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs } = await download(user.id);
+  const { seq, folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices } = await download(user.id);
   return turn(async () => {
     if (pendingSignOut() || cachedLogin()?.user.id !== user.id) throw new ApiError(401, "unauthenticated", tr("本机的登录状态已变更，请重新登录"));
-    return new Session(user, id, copy, { ...Store.empty(), seq, base: { folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs } });
+    return new Session(user, id, copy, { ...Store.empty(), seq, base: { folders, tasks, dependencies, completions, attachments, ai_jobs, shares, people, prefs, devices } });
   });
 }
 
@@ -455,13 +470,13 @@ async function forgetUser(user: User) {
 }
 
 /** Finishes a sign-out cut short; in `turn`. */
-async function finishSignOut(out: Login) {
+async function finishSignOut(out: SignOut) {
   // Of a server's account, whose token went as local mode was entered: the session here, the widget
   // and the reminders are the app's own server's now, and the sign-in that follows deletes the
   // account's data as anyone else's.
   if (connectedLocally()) return localStorage.removeItem(SIGNED_OUT);
   await forgetUser(out.user);
-  const loggedOut = await logout();
+  const loggedOut = await logout(out.device);
   // In the app, the token goes too, and then what the widget and the reminders show; on the Mac
   // reminders last only while the app runs.
   if (native) {
@@ -474,10 +489,11 @@ async function finishSignOut(out: Login) {
 /** The user's data from the server, unless this browser has signed in as someone else by now. A server
  * from before attachments has none to send, and one from before completion records none of those; one
  * from before settings went with the account sends none, which is not having set any; one from before
- * members could only view, shares without viewers. */
+ * members could only view, shares without viewers; one from before remote locking, no devices, as it
+ * keeps none. */
 async function download(user: string) {
-  type Sent = Omit<SeqSnapshot, "attachments" | "completions" | "prefs" | "shares"> &
-    Partial<Pick<SeqSnapshot, "attachments" | "completions" | "prefs">> & { shares: older.OlderShare[] };
+  type Sent = Omit<SeqSnapshot, "attachments" | "completions" | "prefs" | "shares" | "devices"> &
+    Partial<Pick<SeqSnapshot, "attachments" | "completions" | "prefs" | "devices">> & { shares: older.OlderShare[] };
   const snapshot = await api<Sent>("GET", "/snapshot");
   if (snapshot.user !== user) throw new ApiError(401, "unauthenticated", tr("本机已切换账号，请重新登录"));
   return { ...snapshot, attachments: snapshot.attachments ?? [], completions: snapshot.completions ?? [], shares: snapshot.shares.map(older.share) };

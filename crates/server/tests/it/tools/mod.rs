@@ -1,6 +1,7 @@
 //! The agent tools (docs/agent.md) as the API and MCP serve them, a module for each topic.
 
 mod contract;
+mod devices;
 mod folders;
 mod lists;
 mod log;

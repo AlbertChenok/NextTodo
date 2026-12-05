@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, Dependency, Effect, Folder, FolderId, Holder, JobKind, Link, Person,
-    Role, Share, Task, TaskId,
+    AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, Dependency, Device, DeviceId, Effect, Folder, FolderId, Holder, JobKind,
+    Link, Person, Role, Share, Task, TaskId,
 };
 use nexttodo_core::tr;
 
@@ -406,6 +406,34 @@ impl Cx<'_> {
         }
         store::delete_job(self.c, j.id)?;
         self.push(Effect::AiJob(Change::Deleted(Box::new(j))), Side::of(vec![owner.to_owned()]), Side::default(), false);
+        Ok(())
+    }
+
+    /// The user's device `id`, none when it is not on their list.
+    pub(super) fn device(&self, id: DeviceId) -> Result<Option<Device>, ApiError> {
+        match store::load_device(self.c, self.user, id)? {
+            None if store::device_id_taken(self.c, id)? => Err(ApiError::conflict(tr!("设备 ID 已存在"))),
+            d => Ok(d),
+        }
+    }
+
+    pub(super) fn set_device(&mut self, before: Option<Device>, after: Device) -> Result<(), ApiError> {
+        if before.as_ref() == Some(&after) {
+            return Ok(());
+        }
+        store::put_device(self.c, self.user, &after)?;
+        let me = Side::of(vec![self.user.to_owned()]);
+        let (change, was) = match before {
+            Some(before) => (Change::Updated { before, after }, me.clone()),
+            None => (Change::Created(after), Side::default()),
+        };
+        self.push(Effect::Device(change), was, me, false);
+        Ok(())
+    }
+
+    pub(super) fn delete_device(&mut self, d: Device) -> Result<(), ApiError> {
+        store::delete_device(self.c, d.id)?;
+        self.push(Effect::Device(Change::Deleted(d)), Side::of(vec![self.user.to_owned()]), Side::default(), false);
         Ok(())
     }
 

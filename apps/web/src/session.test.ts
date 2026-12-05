@@ -5,6 +5,7 @@
 import "fake-indexeddb/auto";
 import { openDB } from "idb";
 import { beforeEach, expect, test, vi } from "vitest";
+import type { Device } from "./api/types/Device";
 import type { User } from "./api/types/User";
 import type { Session } from "./session";
 
@@ -44,6 +45,10 @@ const server = {
   pruned: 0,
   /** The last change in the snapshot it gives. */
   snapshot: 0,
+  /** The user's devices for remote locking, from a server that keeps them. */
+  devices: undefined as Device[] | undefined,
+  /** The devices taken off that list. */
+  removed: [] as string[],
   /** The paths asked, in order. */
   asked: [] as string[],
 };
@@ -64,6 +69,11 @@ async function answer(url: string, init: RequestInit) {
     return new Response(null, { status: 204 });
   }
   if (path === "/me") return json(sent.user);
+  if (path === "/mutations" && init.method === "POST") {
+    const { ops } = JSON.parse(String(init.body)) as { ops: { op: string; id: string }[] };
+    server.removed.push(...ops.filter((o) => o.op === "device.remove").map((o) => o.id));
+    return json({});
+  }
   if (path === "/local/sync/now" && init.method === "POST") return json({ drive: server.drive === undefined ? null : {}, status: null, stopped: null });
   if (path.startsWith("/changes?since=") && server.drive !== undefined) {
     if (Number(path.split("=")[1]) < server.pruned) return json({ code: "resync", message: "本地数据已过期，需要重新下载" }, 410);
@@ -71,7 +81,7 @@ async function answer(url: string, init: RequestInit) {
   }
   if (path === "/snapshot") {
     const snapshot = { user: sent.user.id, seq: server.snapshot, folders: [], tasks: [], dependencies: [], ai_jobs: [], shares: [], people: [] };
-    return json(server.old ? snapshot : { ...snapshot, attachments: [], completions: [] });
+    return json(server.old ? snapshot : { ...snapshot, attachments: [], completions: [], ...(server.devices && { devices: server.devices }) });
   }
   throw new Error(`${init.method} ${path}`);
 }
@@ -141,6 +151,8 @@ beforeEach(() => {
   server.pruned = 0;
   server.snapshot = 0;
   server.asked = [];
+  server.devices = undefined;
+  server.removed = [];
 });
 
 test("a server from before attachments and completion records opens as one without any", async () => {
@@ -295,6 +307,17 @@ test("a tab left open while the site's storage is cleared leaves a later sign-in
   await a.signOut();
   vi.restoreAllMocks();
   expect([server.ended.has(cookie), login().user.id]).toEqual([false, u.id]);
+});
+
+test("signing out takes the device off the list for remote locking, also while that is still to be sent", async () => {
+  const u = user(44);
+  const device = (await import("./devices")).thisDevice(u.id);
+  server.devices = [{ id: device, name: "Chrome · macOS", desktop: false, locked: false }];
+  const a = await (await tab()).open(as(u));
+  // The privacy lock turned off: the device comes off the list, which the server has not heard yet.
+  a.store.commit([{ op: "device.remove", id: device }]);
+  await a.signOut();
+  expect(server.removed).toEqual([device]);
 });
 
 test("a session ended before the UI listens tells it once it does", async () => {

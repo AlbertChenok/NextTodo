@@ -3,6 +3,7 @@ import type { AiJob } from "./AiJob";
 import type { Attachment } from "./Attachment";
 import type { Completion } from "./Completion";
 import type { Dependency } from "./Dependency";
+import type { Device } from "./Device";
 import type { Folder } from "./Folder";
 import type { Person } from "./Person";
 import type { Prefs } from "./Prefs";
@@ -33,4 +34,8 @@ people: Array<Person>,
 /**
  * The user's settings that go with the account.
  */
-prefs: Prefs, };
+prefs: Prefs, 
+/**
+ * The user's devices with the privacy lock on.
+ */
+devices: Array<Device>, };

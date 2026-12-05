@@ -79,6 +79,7 @@ function given(c: Case): Data {
     shares: (c.shares ?? []).map(([folder_id, owner, members, viewers = []]) => ({ folder_id, owner, members: members.toSorted(), viewers: viewers.toSorted() })),
     people: ["alice", "bob", "carol"].map((id) => ({ id, username: id, display_name: id })),
     prefs: {},
+    devices: [],
   });
 }
 
@@ -102,6 +103,7 @@ const seen = (d: Data) => ({
   records: [...d.completions.values()].map((c) => [c.task_id, c.due, c.again, c.done]).sort((a,b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
   repeating: [...d.tasks.values()].filter((t) => t.due?.repeat).map((t) => t.id).toSorted(),
   prefs: { tag_styles: d.prefs?.tag_styles ?? [], filters: d.prefs?.filters ?? [] },
+  devices: Object.fromEntries([...d.devices!.values()].map((v) => [v.id, { locked: v.locked, request: v.request ? { lock: v.request.lock, by: v.request.by } : null }])),
 });
 
 test.each(cases as Case[])("changes go as the fixtures say: $name", (c) => {

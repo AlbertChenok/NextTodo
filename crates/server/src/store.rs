@@ -6,9 +6,9 @@ use std::collections::{HashMap, HashSet};
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, AttachmentId, Completion, Completions, Date, Dependency, Due, Every, FileSize, Folder, FolderId, Holder,
-    Language, MediaType, Monthdays, NoteText, Period, Person, Prefs, Remind, Repeat, RepeatFrom, RepeatUnit, Role, Share, SortKey, Tag,
-    Task, TaskId, Time, Weekdays,
+    AiJob, AiJobId, Attachment, AttachmentId, Completion, Completions, Date, Dependency, Device, DeviceId, Due, Every, FileSize, Folder,
+    FolderId, Holder, Language, MediaType, Monthdays, NoteText, Period, Person, Prefs, Remind, Repeat, RepeatFrom, RepeatUnit, Role, Share,
+    SortKey, Tag, Task, TaskId, Time, Weekdays,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
@@ -654,6 +654,50 @@ pub fn delete_job(c: &Connection, id: AiJobId) -> rusqlite::Result<()> {
     Ok(())
 }
 
+const DEVICE_COLUMNS: &str = "id, name, desktop, locked, request";
+
+fn device_row(r: &Row) -> rusqlite::Result<Device> {
+    let request: Option<String> = r.get(4)?;
+    Ok(Device {
+        id: r.get(0)?,
+        name: r.get(1)?,
+        desktop: r.get(2)?,
+        locked: r.get(3)?,
+        request: request
+            .map(|j| serde_json::from_str(&j))
+            .transpose()
+            .map_err(|e| rusqlite::Error::FromSqlConversionFailure(4, rusqlite::types::Type::Text, Box::new(e)))?,
+    })
+}
+
+pub fn devices(c: &Connection, owner: &str) -> rusqlite::Result<Vec<Device>> {
+    all(c, &format!("SELECT {DEVICE_COLUMNS} FROM devices WHERE owner_id = ?1 ORDER BY id"), [owner], device_row)
+}
+
+pub fn load_device(c: &Connection, owner: &str, id: DeviceId) -> rusqlite::Result<Option<Device>> {
+    c.query_row(&format!("SELECT {DEVICE_COLUMNS} FROM devices WHERE id = ?1 AND owner_id = ?2"), params![id, owner], device_row).optional()
+}
+
+pub fn device_id_taken(c: &Connection, id: DeviceId) -> rusqlite::Result<bool> {
+    c.query_row("SELECT EXISTS (SELECT 1 FROM devices WHERE id = ?1)", [id], |r| r.get(0))
+}
+
+pub fn put_device(c: &Connection, owner: &str, d: &Device) -> rusqlite::Result<()> {
+    c.execute(
+        &format!(
+            "INSERT INTO devices (owner_id, {DEVICE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT (id) DO UPDATE SET name = ?3, desktop = ?4, locked = ?5, request = ?6"
+        ),
+        params![owner, d.id, d.name, d.desktop, d.locked, d.request.as_ref().map(|r| serde_json::to_string(r).expect("plain data"))],
+    )?;
+    Ok(())
+}
+
+pub fn delete_device(c: &Connection, id: DeviceId) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM devices WHERE id = ?1", [id])?;
+    Ok(())
+}
+
 pub fn load_attachment(c: &Connection, id: AttachmentId) -> rusqlite::Result<Option<Attachment>> {
     c.query_row(&format!("{ATTACHMENTS} WHERE a.id = ?1"), [id], attachment_row).optional()
 }
@@ -949,6 +993,7 @@ pub fn snapshot(c: &Connection, user: &str) -> rusqlite::Result<Snapshot> {
         shares,
         people,
         prefs: prefs(c, user)?,
+        devices: devices(c, user)?,
     })
 }
 

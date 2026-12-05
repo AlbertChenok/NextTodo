@@ -5,6 +5,7 @@ mod macros;
 
 mod ai;
 mod attachment;
+mod device;
 mod due;
 mod effect;
 mod entity;
@@ -13,6 +14,7 @@ mod repeat;
 
 pub use self::ai::*;
 pub use self::attachment::*;
+pub use self::device::*;
 pub use self::due::*;
 pub use self::effect::*;
 pub use self::entity::*;
@@ -24,7 +26,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-id_type!(FolderId, TaskId, MutationId, AiJobId, AiConfigId, AttachmentId);
+id_type!(FolderId, TaskId, MutationId, AiJobId, AiConfigId, AttachmentId, DeviceId);
 
 text_enum!(
     /// A folder's colour from the presets (docs/ui.md#文件夹的颜色和图标).

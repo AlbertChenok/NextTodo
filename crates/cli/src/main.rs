@@ -200,6 +200,8 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             read("log", args, j)
         }
         Command::Jobs => read("jobs", json!({}), j),
+        Command::Devices => read("devices", json!({}), j),
+        Command::Lock(LockArgs { device, unlock }) => write("lock", json!({ "device": device, "unlock": unlock }), j),
         Command::Usage(UsageArgs { days, kind, model, before }) => {
             read("ai_usage", json!({ "days": days, "kind": kind, "model": model, "before": before }), j)
         }

@@ -7,6 +7,8 @@ import type { AttachmentId } from "./AttachmentId";
 import type { Date } from "./Date";
 import type { DefaultReminders } from "./DefaultReminders";
 import type { Description } from "./Description";
+import type { DeviceId } from "./DeviceId";
+import type { DeviceName } from "./DeviceName";
 import type { Due } from "./Due";
 import type { DueAfter } from "./DueAfter";
 import type { FileName } from "./FileName";
@@ -145,4 +147,4 @@ role?: Role, } | { "op": "share.remove", folder_id: FolderId, user_id: string, }
  * Only those not set yet: a device's own settings going into the account
  * (docs/ui/settings.md#跟着账号的设置).
  */
-if_unset?: boolean, } | { "op": "undo", mutation: MutationId, };
+if_unset?: boolean, } | { "op": "device.set", id: DeviceId, name: DeviceName, desktop: boolean, locked: boolean, answered?: number, } | { "op": "device.request", id: DeviceId, lock: boolean, by: DeviceName, at: number, } | { "op": "device.remove", id: DeviceId, } | { "op": "undo", mutation: MutationId, };

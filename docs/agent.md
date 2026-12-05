@@ -42,6 +42,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `tags` | `tags` | | 我的[标签](design/tags.md)：看得到的事项上的和在设置里建的、设了颜色、标记的，用得多的在前，各有几项待办，颜色和是否在月历上标出 |
 | `prefs` | `prefs` | | [跟着账号的设置](ui/settings.md#跟着账号的设置)：新事项默认带的提醒、主题色、日历的时间轴视图和放假补班、保留最近完成的事项数、快速添加放进的文件夹、标签的颜色和标记、保存的筛选 |
 | `jobs` | `jobs` | | [AI 整理](ai.md)的请求：等待、整理中和失败的，失败的带原因，以及建议待用户确认的整理文件夹；整理完的请求已经变成事项，不在这里 |
+| `devices` | `devices` | | 开了[隐私锁](design.md#远程锁定和解锁)的设备（网页和桌面 App）：名称、ID、锁着还是开着；锁定请求还没回应的写“正在锁定，等它联网”，2 分钟内的解锁请求写“正在解锁” |
 | `ai_usage` | `usage [--days 天数] [--kind 种类] [--model 模型] [--before ID]` | `days?`、`kind?`、`model?`、`before?` | AI 整理调用模型的[用量](ai.md#用量)：近几天（默认 30，最多 90）的合计，和每次调用的种类、模型、token 数、用时和速度，新的在前，一次 50 条；`kind` 是 `organize`、`tidy` 或 `test`，`before` 只列这个 ID 之前的，用来往后翻 |
 | `attachment` | `download <附件 ID> [-o 路径]` | `id` | 读一个[附件](design/attachments.md)：PNG、JPEG、WebP、GIF 图片（5 MB 以内）在 MCP 里作为图片返回，agent 能直接看；UTF-8 的文本文件（`text/` 开头的和 JSON，1 MB 以内）返回内容；其他文件只给名称、类型和大小。命令行的 `download` 不经过这个工具，直接下载文件，存到 `-o` 给的文件或目录，不给时存到当前目录；存到目录时用附件的名称（按[桌面 App](desktop.md#附件)的规则改成能用的文件名）。已有同名文件时报错，不覆盖 |
 | `sync` | `sync` | | [本机模式](local.md#agent-接入)借网盘同步时[立即同步](local/drive.md#立即同步)：读完网盘里别的设备的改动、写完这台设备排着的再回答，之后读到的就是最新的；最多等 15 秒，没同步完的说明还在同步。同步受阻时报错并写明原因。连服务器、没在同步时直接回答 |
@@ -66,6 +67,7 @@ agent 和脚本使用 NextTodo 的方式。产品层的定位见[总体设计](d
 | `apply` | `apply <文件或 -> [--dry-run]` | `plan`、`dry_run?` | 按[计划](#计划)批量新建文件夹、事项和依赖 |
 | `share` | `share <文件夹> <用户名…> [--view]` | `folder`、`users`、`view?` | 共享人把文件夹共享给这些人，或添加成员；已是成员的改成这次的[权限](design/sharing.md)：默认可编辑，`view` 时只能看 |
 | `unshare` | `unshare <文件夹> [用户名…]` | `folder`、`users?` | 共享人移除这些成员，不写就是停止共享；成员不写用户名就是自己退出 |
+| `lock` | `lock <设备> [--unlock]` | `device`、`unlock?` | [远程锁定或解锁](design.md#远程锁定和解锁)一台设备，`device` 是 `devices` 里的名称或 ID，同名的几台用 ID。锁定在那台设备联网后生效；解锁只在 2 分钟内送到时生效，过了作废。锁屏上写的请求方是令牌名，用本人登录的命令行（如本机模式）写“命令行”。不进改动记录，不能撤销 |
 | `undo` | `undo <批次>` | `batch` | 撤销一个批次，撤销本身也是一个新批次；看得到全部改动、也有权做的批次才能撤销，别的成员的也行 |
 
 - 命令行里 `mv`、`rm` 的参数像编号的是事项，其余是文件夹。
@@ -183,9 +185,11 @@ $ nexttodo graph 工作
 | `tags` | `{tags: [{name, open, all, color?, mark?}]}`：`open` 是带它的待办数，`all` 连已完成的；`color`、`mark` 设了才有；顺序同文字 |
 | `prefs` | `{language, remind_timed, remind_dated, accent, week_start, time_grid, holidays, holiday_region, lunar, task_colors, countdown, keep_done, add_to, calendar_only_mine, tidy_prompts, tag_styles, filters, ai_pictures}`，写法同 `set_prefs`，没设的是默认值；`tag_styles` 是 `[{name, color?, mark?}]`，`filters` 是 `[{name, folders, tags}]`，`folders` 是路径；`add_to` 是文件夹路径，不固定时为 `null`；固定的文件夹删了或退出了共享时也是 `null`，另有 `add_to_gone: true` |
 | `jobs` | `[{id, kind, start, folder, state, updated_at}]`，`kind` 是 `organize` 或 `tidy`，`start` 是原文开头，`state` 是 `waiting`、`running`、`failed`、`ready`，失败的另有 `error` |
+| `devices` | `[{id, name, desktop, locked, request?}]`，`desktop` 是不是桌面 App，`request` 是还没回应的请求 `{lock, by, at}`：锁定还是解锁、请求方、请求的时间（毫秒） |
 | `ai_usage` | 同接口 `GET /ai/usage` 的回复，见[用量](ai.md#用量) |
 | `sync` | `{syncing, done, synced_at}`：`syncing` 是在不在借网盘同步，为 false 时没有另外两项；`done` 是这次在 15 秒内同步完没有；`synced_at` 是上次同步完的时间，毫秒 |
 | 写操作 | `{batch, changes: [变化]}`，预览时 `batch` 为 `null`；完成事项后有事项因此可做时另有 `unlocked: [事项]` |
+| `lock` | `{batch, device}`，`device` 同 `devices` 的一项 |
 | `attach`（命令行） | 每个文件一项写操作的数据，按给出的顺序组成一个数组；中途失败时只列已经加上的，再报错，退出码为 1 |
 | `download`（命令行） | `{id, name, path}`：附件 ID、附件的名称、实际存到的路径 |
 

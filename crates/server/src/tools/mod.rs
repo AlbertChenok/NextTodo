@@ -129,6 +129,7 @@ tools! {
     Read "log"(LogArgs) => read::log, "最近的改动批次，新的在前，包括其他成员在共享的文件夹里做的。撤销时要用批次号。";
     Read "tags"(NoArgs) => read::tags, "用户的标签：看得到的事项上的和设了颜色、标记的，用得多的在前，各有几项待办，颜色和是否在月历上标出。加标签前先看有哪些，用已有的写法。";
     Read "prefs"(NoArgs) => read::prefs, "用户跟着账号的设置：新事项默认带的提醒、主题色、日历的时间轴和放假补班、保留最近完成的事项数、快速添加放进的文件夹。";
+    Read "devices"(NoArgs) => read::devices, "用户开了隐私锁的设备（网页和桌面 App）：名称、ID、锁着还是开着，正在锁定或解锁的也注明。";
     Read "jobs"(NoArgs) => read::jobs, "用户提交的 AI 整理请求：等待、正在整理和失败的，失败的带原因。整理好的已经变成事项，不在这里。";
     Read "ai_usage"(UsageArgs) => read::ai_usage, "AI 整理调用模型的用量：近几天（默认 30 天）的次数和 token 合计，和每次调用的种类、模型、输入和输出 token、用时和输出速度，新的在前，一次 50 条。用户问 AI 整理花了多少 token、哪个模型快时使用。";
     Read "attachment"(AttachmentArgs) => read::attachment, "读一个附件（ID 见 show）：PNG、JPEG、WebP、GIF 图片（5 MB 以内）返回图片，UTF-8 文本文件（1 MB 以内）返回内容，其他文件只给名称、类型和大小。";
@@ -154,6 +155,7 @@ tools! {
     Write "share"(ShareArgs) => write::share, "把自己的文件夹共享给同一台服务器上的其他人，或添加成员、改成员的权限：默认能查看和修改里面的一切，view 时只能查看。";
     Destructive "unshare"(UnshareArgs) => write::unshare, "共享人移除成员，不写用户就是停止共享；成员不写用户就是自己退出共享。";
     Write "apply"(ApplyArgs) => write::apply, "按计划批量新建文件夹、事项和依赖，全部成功或全部不生效。新事项用 ref 互相引用，已有事项用编号。先用 dry_run 预览给用户看。";
+    Write "lock"(LockArgs) => write::lock, "远程锁定或解锁用户的一台设备（见 devices），用户明确要求时才用。锁定在那台设备联网后生效；解锁只在 2 分钟内送到时生效，过了作废。不进改动记录，不能撤销。";
     Write "undo"(UndoArgs) => write::undo, "撤销一个批次（批次号见写操作的结果或 log）。撤销本身也是一个新批次。看得到全部改动、也有权做的批次才能撤销。";
 }
 

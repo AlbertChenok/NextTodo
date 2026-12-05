@@ -16,7 +16,7 @@ use axum::http::{HeaderMap, header};
 #[cfg(not(target_family = "wasm"))]
 use axum::response::Response;
 use nexttodo_core::i18n;
-use nexttodo_core::model::{Language, MutationId, Prefs};
+use nexttodo_core::model::{Device, Language, MutationId, Prefs};
 use nexttodo_core::ops::Mutation;
 use nexttodo_core::tr;
 use rusqlite::params;
@@ -70,11 +70,14 @@ pub enum ServerMessage {
     Changes {
         seq: i64,
         changes: Vec<LogEntry>,
-        /// The settings that go with the account, in the first answer to `hello`: a copy may lack them,
-        /// made while the server was too old to keep them.
+        /// The settings that go with the account, and its devices, in the first answer to `hello`: a
+        /// copy may lack them, made while the server was too old to keep them.
         #[serde(skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
         prefs: Option<Prefs>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        devices: Option<Vec<Device>>,
     },
     Resync,
     Ack {
@@ -333,12 +336,13 @@ async fn push<L: Link>(st: &AppState, link: &mut L, auth: &Auth, sent: &mut i64,
             return Err(ApiError::unauthenticated(tr!("登录已失效，请重新登录")));
         }
         let batch = changes_since(c, &owner, since)?;
-        Ok((batch, if first { Some(store::prefs(c, &owner)?) } else { None }))
+        Ok((batch, if first { Some((store::prefs(c, &owner)?, store::devices(c, &owner)?)) } else { None }))
     });
     match read.await {
-        Ok((batch, prefs)) => {
+        Ok((batch, account)) => {
             if first || !batch.changes.is_empty() {
-                send(link, ServerMessage::Changes { seq: batch.seq, changes: batch.changes, prefs }).await?;
+                let (prefs, devices) = account.unzip();
+                send(link, ServerMessage::Changes { seq: batch.seq, changes: batch.changes, prefs, devices }).await?;
             }
             *sent = batch.seq;
             Ok(true)

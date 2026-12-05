@@ -5,9 +5,9 @@ use ts_rs::TS;
 
 use crate::holidays::Region;
 use crate::model::{
-    Accent, AddTo, AiJobId, AiPictures, AttachmentId, Date, DefaultReminders, Description, Due, DueAfter, FileName, FileSize, Filters,
-    FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime, MediaType, MutationId, Name, Occurrence, Remind,
-    RemindAt, Role, SortKey, Tag, TagStyles, TaskId, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable,
+    Accent, AddTo, AiJobId, AiPictures, AttachmentId, Date, DefaultReminders, Description, DeviceId, DeviceName, Due, DueAfter, FileName,
+    FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime, MediaType, MutationId, Name,
+    Occurrence, Remind, RemindAt, Role, SortKey, Tag, TagStyles, TaskId, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable,
 };
 use crate::tr;
 
@@ -403,6 +403,25 @@ pub enum Op {
         #[ts(as = "Option<bool>", optional)]
         if_unset: bool,
     },
+    /// This device, with the privacy lock on, as the user's other devices are to see it; the request it
+    /// `answered`, the one asked at that time, goes (docs/design.md#远程锁定和解锁).
+    #[serde(rename = "device.set")]
+    DeviceSet {
+        id: DeviceId,
+        name: DeviceName,
+        desktop: bool,
+        locked: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        answered: Option<i64>,
+    },
+    /// Asks another of the user's devices, from the device `by`, to lock or unlock; `at`, in milliseconds,
+    /// is when that was asked, which a change waiting to be sent keeps.
+    #[serde(rename = "device.request")]
+    DeviceRequest { id: DeviceId, lock: bool, by: DeviceName, at: i64 },
+    /// Takes a device off the list, should it be there: its privacy lock off, or the device gone.
+    #[serde(rename = "device.remove")]
+    DeviceRemove { id: DeviceId },
     #[serde(rename = "undo")]
     Undo { mutation: MutationId },
 }

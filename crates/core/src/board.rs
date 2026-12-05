@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::model::{
-    AiJob, Attachment, Completion, Date, Dependency, Due, Folder, FolderId, Holder, Person, Prefs, Share, SortKey, Task, TaskId, Time,
+    AiJob, Attachment, Completion, Date, Dependency, Device, Due, Folder, FolderId, Holder, Person, Prefs, Share, SortKey, Task, TaskId,
+    Time,
 };
 use crate::tr;
 
@@ -35,6 +36,9 @@ pub struct Snapshot {
     /// The user's settings that go with the account.
     #[serde(default)]
     pub prefs: Prefs,
+    /// The user's devices with the privacy lock on.
+    #[serde(default)]
+    pub devices: Vec<Device>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

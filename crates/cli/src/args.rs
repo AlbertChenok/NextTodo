@@ -43,6 +43,10 @@ pub enum Command {
     Log(LogArgs),
     #[command(about = tr!("AI 整理的请求：等待、正在整理和失败的"))]
     Jobs,
+    #[command(about = tr!("开了隐私锁的设备：锁着还是开着"))]
+    Devices,
+    #[command(about = tr!("远程锁定或解锁一台开了隐私锁的设备"))]
+    Lock(LockArgs),
     #[command(about = tr!("AI 整理调用模型的用量：合计和每次调用的 token、用时和速度"))]
     Usage(UsageArgs),
     #[command(about = tr!("跟着账号的设置：不给选项时列出，给了就改给的，每台设备都跟着变"))]
@@ -555,6 +559,14 @@ pub struct UnshareArgs {
     pub folder: String,
     #[arg(value_name = tr!("用户名"))]
     pub users: Vec<String>,
+}
+
+#[derive(Args)]
+pub struct LockArgs {
+    #[arg(help = tr!("设备的名称或 ID，见 nexttodo devices"))]
+    pub device: String,
+    #[arg(long, help = tr!("解锁：那台设备 2 分钟内联网才会解开"))]
+    pub unlock: bool,
 }
 
 #[derive(Args)]

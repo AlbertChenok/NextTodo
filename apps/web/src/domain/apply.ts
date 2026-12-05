@@ -11,6 +11,8 @@ import type { Attachment } from "../api/types/Attachment";
 import type { AttachmentId } from "../api/types/AttachmentId";
 import type { Completion } from "../api/types/Completion";
 import type { Dependency } from "../api/types/Dependency";
+import type { Device } from "../api/types/Device";
+import type { DeviceId } from "../api/types/DeviceId";
 import type { Due } from "../api/types/Due";
 import type { Effect } from "../api/types/Effect";
 import type { Folder } from "../api/types/Folder";
@@ -39,8 +41,9 @@ import { UserError, tr } from "../i18n";
 export type TaskFields = Omit<Extract<Op, { op: "task.update" }>, "op" | "id">;
 
 /** A user's data as a copy has it: without the settings that go with the account until they are known,
- * from a server too old to keep them say (`prefs.ts`). */
-export type Base = Omit<Snapshot, "prefs"> & Partial<Pick<Snapshot, "prefs">>;
+ * from a server too old to keep them say (`prefs.ts`); without the devices from a server too old for the
+ * privacy lock's. */
+export type Base = Omit<Snapshot, "prefs" | "devices"> & Partial<Pick<Snapshot, "prefs" | "devices">>;
 
 /** A user's data, keyed for changes. */
 export interface Data {
@@ -53,6 +56,7 @@ export interface Data {
   shares: Map<FolderId, Share>;
   people: Map<string, Person>;
   prefs?: Prefs;
+  devices?: Map<DeviceId, Device>;
 }
 
 /** What one change may hold, as `MAX_OPS` in crates/core/src/ops.rs has it. */
@@ -77,6 +81,7 @@ export function fromSnapshot(s: Base): Data {
     shares: new Map(s.shares.map((sh) => [sh.folder_id, sh])),
     people: new Map(s.people.map((p) => [p.id, p])),
     prefs: s.prefs,
+    devices: s.devices && new Map(s.devices.map((d) => [d.id, d])),
   };
 }
 
@@ -91,6 +96,7 @@ export function toSnapshot(d: Data): Base {
     shares: [...d.shares.values()],
     people: [...d.people.values()],
     prefs: d.prefs,
+    devices: d.devices && [...d.devices.values()],
   };
 }
 
@@ -105,6 +111,7 @@ export function copy(d: Data): Data {
     shares: new Map(d.shares),
     people: new Map(d.people),
     prefs: d.prefs,
+    devices: d.devices && new Map(d.devices),
   };
 }
 
@@ -171,6 +178,12 @@ function set(d: Data, e: Effect, side: "before" | "after") {
     }
     case "prefs":
       d.prefs = e[side];
+      return;
+    case "device": {
+      const [id, v] = [(e.before ?? e.after)!.id, e[side]];
+      if (v) (d.devices ??= new Map()).set(id, v);
+      else d.devices?.delete(id);
+    }
   }
 }
 
@@ -569,10 +582,36 @@ class Applier {
       case "tag.delete":
         this.retagAll(op.name, null);
         return;
+      case "device.set": {
+        const was = this.devices().get(op.id);
+        const request = was?.request?.at === op.answered ? undefined : was?.request;
+        this.setDevice(was, { id: op.id, name: op.name, desktop: op.desktop, locked: op.locked, ...(request && { request }) });
+        return;
+      }
+      case "device.request": {
+        const was = this.devices().get(op.id);
+        if (!was) throw new Rejected("not_found", tr("这台设备已不在列表里"));
+        this.setDevice(was, { ...was, request: { lock: op.lock, by: op.by, at: op.at } });
+        return;
+      }
+      case "device.remove": {
+        const was = this.devices().get(op.id);
+        if (was) this.push({ kind: "device", before: was, after: null });
+        return;
+      }
       case "undo":
         this.undo(op.mutation);
         return;
     }
+  }
+
+  private devices() {
+    if (!this.d.devices) throw new Rejected("invalid", tr("服务器版本太旧，不能远程锁定"));
+    return this.d.devices;
+  }
+
+  private setDevice(was: Device | undefined, d: Device) {
+    if (!same(was, d)) this.push({ kind: "device", before: was ?? null, after: d });
   }
 
   /** As in mutate/ops.rs: tag `to` in place of `tag` on the tasks the user may change, or with none
@@ -1141,7 +1180,7 @@ class Applier {
           throw new Rejected("conflict", tr("设置里的标签最多 {{MAX_TAG_STYLES}} 个", { MAX_TAG_STYLES }));
         }
         if (!same(cur, prefs)) this.push({ kind: "prefs", before: cur, after: prefs });
-      } else if (e.kind === "person") {
+      } else if (e.kind === "person" || e.kind === "device") {
         continue;
       } else if (e.kind === "completion") {
         const cur = this.d.completions.get(completionKey((e.before ?? e.after)!));

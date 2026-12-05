@@ -264,6 +264,19 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 
 唯一索引 `(user_id, ifnull(folder_id, ''))`。
 
+### devices
+
+开了[隐私锁](design.md#远程锁定和解锁)的设备，同一账号的其他设备锁定、解锁它。
+
+| 列 | 类型 | 说明 |
+|---|---|---|
+| id | TEXT PK | 设备生成的 ID，一个账号一个 |
+| owner_id | TEXT → users | |
+| name | TEXT | 1–100 字，如“Chrome · macOS”，桌面 App 后面加电脑名 |
+| desktop | INTEGER | 是不是桌面 App |
+| locked | INTEGER | 现在锁着没有 |
+| request | TEXT（JSON），可空 | 别的设备的请求，还没回应：`{lock, by, at}`，锁定还是解锁、请求方的名称、点的时间（毫秒） |
+
 ### mutations
 
 改动日志，用于幂等、增量同步和撤销。

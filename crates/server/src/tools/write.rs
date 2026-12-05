@@ -8,9 +8,9 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Now, Status};
 use nexttodo_core::model::{
-    AddTo, Attachment, AttachmentId, Change, Date, DefaultReminders, Description, Due, DueAfter, Effect, FileName, FileSize, Filter,
-    Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId, Name, Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, Task, TaskId, Time,
-    Title, Updated,
+    AddTo, Attachment, AttachmentId, Change, Date, DefaultReminders, Description, DeviceName, Due, DueAfter, Effect, FileName, FileSize,
+    Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId, Name, Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, Task,
+    TaskId, Time, Title, Updated,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
 use nexttodo_core::sort_key::SortKey;
@@ -20,7 +20,7 @@ use serde_json::json;
 use uuid::Uuid;
 
 use super::args::{
-    AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DetachArgs, DoneArgs, DoneWhen, DropArgs, EditArgs, FilterArg,
+    AddArgs, ApplyArgs, AttachArgs, CopyArgs, DeleteArgs, DepArgs, DetachArgs, DoneArgs, DoneWhen, DropArgs, EditArgs, FilterArg, LockArgs,
     MkdirArgs, Monthly, MoveArgs, PeriodText, Plan, PlanRef, PlanTask, RemindText, RenameArgs, RepeatText, Replace, SetPrefsArgs,
     ShareArgs, StyleArgs, TagArgs, TaskRef, TasksArgs, UndoArgs, UnshareArgs, task_ref,
 };
@@ -39,6 +39,8 @@ use crate::store::{self, StoredFile};
 pub struct WriteCx<'a> {
     pub c: &'a Connection,
     pub user: &'a str,
+    /// The API token's name, none for the user's own devices.
+    pub via: Option<&'a str>,
     pub board: &'a Board<'a>,
     /// As the user gave it: a repeating task done needs it.
     pub today: Option<Date>,
@@ -124,7 +126,7 @@ pub(crate) fn attempt(
     let snap = store::snapshot(c, user)?;
     let today = local.as_ref().map(|l| l.today.clone());
     let board = Board::new(&snap, local.clone().unwrap_or_else(|| Now::utc(now)), user);
-    let write = build(&WriteCx { c, user, board: &board, today, now, files })?;
+    let write = build(&WriteCx { c, user, via: actor.via, board: &board, today, now, files })?;
     let done = mutate::run(c, actor, &write.ops, now, board.now())?;
     if write.preview {
         // Rendered before rolling back, so it still sees what it would have made.
@@ -168,6 +170,16 @@ fn report(b: &Board, mut names: Names, batch: Option<i64>, effects: &[Effect]) -
         lines.push(tr!("设置改好了，现在是："));
         lines.extend(text::prefs(after, b).0);
         return Output { text: lines.join("\n"), data: json!({ "batch": batch, "changes": changes }) };
+    }
+    if let [Effect::Device(Change::Updated { after, .. })] = effects
+        && let Some(r) = &after.request
+    {
+        lines.push(if r.lock {
+            tr!("已请求锁定 {{device}}，它联网时锁上", device = after.name.as_str())
+        } else {
+            tr!("已请求解锁 {{device}}，它 2 分钟内联网才会解开，过了作废", device = after.name.as_str())
+        });
+        return Output { text: lines.join("\n"), data: json!({ "batch": batch, "device": after }) };
     }
     if effects.is_empty() {
         lines.push(tr!("没有变化"));
@@ -1308,6 +1320,25 @@ pub fn unshare(w: &WriteCx, a: UnshareArgs) -> Result<Write, ApiError> {
         (false, _) => people(b, &a.users)?,
     };
     Ok(users.into_iter().map(|user_id| Op::ShareRemove { folder_id, user_id }).collect::<Vec<_>>().into())
+}
+
+/// Asks a device of the user's to lock or unlock, from the agent by its token's name, or from the
+/// command line with the user's own sign-in, as in local mode.
+pub fn lock(w: &WriteCx, a: LockArgs) -> Result<Write, ApiError> {
+    let devices = store::devices(w.c, w.user)?;
+    let named: Vec<_> = devices.iter().filter(|d| d.id.to_string() == a.device || d.name.as_str() == a.device).collect();
+    let id = match named.as_slice() {
+        [d] => d.id,
+        [] => return Err(ApiError::not_found(tr!("没有开了隐私锁的设备叫“{{device}}”，见 devices", device = a.device))),
+        _ => {
+            return Err(ApiError::invalid(
+                tr!("有几台设备都叫“{{device}}”，请用 ID，见 devices", device = a.device),
+                Some("device".into()),
+            ));
+        }
+    };
+    let by = DeviceName::try_from(w.via.map_or_else(|| tr!("命令行"), str::to_owned)).map_err(|e| ApiError::invalid(e, None))?;
+    Ok(vec![Op::DeviceRequest { id, lock: !a.unlock, by, at: w.now }].into())
 }
 
 pub fn undo(w: &WriteCx, a: UndoArgs) -> Result<Write, ApiError> {

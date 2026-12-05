@@ -676,6 +676,16 @@ pub enum PlanRef {
 
 #[derive(Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub struct LockArgs {
+    #[schemars(description = "设备的名称或 ID，见 devices；同名的几台用 ID")]
+    pub device: String,
+    #[serde(default)]
+    #[schemars(description = "true 时解锁，不给时锁定")]
+    pub unlock: bool,
+}
+
+#[derive(Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct UndoArgs {
     #[schemars(description = "批次号")]
     pub batch: i64,

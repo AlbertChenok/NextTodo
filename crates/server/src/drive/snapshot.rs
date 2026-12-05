@@ -62,6 +62,7 @@ const TABLES: &[(&str, Kept)] = &[
     ("files", Kept::Shared),
     ("attachments", Kept::Shared),
     ("ai_notes", Kept::Shared),
+    ("devices", Kept::Shared),
     (
         "mutations",
         Kept::Partly(&[
