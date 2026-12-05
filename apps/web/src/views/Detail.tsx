@@ -235,7 +235,7 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
           ) : (
             <ReminderRow task={t} now={now} update={update} />
           ))}
-        {t.due?.repeat && (
+        {t.due?.repeat ? (
           <Prop
             icon={Repeat}
             label={tr("重复")}
@@ -243,6 +243,10 @@ export function Detail({ id, now, closing, onClose }: { id: TaskId; now: Date; c
             note={t.due.repeat.moved_from && tr("只改这一次，原为{{v1}}", { v1: formatDue({ date: t.due.repeat.moved_from }, now) })}
             onClick={viewing ? undefined : () => setPanel("due")}
           />
+        ) : (
+          // Set in the due date's panel, which offers no repeat for one some days after the prerequisites.
+          t.done_at === null &&
+          !t.due_after && <Prop icon={Repeat} label={tr("重复")} value={tr("不重复")} cls="muted" onClick={viewing ? undefined : () => setPanel("due")} />
         )}
         {(t.due?.repeat || t.completions) && (
           <Prop
