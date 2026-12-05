@@ -301,7 +301,7 @@ export function LockPage() {
   if (phoneApp) {
     return (
       <>
-        <p className="group-note">{tr("手机用系统的锁屏。这里可以锁定或解锁你的其他设备")}</p>
+        <p className="group-note">{tr("手机用系统的锁屏。这里可以锁定或解锁其他设备")}</p>
         <OtherDevices />
       </>
     );
