@@ -1,6 +1,6 @@
 // The bodies of the main pages: what is next, what is done, a folder (the root too), search results.
 
-import { ChevronDown, ChevronRight, FolderPlus, List, Workflow } from "lucide-react";
+import { ChevronRight, FolderPlus, List, Workflow } from "lucide-react";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import type { Folder } from "../api/types/Folder";
@@ -10,7 +10,7 @@ import { finds, searching } from "../domain/tags";
 import { dueKind, formatDay, upperFirst } from "../domain/dates";
 import { usePrefs, useView } from "../session";
 import { narrows, readyIn, setNextFilter, useNextFilter } from "../next-filter";
-import { Fold } from "../ui/fold";
+import { Fold, FoldTitle } from "../ui/fold";
 import { Seg } from "../ui/controls";
 import { Icon } from "../ui/icons";
 import { useWide } from "../ui/hooks";
@@ -82,15 +82,7 @@ export function NextBody({ now }: { now: Date }) {
         const open = !closed.has(g);
         return (
           <section key={g}>
-            <h2 className={`group-title ${cls}`}>
-              <button className="fold-title" aria-expanded={open} onClick={() => setGroupClosed(board.me, g, open)}>
-                {label}
-                {!open && <span className="fold-count">{tr("{{count}} 项", { count: tasks.length })}</span>}
-                <span className="chev">
-                  <Icon of={ChevronDown} size={16} />
-                </span>
-              </button>
-            </h2>
+            <FoldTitle label={label} className={cls} open={open} folded={tr("{{count}} 项", { count: tasks.length })} onToggle={() => setGroupClosed(board.me, g, open)} />
             <Fold open={open}>
               <div className="group">
                 {tasks.map((t) => {

@@ -2,7 +2,7 @@
 // docs/design/tags.md#筛选): the button in their title rows, its panel, and the filters kept to switch to.
 
 import { ChevronRight, ListFilter, Pencil, Plus, Search } from "lucide-react";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import type { Filter } from "../api/types/Filter";
 import type { FolderId } from "../api/types/FolderId";
 import type { Tag } from "../api/types/Tag";
@@ -11,8 +11,10 @@ import { MAX_FILTERS, type NextFilter, filterName, filterParts, narrows, sameFil
 import { usePrefs, useSetPrefs, useView } from "../session";
 import { Box } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
+import { Fold, FoldTitle } from "../ui/fold";
 import { Icon } from "../ui/icons";
-import { FolderCheckRows } from "./pickers";
+import { type FilterGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
+import { FolderCheckRows, folderGroups } from "./pickers";
 import { TagDot, useTagColor, useTags } from "./tags";
 import { tr } from "../i18n";
 
@@ -97,6 +99,8 @@ function FilterPanel({ onClose }: { onClose(): void }) {
   const typed = query.trim().replace(/^#/, "").toLowerCase();
   const shown = listed.filter((g) => g.toLowerCase().includes(typed));
   const tick = (g: Tag) => set({ tags: filter.tags.includes(g) ? filter.tags.filter((x) => x !== g) : [...filter.tags, g] });
+  const chosen = none ? [] : filter.folders;
+  const { mine, theirs } = folderGroups(board);
   return (
     <Modal title={tr("筛选")} onClose={close}>
       <div className="kept-filters">
@@ -123,11 +127,8 @@ function FilterPanel({ onClose }: { onClose(): void }) {
           </button>
         )}
       </div>
-      <h2 className="group-title">{tr("文件夹")}</h2>
-      <FolderCheckRows chosen={none ? [] : filter.folders} onChange={pickFolders} />
       {listed.length > 0 && (
-        <>
-          <h2 className="group-title">{tr("标签")}</h2>
+        <FilterSection group="tags" label={tr("标签")} ticked={filter.tags.length}>
           {listed.length > SEARCHED && (
             <label className="search">
               <Icon of={Search} size={18} />
@@ -152,9 +153,31 @@ function FilterPanel({ onClose }: { onClose(): void }) {
           ) : (
             <p className="empty">{tr("没有名字包含“{{v1}}”的标签。", { v1: query.trim() })}</p>
           )}
-        </>
+        </FilterSection>
+      )}
+      {/* The root ticked is no folder picked: all of them. */}
+      <FilterSection group="folders" label={tr("文件夹")} ticked={chosen.filter((f) => f !== null && mine.includes(f)).length}>
+        <FolderCheckRows folders={mine} chosen={chosen} onChange={pickFolders} />
+      </FilterSection>
+      {theirs.length > 0 && (
+        <FilterSection group="shared" label={tr("共享给我")} ticked={chosen.filter((f) => f !== null && theirs.includes(f)).length}>
+          <FolderCheckRows folders={theirs} chosen={chosen} onChange={pickFolders} />
+        </FilterSection>
       )}
     </Modal>
+  );
+}
+
+/** A group of the panel, under a title that folds it away and back, as “接下来”'s groups; folded, the
+ * title says how many in it are ticked. */
+function FilterSection({ group, label, ticked, children }: { group: FilterGroup; label: string; ticked: number; children: ReactNode }) {
+  const { board } = useView();
+  const open = !useClosedGroups(board.me).has(group);
+  return (
+    <section>
+      <FoldTitle label={label} open={open} folded={ticked ? tr("已选 {{count}} 项", { count: ticked }) : undefined} onToggle={() => setGroupClosed(board.me, group, open)} />
+      <Fold open={open}>{children}</Fold>
+    </section>
   );
 }
 

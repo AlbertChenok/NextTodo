@@ -4,7 +4,7 @@ import { Check, ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { FolderId } from "../api/types/FolderId";
 import type { Task } from "../api/types/Task";
-import { matches } from "../domain/board";
+import { type Board, matches } from "../domain/board";
 import { checkTitle } from "../domain/text";
 import { useView } from "../session";
 import { Box } from "../ui/controls";
@@ -69,7 +69,15 @@ export function FolderPicker({
   );
 }
 
-/** Ticks folders in a panel of its own, as `FolderCheckRows`. */
+/** The user's own folders, the root first, and those others share with them, each in the folder list's
+ * order. */
+export function folderGroups(board: Board): { mine: (FolderId | null)[]; theirs: FolderId[] } {
+  const tree = board.folderTree();
+  return { mine: tree.filter((f) => board.ownerOf(f) === board.me), theirs: tree.filter((f): f is FolderId => f !== null && board.ownerOf(f) !== board.me) };
+}
+
+/** Ticks folders in a panel of its own, as `FolderCheckRows`; those others share with the user follow,
+ * apart. */
 export function FolderChecks({
   title,
   chosen,
@@ -81,16 +89,32 @@ export function FolderChecks({
   onChange(to: (FolderId | null)[]): void;
   onClose(): void;
 }) {
+  const { board } = useView();
+  const { mine, theirs } = folderGroups(board);
   return (
     <Modal title={title} onClose={onClose}>
-      <FolderCheckRows chosen={chosen} onChange={onChange} />
+      <FolderCheckRows folders={mine} chosen={chosen} onChange={onChange} />
+      {theirs.length > 0 && (
+        <>
+          <h2 className="group-title">{tr("共享给我")}</h2>
+          <FolderCheckRows folders={theirs} chosen={chosen} onChange={onChange} />
+        </>
+      )}
     </Modal>
   );
 }
 
-/** Ticks folders, each with the folders inside it; the root is all of them. A folder inside one ticked
- * is ticked with it, and can't be on its own. The folders others share with the user follow, apart. */
-export function FolderCheckRows({ chosen, onChange }: { chosen: (FolderId | null)[]; onChange(to: (FolderId | null)[]): void }) {
+/** Ticks `folders`, each with the folders inside it; the root is all of them. A folder inside one ticked
+ * is ticked with it, and can't be on its own. */
+export function FolderCheckRows({
+  folders,
+  chosen,
+  onChange,
+}: {
+  folders: (FolderId | null)[];
+  chosen: (FolderId | null)[];
+  onChange(to: (FolderId | null)[]): void;
+}) {
   const { board } = useView();
   const row = (f: FolderId | null) => {
     const on = chosen.includes(f);
@@ -111,19 +135,7 @@ export function FolderCheckRows({ chosen, onChange }: { chosen: (FolderId | null
       </button>
     );
   };
-  const tree = board.folderTree();
-  const theirs = tree.filter((f) => board.ownerOf(f) !== board.me);
-  return (
-    <>
-      <div className="group picker">{tree.filter((f) => board.ownerOf(f) === board.me).map(row)}</div>
-      {theirs.length > 0 && (
-        <>
-          <h2 className="group-title">{tr("共享给我")}</h2>
-          <div className="group picker">{theirs.map(row)}</div>
-        </>
-      )}
-    </>
-  );
+  return <div className="group picker">{folders.map(row)}</div>;
 }
 
 /** Picks a task to come before (`pred`) or after (`succ`) `task`, of those it can be linked to, in the

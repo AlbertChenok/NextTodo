@@ -1,7 +1,9 @@
 // What unfolds into place and folds away: the completed tasks at the bottom of a folder, the folders
 // in the tree (docs/ui.md#交互细节).
 
+import { ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { Icon } from "./icons";
 
 type State = "open" | "opening" | "closing" | "closed";
 
@@ -16,5 +18,21 @@ export function Fold({ open, instant = false, children }: { open: boolean; insta
     <div className={`fold ${state}`} onAnimationEnd={(e) => e.target === e.currentTarget && setState(open ? "open" : "closed")}>
       <div>{children}</div>
     </div>
+  );
+}
+
+/** A group's title that folds it away and back, as “接下来”'s groups: when folded, `folded` after it, what
+ * it holds. */
+export function FoldTitle({ label, open, folded, className = "", onToggle }: { label: string; open: boolean; folded?: string; className?: string; onToggle(): void }) {
+  return (
+    <h2 className={`group-title ${className}`}>
+      <button className="fold-title" aria-expanded={open} onClick={onToggle}>
+        {label}
+        {!open && folded && <span className="fold-count">{folded}</span>}
+        <span className="chev">
+          <Icon of={ChevronDown} size={16} />
+        </span>
+      </button>
+    </h2>
   );
 }
