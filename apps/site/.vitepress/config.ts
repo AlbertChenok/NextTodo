@@ -10,6 +10,8 @@ export default defineConfig({
   base: "/NextTodo/",
   cleanUrls: true,
   head: [["link", { rel: "icon", type: "image/svg+xml", href: "/NextTodo/icon.svg" }]],
+  // The sponsor page's payment code and avatars go in the page itself (docs/deploy.md#赞助页).
+  vite: { build: { assetsInlineLimit: (file) => (file.includes("/sponsors/") ? true : undefined) } },
   locales: {
     root: {
       label: "简体中文",
