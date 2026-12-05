@@ -19,31 +19,33 @@ fi
 out=src-tauri/target/linux-$arch
 rm -rf "$out" && mkdir -p "$out"
 
-# Builds on Ubuntu $1 the bundles $2 (comma separated), the arguments after them going to `tauri build`,
-# and copies them and their signatures to $out. Cargo's downloads and builds stay in volumes of their own,
-# apart from the Mac's target/. Four jobs at most: Docker Desktop has 2 GB, and four took 1.4 GB at the peak.
-build() {
-  local ubuntu=$1 bundles=$2
+# Runs `tauri $2` (build or bundle) on Ubuntu $1 for the bundles $3 (comma separated), the arguments after
+# them going to Tauri, and copies the bundles and their signatures to $out. Cargo's downloads and builds stay
+# in volumes of their own, apart from the Mac's target/: one build, 22.04's. Four jobs at most: Docker
+# Desktop has 2 GB, and four took 1.4 GB at the peak.
+tauri() {
+  local ubuntu=$1 command=$2 bundles=$3
   local image=nexttodo-linux-build:$arch-$ubuntu
-  shift 2
+  shift 3
   docker build --quiet --platform "linux/$arch" --build-arg UBUNTU="$ubuntu" --build-arg RUST="$rust" --build-arg TAURI_CLI="$cli" -t "$image" linux > /dev/null
   docker run --rm --platform "linux/$arch" \
-    -v "$PWD/../..:/src" -v "nexttodo-linux-cargo-$arch:/root/.cargo/registry" -v "nexttodo-linux-target-$arch-$ubuntu:/target" \
+    -v "$PWD/../..:/src" -v "nexttodo-linux-cargo-$arch:/root/.cargo/registry" -v "nexttodo-linux-target-$arch-22.04:/target" \
     -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS=4 -e NEXTTODO_VERSION "${key[@]}" -w /src/apps/desktop "$image" \
     bash -c 'set -euo pipefail
-      bundles=$1 out=$2
-      shift 2
-      # The volume keeps the bundles of earlier builds, of other versions.
+      command=$1 bundles=$2 out=$3
+      shift 3
+      # The volume keeps the bundles of earlier runs.
       rm -rf /target/release/bundle
-      tauri build --bundles "$bundles" "$@"
+      tauri "$command" --bundles "$bundles" "$@"
       for bundle in ${bundles//,/ }; do
         ext=${bundle/appimage/AppImage}
         cp /target/release/bundle/"$bundle"/*."$ext"* "$out/"
-      done' bash "$bundles" "$out" --config '{"build":{"beforeBuildCommand":"./cli.sh"}}' "$@"
+      done' bash "$command" "$bundles" "$out" --config '{"build":{"beforeBuildCommand":"./cli.sh"}}' "$@"
 }
 
 # The deb and the rpm use the system's libraries: built on 22.04, they install on 22.04, Debian 12 and
-# Fedora 38 on. The AppImage carries its own, among them WebKitGTK's network library, libsoup: 22.04's 3.0
-# crashes as the sync connects through a proxy, 24.04's doesn't. It needs glibc 2.39 then.
-build 22.04 deb,rpm "$@"
-build 24.04 appimage "$@"
+# Fedora 38 on. The AppImage carries its own, taken from where it is bundled: among them WebKitGTK's network
+# library, libsoup, whose 3.0 on 22.04 crashes as the sync connects through a proxy, and 24.04's doesn't. So
+# the program built on 22.04 is bundled on 24.04, and the AppImage needs glibc 2.39.
+tauri 22.04 build deb,rpm "$@"
+tauri 24.04 bundle appimage "$@"
