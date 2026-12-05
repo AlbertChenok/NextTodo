@@ -1330,6 +1330,7 @@
   "立秋": "Start of Autumn",
   "端午节": "Dragon Boat Festival",
   "端口": "Port",
+  "端口 {{port}} 已被占用，已改用 {{to}}": "Port {{port}} is in use; using {{to}} instead",
   "端口须在 1–65535 之间": "The port must be between 1 and 65535",
   "笔": "Pen",
   "笔记本电脑": "Laptop",

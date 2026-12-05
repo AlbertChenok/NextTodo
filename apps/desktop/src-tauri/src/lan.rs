@@ -41,17 +41,24 @@ pub struct Open {
     problem: Option<String>,
 }
 
-/// Opens the port, or closes it, as the settings say, the server running.
-pub async fn apply(app: &AppHandle, running: &mut Running) {
+/// Opens the port, or closes it, as the settings say, the server running; whether another program has
+/// the port.
+pub async fn apply(app: &AppHandle, running: &mut Running) -> bool {
     // First let go of the port, which may be the same one.
     if let Some(lan) = running.lan.lan.take() {
         lan.close().await;
     }
-    let Some(local) = &running.local else { return };
+    let Some(local) = &running.local else { return false };
     let settings = match settings(app) {
         Ok(settings) if settings.on => settings,
-        Ok(_) => return running.lan.problem = None,
-        Err(e) => return running.lan.problem = Some(e),
+        Ok(_) => {
+            running.lan.problem = None;
+            return false;
+        }
+        Err(e) => {
+            running.lan.problem = Some(e);
+            return false;
+        }
     };
     let resolver = app.asset_resolver();
     // For a file it doesn't have, the resolver gives index.html. Not told by the media type: it says
@@ -60,14 +67,17 @@ pub async fn apply(app: &AppHandle, running: &mut Running) {
     let files = Arc::new(move |path: &str| {
         resolver.get(path.to_owned()).filter(|a| path == "/index.html" || Some(&a.bytes) != index.as_ref()).map(|a| (a.bytes, a.mime_type))
     });
-    running.lan.problem = match local.open_lan(settings.port, files).await {
+    let opened = local.open_lan(settings.port, files).await;
+    let taken = opened.as_ref().is_err_and(|e| e.kind() == std::io::ErrorKind::AddrInUse);
+    running.lan.problem = match opened {
         Ok(lan) => {
             running.lan.lan = Some(lan);
             None
         }
-        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => Some(tr!("端口 {{port}} 已被占用，请换一个", port = settings.port)),
+        Err(_) if taken => Some(tr!("端口 {{port}} 已被占用，请换一个", port = settings.port)),
         Err(e) => Some(for_user(&tr!("打开端口"), &e)),
     };
+    taken
 }
 
 /// The addresses other devices reach this computer at, through `port`: on the networks with a router,
@@ -107,14 +117,41 @@ pub async fn lan(app: AppHandle, server: State<'_, Server>) -> Result<LanState, 
     state(&app, &*server.0.lock().await)
 }
 
+fn save(app: &AppHandle, settings: Settings) -> Result<(), String> {
+    let bytes = serde_json::to_vec(&settings).expect("settings serialize");
+    std::fs::write(dir(app)?.join(SETTINGS), bytes).map_err(|e| for_user(&tr!("保存连接的设置"), &e))
+}
+
+/// How many ports after the one set are tried, it taken as the switch is turned on.
+const TRIED: u16 = 20;
+
+/// Turns it on or off at the port set: the page's may be older, from before the port was moved.
 #[tauri::command]
-pub async fn set_lan(app: AppHandle, server: State<'_, Server>, on: bool, port: u16) -> Result<LanState, String> {
+pub async fn switch_lan(app: AppHandle, server: State<'_, Server>, on: bool) -> Result<LanState, String> {
+    let mut running = server.0.lock().await;
+    let Settings { on: was, port } = settings(&app)?;
+    if on != was {
+        // Turned on, the port another program's: the next free one, kept, which the page tells. Not as
+        // the app starts, which would leave behind the devices paired at it, nor for one typed in.
+        let last = if on { port.saturating_add(TRIED) } else { port };
+        for port in port..=last {
+            save(&app, Settings { on, port })?;
+            if !apply(&app, &mut running).await {
+                break;
+            }
+        }
+    }
+    state(&app, &running)
+}
+
+#[tauri::command]
+pub async fn set_lan_port(app: AppHandle, server: State<'_, Server>, port: u16) -> Result<LanState, String> {
     if port == 0 {
         return Err(tr!("端口须在 1–65535 之间"));
     }
-    let bytes = serde_json::to_vec(&Settings { on, port }).expect("settings serialize");
-    std::fs::write(dir(&app)?.join(SETTINGS), bytes).map_err(|e| for_user(&tr!("保存连接的设置"), &e))?;
     let mut running = server.0.lock().await;
+    let on = settings(&app)?.on;
+    save(&app, Settings { on, port })?;
     apply(&app, &mut running).await;
     state(&app, &running)
 }

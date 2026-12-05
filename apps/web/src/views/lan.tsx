@@ -27,8 +27,11 @@ export function useLan(failed: (e: unknown) => void) {
   const saving = useRef(false);
   const ask = (command: Promise<LanState>) => {
     const n = ++asked.current;
+    // None for an answer an answer to a later ask has taken the place of.
     return command.then((s) => {
-      if (n === asked.current) setState(s);
+      if (n !== asked.current) return null;
+      setState(s);
+      return s;
     });
   };
   useEffect(() => {
@@ -44,10 +47,11 @@ export function useLan(failed: (e: unknown) => void) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- for as long as the page is open
   }, []);
-  const set = async (on: boolean, port: number) => {
+  /** Turns it on or off, or moves it to a port typed in. */
+  const set = async (change: { on: boolean } | { port: number }) => {
     saving.current = true;
     try {
-      await ask(invoke<LanState>("set_lan", { on, port }));
+      return await ask(invoke<LanState>("on" in change ? "switch_lan" : "set_lan_port", change));
     } finally {
       saving.current = false;
     }
@@ -63,16 +67,21 @@ export function LanGroup() {
   const [pairing, setPairing] = useState(false);
   const now = new Date();
   if (!state) return error && <p className="form-error">{error}</p>;
-  const apply = (on: boolean, port: number) => void set(on, port).catch((e: unknown) => snack(forUser(tr("保存"), e)));
+  const unsaved = (e: unknown) => snack(forUser(tr("保存"), e));
+  const turn = (on: boolean) =>
+    void set({ on }).then(
+      (s) => s?.on && s.port !== state.port && !s.problem && snack(tr("端口 {{port}} 已被占用，已改用 {{to}}", { port: state.port, to: s.port })),
+      unsaved,
+    );
   const changePort = async () => {
     const port = await prompt({ title: tr("修改端口"), label: tr("端口"), value: String(state.port), hint: tr("其他设备填写的地址随之改变"), ok: tr("保存"), check: checkPort });
-    if (port) apply(true, Number(port));
+    if (port) set({ port: Number(port) }).catch(unsaved);
   };
   const others = tokens?.filter((t) => !t.current) ?? [];
   return (
     <>
       <div className="group">
-        <Switch label={tr("让其他设备连接")} sub={tr("同一网络中的手机、电脑和浏览器可连接这台电脑，实时同步")} on={state.on} onChange={(on) => apply(on, state.port)} />
+        <Switch label={tr("让其他设备连接")} sub={tr("同一网络中的手机、电脑和浏览器可连接这台电脑，实时同步")} on={state.on} onChange={turn} />
         {state.on && <Action label={tr("端口")} value={String(state.port)} onClick={() => void changePort()} />}
         {state.addresses.length > 0 && (
           <button className="row add-row" onClick={() => setPairing(true)}>
