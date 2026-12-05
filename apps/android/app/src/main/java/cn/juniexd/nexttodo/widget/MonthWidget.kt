@@ -152,11 +152,14 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
                 Text(w, GlanceModifier.defaultWeight(), style = TextStyle(color = LocalColors.current.secondary, fontSize = 11.sp * scale, textAlign = TextAlign.Center))
             }
         }
-        // As many lines as there is room for under a day's number, up to three, as many views as there are;
-        // none, a dot each, as the app's month, should there be room for them.
         val start = first.minusDays(intoWeek(first, week.weekStart))
         // Four to six, as the app's month.
         val weeks = (intoWeek(first, week.weekStart).toInt() + first.lengthOfMonth() + 6) / 7
+        // Those due and those ended together, by the time they are due, those with one first.
+        val listed = List(weeks * 7) { i ->
+            val day = start.plusDays(i.toLong())
+            (week.due[day].orEmpty() + week.ended[day].orEmpty()).sortedBy { it.due.time ?: LocalTime.MAX }
+        }
         val row = (size.height - (if (look.title) HEAD else headerHeight(look, look.add)) - WEEKDAYS * grow - BOTTOM) / weeks
         val room = row - (DAY_LINE + CELL_TOP + 1.dp) * grow
         // What a title has of a day's width, in pixels as Glance has them: the least of the seven, and each
@@ -165,17 +168,18 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
         val titles = px(size.width) / 7 - 2 * px(DAY_MARGIN) - 2 * px(LABEL_PADDING)
         // A line as high as the fonts here make one, where labels are cut to it.
         val label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) lineHeight(context, "国", titles, scale) else LINE * grow
-        val lines = (room / label).toInt().coerceIn(0, 3)
+        // As many lines as there is room for under a day's number, a view each, all the days' together in what the
+        // weeks leave of `WEEK_VIEWS`; none, a dot each, as the app's month, should there be room for them.
+        val spare = WEEK_VIEWS - weeks * (ROW_VIEWS + 7 * DAY_VIEWS)
+        val lines = ((room / label).toInt().coerceIn(0, MOST_LINES) downTo 0).first { n -> listed.sumOf { minOf(it.size, n) } <= spare }
         val dots = room >= DOTS * grow
         val line = GlanceModifier.background(ImageProvider(R.drawable.widget_hour), colorFilter = ColorFilter.tint(LocalColors.current.divider))
         Column(GlanceModifier.defaultWeight().fillMaxWidth().padding(bottom = BOTTOM)) {
             for (w in 0 until weeks) {
                 Row(line.defaultWeight().fillMaxWidth()) {
-                    for (d in 0L..6L) {
+                    for (d in 0..6) {
                         val day = start.plusDays(7L * w + d)
-                        // Those due and those ended together, by the time they are due, those with one first.
-                        val entries = (week.due[day].orEmpty() + week.ended[day].orEmpty()).sortedBy { it.due.time ?: LocalTime.MAX }
-                        Cell(GlanceModifier.defaultWeight(), context, day, day.month == first.month, day == today, entries, week.labels[day], lines, dots, titles, now, scale)
+                        Cell(GlanceModifier.defaultWeight(), context, day, day.month == first.month, day == today, listed[7 * w + d], week.labels[day], lines, dots, titles, now, scale)
                     }
                 }
             }
@@ -201,6 +205,15 @@ private val LABEL_PADDING = 3.dp
 
 /** The dots under a day's number. */
 private val DOTS = 8.dp
+
+/** The views of the weeks, as many as six of them took with three lines a day, the most the widget's 500 have
+ * room for: a week's row, its line an image ground, and a day's besides its lines (see `Cell`). */
+private const val ROW_VIEWS = 3
+private const val DAY_VIEWS = 7
+private const val WEEK_VIEWS = 6 * (ROW_VIEWS + 7 * (DAY_VIEWS + 3))
+
+/** The lines of a day: a Glance column draws ten children at most, its number's row one of them. */
+private const val MOST_LINES = 9
 
 /** The widget's size on the home screen as Glance has its options, from when it started drawing it: upright,
  * their least width and largest height; before the launcher has given any, the least it may be. */
@@ -260,7 +273,7 @@ private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int,
 
 /** A day: its number, what is written with it and 休 or 班; what is due on it in `lines` lines, titles
  * and how many more, or with none, `dots`. All of it opens the calendar on that day. Faint in another month; today
- * tinted. In few views: Glance gives the whole widget 500, a day takes up to ten, and a clickable or an
+ * tinted. In few views: Glance gives the whole widget 500, a day takes up to seven and one a line, and a clickable or an
  * image ground takes two more each, a box around it and its ripple or the image; before Android 12, so
  * does a fixed size. */
 @Composable
