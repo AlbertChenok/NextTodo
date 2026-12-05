@@ -145,6 +145,7 @@ ESLint 拦下两种吞掉错误的写法：
 - 语法和 CSS 由构建按这些目标转换（`vite.config.ts` 的 `build.target`），比如媒体查询的范围写法。
 - 浏览器自带的方法转换不了，用了 Chromium 99 没有的就会出错。TypeScript 的 `lib` 是 ES2023，更新的方法通不过类型检查；ES2023 给数组加的 `toSorted` 等方法和常见的较新 DOM 方法，由 ESLint 的 `no-restricted-properties` 拦下，清单在 `eslint.config.js`。其他较新的接口，用之前查 MDN 的兼容表，没有的先判断再用。
 - 跟着视口变的高度不直接写 `dvh`，写成 `calc(100 * var(--dvh))`：`--dvh` 是 `1dvh`，没有 `dvh` 的内核里是 `1vh`。同一属性先写 `vh` 再写 `dvh` 的回退不管用：构建压缩 CSS 时 Tailwind 按 Chrome 111 优化，会删掉前一条；含 `var()` 的值在旧内核里也不会退回前一条，而是整条失效。
+- 手机浏览器弹出输入法时默认只缩小可见区域，把整页往上推，顶部移出屏幕。`index.html` 的视口写了 `interactive-widget=resizes-content`，让页面高度缩到键盘以上，和 App 的 `adjustResize` 一样：底部的快速添加和标签栏贴着键盘，顶部留在原处。Chromium 108 起支持；不支持的浏览器照旧把整页往上推。
 - 占位文字的颜色由应用的样式给出：Tailwind 默认的要混色，Chromium 99 上会和输入的文字一样深。
 - 在 Chromium 99 上不生效、影响不大的：`color-mix()`（按下行时的底色、几处光晕动画，构建时生成的后备颜色不混合）、`:has()`、`field-sizing`（详情里的标题编辑框不随内容变高）、`inert`。
 - 试的时候用 Chromium 的官方快照，比如 macOS ARM 的 99.0.4844.0：`https://commondatastorage.googleapis.com/chromium-browser-snapshots/Mac_Arm/961656/chrome-mac.zip`，打开开发版服务端提供的构建（`vite build` 的输出）。
