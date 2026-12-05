@@ -2,7 +2,7 @@
 
 A section for each release, the latest first, the same as [CHANGELOG.md](CHANGELOG.md) in Chinese.
 
-## 0.1.623 · 2026-12-05
+## 0.1.625 · 2026-12-05
 
 ### New features
 
