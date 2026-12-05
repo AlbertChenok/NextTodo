@@ -163,6 +163,7 @@ App 的页面来自 `https://localhost`，和服务器不同源，所以不用 C
 - 本机模式的动态库由 Gradle 在构建前编译（任务 `rust`，调用 `cargo ndk`），还需要 SDK 里的 NDK、`rustup target add aarch64-linux-android` 和 `cargo install cargo-ndk`。
 - `pnpm android:build`（在 `apps/web` 下）：构建网页端、`cap sync android`，再用 Gradle 打 release APK。
 - release 版由 R8 去掉用不到的代码和资源（`minifyEnabled`、`shrinkResources`），APK 从约 20.6 MB 减到 11.7 MB，下载和更新更快。不改类名和方法名（`proguard-rules.pro` 里的 `-dontobfuscate`）：代码本来开源，日志里的调用栈不用映射文件就能读，只多约 0.1 MB。Capacitor、WorkManager、Glance 自带保留规则，本机模式库的 JNI 方法由默认规则保留。另加的只有一条：保留每种小组件的类。Glance 按类名区分小组件的种类，R8 会把几种合并成一个类，App 被结束后再刷新，别的小组件就画成了刷新的这一种。调试版不压缩，R8 删错东西只在 release 版出现：加了插件、反射或 JNI 后，装 release 版走一遍。
+- 原生库压缩后放进 APK（`packaging.jniLibs.useLegacyPackaging`）：本机模式的 `libnexttodo_android.so` 约 10.7 MB，调试版里压缩到一半，按此估算 release 版的 APK 从约 14.6 MB 减到约 9.3 MB，下载和每次更新都小一些。安装时系统把它解压到 App 的目录，装好后多占约 5 MB；启动时直接加载解压出的库，不用每次解压。AGP 默认不压缩，好让系统直接从 APK 里映射，不多占这份空间。
 - 正式版用自签名的密钥签名，直接安装。密钥库和密码不进仓库：路径和密码从环境变量 `NEXTTODO_KEYSTORE`、`NEXTTODO_KEYSTORE_PASSWORD` 读取。同时签 v1 和 v2（`enableV1Signing`）：最低版本 8.0 时 Gradle 默认只签 v2，系统凭 v2 就能验证；但有 vivo 手机装只签 v2 的 APK 时报「安装包缺乏开发者证书」，补上 v1 是为了这类另查 v1 证书的安装器。
 - 版本号见[更新](#更新)。发布用的 APK 由 `deploy/build.sh` 构建，放进服务端镜像，也上传到 GitHub Releases，见[部署](deploy.md#构建发布)。
 

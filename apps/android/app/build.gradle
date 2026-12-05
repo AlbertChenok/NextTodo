@@ -61,6 +61,13 @@ android {
     sourceSets {
         main.jniLibs.srcDir(rustLibs)
     }
+    // The native libraries compressed: a smaller APK to download, unpacked once as it installs
+    // (docs/android.md#构建和签名).
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
 }
 
 // Local mode's server (crates/android), for arm64-v8a alone: real devices and the emulators on

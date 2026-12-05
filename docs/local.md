@@ -195,7 +195,7 @@ local/
 - 服务端编译成 `arm64-v8a` 的动态库（`cargo-ndk`），打进 APK 的 `jniLibs`。真机和 Apple 芯片 Mac 上的模拟器都是 arm64，只出这一种。
   - 用单独的 profile `android`：`lto = "fat"`、`codegen-units = 1`、`opt-level = "s"`、`strip = true`，动态库 7.3 MB；不开这些是 11.3 MB。按 16 KB 页对齐，Android 15 起的 16 KB 页设备也能加载。
   - Gradle 在构建前编译它（任务 `rust`），所以打 APK 还是一条命令。
-  - APK 里按默认不压缩存放，装好后不用解压，安装包大约大 7 MB（现在 6.5 MB）。压缩存放能小一半，但装好后要解压出来，多占一份空间。
+  - APK 里压缩存放，安装时解压，见 [Android](android.md#构建和签名)。
 - JNI 的胶水代码放在单独的小 crate `crates/android` 里，对应 Kotlin 的 `LocalServer`，只有几个入口：启动、签发会话、备份、准备恢复、提交恢复。出错时抛出带着给用户看的原因的异常。
   - JNI 按函数名找入口，入口要不改名地导出（`#[unsafe(no_mangle)]`），Rust 把它算作不安全代码。所以这个 crate 不用工作区禁止 `unsafe` 的设置，改为默认禁止、在每个入口上单独放行；除此之外没有 `unsafe`。
   - 启动、签发会话和备份在 crate 自己的 tokio 运行时上同步执行，服务端的后台任务也在这个运行时上，一直到进程结束。
