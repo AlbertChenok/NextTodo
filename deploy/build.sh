@@ -19,6 +19,8 @@ if [[ -n $(git status --porcelain) ]]; then
   echo "工作区有未提交的改动，先提交再构建" >&2
   exit 1
 fi
+# What is built, should another session commit here meanwhile.
+commit=$(git rev-parse HEAD)
 for key in NEXTTODO_KEYSTORE NEXTTODO_KEYSTORE_PASSWORD TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do
   if [[ -z ${!key:-} ]]; then
     echo "缺少环境变量 $key：App 要用它签名" >&2
@@ -32,7 +34,7 @@ fi
 pnpm install --frozen-lockfile
 # Before the flags below, which would have the checks build everything again.
 ./check.sh
-version=0.1.$(git rev-list --count HEAD)
+version=0.1.$(git rev-list --count "$commit")
 # cargo-xwin builds the Windows app with clang-cl and llvm-rc, which Homebrew's llvm has but does not
 # put on the PATH.
 PATH="$(brew --prefix llvm)/bin:$PATH"
@@ -160,4 +162,11 @@ jq -n --arg version "$version" --arg build "${version##*.}" --arg date "$(date -
       appPermissions: {entitlements: [], privacy: $privacy}}],
     news: []}' > "$assets/sidestore.json"
 (cd "$assets" && shasum -a 256 NextTodo* nexttodo-* > SHA256SUMS)
+# Last, once all of it is built: deploy.sh takes it as it is for this commit, unless it was built from
+# something else.
+if [[ $(git rev-parse HEAD) != "$commit" || -n $(git status --porcelain) ]]; then
+  echo "构建时有了新的提交或改动，构建出的不一定是 $commit，重新构建" >&2
+  exit 1
+fi
+echo "$commit" > "$stage/commit"
 echo "已构建 NextTodo $version：$stage、$assets"
