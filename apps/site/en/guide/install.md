@@ -246,7 +246,9 @@ The Linux app updates from GitHub either way. The deb and rpm ask for the admini
 
 The iOS app can't update itself: it tells you of a new version, to update on SideStore's "My Apps".
 
+The app page and the web version opened over HTTPS check for new versions themselves and download them in the background, saying "Downloading the new version; the page reloads when it's done" at the bottom; once done, they reload after you leave the input box, close dialogs and your changes are saved. Added to the home screen, they do the same. The web version opened over [plain HTTP](./server#http) is the new version as soon as you refresh.
+
 The version is in "Settings → About":
 
-- Tap "App version" to check for updates now; the result shows below it, including when the server or GitHub can't be reached.
+- Tap "App version" ("Web version" on the app page and the web version over HTTPS) to check for updates now; the result shows below it, including when the server or GitHub can't be reached.
 - Android connected to a server rarely needs a new installer, so the installer's version is often older than the app version. When they differ, the installer's is written below "App version" too.
