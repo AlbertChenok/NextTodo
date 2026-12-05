@@ -1,11 +1,11 @@
 # Use on this device
 
-No server needed: the Android, iOS, macOS, Windows and Linux apps can work on their own device, with no account, keeping the data on the device. Devices can [sync through a cloud drive](#drive), or phones can [connect to the app on a computer](#lan).
+No server needed: the Android, iOS, macOS, Windows and Linux apps can work on their own device, with no account, keeping the data on the device. Devices can [sync through a cloud drive](#drive), or phones can [connect to the app on a computer](#lan). Without installing anything, you can also open the [app page](./install#web) in a browser.
 
 ## How it differs from a server
 
 - **Sync**: none by default; each device's data is its own. [Syncing through a cloud drive](#drive), changes reach other devices within tens of seconds, not in real time; when a computer [lets other devices connect](#lan), they sync in real time, but the computer must be on.
-- **Web version**: needs a server, or open the address a computer gives when it [lets other devices connect](#lan).
+- **Web version**: to share the app's data, open the address a computer gives when it [lets other devices connect](#lan), or connect to a server; to use it only in a browser, open the [app page](./install#web), whose data stays in that browser, apart from the app's.
 - **No shared folders or other accounts**: it's just you.
 - **Agents**: only on a computer; see [Connect agents](./agent#on-this-device). Not on phones.
 - **AI**: its setup is kept on this device only.

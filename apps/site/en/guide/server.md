@@ -1,6 +1,6 @@
 # Deploy a server
 
-To sync several devices in real time, use the web version in a browser, or share folders with others, you need a server of your own. The server and the web version come in one Docker image: deploy it once, and the web, Android, iOS, macOS, Windows and Linux apps can all connect.
+To sync several devices in real time, the web version in a browser included, or share folders with others, you need a server of your own; to use it in one browser only, no server is needed, see [Web](./install#web). The server and the web version come in one Docker image: deploy it once, and the web, Android, iOS, macOS, Windows and Linux apps can all connect.
 
 If you'd rather not deploy a server, the apps can work on their own device, syncing between devices through a cloud drive; see [Use on this device](./local).
 

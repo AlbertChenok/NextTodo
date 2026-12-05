@@ -105,6 +105,15 @@ html.dark .light-only {
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
   }
+  /* Four buttons in a row don't fit a phone: two by two, rather than one left alone below. */
+  .VPHero .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .VPHero .action .VPButton {
+    display: block;
+    text-align: center;
+  }
 }
 @media (pointer: coarse) {
   .sponsor-qr .on-desktop {

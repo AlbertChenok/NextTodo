@@ -9,6 +9,9 @@ hero:
       text: Get started
       link: /en/guide/
     - theme: alt
+      text: Try online
+      link: https://juniexd.github.io/NextTodo/app/
+    - theme: alt
       text: Download
       link: https://github.com/JunieXD/NextTodo/releases/latest
     - theme: alt

@@ -9,6 +9,9 @@ hero:
       text: 快速上手
       link: /guide/
     - theme: alt
+      text: 在线体验
+      link: https://juniexd.github.io/NextTodo/app/
+    - theme: alt
       text: 下载
       link: https://github.com/JunieXD/NextTodo/releases/latest
     - theme: alt

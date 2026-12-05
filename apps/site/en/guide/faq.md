@@ -25,7 +25,7 @@ Yes, though it isn't on the App Store: install it with SideStore, signed with yo
 
 ### Does it work on Huawei's HarmonyOS? {#harmonyos}
 
-Huawei phones on HarmonyOS 4 and earlier can install the Android installer: follow the [Android](./install#android) steps. HarmonyOS 5 and 6 don't take Android installers directly, and whether NextTodo works in compatibility apps like Zhuoyitong hasn't been tried; connected to your own server, you can use the [web version](./install#web) in a browser. There's no HarmonyOS version.
+Huawei phones on HarmonyOS 4 and earlier can install the Android installer: follow the [Android](./install#android) steps. HarmonyOS 5 and 6 don't take Android installers directly, and whether NextTodo works in compatibility apps like Zhuoyitong hasn't been tried; you can use the [web version](./install#web) in Huawei's browser, with no server. There's no HarmonyOS version.
 
 ### The Android app opens blank, or says “The system WebView needs updating”? {#webview}
 
@@ -33,7 +33,7 @@ NextTodo's pages are shown by the phone's Android System WebView, which must be 
 
 ### Does it work on Linux? {#linux}
 
-Yes. For x86_64 computers there are deb, rpm and AppImage installers, see [Linux](./install#linux). ARM Linux computers have no desktop app; connected to a server, they can use the [web version](./install#web) in a browser. `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, not the app.
+Yes. For x86_64 computers there are deb, rpm and AppImage installers, see [Linux](./install#linux). ARM Linux computers have no desktop app; they can use the [web version](./install#web) in a browser. `nexttodo-linux-x64` and `nexttodo-linux-arm64` on the release page are the command line, not the app.
 
 ## The two ways to use it, and syncing
 

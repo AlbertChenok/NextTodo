@@ -1,6 +1,6 @@
 # 下载和安装
 
-NextTodo 有 Android、iOS、macOS、Windows 和 Linux App。连接自己的服务器时，也可以在浏览器里使用网页版。下面的下载链接总是最新版。
+NextTodo 有 Android、iOS、macOS、Windows 和 Linux App，也可以不装 App，在浏览器里使用[网页版](#网页版)。下面的下载链接总是最新版。
 
 ## Android
 
@@ -127,9 +127,11 @@ NextTodo 不上架 App Store，用 [SideStore](https://sidestore.io) 安装：�
 
 ## 网页版
 
-只在连接服务器时可用：用浏览器打开服务器的地址，登录即可。
+不装 App、不用服务器，打开[应用页](https://juniexd.github.io/NextTodo/app/)就能用，也适合先试试。数据存在这个浏览器里，不能和别的设备同步，清除浏览器数据会一起删掉，请在“设置 → 本机模式”里定期备份。手机上添加到主屏幕后像 App 一样打开，断网也能用。微信、QQ 里打开的网页，数据会随清理缓存删掉，请点右上角的“⋯”换到浏览器打开。
 
-网页版可以安装成独立的窗口：Chrome 和 Edge 点地址栏右侧的“安装”图标；iPhone 和 iPad 的 Safari 点“分享 → 添加到主屏幕”。网页版不弹出提醒，需要提醒的请用 App。
+连接服务器时，用浏览器打开服务器的地址，登录即可。这样的网页版可以安装成独立的窗口：Chrome 和 Edge 点地址栏右侧的“安装”图标；iPhone 和 iPad 的 Safari 点“分享 → 添加到主屏幕”。
+
+网页版不弹出提醒，需要提醒的请用 App。
 
 ## 更新
 

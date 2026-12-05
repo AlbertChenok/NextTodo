@@ -34,8 +34,8 @@ The first time the app opens, pick one of two ways: use it on this device, or co
 
 | | Use on this device | Connect to a server |
 |---|---|---|
-| Good for | Trying it out, or not running a server | Real-time sync between devices, the web version, or sharing folders with others |
-| Needs | Only the app | A server of your own; with access over the internet, ideally an HTTPS certificate too |
+| Good for | Trying it out, or not running a server | Real-time sync between devices and the web version, or sharing folders with others |
+| Needs | Only the app, or the [app page](./install#web) in a browser | A server of your own; with access over the internet, ideally an HTTPS certificate too |
 | Account | None | A username and password |
 | Several devices | Sync through a cloud drive, arriving within tens of seconds; or connect phones to the app on a computer, in real time | Real-time sync |
 | Where the data is | On the device, with backup and restore; with cloud drive sync, also on the drive | On your server, with a copy on each device |
