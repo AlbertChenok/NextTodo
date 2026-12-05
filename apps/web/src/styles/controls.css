@@ -50,6 +50,19 @@
 .login-setup.warn-text { color: var(--warn); }
 .login .filled-btn, .login .tonal-btn { display: flex; width: calc(100% - 32px); height: 48px; border-radius: 24px; margin: 8px 16px 0; font-size: 15px; }
 .login .tonal-btn { margin-top: 10px; }
+/* How to add the app page to the home screen (docs/local/web.md#添加到主屏幕): a box of its own on the
+   page before the data is first used, flat in a dialog. */
+.add-home { margin: 0 16px 18px; padding: 14px 16px; border-radius: 14px; background: var(--group-bg); text-align: start; }
+.add-home.flat { margin: 4px 16px 8px; padding: 0; background: none; }
+.add-home h2 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.add-home p { margin: 0 0 8px; font-size: 14px; line-height: 1.5; color: var(--on-surface-variant); }
+.add-home p.note { font-size: 13px; color: var(--outline); }
+.add-home > :last-child { margin-bottom: 0; }
+.login .add-home .filled-btn, .add-home .filled-btn { display: flex; width: 100%; margin: 4px 0 8px; }
+.add-home .note .text-btn { height: auto; padding: 0 0 0 6px; font-size: 13px; }
+.add-url { display: flex; align-items: center; gap: 4px; margin: 0 0 8px; padding: 4px 4px 4px 12px; border-radius: 10px; background: var(--surface); }
+.add-url span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 13px; color: var(--on-surface); user-select: text; }
+.add-url .text-btn { flex: none; height: 32px; padding: 0 10px; }
 .login-local { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 16px 16px 0; text-align: center; }
 .login-local p { margin: 0; font-size: 13px; color: var(--outline); }
 /* The two ways to use the app, asked when it first opens. */
