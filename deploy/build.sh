@@ -38,8 +38,7 @@ version=0.1.$(git rev-list --count "$commit")
 # cargo-xwin builds the Windows app with clang-cl and llvm-rc, which Homebrew's llvm has but does not
 # put on the PATH.
 PATH="$(brew --prefix llvm)/bin:$PATH"
-# The web app is built below for all (linux.sh builds it again, the same); the command line the
-# desktop app carries, for each.
+# The web app is built below for all; the command line the desktop app carries, for each.
 tauri="{\"version\":\"$version\",\"build\":{\"beforeBuildCommand\":\"./cli.sh\"}}"
 # Panic messages carry the paths of the sources: the ones on the build machine, which name its user
 # and disks, become neutral ones. cargo-xwin and cargo-zigbuild add their own flags to these.
@@ -48,6 +47,19 @@ export RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap
 export NEXTTODO_VERSION=$version
 
 (cd apps/web && pnpm exec tsc && pnpm exec vite build)
+# The Linux app builds in Docker meanwhile, on the web app built here: linux.sh building it again would
+# rewrite it under the builds below.
+# In a process group of its own (`set -m`), which this script stops should it end before the Linux build
+# does (a step failing, Ctrl+C), rather than leave it running beside the next try; `docker run` passes the
+# signal on to the container.
+set -m
+NEXTTODO_WEB_BUILT=1 apps/desktop/linux.sh --config "$tauri" > target/linux.log 2>&1 &
+linux=$!
+set +m
+# The group may have ended by itself already.
+trap 'kill -- -$linux 2> /dev/null || true; wait $linux || true' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 # The apps carry this build of the web app, as it is before compressing it for the server.
 (cd apps/web && pnpm exec cap sync android)
 # A plugin change counts towards the native version only once its sync is committed
@@ -66,7 +78,13 @@ apps/ios/build.sh
 (cd apps/desktop && CI=true pnpm tauri build --bundles app,dmg --config "$tauri")
 (cd apps/desktop && CI=true pnpm tauri build --target x86_64-apple-darwin --bundles app,dmg --config "$tauri")
 (cd apps/desktop && pnpm tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc --bundles nsis --config "$tauri")
-apps/desktop/linux.sh --config "$tauri"
+# Compressing adds files to the web app, which the Linux app must have taken as it is.
+if ! wait "$linux"; then
+  tail -20 target/linux.log >&2
+  echo "Linux 版构建失败，完整输出在 target/linux.log" >&2
+  exit 1
+fi
+trap - EXIT INT TERM
 (cd apps/web && node scripts/compress.js)
 for arch in x86_64 aarch64; do
   cargo zigbuild --release --locked -p nexttodo-server --target "$arch-unknown-linux-musl"

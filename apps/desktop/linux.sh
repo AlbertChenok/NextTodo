@@ -7,7 +7,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 # The container has no pnpm: the web app is built here, and in there only the command line it carries.
-(cd ../web && pnpm exec tsc && pnpm exec vite build)
+# NEXTTODO_WEB_BUILT=1 when the caller built it already (deploy/build.sh, building other apps on it meanwhile).
+if [[ -z ${NEXTTODO_WEB_BUILT:-} ]]; then (cd ../web && pnpm exec tsc && pnpm exec vite build); fi
 arch=${ARCH:-amd64}
 cli=$(sed -n 's/.*"@tauri-apps\/cli": "\(.*\)".*/\1/p' package.json)
 rust=$(rustc --version | cut -d' ' -f2)
@@ -22,14 +23,18 @@ rm -rf "$out" && mkdir -p "$out"
 # Runs `tauri $2` (build or bundle) on Ubuntu $1 for the bundles $3 (comma separated), the arguments after
 # them going to Tauri, and copies the bundles and their signatures to $out. Cargo's downloads and builds stay
 # in volumes of their own, apart from the Mac's target/: one build, 22.04's. Four jobs at most: Docker
-# Desktop has 2 GB, and four took 1.4 GB at the peak.
+# Desktop has 2 GB, and four took 1.4 GB at the peak. Tauri's generated schemas get a volume too: it writes
+# and reads its access control there while building, and the Mac's builds may be doing the same meanwhile.
+# `--init` stops the build in there when this script is stopped: bash as the container's first process would
+# ignore the signal.
 tauri() {
   local ubuntu=$1 command=$2 bundles=$3
   local image=nexttodo-linux-build:$arch-$ubuntu
   shift 3
   docker build --quiet --platform "linux/$arch" --build-arg UBUNTU="$ubuntu" --build-arg RUST="$rust" --build-arg TAURI_CLI="$cli" -t "$image" linux > /dev/null
-  docker run --rm --platform "linux/$arch" \
+  docker run --rm --init --platform "linux/$arch" \
     -v "$PWD/../..:/src" -v "nexttodo-linux-cargo-$arch:/root/.cargo/registry" -v "nexttodo-linux-target-$arch-22.04:/target" \
+    -v "nexttodo-linux-schemas-$arch:/src/apps/desktop/src-tauri/gen/schemas" \
     -e CARGO_TARGET_DIR=/target -e CARGO_BUILD_JOBS=4 -e NEXTTODO_VERSION "${key[@]}" -w /src/apps/desktop "$image" \
     bash -c 'set -euo pipefail
       command=$1 bundles=$2 out=$3
