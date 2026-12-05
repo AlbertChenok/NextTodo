@@ -2,11 +2,11 @@
 
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ApiError, api } from "../api/http";
+import { ApiError, api, app } from "../api/http";
+import type { Checked } from "../domain/text";
 import { useSession } from "../session";
 import {
   IDLE,
-  type Idle,
   MAX_TRIES,
   type PrivacyLock,
   canLock,
@@ -25,7 +25,7 @@ import {
   usePrivacyLock,
   useWrongTries,
 } from "../lock";
-import { Copyable, Password, Seg, Switch } from "../ui/controls";
+import { Copyable, Password, Select, Switch } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { tr } from "../i18n";
@@ -266,7 +266,25 @@ function NewCode({ code, onSaved }: { code: string; onSaved(): Promise<void> }) 
   );
 }
 
-const IDLE_ITEMS = IDLE.map((m): [Idle, string] => [m, tr("{{count}} 分钟", { count: m })]);
+const idleText = (m: number | null) => (m === null ? tr("不自动锁定") : m === 60 ? tr("1 小时") : tr("{{count}} 分钟", { count: m }));
+
+/** The minutes without input before it locks: those offered, one typed in, or never. */
+function IdleRow({ lock }: { lock: PrivacyLock }) {
+  const { prompt } = useFeedback();
+  const minutes = lock.idle === null || IDLE.includes(lock.idle) ? IDLE : [...IDLE, lock.idle].sort((a, b) => a - b);
+  const items: [string, string][] = [...minutes.map((m): [string, string] => [String(m), idleText(m)]), ["never", idleText(null)], ["custom", tr("自定义…")]];
+  const change = async (v: string) => {
+    if (v !== "custom") return setIdle(lock, v === "never" ? null : Number(v));
+    const typed = await prompt({ title: tr("闲置多久锁定"), label: tr("分钟"), value: lock.idle === null ? "" : String(lock.idle), ok: tr("保存"), check: checkMinutes });
+    if (typed) setIdle(lock, Number(typed));
+  };
+  return <Select look="row" label={tr("闲置多久锁定")} items={items} value={lock.idle === null ? "never" : String(lock.idle)} onChange={(v) => void change(v)} />;
+}
+
+function checkMinutes(s: string): Checked {
+  const m = Number(s.trim());
+  return Number.isInteger(m) && m >= 1 && m <= 1440 ? { ok: true, value: String(m) } : { ok: false, error: tr("分钟数须在 1–1440 之间") };
+}
 
 export function LockPage() {
   const lock = usePrivacyLock();
@@ -283,17 +301,11 @@ export function LockPage() {
       {lock && (
         <>
           <div className="group">
-            <div className="row">
-              <div className="row-inner controls">
-                {tr("闲置多久锁定")}
-                <span className="row-value">
-                  <Seg<Idle> small label={tr("闲置多久锁定")} items={IDLE_ITEMS} value={lock.idle} onChange={(idle) => setIdle(lock, idle)} />
-                </span>
-              </div>
-            </div>
+            <IdleRow lock={lock} />
             <Entry onClick={() => setOpen("pin")}>{tr("修改 PIN")}</Entry>
             <Entry onClick={() => setOpen("code")}>{tr("换一个恢复码")}</Entry>
           </div>
+          {lock.idle === null && <p className="group-note">{app === "desktop" ? tr("只在立即锁定和 App 启动时锁定") : tr("只在立即锁定时锁定")}</p>}
           <div className="group">
             <button className="row" onClick={lockNow}>
               <div className="row-inner">{tr("立即锁定")}</div>

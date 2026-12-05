@@ -41,10 +41,39 @@ test("the first input after a long while finds the app locked, as does opening i
   input();
   expect(isLocked()).toBe(true);
   expect(await tryPin(privacyLock()!, "2580")).toBe(true);
-  setIdle(privacyLock()!, "1");
+  setIdle(privacyLock()!, 1);
   // Closed, and opened again later.
   vi.setSystemTime(Date.now() + 2 * MINUTE);
   startLock();
+  expect(isLocked()).toBe(true);
+});
+
+test("set never to lock by itself, it stays open however long without input", () => {
+  setIdle(privacyLock()!, null);
+  startLock();
+  vi.advanceTimersByTime(24 * 60 * MINUTE);
+  startLock();
+  expect(isLocked()).toBe(false);
+});
+
+test("set by an earlier version, the minutes as a string still count", () => {
+  startLock();
+  localStorage.setItem("nexttodo.lock", JSON.stringify({ ...privacyLock()!, idle: "15" }));
+  heard.get("storage")!({ key: "nexttodo.lock" });
+  vi.advanceTimersByTime(15 * MINUTE);
+  expect([privacyLock()!.idle, isLocked()]).toEqual([15, true]);
+});
+
+test("each run of the desktop app starts locked, its windows opened later in it not again", async () => {
+  setIdle(privacyLock()!, null);
+  startLock(1);
+  expect(isLocked()).toBe(true);
+  expect(await tryPin(privacyLock()!, "2580")).toBe(true);
+  // A widget added, the main window reloaded.
+  startLock(1);
+  expect(isLocked()).toBe(false);
+  // Quit, and started again at login.
+  startLock(2);
   expect(isLocked()).toBe(true);
 });
 
@@ -136,11 +165,11 @@ test("a new PIN keeps what was changed while it was derived", async () => {
   const before = privacyLock()!;
   const setting = setPin(before, "1357");
   // Meanwhile, in another tab.
-  setIdle(before, "30");
+  setIdle(before, 30);
   await setCode(before, "AAAA-BBBB-CCCC-DDDD");
   await setting;
   const after = privacyLock()!;
-  expect([after.idle, after.length]).toEqual(["30", 4]);
+  expect([after.idle, after.length]).toEqual([30, 4]);
   expect(await isCode(after, "AAAA-BBBB-CCCC-DDDD")).toBe(true);
   lockNow();
   expect(await tryPin(after, "1357")).toBe(true);

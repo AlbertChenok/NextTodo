@@ -91,6 +91,16 @@ fn open_main(app: AppHandle, path: String) {
     let _ = seen::hide(&app.get_webview_window(panel::LABEL).expect("made as the app starts"));
 }
 
+/// This run of the app, as the time a page first asked: with the privacy lock on, the pages lock once
+/// a run (docs/design.md#隐私锁).
+static RUN: std::sync::LazyLock<u64> =
+    std::sync::LazyLock::new(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("after 1970").as_millis() as u64);
+
+#[tauri::command]
+fn run_id() -> u64 {
+    *RUN
+}
+
 /// On Windows reminders open their task by a link (`reminders::task_of`): the page of the web app it
 /// opens.
 #[cfg(windows)]
@@ -196,6 +206,7 @@ pub fn run() {
         .manage(panel::Hidden::default())
         .invoke_handler(tauri::generate_handler![
             open_main,
+            run_id,
             panel::hide_panel,
             reminders::set_reminders,
             reminders::clear_reminders,

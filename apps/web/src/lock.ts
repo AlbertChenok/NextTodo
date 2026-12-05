@@ -6,17 +6,17 @@
 import { useSyncExternalStore } from "react";
 import { UserError, tr } from "./i18n";
 
-/** Minutes without input before it locks: the choices, as the settings name them. */
-export const IDLE = ["1", "5", "15", "30"] as const;
-
-export type Idle = (typeof IDLE)[number];
+/** Minutes without input before it locks, as the settings offer them; any other from 1 to 1440 can be
+ * typed in. */
+export const IDLE = [1, 5, 15, 30, 60];
 
 /** What the lock is set to. The PIN and the recovery code are kept only as PBKDF2 makes them, with a
  * salt of this device's (docs/design.md#哈希用途); all three in base64. */
 export interface PrivacyLock {
   /** The PIN's length: it is tried as soon as that many digits are in. */
   length: number;
-  idle: Idle;
+  /** Minutes without input before it locks; null for never. */
+  idle: number | null;
   salt: string;
   pin: string;
   code: string;
@@ -24,6 +24,8 @@ export interface PrivacyLock {
 
 const LOCK = "nexttodo.lock";
 const LOCKED = "nexttodo.locked";
+/** The run of the desktop app the pages last locked for as it started. */
+const RUN = "nexttodo.run";
 /** Wrong PINs since the last unlock. */
 const TRIES = "nexttodo.lockTries";
 /** When the last input was, in any tab or window. */
@@ -53,7 +55,11 @@ const changed = () => {
 };
 
 /** As stored now, also by another tab that has not been heard yet. */
-const stored = (): PrivacyLock | null => JSON.parse(localStorage.getItem(LOCK) ?? "null");
+function stored(): PrivacyLock | null {
+  const l = JSON.parse(localStorage.getItem(LOCK) ?? "null");
+  // Set by an earlier version, it has the minutes as a string.
+  return l && { ...l, idle: l.idle === null ? null : Number(l.idle) };
+}
 
 export const privacyLock = (): PrivacyLock | null => (lock !== undefined ? lock : (lock = stored()));
 
@@ -97,7 +103,7 @@ export async function turnOn(pin: string, code: string) {
   localStorage.setItem(ACTIVE, String(Date.now()));
   localStorage.removeItem(LOCKED);
   localStorage.removeItem(TRIES);
-  save({ length: pin.length, idle: "5", salt, pin: p, code: c });
+  save({ length: pin.length, idle: 5, salt, pin: p, code: c });
 }
 
 export function turnOff() {
@@ -115,7 +121,7 @@ function update(l: PrivacyLock, part: Partial<PrivacyLock>) {
   save({ ...now, ...part });
 }
 
-export const setIdle = (l: PrivacyLock, idle: Idle) => update(l, { idle });
+export const setIdle = (l: PrivacyLock, idle: number | null) => update(l, { idle });
 
 /** With no wrong tries: those were of the old PIN. */
 export async function setPin(l: PrivacyLock, pin: string) {
@@ -182,8 +188,13 @@ export const isCode = async (l: PrivacyLock, code: string) => (await derive(plai
 
 /** Locks the app once it has had no input for the time set, also when it opens: having been closed,
  * or the computer asleep, counts; and with the other tabs and windows. Started before the app shows
- * anything. */
-export function startLock() {
+ * anything; in the desktop app with its `run`, which starts locked, wherever the idle time is. */
+export function startLock(run?: number) {
+  if (run !== undefined && localStorage.getItem(RUN) !== String(run)) {
+    // Locked first: a window that finds this run noted finds it locked.
+    lockNow();
+    localStorage.setItem(RUN, String(run));
+  }
   const check = () => {
     const l = privacyLock();
     if (!l || isLocked()) return;
@@ -191,7 +202,7 @@ export function startLock() {
     const active = Number(localStorage.getItem(ACTIVE));
     // From now instead, should the clock have gone back.
     if (active > now) localStorage.setItem(ACTIVE, String(now));
-    else if (now - active >= Number(l.idle) * 60_000) lockNow();
+    else if (l.idle !== null && now - active >= l.idle * 60_000) lockNow();
   };
   let noted = 0;
   // Looked at before the input is noted: the first one after a long while finds the app locked.
