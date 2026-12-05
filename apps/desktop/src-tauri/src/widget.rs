@@ -425,22 +425,30 @@ fn placement(app: &AppHandle, widgets: &[Widget]) -> Frame {
         .unwrap_or_else(|| corner(app, SIZE, 0))
 }
 
-/// Stays where it is as the desktop is shown and in Mission Control, and out of ⌘` (as Übersicht's
-/// widgets). Tao has no setting for these: its NSWindow, found among the app's, takes them.
+/// The widget's NSWindow, found among the app's, on the main thread; none once it has closed. Tao has no
+/// setting for what it is asked here.
 #[cfg(target_os = "macos")]
-fn stationary(widget: &tauri::WebviewWindow) -> tauri::Result<()> {
-    use objc2_app_kit::{NSApplication, NSWindow, NSWindowCollectionBehavior};
-    let made = widget.clone();
-    widget.run_on_main_thread(move || {
-        // Closed again meanwhile.
-        let Ok(ns) = made.ns_window() else { return };
-        let mtm = objc2::MainThreadMarker::new().expect("on the main thread");
-        let window = NSApplication::sharedApplication(mtm)
+fn ns_window(widget: &tauri::WebviewWindow) -> Option<objc2::rc::Retained<objc2_app_kit::NSWindow>> {
+    let ns = widget.ns_window().ok()?;
+    let mtm = objc2::MainThreadMarker::new().expect("on the main thread");
+    Some(
+        objc2_app_kit::NSApplication::sharedApplication(mtm)
             .windows()
             .to_vec()
             .into_iter()
-            .find(|w| std::ptr::eq(&**w, ns.cast::<NSWindow>()))
-            .expect("one of the app's windows");
+            .find(|w| std::ptr::eq(&**w, ns.cast::<objc2_app_kit::NSWindow>()))
+            .expect("one of the app's windows"),
+    )
+}
+
+/// Stays where it is as the desktop is shown and in Mission Control, and out of ⌘` (as Übersicht's
+/// widgets).
+#[cfg(target_os = "macos")]
+fn stationary(widget: &tauri::WebviewWindow) -> tauri::Result<()> {
+    use objc2_app_kit::NSWindowCollectionBehavior;
+    let made = widget.clone();
+    widget.run_on_main_thread(move || {
+        let Some(window) = ns_window(&made) else { return };
         let behavior = NSWindowCollectionBehavior::Stationary | NSWindowCollectionBehavior::IgnoresCycle;
         window.setCollectionBehavior(window.collectionBehavior() | behavior);
     })

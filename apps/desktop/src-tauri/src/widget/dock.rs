@@ -6,7 +6,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, LogicalPosition, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewWindow};
 
 use super::{Frame, is_widget};
 
@@ -16,11 +16,16 @@ const STRIP: f64 = 5.0;
 const NEAR: f64 = 2.0;
 const SLIDE: Duration = Duration::from_millis(200);
 /// How long the pointer rests on the strip before it slides out, and stays off it before it slides
-/// back: passing over does neither.
-const ENTER: Duration = Duration::from_millis(150);
+/// back: passing over does neither. Out at the second look that finds it there.
+const ENTER: Duration = Duration::from_millis(50);
 const LEAVE: Duration = Duration::from_millis(500);
 const STEP: Duration = Duration::from_millis(16);
 const LOOK: Duration = Duration::from_millis(50);
+
+/// Whether a widget can dock beside the system's things at an edge, the Dock or the menu bar, what of it
+/// slid in shown only beside them (`clip`). Where it cannot, it docks only at an edge with nothing at it:
+/// Windows 11's taskbar is only along the bottom, where none docks.
+const CLIPS: bool = cfg!(target_os = "macos");
 
 /// The setting, which the file keeps.
 pub static ON: AtomicBool = AtomicBool::new(true);
@@ -90,6 +95,12 @@ impl Rect {
         let across = self.right().min(other.right()) - self.x.max(other.x);
         let down = self.bottom().min(other.bottom()) - self.y.max(other.y);
         across.max(0.0) * down.max(0.0)
+    }
+
+    /// What of it is in `other`; of no size where none is.
+    fn meet(self, other: Rect) -> Rect {
+        let (x, y) = (self.x.max(other.x), self.y.max(other.y));
+        Rect { x, y, width: (self.right().min(other.right()) - x).max(0.0), height: (self.bottom().min(other.bottom()) - y).max(0.0) }
     }
 
     fn toward(self, to: Rect, part: f64) -> Rect {
@@ -173,14 +184,81 @@ fn pressing() -> bool {
     false
 }
 
-fn move_to(window: &WebviewWindow, at: Rect) {
-    let moved = if cfg!(target_os = "macos") {
-        window.set_position(LogicalPosition::new(at.x, at.y))
-    } else {
-        window.set_position(PhysicalPosition::new(at.x.round() as i32, at.y.round() as i32))
-    };
+/// Moves a docked widget, shown only in `work`, where its screen has no Dock or menu bar: it may be at
+/// the edge it docks at, where the rest would show through them, and a Dock shorter than the screen shows
+/// what is beside it. Both at once on the main thread, for the two never to be seen apart: the NSWindow
+/// moved here, as Tao would move it only later, in a dispatch of its own.
+#[cfg(target_os = "macos")]
+fn move_to(window: &WebviewWindow, at: Rect, work: Rect) {
+    use objc2_core_foundation::CGPoint;
+    use objc2_core_graphics::{CGDisplayPixelsHigh, CGMainDisplayID};
+    let made = window.clone();
+    let moved = window.run_on_main_thread(move || {
+        let Some(ns) = super::ns_window(&made) else { return };
+        // From the top left of the main screen as Tao counts, to Cocoa's bottom left.
+        ns.setFrameTopLeftPoint(CGPoint::new(at.x, CGDisplayPixelsHigh(CGMainDisplayID()) as f64 - at.y));
+        let shown = at.meet(work);
+        clip(&ns, (shown != at).then_some((at, shown)));
+    });
     if let Err(e) = moved {
         tracing::warn!("docked widget not moved: {e}");
+    }
+}
+
+/// Moves a docked widget: only at edges with nothing at them (`CLIPS`), slid in it is off the screen.
+#[cfg(not(target_os = "macos"))]
+fn move_to(window: &WebviewWindow, at: Rect, _work: Rect) {
+    if let Err(e) = window.set_position(PhysicalPosition::new(at.x.round() as i32, at.y.round() as i32)) {
+        tracing::warn!("docked widget not moved: {e}");
+    }
+}
+
+/// Shows only `shown` of the widget at `at`; all of it for neither.
+#[cfg(target_os = "macos")]
+#[expect(
+    unsafe_code,
+    reason = "CALayer::setMask is marked unsafe as a mask must be a layer of its own, in no other layer; this one always is"
+)]
+fn clip(window: &objc2_app_kit::NSWindow, cut: Option<(Rect, Rect)>) {
+    use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+    use objc2_core_graphics::CGColor;
+    use objc2_quartz_core::{CALayer, CATransaction};
+    let Some(view) = window.contentView() else { return };
+    view.setWantsLayer(true);
+    let Some(layer) = view.layer() else { return };
+    CATransaction::begin();
+    // At once, as the window moves: not eased there.
+    CATransaction::setDisableActions(true);
+    match cut {
+        Some((at, shown)) => {
+            let mask = layer.mask().unwrap_or_else(|| {
+                let mask = CALayer::new();
+                mask.setBackgroundColor(Some(&CGColor::new_generic_gray(0.0, 1.0)));
+                // SAFETY: a new layer, in no other.
+                unsafe { layer.setMask(Some(&mask)) };
+                mask
+            });
+            // In the layer's units: from its bottom left, flipped view or not.
+            let origin = CGPoint::new(shown.x - at.x, at.bottom() - shown.bottom());
+            mask.setFrame(CGRect::new(origin, CGSize::new(shown.width, shown.height)));
+        }
+        // SAFETY: no mask.
+        None => unsafe { layer.setMask(None) },
+    }
+    CATransaction::commit();
+}
+
+/// All of it shown again, as it comes off the edge: at a place in the work area, or one bigger than it.
+#[cfg(target_os = "macos")]
+fn unclip(window: &WebviewWindow) {
+    let made = window.clone();
+    let shown = window.run_on_main_thread(move || {
+        if let Some(ns) = super::ns_window(&made) {
+            clip(&ns, None);
+        }
+    });
+    if let Err(e) = shown {
+        tracing::warn!("docked widget not shown whole: {e}");
     }
 }
 
@@ -197,13 +275,15 @@ struct Place {
     edge: Edge,
     open: Rect,
     shut: Rect,
-    /// What of `shut` is on the screen.
+    /// What of `shut` is in sight.
     strip: Rect,
+    /// Its screen's, but for the Dock, the menu bar or the taskbar: what of it is shown.
+    work: Rect,
 }
 
-/// The edge of the screen it is mostly on that `at` is at, if any. Only an edge with nothing of the
-/// system's at it, which would cover the strip, and no other screen where it slides to, which would
-/// show it there.
+/// The edge of the screen it is mostly on that `at` is at, if any: of its work area, beside the
+/// system's things there where it can be (`CLIPS`), else only where there are none, which would cover
+/// the strip. Not where another screen is where it slides to, which would show it there.
 fn place(at: Rect, screens: &[Screen]) -> Option<Place> {
     let screen = screens.iter().filter(|s| at.overlap(s.whole) > 0.0).max_by(|a, b| at.overlap(a.whole).total_cmp(&at.overlap(b.whole)))?;
     let (whole, work) = (screen.whole, screen.work);
@@ -211,23 +291,26 @@ fn place(at: Rect, screens: &[Screen]) -> Option<Place> {
     // Along the edge, kept in the work area.
     let x = at.x.clamp(work.x, (work.right() - at.width).max(work.x));
     let y = at.y.clamp(work.y, (work.bottom() - at.height).max(work.y));
-    let left = (at.x <= work.x + near && work.x == whole.x).then_some(Place {
+    let left = (at.x <= work.x + near && (CLIPS || work.x == whole.x)).then_some(Place {
         edge: Edge::Left,
-        open: Rect { x: whole.x, y, ..at },
-        shut: Rect { x: whole.x - at.width + strip, y, ..at },
-        strip: Rect { x: whole.x, y, width: strip, height: at.height },
+        open: Rect { x: work.x, y, ..at },
+        shut: Rect { x: work.x - at.width + strip, y, ..at },
+        strip: Rect { x: work.x, y, width: strip, height: at.height },
+        work,
     });
-    let right = (at.right() >= work.right() - near && work.right() == whole.right()).then_some(Place {
+    let right = (at.right() >= work.right() - near && (CLIPS || work.right() == whole.right())).then_some(Place {
         edge: Edge::Right,
-        open: Rect { x: whole.right() - at.width, y, ..at },
-        shut: Rect { x: whole.right() - strip, y, ..at },
-        strip: Rect { x: whole.right() - strip, y, width: strip, height: at.height },
+        open: Rect { x: work.right() - at.width, y, ..at },
+        shut: Rect { x: work.right() - strip, y, ..at },
+        strip: Rect { x: work.right() - strip, y, width: strip, height: at.height },
+        work,
     });
-    let top = (at.y <= work.y + near && work.y == whole.y).then_some(Place {
+    let top = (at.y <= work.y + near && (CLIPS || work.y == whole.y)).then_some(Place {
         edge: Edge::Top,
-        open: Rect { x, y: whole.y, ..at },
-        shut: Rect { x, y: whole.y - at.height + strip, ..at },
-        strip: Rect { x, y: whole.y, width: at.width, height: strip },
+        open: Rect { x, y: work.y, ..at },
+        shut: Rect { x, y: work.y - at.height + strip, ..at },
+        strip: Rect { x, y: work.y, width: at.width, height: strip },
+        work,
     });
     [left, right, top].into_iter().flatten().find(|p| screens.iter().all(|s| std::ptr::eq(s, screen) || s.whole.overlap(p.shut) == 0.0))
 }
@@ -283,12 +366,13 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                 let part = (start.elapsed().as_secs_f64() / SLIDE.as_secs_f64()).min(1.0);
                 let to = if out { place.open } else { place.shut };
                 let at = from.toward(to, 1.0 - (1.0 - part).powi(3));
-                if !out && (on_it(at) || in_use) {
+                // On what of it is shown: not on the Dock or the menu bar over the rest.
+                if !out && (on_it(at.meet(place.work)) || in_use) {
                     // Used again on its way in: back out from where it is.
                     sliding = true;
                     Some(State::Sliding { place, from: at, out: true, start: now })
                 } else {
-                    move_to(&window, at);
+                    move_to(&window, at, place.work);
                     if part < 1.0 {
                         sliding = true;
                         Some(State::Sliding { place, from, out, start })
@@ -296,6 +380,8 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                         slide(&label, false);
                         // Out where its screen was, gone since.
                         if !screens.is_empty() && !screens.iter().any(|s| s.whole.overlap(to) > 0.0) {
+                            #[cfg(target_os = "macos")]
+                            unclip(&window);
                             super::rescue(app, &window);
                         }
                         Some(State::Open { away: None })
@@ -309,6 +395,8 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                 // Moved meanwhile, by the system as its screen went say: from where it is, as any.
                 Some(here) if !here.at(place.shut) => {
                     slide(&label, false);
+                    #[cfg(target_os = "macos")]
+                    unclip(&window);
                     Some(State::Open { away: None })
                 }
                 Some(_) => match on.then(|| self::place(place.open, &screens)).flatten() {
@@ -325,7 +413,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                     // The screen changed and the edge is still free: in it as it is now.
                     Some(now_at) if now_at.edge == place.edge => {
                         super::keep(app, &label, frame(now_at.open, window.scale_factor().unwrap_or(1.0)));
-                        move_to(&window, now_at.shut);
+                        move_to(&window, now_at.shut, now_at.work);
                         Some(State::Shut { place: now_at, over: None })
                     }
                     // Out once the setting is off or the edge taken, as Open comes off the edge.
@@ -339,6 +427,8 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
             open => match (on.then(|| rect_of(&window).and_then(|at| place(at, &screens).map(|p| (at, p)))).flatten(), open) {
                 (None, Some(_)) => {
                     super::unlayer(app, &window);
+                    #[cfg(target_os = "macos")]
+                    unclip(&window);
                     None
                 }
                 (None, None) => None,
@@ -352,7 +442,7 @@ fn step(app: &AppHandle, docked: &mut HashMap<String, State>) -> bool {
                     };
                     // Let go of, all of it in sight.
                     let at = if !at.at(place.open) && !pressing() {
-                        move_to(&window, place.open);
+                        move_to(&window, place.open, place.work);
                         place.open
                     } else {
                         at
@@ -420,5 +510,34 @@ mod tests {
         let beside = [main, lower];
         assert!(place(rect(0.0, 100.0, 340.0, 440.0), &beside).is_none());
         assert_eq!(place(rect(0.0, -40.0, 340.0, 440.0), &beside).unwrap().edge, Edge::Top);
+    }
+
+    #[test]
+    fn docks_beside_the_dock_and_the_menu_bar_where_it_clips() {
+        // macOS's: the Dock on the left, the menu bar along the top.
+        let mac = [Screen { whole: rect(0.0, 0.0, 2304.0, 1296.0), work: rect(64.0, 30.0, 2240.0, 1266.0), scale: 1.0 }];
+        let left = place(rect(64.0, 300.0, 340.0, 440.0), &mac);
+        let top = place(rect(500.0, 30.0, 340.0, 440.0), &mac);
+        if CLIPS {
+            let left = left.unwrap();
+            assert_eq!((left.open.x, left.shut.x, left.strip.x), (64.0, 64.0 - 340.0 + 5.0, 64.0));
+            assert_eq!(left.work, mac[0].work);
+            let top = top.unwrap();
+            assert_eq!((top.open.y, top.shut.y, top.strip.y), (30.0, 30.0 - 440.0 + 5.0, 30.0));
+        } else {
+            assert_eq!((left, top), (None, None));
+        }
+    }
+
+    #[test]
+    fn only_what_is_shown_of_it_counts_as_on_it() {
+        let work = rect(64.0, 30.0, 2240.0, 1266.0);
+        // On its way into the Dock on the left, with the pointer gone onto the Dock.
+        let at = rect(-10.0, 300.0, 340.0, 440.0);
+        assert!(at.contains((32.0, 500.0)));
+        assert!(!at.meet(work).contains((32.0, 500.0)));
+        assert!(at.meet(work).contains((100.0, 500.0)));
+        assert_eq!(at.meet(work), rect(64.0, 300.0, 266.0, 440.0));
+        assert_eq!(at.meet(rect(400.0, 0.0, 10.0, 10.0)).width, 0.0, "none of it");
     }
 }
