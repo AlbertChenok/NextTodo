@@ -20,7 +20,7 @@ import { useWide } from "../ui/hooks";
 import { Root } from "../ui/Root";
 import { followPrefs, systemLanguageHere, zoneHere } from "../prefs";
 import { SERVER_EVERY_MS, checkServer, useServerVersions } from "../server-update";
-import { EVERY_MS, check, install, newer, restart, usePending } from "../updates";
+import { EVERY_MS, check, install, newer, restart, useDownload, usePending } from "../updates";
 import { BatchProvider } from "./batch";
 import { Card } from "./Card";
 import { WhatsNew } from "./Changelog";
@@ -149,6 +149,7 @@ function LocalRunner() {
 function Updates() {
   const { snack } = useFeedback();
   const pending = usePending();
+  const download = useDownload();
   const { local } = useSession().user;
   useEffect(() => {
     const shown = () => document.visibilityState === "visible" && void check({ local });
@@ -166,6 +167,12 @@ function Updates() {
     if (pending?.kind === "restart") snack({ text: tr("新版本已准备好，重启后生效"), action: tr("重启"), onAction: () => void restart(snack), ms: 8000 });
     if (pending?.kind === "sidestore") snack({ text: tr("NextTodo {{version}} 已发布，在 SideStore 里更新", { version: pending.version }), ms: 8000 });
   }, [pending, snack]);
+  // In a browser: it loads once downloaded, which would otherwise come out of the blue; nor is the user
+  // left waiting for that when the download fails.
+  useEffect(() => {
+    if (download === "downloading") snack({ text: tr("正在下载新版本，完成后自动刷新"), ms: 8000 });
+    if (download === "failed") snack({ text: tr("新版本没有下载完，稍后自动重试"), ms: 8000 });
+  }, [download, snack]);
   return null;
 }
 

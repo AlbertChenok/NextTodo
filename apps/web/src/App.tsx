@@ -8,7 +8,8 @@ import { forUser } from "./ui/feedback";
 import { inPanel } from "./desktop";
 import { inCard } from "./mobile";
 import { unlock, useLocked, usePrivacyLock } from "./lock";
-import { started } from "./updates";
+import { reloadWhenIdle } from "./reload";
+import { started, useArrived } from "./updates";
 import { LockScreen } from "./views/Lock";
 import { CardOut } from "./views/Card";
 import { Login, StartFailedPage } from "./views/Login";
@@ -55,6 +56,18 @@ export function App() {
   const locked = useLocked();
   const session = state.kind === "in" ? state.session : null;
   useEffect(() => (session && !inPanel && !inCard ? watchDevices(session) : undefined), [session]);
+  // Whatever shows, the sign-in page or the app page's first one too: the parts of the version before
+  // are no longer there to load. Tried again as the copy changes, should saving it have failed.
+  const arrived = useArrived();
+  useEffect(() => {
+    if (!arrived) return;
+    const store = session?.store;
+    const reload = () => void reloadWhenIdle(store);
+    reload();
+    if (!store) return;
+    const stop = store.subscribe(reload);
+    return () => void stop();
+  }, [arrived, session]);
   // The first page has rendered, the sign-in page or the app: a build being tried works. Should it
   // fail to render, the error boundary takes its place, and this never runs.
   const shown = state.kind !== "loading";

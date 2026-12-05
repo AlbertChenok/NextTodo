@@ -36,7 +36,6 @@
     "react-markdown": "10.1.0",
     "remark-gfm": "4.0.1",
     "uuid": "14.0.3",
-    "workbox-window": "7.4.1",
     "wouter": "3.13.0"
   },
   "devDependencies": {

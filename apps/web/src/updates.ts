@@ -2,6 +2,7 @@
 // and connected to a desktop in it from GitHub (docs/local.md#更新): on Android, newer builds of the web app downloaded for the next
 // start and newer APKs offered to install; on the desktop, newer versions downloaded for the next
 // start. On iOS, newer versions told of, to update in SideStore, always from GitHub (docs/ios.md#更新).
+// In a browser, the service worker's new version of the web app, which the page loads once downloaded.
 
 import { getVersion } from "@tauri-apps/api/app";
 // Not `native.ts`'s: these commands fail with a kind (`Failure` there), which `failureText` puts in words.
@@ -40,6 +41,79 @@ export const usePending = () => useSyncExternalStore(subscribe, () => pending);
 export const useChecked = () => useSyncExternalStore(subscribe, () => lastChecked);
 export const useChecking = () => useSyncExternalStore(subscribe, () => checking);
 
+/** In a browser, the service worker that keeps the web app for opening offline; none in the apps, nor
+ * where the browser gives none (docs/web.md#经-http-打开). */
+let worker: ServiceWorkerRegistration | null = null;
+/** Its new version: downloading, or failed to download, which it tries again with the next check; and
+ * whether it has taken over, for the page to load it. */
+let download: "downloading" | "failed" | null = null;
+let arrived = false;
+
+export const useWorker = () => useSyncExternalStore(subscribe, () => !!worker);
+export const useDownload = () => useSyncExternalStore(subscribe, () => download);
+export const useArrived = () => useSyncExternalStore(subscribe, () => arrived);
+
+/** Whether a version was kept for offline as the page opened, or since: the first to take over only keeps
+ * this one, and its download is no news. Not the controller alone, which a hard reload leaves out. */
+let kept = false;
+
+/** Registers the service worker, and follows its new versions: each downloading, the one the browser found
+ * as the page opened too, and each taking over, which the page then loads (App.tsx). Taking over goes by
+ * the browser's own `controllerchange`: Workbox's guesses at it miss some, one after a failed download say.
+ * A browser that refuses it, Firefox's private windows say, leaves the page without offline use. */
+export async function registerWorker() {
+  const sw = navigator.serviceWorker;
+  const scope = new URL(import.meta.env.BASE_URL, location.origin).href;
+  kept = !!sw.controller;
+  sw.addEventListener("controllerchange", () => {
+    if (kept) {
+      arrived = true;
+      told();
+    }
+    kept = true;
+  });
+  // Its own, there already, at once: registering waits for a download under way to end. Not that of a path
+  // above, which this gives too.
+  const r = await sw
+    .getRegistration(scope)
+    .then((had) => {
+      const own = had?.scope === scope ? had : undefined;
+      if (own?.active) kept = true;
+      return own ?? sw.register(`${scope}sw.js`, { scope });
+    })
+    // eslint-disable-next-line no-restricted-syntax -- registered again as the page next opens; meanwhile only offline use is missing
+    .catch((e: unknown) => console.warn("service worker not registered", e));
+  if (!r) return;
+  worker = r;
+  told();
+  r.addEventListener("updatefound", () => follow(r.installing));
+  follow(r.installing);
+}
+
+const followed = new WeakSet<ServiceWorker>();
+
+/** Tells of the new version `w` downloading, and of its download failing; not of the first. */
+function follow(w: ServiceWorker | null) {
+  if (!w || followed.has(w) || !kept) return;
+  followed.add(w);
+  download = "downloading";
+  told();
+  void installed(w).then((ok) => {
+    download = ok ? null : "failed";
+    told();
+  });
+}
+
+/** Whether service worker `w` installed, once it has or has failed to. */
+const installed = (w: ServiceWorker) =>
+  new Promise<boolean>((done) => {
+    const look = () => {
+      if (w.state !== "installing") done(w.state !== "redundant");
+    };
+    w.addEventListener("statechange", look);
+    look();
+  });
+
 /** In local mode, with no server: the latest release on GitHub, whose files GitHub redirects to. Its
  * manifests name their downloads in full. */
 const GITHUB = "https://github.com/JunieXD/NextTodo/releases/latest/download";
@@ -58,9 +132,9 @@ const manifest = (from: string, name: string) => (from === GITHUB ? `${GITHUB}/$
 /** The installed app's version, which on Android the web app's updates outgrow; null in a browser. */
 export const appVersion = async () => (phoneApp ? (await NextTodo.appInfo()).version : app === "desktop" ? getVersion() : null);
 
-/** How often to look again: the web app changes with nearly every release, the desktop app is a
- * download of a few MB. */
-export const EVERY_MS = app === "android" ? 3600_000 : 6 * 3600_000;
+/** How often to look again: the web app, Android's and a browser's, changes with nearly every release;
+ * the desktop app is a download of a few MB. */
+export const EVERY_MS = app === "android" || !app ? 3600_000 : 6 * 3600_000;
 /** Where the checks below are of: another place starts afresh. */
 let from = "";
 let checked = 0;
@@ -74,7 +148,7 @@ let again = false;
  * has one web build and one version to install at a time, wherever they come from; one asked for
  * meanwhile comes after. */
 export async function check({ local: signedInLocal, now = false }: { local: boolean; now?: boolean }) {
-  if (!app) return;
+  if (!app && !worker) return;
   local = signedInLocal;
   if (checking) {
     again = true;
@@ -92,7 +166,8 @@ export async function check({ local: signedInLocal, now = false }: { local: bool
   // Each on its own: a web build that fails to download does not keep back an APK that fixes it. In
   // local mode the web app comes with the APK only.
   const web = () => (from === GITHUB ? [] : [NextTodo.updateWeb({ server: from }).then((r) => (staged ||= !!r.staged))]);
-  const jobs: Promise<unknown>[] = app === "android" ? [...web(), checkApk(from)] : app === "ios" ? [checkSideStore()] : [checkDesktop(from)];
+  const jobs: Promise<unknown>[] =
+    app === "android" ? [...web(), checkApk(from)] : app === "ios" ? [checkSideStore()] : app === "desktop" ? [checkDesktop(from)] : [checkWorker(worker!)];
   const failed = (await Promise.allSettled(jobs)).filter((r) => r.status === "rejected");
   checking = false;
   for (const f of failed) console.warn("update check failed", f.reason);
@@ -127,6 +202,14 @@ async function checkSideStore() {
   const listed: { apps: { versions: { version: string; buildVersion: string }[] }[] } = await res.json();
   const [{ version, buildVersion }] = listed.apps[0].versions;
   set(Number(buildVersion) > (await NextTodo.appInfo()).native ? { kind: "sidestore", version } : null);
+}
+
+/** Downloads the web app's new version when the service worker `r` has one, which takes over once
+ * downloaded (`registerWorker`). */
+async function checkWorker(r: ServiceWorkerRegistration) {
+  await r.update().catch((e) => Promise.reject(new Failed("offline", String(e))));
+  const next = r.installing;
+  if (next && !(await installed(next))) throw new Failed("unavailable", "the new service worker did not install");
 }
 
 /** Downloads the desktop version `of` gives when it is newer. */

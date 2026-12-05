@@ -1,6 +1,5 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { registerSW } from "virtual:pwa-register";
 import { Router } from "wouter";
 import { App } from "./App";
 import { followAccent } from "./app-icon";
@@ -13,11 +12,12 @@ import { loadMode } from "./local";
 import { startLock } from "./lock";
 import { invoke } from "./native";
 import { onSignInElsewhere } from "./session";
+import { registerWorker } from "./updates";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { listenForFailures } from "./ui/failures";
 import { preloadMarkdown } from "./ui/lazy-markdown";
 import { limitBrowserMenu } from "./ui/menu";
-import { arrive } from "./prefs";
+import { arrive } from "./reload";
 import { restorePage } from "./views/Panel";
 import "./index.css";
 import { applyTheme } from "./theme";
@@ -51,8 +51,9 @@ if (desktop.inPanel) {
 // Android's quick add card shows the app it is over around its sheet.
 if (mobile.inCard) document.documentElement.classList.add("in-card");
 else if (phoneApp) followAccent();
-// The app carries its files in the package; only the web app needs a service worker for offline use.
-if (!native) registerSW({ immediate: true });
+// The app carries its files in the package; only the web app needs a service worker for offline use, and
+// only as built: Vite serves the files in development. None where the page is not a secure context.
+if (!native && import.meta.env.PROD && "serviceWorker" in navigator) void registerWorker();
 
 /** What the app needs before it shows. */
 async function start() {

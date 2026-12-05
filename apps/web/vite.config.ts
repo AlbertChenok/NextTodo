@@ -63,7 +63,8 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       appPage ? appEntry() : webJson(),
       VitePWA({
-        registerType: "autoUpdate",
+        // The page registers it and loads its new versions (src/updates.ts).
+        injectRegister: false,
         includeAssets: ["icon.svg", "apple-touch-icon.png"],
         manifest: {
           name: "NextTodo",
@@ -82,6 +83,9 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
+          // A new version takes over once downloaded, the open pages too.
+          skipWaiting: true,
+          clientsClaim: true,
           // The API, sync and MCP never come from the cache.
           // Matched against the path and query: `/api`, `/api/…`, `/api?…`, and the same for `/mcp`.
           navigateFallbackDenylist: [/^\/(api|mcp)([/?]|$)/],

@@ -10,7 +10,7 @@ import { useCopy } from "../ui/clipboard";
 import { Tip, forUser, useFeedback } from "../ui/feedback";
 import { Help, QQ_GROUP, REPOSITORY, SPONSOR } from "../ui/help";
 import { Icon } from "../ui/icons";
-import { appVersion, check, failureText, install, newer, restart, useChecked, useChecking, usePending } from "../updates";
+import { appVersion, check, failureText, install, newer, restart, useChecked, useChecking, usePending, useWorker } from "../updates";
 import { Changelog } from "./Changelog";
 import { tr } from "../i18n";
 
@@ -20,6 +20,7 @@ export function About() {
   const pending = usePending();
   const { user } = useSession();
   const server = useServerVersions();
+  const worker = useWorker();
   const [installed, setInstalled] = useState<string | null>(null);
   const [changelog, setChangelog] = useState(false);
   useEffect(() => {
@@ -35,12 +36,12 @@ export function About() {
   return (
     <>
       <div className="group">
-        {app ? (
+        {app || worker ? (
           // Checks at once, however lately it did.
           <button className="row" onClick={() => void check({ local: user.local, now: true })}>
             <div className="row-inner">
               <span className="folder-main">
-                <span>{tr("App 版本")}</span>
+                <span>{app ? tr("App 版本") : tr("网页版本")}</span>
                 {installed && installed !== version && <span className="folder-sub full">{tr("安装包 {{installed}}", { installed })}</span>}
                 <LastCheck />
               </span>

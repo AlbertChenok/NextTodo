@@ -8,9 +8,9 @@ import type { Region } from "./api/types/Region";
 import type { WeekStart } from "./api/types/WeekStart";
 import type { Board } from "./domain/board";
 import { type LanguageSetting, keepLanguage, language, languageOf, systemLanguage } from "./i18n";
+import { reloadWhenIdle } from "./reload";
 import { keep } from "./kept";
 import type { Session } from "./session";
-import type { Store } from "./sync/store";
 
 /** Where this device kept them. The accent stays there too, for the theme to show before a sign-in. */
 export const ACCENT = "nexttodo.accent";
@@ -94,86 +94,6 @@ export function systemLanguageHere(session: Zoning) {
     const spoken = systemLanguage();
     return p.system_language === spoken ? null : { system_language: spoken };
   });
-}
-
-/** Whether all the changes made so far are written on this device, those made while waiting too. */
-async function allSaved(store: Store): Promise<boolean> {
-  for (;;) {
-    const saving = store.saved();
-    if (!(await saving)) return false;
-    if (store.saved() === saving) return true;
-  }
-}
-
-/** Whether something is being typed or asked on the page, which loading it again would lose; not an
- * overlay playing its way out (`ui/leave.ts`). */
-const busy = () =>
-  !!document.activeElement?.matches("input, textarea, [contenteditable=true]") ||
-  !!document.querySelector(":is([role=dialog], [role=alertdialog]):not([inert], [inert] *)");
-
-/** Once nothing is being typed or asked: looked at again as the page changes, and once focus has left
- * what is typed in, which keeps it as it is left. */
-const idle = () =>
-  new Promise<void>((done) => {
-    const check = () => {
-      if (busy()) return;
-      watching.disconnect();
-      removeEventListener("focusout", left);
-      done();
-    };
-    const left = () => setTimeout(check);
-    const watching = new MutationObserver(check);
-    watching.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["inert"] });
-    addEventListener("focusout", left);
-    check();
-  });
-
-let reloading = false;
-
-/** Set as the page loads again in another language: the new one fades in as it first shows. */
-const ARRIVING = "nexttodo.arriving";
-
-/** The page fades out before it loads again, and the new one in, rather than gone and back at once,
- * which flashes; at once for those who would rather have less motion. */
-const fade = (app: HTMLElement, keyframes: Keyframe[], ms: number) =>
-  app.animate(keyframes, { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : ms, easing: "ease-out", fill: "forwards" });
-
-/** Loads the page again, in the language now set, once nothing is being typed or asked and all is saved.
- * Should saving fail, which is told, it stays as it is, to try again with the next change. */
-async function reloadWhenIdle(store: Store) {
-  if (reloading) return;
-  reloading = true;
-  const app = document.getElementById("app")!;
-  for (;;) {
-    do {
-      await idle();
-      if (!(await allSaved(store))) return void (reloading = false);
-    } while (busy());
-    // Nothing to begin while it fades; what began or changed all the same, a snack's undo say, holds it.
-    app.inert = true;
-    const out = fade(app, [{ opacity: 0 }], 150);
-    await out.finished;
-    const saved = await allSaved(store);
-    // Looked at as the page is, a dialog in it opened meanwhile too; nothing awaited until it loads again.
-    app.inert = false;
-    if (saved && !busy()) break;
-    out.cancel();
-    if (!saved) return void (reloading = false);
-  }
-  sessionStorage.setItem(ARRIVING, "1");
-  location.reload();
-}
-
-/** As the page loads, has it fade in as the app first shows, if it was loaded again for a language. */
-export function arrive() {
-  if (!sessionStorage.getItem(ARRIVING)) return;
-  sessionStorage.removeItem(ARRIVING);
-  const app = document.getElementById("app")!;
-  // Called before the next paint, with the app in it.
-  new MutationObserver((_, watching) => {
-    watching.disconnect();
-    fade(app, [{ opacity: 0 }, { opacity: 1 }], 200);
-  }).observe(app, { childList: true });
 }
 
 /** Once the account's settings are known, has this device's own go into it where it has none yet, and
