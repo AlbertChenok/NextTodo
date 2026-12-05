@@ -123,6 +123,15 @@ fn place(app: &AppHandle, panel: &tauri::WebviewWindow) {
     let (left, top) = (f64::from(area.position.x), f64::from(area.position.y));
     let (right, bottom) = (left + f64::from(area.size.width), top + f64::from(area.size.height));
     let (width, height, gap) = (WIDTH * scale, HEIGHT * scale, GAP * scale);
+    // Hidden, it keeps its size in pixels through a change of its screen's scale, as Remote Desktop
+    // brings. Twice: tao adds the frame the window has, which the first call brings to the new scale.
+    // Moved to another screen, Windows sizes it for that one's scale itself.
+    #[cfg(windows)]
+    if panel.current_monitor().ok().flatten().is_some_and(|m| m.position() == screen.position()) {
+        for _ in 0..2 {
+            let _ = panel.set_size(tauri::PhysicalSize::new(width, height));
+        }
+    }
     let x = (center - width / 2.0).min(right - width).max(left);
     let y = if middle < (top + bottom) / 2.0 { at.y + size.height + gap } else { at.y - height - gap };
     let y = y.min(bottom - height).max(top);
