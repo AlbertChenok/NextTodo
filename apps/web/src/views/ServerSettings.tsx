@@ -208,9 +208,7 @@ function ResetPassword({ account, onClose }: { account: Account; onClose(): void
     >
       <form id={form} onSubmit={submit}>
         <label className={`field${error ? " error" : ""}`}>
-          <span>
-            {tr("新密码")} <span className="hint">{tr("至少 8 位")}</span>
-          </span>
+          {tr("新密码")}
           <Password
             autoComplete="new-password"
             value={password}

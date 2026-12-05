@@ -106,7 +106,11 @@ field!(Username, |s| if (3..=32).contains(&s.len()) && s.bytes().all(|c| c.is_as
 } else {
     Err(tr!("用户名须为 3–32 位字母、数字或下划线"))
 });
-field!(Password, |s| if (8..=128).contains(&s.chars().count()) { Ok(s) } else { Err(tr!("密码须为 8–128 位")) });
+field!(Password, |s| match s.chars().count() {
+    0 => Err(tr!("密码不能为空")),
+    1..=128 => Ok(s),
+    _ => Err(tr!("密码最多 128 位")),
+});
 field!(DisplayName, |s| line(s, || tr!("显示名"), 50));
 field!(DeviceName, |s| line(s, || tr!("设备名"), 100));
 field!(TokenName, |s| line(s, || tr!("令牌名"), 50));

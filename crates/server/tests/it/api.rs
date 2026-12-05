@@ -598,7 +598,7 @@ async fn resetting_a_forgotten_password_signs_out_every_device() {
 
     assert_eq!(auth::user_named(&t.state, "nobody".into()).await.unwrap_err().code(), "not_found");
     let alice = auth::user_named(&t.state, "ALICE".into()).await.unwrap();
-    assert_eq!(auth::reset_password(&t.state, alice.clone(), "short".into()).await.unwrap_err().code(), "invalid");
+    assert_eq!(auth::reset_password(&t.state, alice.clone(), String::new()).await.unwrap_err().code(), "invalid");
     assert_eq!(t.login("alice", "correct horse").await.status, StatusCode::OK, "nothing changed");
     auth::reset_password(&t.state, alice, "new password".into()).await.unwrap();
 

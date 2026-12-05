@@ -203,7 +203,7 @@ export function Login({
         {mode === "pair" && field("code", tr("配对码"), { autoComplete: "off", autoCapitalize: "characters", spellCheck: false }, tr("在电脑的“设置 → 本机模式 → 添加设备”中"))}
         {mode !== "pair" && field("username", tr("用户名"), { autoComplete: "username", autoCapitalize: "none" }, mode === "login" ? undefined : tr("字母、数字和下划线，3–32 位"))}
         {mode !== "login" && mode !== "pair" && field("display_name", tr("显示名"), { autoComplete: "nickname" }, tr("向他人显示的名称"))}
-        {mode !== "pair" && field("password", tr("密码"), { type: "password", autoComplete: mode === "login" ? "current-password" : "new-password" }, mode === "login" ? undefined : tr("至少 8 位"))}
+        {mode !== "pair" && field("password", tr("密码"), { type: "password", autoComplete: mode === "login" ? "current-password" : "new-password" })}
         {error && (
           <p className="form-error" role="alert">
             {error.message}

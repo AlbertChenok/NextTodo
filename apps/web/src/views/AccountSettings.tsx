@@ -218,9 +218,7 @@ function PasswordDialog({ onClose }: { onClose(): void }) {
           />
         </label>
         <label className={`field${wrong("new_password") ? " error" : ""}`}>
-          <span>
-            {tr("新密码")} <span className="hint">{tr("至少 8 位")}</span>
-          </span>
+          {tr("新密码")}
           <Password
             autoComplete="new-password"
             value={fresh}

@@ -35,7 +35,7 @@ async fn the_administrator_sees_every_account_and_sets_someone_elses_password() 
     let token = t.call("POST", "/tokens", Some(&alice), Some(json!({ "name": "agent", "scope": "write" }))).await.body["secret"].clone();
     assert_eq!(t.call("GET", "/admin/users", Some(token.as_str().unwrap()), None).await.status, StatusCode::FORBIDDEN);
 
-    assert_eq!(set_password(&t, &alice, &bob_id, "short").await, StatusCode::BAD_REQUEST);
+    assert_eq!(set_password(&t, &alice, &bob_id, "").await, StatusCode::BAD_REQUEST);
     assert_eq!(set_password(&t, &alice, &id(), "new password").await, StatusCode::NOT_FOUND);
     assert_eq!(
         set_password(&t, &alice, &t.me(&alice).await, "new password").await,
