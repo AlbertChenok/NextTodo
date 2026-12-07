@@ -5,7 +5,6 @@ use std::net::IpAddr;
 use std::time::Duration;
 
 use nexttodo_core::tr;
-use serde_json::Value;
 use ureq::http::Uri;
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
@@ -135,16 +134,28 @@ pub(super) fn read_stream(reader: impl BufRead, format: Format, began: Instant) 
     stream.reply(ended)
 }
 
-impl Http {
-    fn send(&self, c: &Config, req: ureq::RequestBuilder<ureq::typestate::WithBody>, body: &Value) -> Result<ureq::Body, Failure> {
-        let res = req
-            .header("Authorization", format!("Bearer {}", c.api_key))
-            .content_type("application/json")
-            .send(body.to_string())
-            .map_err(transport)?;
-        Self::accepted(res)
+/// `request`, given the time it has, made again once should the connection be dropped before an answer
+/// begins, as the APIs' own SDKs do: some networks cut a new connection now and then
+/// (docs/ai.md#模型配置). Both within `timeout`.
+fn once_more<T>(timeout: Duration, request: impl Fn(Duration) -> Result<T, ureq::Error>) -> Result<T, ureq::Error> {
+    let deadline = Instant::now() + timeout;
+    let left = || deadline.saturating_duration_since(Instant::now());
+    match request(timeout) {
+        Err(ureq::Error::Io(e))
+            if matches!(
+                e.kind(),
+                ErrorKind::ConnectionReset | ErrorKind::ConnectionAborted | ErrorKind::UnexpectedEof | ErrorKind::BrokenPipe
+            ) =>
+        {
+            tracing::warn!("the model's API dropped the connection, trying once more: {e}");
+            std::thread::sleep(Duration::from_millis(500).min(left()));
+            request(left())
+        }
+        r => r,
     }
+}
 
+impl Http {
     fn accepted(res: ureq::http::Response<ureq::Body>) -> Result<ureq::Body, Failure> {
         let status = res.status().as_u16();
         let mut body = res.into_body();
@@ -158,18 +169,26 @@ impl Http {
     fn answer(&self, c: &Config, prompt: &Prompt, json: bool, timeout: Duration) -> Result<Reply, Failure> {
         let p = c.check().map_err(Failure::new)?;
         let began = Instant::now();
-        let body = self.send(c, agent(timeout, self.public_only).post(c.endpoint().url(c.format.path())), &body(c, p, prompt, json))?;
+        let (url, body) = (c.endpoint().url(c.format.path()), body(c, p, prompt, json).to_string());
+        let res = once_more(timeout, |left| {
+            agent(left, self.public_only)
+                .post(&url)
+                .header("Authorization", format!("Bearer {}", c.api_key))
+                .content_type("application/json")
+                .send(&body)
+        })
+        .map_err(transport)?;
+        let body = Self::accepted(res)?;
         let streamed = body.mime_type() == Some("text/event-stream");
         let reader = body.into_with_config().limit(MAX_STREAM).reader();
         kept(if streamed { read_stream(BufReader::new(reader), c.format, began)? } else { read_whole(reader)? })
     }
 
     fn list(&self, e: Endpoint) -> Result<Vec<String>, Failure> {
-        let res = agent(LIST_TIMEOUT, self.public_only)
-            .get(e.url("/models"))
-            .header("Authorization", format!("Bearer {}", e.api_key))
-            .call()
-            .map_err(transport)?;
+        let res = once_more(LIST_TIMEOUT, |left| {
+            agent(left, self.public_only).get(e.url("/models")).header("Authorization", format!("Bearer {}", e.api_key)).call()
+        })
+        .map_err(transport)?;
         listed(&Self::accepted(res)?.with_config().limit(MAX_ERROR * 16).read_to_string().map_err(transport)?)
     }
 }
@@ -260,5 +279,39 @@ mod tests {
             write!(s, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}", body.len()).unwrap();
         });
         assert_eq!(Http { public_only: false }.models(url, "k".into()).await.unwrap(), ["llama3"]);
+    }
+
+    /// As a network cutting new connections now and then does: hung up on before any answer.
+    #[tokio::test]
+    async fn a_connection_dropped_before_any_answer_is_made_once_more() {
+        let model = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v1", model.local_addr().unwrap());
+        std::thread::spawn(move || {
+            // The first hung up on and the second answered; then two hung up on in a row.
+            for (i, s) in model.incoming().take(4).enumerate() {
+                let mut s = s.unwrap();
+                let _ = s.read(&mut [0; 4096]);
+                if i == 1 {
+                    let body = r#"{"data":[{"id":"deepseek-chat"}]}"#;
+                    write!(s, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}", body.len()).unwrap();
+                }
+            }
+        });
+        let http = Http { public_only: false };
+        assert_eq!(http.models(url.clone(), "k".into()).await.unwrap(), ["deepseek-chat"]);
+        assert!(http.models(url, "k".into()).await.unwrap_err().message.starts_with("无法连接接口"));
+    }
+
+    #[test]
+    fn the_second_try_has_only_the_time_left() {
+        let given = std::cell::RefCell::new(Vec::new());
+        let dropped = once_more(Duration::from_millis(800), |left| -> Result<(), _> {
+            given.borrow_mut().push(left);
+            Err(ureq::Error::Io(ErrorKind::ConnectionReset.into()))
+        });
+        assert!(dropped.is_err());
+        let given = given.into_inner();
+        assert_eq!(given[0], Duration::from_millis(800));
+        assert!(given[1] <= Duration::from_millis(300), "{given:?}");
     }
 }
