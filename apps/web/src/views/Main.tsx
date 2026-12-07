@@ -110,7 +110,10 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
         for (const e of entries.filter((e) => e.created_at > Date.now() - RECENT_MS).reverse()) {
           if (e.user === board.me) {
             if (e.actor === null || !told(e)) continue;
-            return snack({ text: describe(e, e.actor, board), action: tr("撤销"), onAction: () => undo(e.id), news: true });
+            // What was added: the one task, or the change in History, listing them.
+            const added = e.effects.flatMap((x) => (x.kind === "task" && !x.before && x.after ? [x.after.id] : []));
+            const view = added.length === 1 ? () => select(added[0]) : added.length ? () => navigate(`${settingsUrl("log")}?batch=${e.seq}`) : undefined;
+            return snack({ text: describe(e, e.actor, board), action: tr("撤销"), onAction: () => undo(e.id), news: true, view });
           }
           const notice = concerning(e, board);
           if (notice) return snack({ text: notice.text, action: tr("查看"), onAction: () => (notice.open ? select(notice.open) : navigate("/")), news: true });

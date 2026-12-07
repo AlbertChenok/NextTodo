@@ -53,6 +53,8 @@ interface Snack {
   /** Tells of what was done elsewhere or came later, not of what the user has just done: it stays
    * longer, and shows with undo snackbars off too. */
   news?: boolean;
+  /** Shows what it tells of: 查看 before the action, the two on a line of their own under the text. */
+  view?: () => void;
 }
 
 /** Kept "off" on this device, where what the user has just done comes with no snackbar to undo it. */
@@ -165,10 +167,14 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
     close();
     snack?.onAction?.();
   };
+  const view = () => {
+    close();
+    snack?.view?.();
+  };
   return (
     <FeedbackContext value={feedback}>
       {children}
-      {snack && <Snackbar key={snack.key} text={snack.text} action={snack.action} ms={snack.news ? 8000 : snack.action ? 5000 : 3000} onAction={act} onClose={close} />}
+      {snack && <Snackbar key={snack.key} text={snack.text} action={snack.action} ms={snack.news ? 8000 : snack.action ? 5000 : 3000} onAction={act} onView={snack.view && view} onClose={close} />}
       {open?.kind === "confirm" && <ConfirmDialog {...open} close={(ok) => (setOpen(null), open.resolve(ok))} />}
       {open?.kind === "choose" && <ChooseDialog {...open} close={(chosen) => (setOpen(null), open.resolve(chosen))} />}
       {open?.kind === "prompt" && <PromptDialog {...open} close={(value) => (setOpen(null), open.resolve(value))} />}
@@ -196,19 +202,27 @@ export function useFloor(ref: RefObject<HTMLElement | null>, on: boolean) {
 
 /** A new one comes in over the one it replaces as that fades. It closes after `ms`, or before with
  * the ×, or swiped away sideways, as a notification is. */
-function Snackbar({ text, action, ms, onAction, onClose }: { text: string; action?: string; ms: number; onAction(): void; onClose(): void }) {
+function Snackbar(p: { text: string; action?: string; ms: number; onAction(): void; onView?: () => void; onClose(): void }) {
+  const { text, action, ms, onAction, onView, onClose } = p;
   const el = useRef<HTMLDivElement>(null);
   useLeave([el]);
   useGoing(el, ms, onClose);
+  const acting = action && <button onClick={onAction}>{action}</button>;
   return (
-    <div ref={el} className="snackbar enter" role="status">
+    <div ref={el} className={`snackbar enter${onView ? " two" : ""}`} role="status">
       <span>{text}</span>
-      {action && <button onClick={onAction}>{action}</button>}
+      {!onView && acting}
       <Tip label={tr("关闭")}>
         <button className="snack-close" onClick={onClose}>
           <Icon of={X} size={18} />
         </button>
       </Tip>
+      {onView && (
+        <div className="snack-actions">
+          <button onClick={onView}>{tr("查看")}</button>
+          {acting}
+        </div>
+      )}
     </div>
   );
 }

@@ -70,10 +70,10 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
     setQuery(q);
     batch.end();
   };
-  // Quick add (`/?add`) is on the page of what to do next, and the calendar on a day (`/calendar?view=`)
-  // on its page, which a search covers.
+  // Quick add (`/?add`) is on the page of what to do next, the calendar on a day (`/calendar?view=`) and
+  // a batch's details (`?batch=`) on theirs, which a search covers.
   const [params] = useSearchParams();
-  if ((params.has("add") || (location === "/calendar" && params.has("view"))) && query) setQuery("");
+  if ((params.has("add") || params.has("batch") || (location === "/calendar" && params.has("view"))) && query) setQuery("");
   // And a task to show, on its folder's: each time it is asked, a search made while it waits staying.
   const request = useRevealRequest();
   const [asked, setAsked] = useState(request);

@@ -3,6 +3,7 @@
 // again as changes come in, and undone by the `undo` tool: the local log has only the latest.
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useLocation, useSearchParams } from "wouter";
 import { api } from "../api/http";
 import type { ChangedField } from "../api/types/ChangedField";
 import type { LogBatch } from "../api/types/LogBatch";
@@ -35,7 +36,16 @@ export function LogPage() {
   const [failed, setFailed] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
   const [undoing, setUndoing] = useState<ReadonlySet<number>>(new Set());
-  const [open, setOpen] = useState<LogBatch | null>(null);
+  /** The batch whose details are open. */
+  const [open, setOpen] = useState<number | null>(null);
+  // `?batch=12`, as 查看 on a snackbar of what was added has it: that batch open.
+  const [params] = useSearchParams();
+  const [location, navigate] = useLocation();
+  const linked = Number(params.get("batch") ?? NaN);
+  if (Number.isInteger(linked) && linked !== open) setOpen(linked);
+  useEffect(() => {
+    if (Number.isInteger(linked)) navigate(location, { replace: true });
+  }, [linked, location, navigate]);
   /** Answers to what was asked for another list are dropped: before the filter changed, changes
    * came in or the first page came. */
   const asked = useRef(0);
@@ -154,7 +164,7 @@ export function LogPage() {
             {list.map((b) => (
               <div className="row" key={b.batch}>
                 <div className="row-inner">
-                  <button className="folder-main" onClick={() => setOpen(b)}>
+                  <button className="folder-main" onClick={() => setOpen(b.batch)}>
                     <span>{b.summary}</span>
                     <span className="folder-sub log-sub">
                       <span>{b.source}</span>
@@ -179,11 +189,13 @@ export function LogPage() {
           {tr("加载更多")}
         </button>
       )}
-      {open && (
+      {open !== null && (
         <LogDetail
-          listed={batches?.find((b) => b.batch === open.batch) ?? open}
-          undoing={undoing.has(open.batch)}
-          undo={() => undo(open.batch)}
+          key={open}
+          batch={open}
+          listed={batches?.find((b) => b.batch === open)}
+          undoing={undoing.has(open)}
+          undo={() => undo(open)}
           onClose={() => setOpen(null)}
         />
       )}
@@ -191,8 +203,8 @@ export function LogPage() {
   );
 }
 
-/** A batch in full: who, when and every change, to be undone here too. */
-function LogDetail({ listed, undoing, undo, onClose }: { listed: LogBatch; undoing: boolean; undo(): Promise<boolean>; onClose(): void }) {
+/** A batch in full: who, when and every change, to be undone here too; as listed while it comes, if it is. */
+function LogDetail({ batch, listed, undoing, undo, onClose }: { batch: number; listed?: LogBatch; undoing: boolean; undo(): Promise<boolean>; onClose(): void }) {
   const { store } = useSession();
   const seq = useSyncExternalStore(store.subscribe, () => store.since);
   const now = useNow();
@@ -203,7 +215,7 @@ function LogDetail({ listed, undoing, undo, onClose }: { listed: LogBatch; undoi
   const [tries, setTries] = useState(0);
   useEffect(() => {
     let live = true;
-    log({ batch: listed.batch }).then(
+    log({ batch }).then(
       (found) => {
         if (!live) return;
         setFull(found.length ? found[0] : null);
@@ -215,7 +227,7 @@ function LogDetail({ listed, undoing, undo, onClose }: { listed: LogBatch; undoi
     return () => {
       live = false;
     };
-  }, [listed.batch, seq, tries]);
+  }, [batch, seq, tries]);
   const b = full ?? listed;
   // A server older than the app gives a line for each kind of change only.
   const items = full && (full.items ?? full.changes.map((text): LogItem => ({ text, change: "updated", fields: [] })));
@@ -232,15 +244,15 @@ function LogDetail({ listed, undoing, undo, onClose }: { listed: LogBatch; undoi
       title={tr("改动详情")}
       onClose={onClose}
       footer={
-        <button className="text-btn" disabled={b.undone || undoing || gone} onClick={() => void undo().then((changed) => changed && setFull((f) => f && { ...f, undone: true }))}>
-          {b.undone ? tr("已撤销") : tr("撤销")}
+        <button className="text-btn" disabled={!b || b.undone || undoing || gone} onClick={() => void undo().then((changed) => changed && setFull((f) => f && { ...f, undone: true }))}>
+          {b?.undone ? tr("已撤销") : tr("撤销")}
         </button>
       }
     >
       <div className="group">
-        {fact(tr("来源"), b.source)}
-        {fact(tr("时间"), formatMoment(b.created_at, now))}
-        {fact(tr("批次"), String(b.batch))}
+        {b && fact(tr("来源"), b.source)}
+        {b && fact(tr("时间"), formatMoment(b.created_at, now))}
+        {fact(tr("批次"), String(batch))}
         {full?.undoes != null && fact(tr("撤销的批次"), String(full.undoes))}
       </div>
       <h2 className="group-title">{tr("改动")}</h2>
