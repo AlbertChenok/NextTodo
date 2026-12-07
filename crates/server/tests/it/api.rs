@@ -154,6 +154,31 @@ async fn one_mutation_creates_folders_tasks_and_dependencies() {
 }
 
 #[tokio::test]
+async fn new_tasks_go_first_or_last_as_the_user_has_them() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    let listed = |snap: Value| {
+        let mut tasks = snap["tasks"].as_array().unwrap().clone();
+        tasks.sort_by_key(|t| t["sort_key"].as_str().unwrap().to_owned());
+        tasks.iter().map(|t| t["title"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    for ops in [
+        json!([{ "op": "task.create", "id": id(), "title": "旧的" }]),
+        json!([{ "op": "task.create", "id": id(), "title": "一" }, { "op": "task.create", "id": id(), "title": "二" }]),
+    ] {
+        assert_eq!(t.mutate(&s, ops).await.status, StatusCode::OK);
+    }
+    assert_eq!(listed(t.snapshot(&s).await), ["一", "二", "旧的"]);
+    let ops = json!([
+        { "op": "prefs.set", "new_tasks": "bottom" },
+        { "op": "task.create", "id": id(), "title": "三" },
+        { "op": "task.create", "id": id(), "title": "四" },
+    ]);
+    assert_eq!(t.mutate(&s, ops).await.status, StatusCode::OK);
+    assert_eq!(listed(t.snapshot(&s).await), ["一", "二", "旧的", "三", "四"]);
+}
+
+#[tokio::test]
 async fn cycles_are_rejected_and_nothing_is_applied() {
     let t = TestApp::new();
     let s = t.admin().await;

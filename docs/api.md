@@ -80,6 +80,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `countdown` | [倒数日](ui.md#事项行)：事项的截止写不写成还有几天 | `false` |
 | `keep_done` | 0–20 | 0 |
 | `add_to` | `{folder}`：快速添加固定放进的文件夹，`folder` 为 `null` 是根目录 | 不固定，用上次选的 |
+| `new_tasks` | 没给 `sort_key` 的新事项排在所在文件夹的最前 `top` 还是最后 `bottom`；同一个改动里的几项按新建的顺序 | `top` |
 | `calendar_only_mine` | 共享的文件夹的 ID：日历、日程等小组件和 `agenda` 里只列这些文件夹里我的事项，见[共享](design/sharing.md)；退出了或停止共享的留着也不碍事 | `[]`，都列出别人的事项 |
 | `time_zone` | 最后打开的设备的时区，IANA 名（如 `Asia/Shanghai`），用来按时发[邮件提醒](design/email.md#什么时候发)；设备打开时和这里不同就写 | 没有 |
 | `system_language` | 最后打开的设备的系统语言，`language` 没设时服务端替用户写的内容用它（见[语言](design/languages.md#用哪种)）；设备打开时和这里不同就写 | 没有 |
@@ -166,7 +167,7 @@ MCP 端点是 `/mcp`（不在 `/api/v1` 下），见 [agent 接入](agent.md#mcp
 | `folder.create` | `id`、`name`，可选 `parent_id`、`sort_key`、`color`、`icon` | 不给 `sort_key` 时排在同一层最后 |
 | `folder.update` | `id`，可选 `name`、`parent_id`、`sort_key`、`color`、`icon` | `parent_id: null` 表示移到根目录；`color`、`icon` 给 `null` 表示改回默认 |
 | `folder.delete` | `id` | 连同子文件夹、事项和相关依赖 |
-| `task.create` | `id`、`title`，可选 `folder_id`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`assignees`、`tags` | `assignees` 是负责人的用户 ID |
+| `task.create` | `id`、`title`，可选 `folder_id`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`assignees`、`tags` | `assignees` 是负责人的用户 ID；不给 `sort_key` 时按改的人的 `new_tasks` 排在最前或最后 |
 | `task.update` | `id`，可选 `folder_id`、`title`、`description`、`start`、`start_time`、`start_reminders`、`remind_at`、`due` 或 `due_after`、`sort_key`、`done`、`done_at`、`today`、`occurrence`、`assign`、`unassign`、`tag`、`untag` | 只带要改的字段；`tag`、`untag` 在当时的标签上加、减（已有的再加不挪位置），超过 10 个时整个改动不生效；`start: null` 清除开始时间（连同几点和按它算的提醒）；只给 `start` 时几点和提醒不变，`start_time: null` 只清除几点，按开始算的提前多久的提醒一起去掉；`start_reminders`、`remind_at` 整个换掉原来的，`[]` 清除；有 `start_time` 就要有开始日期；`due: null` 清除截止时间（连同重复和 `due_after`），给了日期就不再是前置完成后的；`due_after: null` 清除它和它给的截止日期；`done: true/false` 完成或重新打开，放弃了的完成时改成完成，没指定 `done_at` 时结束的时间不变；`assign`、`unassign` 是要加上、去掉的负责人，两个人同时指派时都算数 |
 | `task.drop` | `id` | [放弃](design.md#放弃)：结束并标为放弃，重复的事项去掉重复，不记完成；已完成的改成放弃、结束的时间不变，已经放弃的不变。连同后续一起放弃是一个改动里的几个 `task.drop` |
 | `completion.update` | `task_id`、`due`、`again`、`done` | 改一条[完成记录](design/repeat.md#重复)完成的那天；找不到记录返回 404；`done` 晚于“今天”（见下）返回 400。改的是修改前最晚做完的那次（按 `done`、`due`、`again` 依次比较）、事项还在重复、下一次从完成那天算的，截止和开始换成从新的日子算出的下一次；超过 `until` 则结束重复，截止改为这条记录的 `due`，开始随之平移，`done_at` 记为现在。修改后 `completions.last` 取所有记录中最大的 `done`。`done` 不能早于 `1970-01-01`，见[完成时间](design.md#完成时间) |

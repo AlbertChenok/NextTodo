@@ -114,7 +114,7 @@ impl Cx<'_> {
                 check_assignees(&self.space(&owner, *folder_id)?, &assignees)?;
                 let sort_key = match sort_key {
                     Some(k) => k.clone(),
-                    None => SortKey::after(store::last_task_key(self.c, &owner, *folder_id)?.as_ref()),
+                    None => self.new_task_key(&owner, *folder_id)?,
                 };
                 let task = Task {
                     id: *id,
@@ -509,6 +509,7 @@ impl Cx<'_> {
                 countdown,
                 keep_done,
                 add_to,
+                new_tasks,
                 calendar_only_mine,
                 tidy_prompts,
                 ai_pictures,
@@ -532,6 +533,7 @@ impl Cx<'_> {
                 set(&mut p.countdown, countdown, *if_unset);
                 set(&mut p.keep_done, keep_done, *if_unset);
                 set(&mut p.add_to, add_to, *if_unset);
+                set(&mut p.new_tasks, new_tasks, *if_unset);
                 set(&mut p.calendar_only_mine, calendar_only_mine, *if_unset);
                 set(&mut p.tidy_prompts, tidy_prompts, *if_unset);
                 set(&mut p.ai_pictures, ai_pictures, *if_unset);

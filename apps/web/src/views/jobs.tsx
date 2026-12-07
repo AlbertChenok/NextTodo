@@ -10,7 +10,7 @@ import type { AiJob } from "../api/types/AiJob";
 import type { Op } from "../api/types/Op";
 import type { TaskId } from "../api/types/TaskId";
 import { isPicture, seesAny, split } from "../attach";
-import { lastKey } from "../domain/apply";
+import { newTaskKeys } from "../domain/apply";
 import { type Board, cmp } from "../domain/board";
 import { blank, checkJobText } from "../domain/text";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
@@ -57,7 +57,7 @@ export function originalTaskOps(j: AiJob, board: Board, id: TaskId) {
       id,
       title,
       ...(text && text !== title && { description: text }),
-      sort_key: lastKey(board.contents(j.folder_id).map((t) => t.sort_key)),
+      sort_key: newTaskKeys(board, j.folder_id, 1)[0],
       ...(j.folder_id && { folder_id: j.folder_id }),
       ...(j.day && { due: dueWithDefaults(board, j.day, j.time) }),
     },

@@ -224,6 +224,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             keep_done,
             add_to,
             no_add_to,
+            new_tasks,
             calendar_only_mine,
             no_calendar_only_mine,
             tidy_prompts,
@@ -274,6 +275,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
                 ("task_colors", task_colors.map(Value::from)),
                 ("countdown", countdown.map(Value::from)),
                 ("keep_done", keep_done.map(Value::from)),
+                ("new_tasks", new_tasks.map(Value::from)),
                 ("ai_pictures", ai_pictures.map(Value::from)),
             ];
             for (key, value, clear) in cleared.into_iter().chain(set.into_iter().map(|(k, v)| (k, v, false))) {

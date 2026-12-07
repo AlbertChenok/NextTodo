@@ -16,7 +16,7 @@ import type { Suggestion } from "../api/types/Suggestion";
 import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
-import { dueAfter, type TaskFields } from "./apply";
+import { dueAfter, newKeys, type TaskFields } from "./apply";
 import { Board } from "./board";
 import { dueAfterLabel, formatDue, formatMoment, isoDate, remindAtLabel, remindLabel, startRemindLabel } from "./dates";
 import { arrange } from "./reorder";
@@ -303,7 +303,7 @@ function group(s: Suggestion, j: AiJob, board: Board, created: Map<TaskId, strin
 
 /** The operations taking `parts` makes, the job's deletion last. */
 export function ops(parts: Part[], j: AiJob, board: Board): Op[] {
-  const creates: Op[] = [];
+  const creates: Extract<Op, { op: "task.create" }>[] = [];
   const made = new Set<TaskId>();
   const removed = new Set<TaskId>();
   const updates = new Map<TaskId, TaskFields>();
@@ -329,8 +329,21 @@ export function ops(parts: Part[], j: AiJob, board: Board): Op[] {
   // A link to a new task left out, or to a task deleted, goes with it; its deletion takes its links.
   const there = (id: TaskId) => made.has(id) || (board.task(id) !== undefined && !removed.has(id));
   const today = isoDate(new Date());
+  let arranged: { id: TaskId; sort_key: string }[] = [];
+  if (order.length) {
+    const then = relinked(board, unlinks, links);
+    const list = then.tasksIn(j.folder_id).filter((t) => t.done_at === null && !removed.has(t.id) && updates.get(t.id)?.folder_id === undefined);
+    arranged = arrange(then, list, order).keys;
+  }
+  // The new tasks go before or after the folder's others as they are then, rearranged and moved in.
+  const rekeyed = new Map(arranged.map((k) => [k.id, k.sort_key]));
+  const staying = board.snapshot.tasks.filter((t) => {
+    const to = updates.get(t.id)?.folder_id;
+    return !removed.has(t.id) && (to === undefined ? t.folder_id : to) === j.folder_id;
+  });
+  const keys = newKeys(staying.map((t) => rekeyed.get(t.id) ?? t.sort_key), creates.length, board.snapshot.prefs);
   const out: Op[] = [
-    ...creates,
+    ...creates.map((c, i) => ({ ...c, sort_key: keys[i] })),
     ...[...updates].map(([id, { done_at, today: doneOn, ...f }]): Op => {
       const due = f.due === undefined ? board.task(id)?.due : f.due;
       return { op: "task.update", id, ...f, ...(f.done && due?.repeat ? { today: doneOn ?? today } : { done_at }) };
@@ -343,11 +356,7 @@ export function ops(parts: Part[], j: AiJob, board: Board): Op[] {
     ),
     ...[...looks].map(([id, look]): Op => ({ op: "folder.update", id, ...look })),
   ];
-  if (order.length) {
-    const then = relinked(board, unlinks, links);
-    const list = then.tasksIn(j.folder_id).filter((t) => t.done_at === null && !removed.has(t.id) && updates.get(t.id)?.folder_id === undefined);
-    out.push(...arrange(then, list, order).keys.map((k): Op => ({ op: "task.update", ...k })));
-  }
+  out.push(...arranged.map((k): Op => ({ op: "task.update", ...k })));
   out.push({ op: "ai_job.delete", id: j.id });
   return out;
 }

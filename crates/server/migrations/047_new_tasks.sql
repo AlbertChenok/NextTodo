@@ -1,0 +1,2 @@
+-- The settings that go with the account say where new tasks go (docs/ui/settings.md).
+-- The tables stay as they are, but older versions must turn down snapshots and backups with it.

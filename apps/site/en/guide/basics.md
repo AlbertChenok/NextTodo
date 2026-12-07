@@ -23,6 +23,7 @@ Write the title in the add box and press Enter. The add box is at the bottom of 
 
 - Added in a folder, the task goes in that folder.
 - Added in Next, it goes in the folder picked in the add box, by default the one picked last time. To always add to the same folder, choose "A fixed one" for "Quick add" in "Settings → Lists and adding", then pick the folder.
+- New tasks go at the top of their folder; to put them at the bottom, choose "Bottom" for "Position" under "New tasks" in "Settings → Lists and adding".
 - Text not yet sent stays in the box, even when you switch pages or close the app.
 - Paste or drag images and files into the add box, and the new task takes them; see [Attachments](#attachments).
 - Write `#morning` to give the new task a tag, see [Tags](#tags); write `@Renovation` to add it straight to the "Renovation" folder, without picking it first. At `#` or `@`, the tags and folders you have are listed: tap one to fill it in.
@@ -331,7 +332,7 @@ These settings are kept in the account: changed on one device, the others follow
 - The language, the accent color, tasks in folder colors, countdown.
 - The calendar's "First day of the week", "Lunar calendar", "Holidays" and "Timeline view".
 - "Keep recently done".
-- Quick add's "Add to" and its fixed folder.
+- Quick add's "Add to" and its fixed folder, and the position of new tasks.
 - "Show others' tasks in the calendar" in the sharing panel.
 - [Tags'](#tags) colors and month view marks, saved filters.
 - The quick prompts of [AI organize](./ai#tidy), whether AI organize keeps the pictures it has read, and the [AI setups](./ai) when "Storage" is "Sync to the server" or "Sync to the cloud drive".

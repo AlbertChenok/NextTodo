@@ -1,11 +1,12 @@
 //! Where things are and who sees them, and each write to the store with the effect it makes.
 
 use std::collections::BTreeSet;
+use std::iter::successors;
 
 use nexttodo_core::dag::find_path;
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, AttachmentId, Change, Completion, Dependency, Device, DeviceId, Effect, Folder, FolderId, Holder, JobKind,
-    Link, Person, Role, Share, Task, TaskId,
+    Link, NewTasks, Person, Role, Share, SortKey, Task, TaskId,
 };
 use nexttodo_core::tr;
 
@@ -118,6 +119,28 @@ impl Cx<'_> {
             Some(f) => Ok(self.folder(f)?.1),
             None => Ok(self.user.to_owned()),
         }
+    }
+
+    /// Where a task made in `folder`, `owner`'s, with no place given goes: before the others as the
+    /// user has new tasks, or after them, those made together in the order they are made.
+    pub(super) fn new_task_key(&mut self, owner: &str, folder: Option<FolderId>) -> Result<SortKey, ApiError> {
+        if store::prefs(self.c, self.user)?.new_tasks.unwrap_or_default() == NewTasks::Bottom {
+            return Ok(SortKey::after(store::last_task_key(self.c, owner, folder)?.as_ref()));
+        }
+        if !self.tops.contains_key(&folder) {
+            // As fractional-indexing's generateNKeysBetween(null, first, n) has them, the next one last.
+            let n = self.unplaced[&folder];
+            let keys = match store::first_task_key(self.c, owner, folder)? {
+                Some(first) => successors(Some(SortKey::before(Some(&first))), |k| Some(SortKey::before(Some(k)))).take(n).collect(),
+                None => {
+                    let mut keys: Vec<_> = successors(Some(SortKey::after(None)), |k| Some(SortKey::after(Some(k)))).take(n).collect();
+                    keys.reverse();
+                    keys
+                }
+            };
+            self.tops.insert(folder, keys);
+        }
+        Ok(self.tops.get_mut(&folder).and_then(Vec::pop).expect("one for each counted"))
     }
 
     /// Who sees a folder, it being in `space`.

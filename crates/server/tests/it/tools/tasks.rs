@@ -384,6 +384,7 @@ async fn a_task_copies_open_again_with_its_attachments_and_no_dependencies() {
     let copied = t.ok(&s, "copy", json!({ "task": 2 })).await;
     let list = t.ok(&s, "list", json!({ "folder": "/报销" })).await["data"]["tasks"].clone();
     let copy = list.as_array().unwrap().iter().find(|x| x["number"] != 2).unwrap_or_else(|| panic!("{list}"));
+    assert_eq!(list[1]["number"], copy["number"], "last, whatever new tasks do");
     let shown = t.ok(&s, "show", json!({ "task": copy["number"] })).await;
     assert!(!text(&shown).contains("前置：") && !text(&shown).contains("后续："), "{}", text(&shown));
     let copy = shown["data"].clone();

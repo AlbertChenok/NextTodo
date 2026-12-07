@@ -1,9 +1,10 @@
-// How lists behave (docs/ui/settings.md): done tasks kept, where quick add puts tasks, what swiping a task
-// does, and the keys that send.
+// How lists behave (docs/ui/settings.md): done tasks kept, where quick add puts tasks and where new ones go
+// in a list, what swiping a task does, and the keys that send.
 
 import { useState } from "react";
 import { phoneApp } from "../api/http";
 import type { FolderId } from "../api/types/FolderId";
+import type { NewTasks } from "../api/types/NewTasks";
 import { usePrefs, useSetPrefs, useView } from "../session";
 import { Action, Seg, Stepper } from "../ui/controls";
 import { useMedia } from "../ui/hooks";
@@ -13,10 +14,11 @@ import { FolderPicker } from "./pickers";
 import { type SwipeAction, useSwipeAction } from "./rows";
 import { tr } from "../i18n";
 
-/** How the lists keep what is done, where quick add puts a task, what swiping a task does where there is
- * touch, and which keys send AI organizing's text. */
+/** How the lists keep what is done, where quick add puts a task and where new tasks go in a list, what swiping
+ * a task does where there is touch, and which keys send AI organizing's text. */
 export function Lists() {
-  const keepDone = usePrefs().keep_done ?? 0;
+  const prefs = usePrefs();
+  const keepDone = prefs.keep_done ?? 0;
   const setPrefs = useSetPrefs();
   const touch = useMedia("(any-pointer: coarse)");
   return (
@@ -35,6 +37,26 @@ export function Lists() {
       </div>
       <h2 className="group-title">{tr("快速添加")}</h2>
       <AddTo />
+      <h2 className="group-title">{tr("新事项")}</h2>
+      <div className="group">
+        <div className="row">
+          <div className="row-inner controls">
+            {tr("位置")}
+            <span className="row-value">
+              <Seg<NewTasks>
+                small
+                label={tr("新事项的位置")}
+                items={[
+                  ["top", tr("最前")],
+                  ["bottom", tr("最后")],
+                ]}
+                value={prefs.new_tasks ?? "top"}
+                onChange={(to) => setPrefs({ new_tasks: to })}
+              />
+            </span>
+          </div>
+        </div>
+      </div>
       {touch && <Swipes />}
       {!phoneApp && <SendKeys />}
     </>

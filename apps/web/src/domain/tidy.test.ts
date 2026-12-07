@@ -94,6 +94,19 @@ test("a new order puts the tasks named in the places they held, the others stayi
   expect(after.tasksIn(null).map((t) => t.number)).toEqual([3, 2, 1]);
 });
 
+test("new tasks go before the others as a new order leaves them", () => {
+  const { after } = tidy(
+    [task(1, "旧甲"), task(2, "旧乙")],
+    [],
+    [
+      { create: id(50), title: "新丙", after: [], before: [], reason: "" },
+      { create: id(51), title: "新丁", after: [], before: [], reason: "" },
+      { order: [id(2), id(1)], reason: "" },
+    ],
+  );
+  expect(after.tasksIn(null).map((t) => t.title)).toEqual(["新丙", "新丁", "旧乙", "旧甲"]);
+});
+
 test("a task put before one following another goes before that other, and the new order shown is the one it gets", () => {
   // 1 → 3: listed 1, 3, 2.
   const { shown, after } = tidy([task(1, "写初稿"), task(2, "买菜"), task(3, "改稿")], [[1, 3]], [{ order: [id(2), id(3)], reason: "" }]);
@@ -489,4 +502,20 @@ test("a folder deleted since takes its tasks' suggestions; one moved out first i
     [folder(61, "学习")],
   );
   expect(shown.map((g) => [g.heading, g.place, g.parts[0].now])).toEqual([["#1 写周报", undefined, undefined]]);
+});
+
+test("new tasks go before a task moved back in with them from outside the folder tidied", () => {
+  const { after } = tidy(
+    [task(1, "旧甲", { folder_id: id(80), sort_key: "a5" }), task(3, "移回", { folder_id: id(82), sort_key: "a0" })],
+    [],
+    [
+      { create: id(50), title: "新丙", after: [], before: [], reason: "" },
+      // In 子 when suggested, moved to 外 since.
+      { task: id(3), folder: id(80), after: [], reason: "", was: { ...was("移回"), folder_id: id(81) } },
+    ],
+    () => true,
+    [folder(80, "整理的"), folder(81, "子", 80), folder(82, "外")],
+    80,
+  );
+  expect(after.tasksIn(id(80)).map((t) => t.title)).toEqual(["新丙", "移回", "旧甲"]);
 });

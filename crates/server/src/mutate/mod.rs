@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use nexttodo_core::board::{Now, comes_round, holds_up};
 use nexttodo_core::model::{
     AiJob, AiJobId, Attachment, Change, Completion, Dependency, Effect, Folder, FolderId, JobState, Link, MutationId, Name, NoteText,
-    Person, Share, Task, TaskId,
+    Person, Share, SortKey, Task, TaskId,
 };
 use nexttodo_core::ops::{MAX_OPS, Mutation, Op};
 use nexttodo_core::tr;
@@ -124,6 +124,11 @@ fn run_with(c: &Connection, actor: &Actor, ops: &[Op], job: Option<(AiJob, AiJob
         return Err(ApiError::invalid(tr!("每次最多 {{max}} 个操作，本次有 {{count}} 个", count = ops.len(), max = MAX_OPS), None));
     }
     let mut cx = Cx::new(c, actor, now);
+    for op in ops {
+        if let Op::TaskCreate { folder_id, sort_key: None, .. } = op {
+            *cx.unplaced.entry(*folder_id).or_default() += 1;
+        }
+    }
     for op in ops {
         cx.op(op, local)?;
     }
@@ -471,6 +476,11 @@ struct Cx<'a> {
     /// While undoing a change, the numbers its tasks had before it: those carried back along with a
     /// folder to someone else's get theirs again, when still free there.
     numbers: HashMap<TaskId, i64>,
+    /// How many tasks this change makes in each folder with no place given.
+    unplaced: HashMap<Option<FolderId>, usize>,
+    /// Where those go before the others, the keys left for them once the first is made, the next one
+    /// last.
+    tops: HashMap<Option<FolderId>, Vec<SortKey>>,
 }
 
 impl<'a> Cx<'a> {
@@ -483,6 +493,8 @@ impl<'a> Cx<'a> {
             done: Done::default(),
             roots: RefCell::default(),
             numbers: HashMap::new(),
+            unplaced: HashMap::new(),
+            tops: HashMap::new(),
         }
     }
 

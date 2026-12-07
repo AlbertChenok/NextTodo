@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::common::{TestApp, id};
 use axum::http::StatusCode;
-use nexttodo_core::model::{AiJobId, JobState};
+use nexttodo_core::model::{AiJobId, JobState, SortKey};
 use nexttodo_server::mutate::{self, Actor};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -198,6 +198,12 @@ impl World {
             all("tasks").iter().filter(|t| !t["due"]["repeat"].is_null()).map(|t| self.names[t["id"].as_str().unwrap()].clone()).collect();
         repeating.sort();
         seen.insert("repeating".into(), repeating.into());
+        let mut order: Vec<(String, String)> = all("tasks")
+            .iter()
+            .map(|t| (t["sort_key"].as_str().unwrap().to_owned(), self.names[t["id"].as_str().unwrap()].clone()))
+            .collect();
+        order.sort();
+        seen.insert("order".into(), order.into_iter().map(|(_, name)| name).collect::<Vec<_>>().into());
         let prefs = &snap["prefs"];
         let listed = |key: &str| if prefs[key].is_null() { json!([]) } else { prefs[key].clone() };
         seen.insert("prefs".into(), json!({ "tag_styles": listed("tag_styles"), "filters": listed("filters") }));
@@ -232,9 +238,12 @@ async fn give(w: &mut World, c: &Case, me: &str) {
         w.given(by, ops).await;
     }
     let mut task_owner = HashMap::new();
+    // In the order given, as the web app's side has them.
+    let mut key = None;
     for GivenTask(task, folder, assignees, tags) in &c.tasks {
         let by = owner(folder.as_deref());
-        let op = json!({ "op": "task.create", "id": task, "title": task, "folder_id": folder, "assignees": assignees, "tags": tags });
+        key = Some(SortKey::after(key.as_ref()));
+        let op = json!({ "op": "task.create", "id": task, "title": task, "folder_id": folder, "sort_key": key, "assignees": assignees, "tags": tags });
         w.given(&by, vec![op]).await;
         task_owner.insert(task.as_str(), by);
     }

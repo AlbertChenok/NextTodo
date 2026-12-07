@@ -3,8 +3,8 @@
 use nexttodo_core::board::{Board, Status};
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiPictures, Date, DefaultReminders, Due, DueAfter, Language, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat, RepeatFrom,
-    Tag, TagStyle, Task, Time, WeekStart, Weekdays,
+    AiJob, AiPictures, Date, DefaultReminders, Due, DueAfter, Language, NewTasks, Period, Prefs, Remind, RemindBefore, RemindOn, Repeat,
+    RepeatFrom, Tag, TagStyle, Task, Time, WeekStart, Weekdays,
 };
 use nexttodo_core::{i18n, lunar, tr};
 
@@ -131,6 +131,13 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         tr!("倒数日：{{on}}", on = words(p.countdown == Some(true))),
         tr!("保留最近完成的事项：{{count}} 项", count = keep_done),
         tr!("快速添加到：{{folder}}", folder = adding),
+        tr!(
+            "新事项位置：{{at}}",
+            at = match p.new_tasks.unwrap_or_default() {
+                NewTasks::Top => tr!("最前"),
+                NewTasks::Bottom => tr!("最后"),
+            }
+        ),
         tr!("日历里只列我的事项的共享文件夹：{{folders}}", folders = none_or(only_mine.clone(), tr!("、"))),
         tr!("AI 整理的快捷指令：{{prompts}}", prompts = none_or(tidy.iter().map(|t| t.name.as_str().to_owned()).collect(), tr!("、"))),
         tr!("保存的筛选：{{filters}}", filters = none_or(filters.iter().map(filter_text).collect(), tr!("；"))),
@@ -158,6 +165,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "countdown": p.countdown == Some(true),
         "keep_done": keep_done,
         "add_to": add_to,
+        "new_tasks": p.new_tasks.unwrap_or_default(),
         "calendar_only_mine": only_mine,
         "tidy_prompts": tidy,
         "filters": filters.iter().map(|(name, folders, tags)| json!({ "name": name, "folders": folders, "tags": tags })).collect::<Vec<_>>(),

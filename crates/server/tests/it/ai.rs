@@ -528,7 +528,7 @@ async fn a_tidying_suggests_and_what_is_taken_goes_with_it_in_one_change() {
     );
     let shown: Value = serde_json::from_str(&fake.asked().pop().unwrap().1).unwrap();
     assert_eq!(shown["request"], "整理一下");
-    assert_eq!(shown["open_tasks"][0]["description"], "就是说要做一个官网");
+    assert_eq!(shown["open_tasks"][1]["description"], "就是说要做一个官网", "in the list's order, the newest first");
 
     // Taking the new title and the link, the job going with them; undone, all three come back.
     let take = id();

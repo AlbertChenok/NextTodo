@@ -13,7 +13,7 @@ import type { FolderId } from "../api/types/FolderId";
 import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
 import type { TaskId } from "../api/types/TaskId";
-import { lastKey } from "../domain/apply";
+import { newTaskKeys } from "../domain/apply";
 import { aiReady, setAiMode, useAiMode, useAiVision } from "../ai";
 import { day, formatDay, localTime } from "../domain/dates";
 import { takeFolder } from "../domain/at-folder";
@@ -358,7 +358,7 @@ export function QuickAdd({
       op: "task.create",
       id,
       title: c.value,
-      sort_key: lastKey(board.contents(to).map((t) => t.sort_key)),
+      sort_key: newTaskKeys(board, to, 1)[0],
       ...(to && { folder_id: to }),
       ...(on && { due: dueWithDefaults(board, on, at ?? undefined) }),
       ...(left && tags.length > 0 && { tags }),

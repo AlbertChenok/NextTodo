@@ -5,7 +5,8 @@ use nexttodo_core::holidays::Region;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
     Accent, AiPictures, AttachmentId, Date, Description, DueAfter, Every, FileName, FilterName, FolderColor, FolderIcon, KeepDone,
-    Language, MediaType, Monthdays, Period, Remind, RemindBefore, RemindOn, RepeatFrom, Tag, TidyPrompts, Time, Title, WeekStart, Weekdays,
+    Language, MediaType, Monthdays, NewTasks, Period, Remind, RemindBefore, RemindOn, RepeatFrom, Tag, TidyPrompts, Time, Title, WeekStart,
+    Weekdays,
 };
 use nexttodo_core::tr;
 use schemars::JsonSchema;
@@ -487,6 +488,11 @@ pub struct SetPrefsArgs {
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(with = "Option<String>", description = "快速添加栏固定放进的文件夹路径，/ 是根目录；null 改回用上次选的；不给就不改")]
     pub add_to: Option<Option<String>>,
+    #[schemars(
+        with = "Option<String>",
+        description = "新建事项没指定位置时排在所在文件夹的最前 top（默认）还是最后 bottom，界面、命令行和 agent 新建的都是；不给就不改"
+    )]
+    pub new_tasks: Option<NewTasks>,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
         with = "Option<Vec<String>>",

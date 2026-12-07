@@ -855,3 +855,4 @@ table devices:
         locked INTEGER NOT NULL CHECK (locked IN (0, 1)),
         request TEXT CHECK (request IS NULL OR json_valid(request))
     ) STRICT
+-- migration 47

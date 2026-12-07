@@ -243,6 +243,8 @@ pub struct PrefsArgs {
     pub add_to: Option<String>,
     #[arg(long, help = tr!("快速添加改回用上次选的文件夹"))]
     pub no_add_to: bool,
+    #[arg(long, value_parser = ["top", "bottom"], help = tr!("新建事项没指定位置时排在文件夹的最前 top（默认）还是最后 bottom"))]
+    pub new_tasks: Option<String>,
     #[arg(
         long,
         num_args = 1..,

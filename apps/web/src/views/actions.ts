@@ -8,7 +8,7 @@ import type { TaskId } from "../api/types/TaskId";
 import { v7 as uuidv7 } from "uuid";
 import { useLocation } from "wouter";
 import { inPanel } from "../desktop";
-import { lastKey } from "../domain/apply";
+import { lastKey, newTaskKeys } from "../domain/apply";
 import { copyTask } from "../domain/copy";
 import { formatDue, isoDate, took } from "../domain/dates";
 import { rekey } from "../domain/reorder";
@@ -223,12 +223,12 @@ export function useTaskActions(): RowActions & {
       snack({ text: tr("已将“{{title}}”排在“{{title2}}”之后", { title: b.title, title2: a.title }), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
-    /** Creates a task in `folder`, last there, before (`pred`) or after (`succ`) `task`: one change. */
+    /** Creates a task in `folder`, where new tasks go there, before (`pred`) or after (`succ`) `task`: one change. */
     linkNew(task, dir, title, folder) {
       const id = uuidv7();
       const [before, after] = dir === "pred" ? [id, task.id] : [task.id, id];
       const r = commit([
-        { op: "task.create", id, title, sort_key: lastKey(board().contents(folder).map((t) => t.sort_key)), ...(folder && { folder_id: folder }) },
+        { op: "task.create", id, title, sort_key: newTaskKeys(board(), folder, 1)[0], ...(folder && { folder_id: folder }) },
         { op: "dep.add", before, after },
       ]);
       if (r) snack({ text: (dir === "pred" ? tr("已新建前置“{{title}}”", { title }) : tr("已新建后续“{{title}}”", { title })), action: tr("撤销"), onAction: () => undo(r.id) });

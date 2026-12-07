@@ -7,6 +7,7 @@ import type { Filters } from "./Filters";
 import type { FolderId } from "./FolderId";
 import type { KeepDone } from "./KeepDone";
 import type { Language } from "./Language";
+import type { NewTasks } from "./NewTasks";
 import type { Region } from "./Region";
 import type { TagStyles } from "./TagStyles";
 import type { TidyPrompts } from "./TidyPrompts";
@@ -59,6 +60,10 @@ keep_done?: KeepDone,
  * The folder the quick add bars put a task in until another is picked, fixed in the settings.
  */
 add_to?: AddTo, 
+/**
+ * Where a task made with no place given goes in its folder's list (docs/ui/settings.md).
+ */
+new_tasks?: NewTasks, 
 /**
  * The shared folders whose tasks are on the user's calendars only if they are theirs to do
  * (docs/design/sharing.md).

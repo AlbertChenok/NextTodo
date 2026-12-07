@@ -24,6 +24,21 @@ impl SortKey {
         let (int, frac) = last.0.split_at(integer_len(last.0.as_bytes()[0]));
         SortKey(increment(int).unwrap_or_else(|| format!("{int}{}", midpoint_after(frac))))
     }
+
+    /// A key before `first`, or the first key when there is none.
+    pub fn before(first: Option<&SortKey>) -> SortKey {
+        let Some(first) = first else { return SortKey("a0".into()) };
+        let (int, frac) = first.0.split_at(integer_len(first.0.as_bytes()[0]));
+        if !frac.is_empty() && int != SMALLEST_INTEGER {
+            return SortKey(int.into());
+        }
+        match decrement(int) {
+            // Not a key of its own, as the JS library would have it: one with a fraction above it.
+            Some(less) if less == SMALLEST_INTEGER => SortKey(format!("{less}V")),
+            Some(less) => SortKey(less),
+            None => SortKey(format!("{int}{}", midpoint_before(frac))),
+        }
+    }
 }
 
 impl TryFrom<String> for SortKey {
@@ -102,6 +117,54 @@ fn increment(int: &str) -> Option<String> {
     Some(std::iter::once(head).chain(digits).map(char::from).collect())
 }
 
+fn decrement(int: &str) -> Option<String> {
+    let head = int.as_bytes()[0];
+    let top = DIGITS[DIGITS.len() - 1];
+    let mut digits: Vec<u8> = int.bytes().skip(1).collect();
+    let mut borrow = true;
+    for d in digits.iter_mut().rev() {
+        let i = digit(*d);
+        if i == 0 {
+            *d = top;
+        } else {
+            *d = DIGITS[i - 1];
+            borrow = false;
+            break;
+        }
+    }
+    let head = if borrow {
+        match head {
+            b'a' => return Some(format!("Z{}", char::from(top))),
+            b'A' => return None,
+            _ => {}
+        }
+        let next = head - 1;
+        if next < b'Z' {
+            digits.push(top)
+        } else {
+            digits.pop();
+        }
+        next
+    } else {
+        head
+    };
+    Some(std::iter::once(head).chain(digits).map(char::from).collect())
+}
+
+/// A fraction before `b` (with nothing below it): `b`'s leading zeros, then the digit halfway
+/// between zero and the next one, or when there is none between, a longer fraction.
+fn midpoint_before(b: &str) -> String {
+    let zeros = b.bytes().take_while(|&c| c == DIGITS[0]).count();
+    let rest = &b[zeros..];
+    let next = digit(rest.as_bytes()[0]);
+    let mid = match next {
+        1 if rest.len() > 1 => "1".to_owned(),
+        1 => format!("0{}", char::from(DIGITS[DIGITS.len().div_ceil(2)])),
+        _ => char::from(DIGITS[next.div_ceil(2)]).to_string(),
+    };
+    format!("{}{mid}", &b[..zeros])
+}
+
 /// A fraction after `a` (with nothing above it): `a`'s leading top digits, then the digit halfway
 /// between the next one and the top.
 fn midpoint_after(a: &str) -> String {
@@ -132,6 +195,45 @@ mod tests {
         let long = format!("{largest}{}", "z".repeat(100_000));
         assert_eq!(after(&long), format!("{long}V"));
         assert_eq!(after(&format!("{largest}zzA")), format!("{largest}zza"));
+    }
+
+    fn before(k: &str) -> String {
+        SortKey::before(Some(&SortKey::try_from(k.to_owned()).unwrap())).0
+    }
+
+    #[test]
+    fn matches_the_js_library_going_down() {
+        assert_eq!(SortKey::before(None).0, "a0");
+        for (key, less) in [
+            ("a0", "Zz"),
+            ("a1", "a0"),
+            ("aA", "a9"),
+            ("b00", "az"),
+            ("a0V", "a0"),
+            ("a1V", "a1"),
+            ("Zz", "Zy"),
+            ("Z0", "Yzz"),
+            ("Y00", "Xzzz"),
+            ("Y0z", "Y0y"),
+            ("A000000000000000000000000001", "A000000000000000000000000000V"),
+            ("A00000000000000000000000000V", "A00000000000000000000000000G"),
+            ("A0000000000000000000000000001", "A0000000000000000000000000000V"),
+            // The library gives the smallest integer, which is no key.
+            ("A00000000000000000000000001", "A00000000000000000000000000V"),
+        ] {
+            assert_eq!(before(key), less, "{key}");
+            assert!(SortKey::try_from(less.to_owned()).is_ok_and(|l| l.0.as_str() < key), "{less}");
+        }
+    }
+
+    #[test]
+    fn keeps_decreasing() {
+        let mut key = SortKey::before(None);
+        for _ in 0..5000 {
+            let next = SortKey::before(Some(&key));
+            assert!(next < key);
+            key = SortKey::try_from(next.0).unwrap();
+        }
     }
 
     #[test]

@@ -4,7 +4,7 @@
 // else's, is 0 until the server's copy arrives. Sharing and leaving a folder go to the server
 // directly (`views/share.tsx`), as the people to add are only known there.
 
-import { generateNKeysBetween } from "fractional-indexing";
+import { generateKeyBetween, generateNKeysBetween } from "fractional-indexing";
 import type { AiJob } from "../api/types/AiJob";
 import type { AiJobId } from "../api/types/AiJobId";
 import type { Attachment } from "../api/types/Attachment";
@@ -30,7 +30,7 @@ import type { Tag } from "../api/types/Tag";
 import type { Snapshot } from "../api/types/Snapshot";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
-import { type Now, cmp, compareCompletion, comesRound, holdsUp } from "./board";
+import { type Board, type Now, cmp, compareCompletion, comesRound, holdsUp } from "./board";
 import { MAX_TAG_STYLES, MAX_TAGS, renamedStyles } from "./tags";
 import { MAX_REMINDERS, startInOrder, timesInOrder } from "./dates";
 import { lunarDate } from "./lunar";
@@ -221,7 +221,7 @@ export function localOf(m: Mutation, at: number): Now {
 
 /** Applies the operations to `d` and returns what changed. On failure `d` is left as it was. */
 export function apply(d: Data, ops: Op[], cx: Context): Effect[] {
-  const a = new Applier(d, cx);
+  const a = new Applier(d, cx, ops);
   try {
     for (const op of ops) a.op(op);
     a.settle();
@@ -254,11 +254,28 @@ function checkAssignees(space: Space, users: string[]) {
 
 class Applier {
   readonly effects: Effect[] = [];
+  /** How many tasks the change makes in each folder with no place given. */
+  private readonly unplaced = new Map<FolderId | null, number>();
+  /** Where those go before the others, the keys left for them once the first is made. */
+  private readonly tops = new Map<FolderId | null, string[]>();
 
   constructor(
     private readonly d: Data,
     private readonly cx: Context,
-  ) {}
+    ops: Op[],
+  ) {
+    for (const op of ops) {
+      if (op.op === "task.create" && op.sort_key === undefined) this.unplaced.set(op.folder_id ?? null, (this.unplaced.get(op.folder_id ?? null) ?? 0) + 1);
+    }
+  }
+
+  /** As mutate/writes.rs has it: where a task made in `folder`, among `keys`, with no place given goes. */
+  private newTaskKey(folder: FolderId | null, keys: string[]): string {
+    if (this.d.prefs?.new_tasks === "bottom") return lastKey(keys);
+    let left = this.tops.get(folder);
+    if (!left) this.tops.set(folder, (left = firstKeys(keys, this.unplaced.get(folder)!)));
+    return left.shift()!;
+  }
 
   op(op: Op) {
     const now = this.cx.now;
@@ -323,7 +340,7 @@ class Applier {
           remind_at: listed(timesInOrder(op.remind_at ?? [])),
           due_after: op.due_after,
           due: op.due ?? null,
-          sort_key: op.sort_key ?? lastKey(keys),
+          sort_key: op.sort_key ?? this.newTaskKey(folder, keys),
           assignees,
           tags: listed(retag([], op.tags ?? [], [])),
           created_at: now,
@@ -565,6 +582,7 @@ class Applier {
           countdown: to(was.countdown, op.countdown),
           keep_done: to(was.keep_done, op.keep_done),
           add_to: to(was.add_to, op.add_to),
+          new_tasks: to(was.new_tasks, op.new_tasks),
           calendar_only_mine: to(was.calendar_only_mine, op.calendar_only_mine),
           tidy_prompts: to(was.tidy_prompts, op.tidy_prompts),
           ai_pictures: to(was.ai_pictures, op.ai_pictures),
@@ -1241,6 +1259,33 @@ export function lastKeys(keys: string[], n: number): string[] {
 
 /** A key after everything in `keys`, for something new at the end. */
 export const lastKey = (keys: string[]): string => lastKeys(keys, 1)[0];
+
+const SMALLEST_INTEGER = "A" + "0".repeat(26);
+
+/** A key before `key`, as SortKey::before has it: the library would give the smallest integer, which is
+ * no key. */
+function keyBefore(key: string): string {
+  const less = generateKeyBetween(null, key);
+  return less === SMALLEST_INTEGER ? `${less}V` : less;
+}
+
+/** `n` keys in order before everything in `keys`, for tasks new at the top. */
+function firstKeys(keys: string[], n: number): string[] {
+  const first = keys.reduce<string | null>((min, k) => (min === null || cmp(k, min) < 0 ? k : min), null);
+  if (first === null) return generateNKeysBetween(null, null, n);
+  const made: string[] = [];
+  let key = first;
+  while (made.length < n) made.unshift((key = keyBefore(key)));
+  return made;
+}
+
+/** `n` keys in order for tasks new among `keys`: before them or after, as `prefs` have new tasks. */
+export const newKeys = (keys: string[], n: number, prefs: Prefs | undefined): string[] =>
+  prefs?.new_tasks === "bottom" ? lastKeys(keys, n) : firstKeys(keys, n);
+
+/** `n` keys in order for tasks new in `folder`, before the others there or after them. */
+export const newTaskKeys = (board: Board, folder: FolderId | null, n: number): string[] =>
+  newKeys(board.contents(folder).map((t) => t.sort_key), n, board.snapshot.prefs);
 
 /** Whether a change that took how often a task was done from `before` to `after` is still the last
  * that counts, as `later`, how changes since took it, have it: each since took back the one before it

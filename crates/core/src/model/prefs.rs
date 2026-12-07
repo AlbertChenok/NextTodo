@@ -63,6 +63,10 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub add_to: Option<AddTo>,
+    /// Where a task made with no place given goes in its folder's list (docs/ui/settings.md).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub new_tasks: Option<NewTasks>,
     /// The shared folders whose tasks are on the user's calendars only if they are theirs to do
     /// (docs/design/sharing.md).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -224,6 +228,16 @@ impl From<KeepDone> for u8 {
     fn from(k: KeepDone) -> u8 {
         k.0
     }
+}
+
+/// Where new tasks go: before the others in their folder, or after them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "lowercase")]
+#[ts(export)]
+pub enum NewTasks {
+    #[default]
+    Top,
+    Bottom,
 }
 
 /// The folder fixed for the quick add bars; `null` is the root.

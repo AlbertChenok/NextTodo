@@ -968,6 +968,7 @@ pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
             countdown: None,
             keep_done: None,
             add_to: None,
+            new_tasks: None,
             calendar_only_mine: None,
             tidy_prompts: None,
             ai_pictures: None,
@@ -998,6 +999,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         a.countdown.is_some(),
         a.keep_done.is_some(),
         a.add_to.is_some(),
+        a.new_tasks.is_some(),
         a.calendar_only_mine.is_some(),
         a.tidy_prompts.is_some(),
         a.filters.is_some(),
@@ -1075,6 +1077,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         countdown: a.countdown.map(Some),
         keep_done: a.keep_done.map(Some),
         add_to,
+        new_tasks: a.new_tasks.map(Some),
         calendar_only_mine,
         tidy_prompts: a.tidy_prompts,
         ai_pictures: a.ai_pictures.map(Some),
@@ -1124,7 +1127,8 @@ fn copy_task(w: &WriteCx, task: &TaskRef, to: Option<&str>) -> Result<Write, Api
     let id = TaskId(Uuid::now_v7());
     let attachments = attachment_copies(b, [(t, id)]);
     let same_place = b.share(t.folder_id).map(|s| s.folder_id) == b.share(to).map(|s| s.folder_id);
-    let ops = vec![task_copy(t, id, to, None, &attachments, same_place)];
+    let last = SortKey::after(b.contents(to).iter().map(|x| &x.sort_key).max());
+    let ops = vec![task_copy(t, id, to, Some(last), &attachments, same_place)];
     add_attachment_copies(w, ops, attachments)
 }
 

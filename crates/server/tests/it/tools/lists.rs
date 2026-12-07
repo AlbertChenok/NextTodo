@@ -82,7 +82,7 @@ async fn agenda_from_a_past_day_lists_what_was_due_then_and_with_done_what_has_e
         (d["date"].as_str().unwrap(), numbers(&d["tasks"]), d.get("done").map_or_else(Vec::new, numbers))
     };
     assert_eq!(day(0), ("2026-11-16", vec![], vec![3, 4]));
-    assert_eq!(day(1), ("2026-11-17", vec![1, 4], vec![]));
+    assert_eq!(day(1), ("2026-11-17", vec![4, 1], vec![]), "in the list's order, the newest first");
     assert_eq!(day(2), ("2026-11-18", vec![4], vec![]));
     assert_eq!(data["days"][0]["done"][1]["done_on"], "2026-11-16", "the time it was done");
     assert!(data["days"][0]["done"][0].get("done_on").is_none());
@@ -154,9 +154,9 @@ async fn next_says_which_step_a_task_is() {
     t.ok(&s, "add", json!({ "title": "买菜" })).await;
     t.ok(&s, "done", json!({ "tasks": [1] })).await;
     let next = t.ok(&s, "next", json!({})).await;
-    assert_eq!(text(&next), "#2 配置 · 第 2/3 步 · 解锁 1 项\n#4 买菜");
-    assert_eq!(next["data"]["tasks"][0]["step"], json!([2, 3]));
-    assert!(next["data"]["tasks"][1].get("step").is_none());
+    assert_eq!(text(&next), "#4 买菜\n#2 配置 · 第 2/3 步 · 解锁 1 项");
+    assert!(next["data"]["tasks"][0].get("step").is_none());
+    assert_eq!(next["data"]["tasks"][1]["step"], json!([2, 3]));
 }
 
 #[tokio::test]
