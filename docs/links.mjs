@@ -1,7 +1,7 @@
 // Finds broken links into the docs, as this repository writes them: paths from the repository root
 // (`docs/ui.md#颜色`, in comments, README and this repository's GitHub URLs, not other sites') anywhere, and inline links `[text](path#anchor)`
 // in the Markdown outside the site (whose build checks its pages, not their anchors). Sections are ATX
-// headings, named as GitHub names them; code in ``` fences is not looked at. Reference links, <…>
+// headings, named as GitHub names them; code in ``` fences is not looked at, nor a link written in `code`. Reference links, <…>
 // destinations, setext headings and HTML anchors aren't used here, and aren't understood.
 // Looks at `git ls-files` with the pathspecs given after `--`, untracked files too, as in the working
 // tree; prints what is broken and exits 1. Run by check.sh and .githooks/pre-commit.
@@ -76,7 +76,9 @@ for (const file of files) {
     const links = [];
     const relatives = [];
     if (markdown) {
+      const code = [...line.matchAll(/`[^`]*`/g)].map((c) => [c.index, c.index + c[0].length]);
       for (const m of line.matchAll(MARKDOWN)) {
+        if (code.some(([start, end]) => start < m.index && m.index < end)) continue;
         const target = m[1];
         if (/^[a-z]+:|^\//.test(target)) continue;
         const [path, anchor] = target.split("#", 2);

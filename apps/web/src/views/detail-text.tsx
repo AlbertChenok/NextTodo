@@ -11,7 +11,9 @@ import { filesIn, filesPasted, reference } from "../attach";
 import { checkDescription, checkTitle } from "../domain/text";
 import { useSession, useUndo } from "../session";
 import { Seg } from "../ui/controls";
-import { useFeedback } from "../ui/feedback";
+import { forUser, useFeedback } from "../ui/feedback";
+import { app } from "../api/http";
+import { reveal } from "../desktop";
 import { composing } from "../ui/keys";
 import { Description } from "../ui/lazy-markdown";
 import { caretAt, sourceAt } from "../ui/md-caret";
@@ -152,8 +154,17 @@ export function Title({ task, onSave }: { task: Task; onSave: Save }) {
  * and edited as text where it is clicked, where pasting or dropping files adds them and refers to them.
  * An edit is saved when leaving the editor, also by switching to another task. While it is edited,
  * `onEditing` is given what puts text where the cursor is. */
+/** A path on a computer written in a description: shown in the file manager by the desktop app, which
+ * alone can (docs/desktop.md). */
+function useShowPath() {
+  const { snack } = useFeedback();
+  return (written: string) =>
+    app === "desktop" ? void reveal(written).catch((e: unknown) => snack(forUser(tr("在文件管理器中显示"), e))) : snack(tr("这是电脑上的路径，请在桌面 App 里点开"));
+}
+
 /** The description where the task can only be viewed: no editing, its checklist doesn't tick. */
 export function DescriptionView({ task, attachments, onAttachment }: { task: Task; attachments: Attachment[]; onAttachment(a: Attachment): void }) {
+  const showPath = useShowPath();
   return (
     <>
       <div className="d-sec">
@@ -162,7 +173,7 @@ export function DescriptionView({ task, attachments, onAttachment }: { task: Tas
       <div className="group">
         <div className="md">
           <Suspense>
-            <Description source={task.description} attachments={attachments} onAttachment={onAttachment} />
+            <Description source={task.description} attachments={attachments} onAttachment={onAttachment} onPath={showPath} />
           </Suspense>
         </div>
       </div>
@@ -187,6 +198,7 @@ export function DescriptionSection({
 }) {
   // An empty one opens for writing: there is nothing to preview.
   const [draft, setDraft] = useState<Draft | null>(() => (task.description === "" ? { text: "", base: "" } : null));
+  const showPath = useShowPath();
   // How many times another's description was taken instead of the draft: undo starts again from it.
   const [taken, setTaken] = useState(0);
   // Untouched, it follows the description as written elsewhere meanwhile.
@@ -355,7 +367,7 @@ export function DescriptionSection({
             }}
           >
             <Suspense>
-              <Description source={task.description} attachments={attachments} onChange={onSave} onAttachment={onAttachment} />
+              <Description source={task.description} attachments={attachments} onChange={onSave} onAttachment={onAttachment} onPath={showPath} />
             </Suspense>
           </div>
         ) : (

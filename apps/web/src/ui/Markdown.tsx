@@ -42,8 +42,22 @@ function breaks() {
 
 const REFERENCE = "attachment:";
 
-/** Links as react-markdown allows them, `http`, `https`, `mailto` and the like, and references. */
-const urlTransform = (url: string) => (url.startsWith(REFERENCE) ? url : defaultUrlTransform(url));
+/** The path on a computer a link goes to, as written: `D:\资料`, `\\server\share`, `/Users/…` (not `//`, a
+ * website's), `~/…`, or a `file:` URL; none for other links. Written in the link, it comes percent-encoded. */
+function localPath(href: string): string | null {
+  if (/^file:/i.test(href)) return href;
+  let written: string;
+  try {
+    written = decodeURIComponent(href);
+  } catch {
+    return null;
+  }
+  return /^(?:[A-Za-z]:[\\/]|\\\\|\/(?!\/)|~\/)/.test(written) ? written : null;
+}
+
+/** Links as react-markdown allows them, `http`, `https`, `mailto` and the like, references, and paths on
+ * a computer: links only, a picture never loading from one. */
+const urlTransform = (url: string, key: string) => (url.startsWith(REFERENCE) || (key === "href" && localPath(url)) ? url : defaultUrlTransform(url));
 
 /** At most 16 characters of a name, shortened. */
 const short = (name: string) => ([...name].length > 16 ? `${[...name].slice(0, 16).join("")}…` : name);
@@ -72,6 +86,7 @@ export function Description({
   attachments,
   onChange,
   onAttachment,
+  onPath,
 }: {
   source: string;
   /** The task's. */
@@ -79,11 +94,26 @@ export function Description({
   /** None where the task can't be changed: its checklist doesn't tick. */
   onChange?: (source: string) => void;
   onAttachment(a: Attachment): void;
+  /** A path on a computer clicked (docs/desktop.md). */
+  onPath(written: string): void;
 }) {
   if (!source.trim()) return <p className="muted">{tr("暂无描述")}</p>;
-  // Links open outside the app.
-  const link: Components["a"] = ({ node, href, children, ...props }) =>
-    href?.startsWith(REFERENCE) ? (
+  // Links open outside the app; paths on a computer as the app can show them.
+  const link: Components["a"] = ({ node, href, children, ...props }) => {
+    const path = href && localPath(href);
+    return path ? (
+      <a
+        {...props}
+        href={href}
+        title={path}
+        onClick={(e) => {
+          e.preventDefault();
+          onPath(path);
+        }}
+      >
+        {children}
+      </a>
+    ) : href?.startsWith(REFERENCE) ? (
       <Reference
         a={attachments.find((a) => a.id === href.slice(REFERENCE.length))}
         written={children}
@@ -96,6 +126,7 @@ export function Description({
         {children}
       </a>
     );
+  };
   return (
     <Markdown
       remarkPlugins={[remarkGfm, breaks]}

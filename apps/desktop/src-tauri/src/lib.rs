@@ -12,6 +12,7 @@ mod panel;
 #[cfg(target_os = "linux")]
 mod proxy;
 mod reminders;
+mod reveal;
 mod seen;
 mod shortcut;
 mod tray_click;
@@ -243,6 +244,7 @@ pub fn run() {
             lan::pairing_code,
             attachments::open_attachment,
             attachments::save_attachment,
+            reveal::reveal,
             cli::cli_status,
             cli::install_cli,
             shortcut::shortcut,

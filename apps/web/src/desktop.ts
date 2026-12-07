@@ -115,6 +115,9 @@ const handOver = async <T>(command: string, a: Pick<Attachment, "id" | "name">, 
 /** Opens the file with the system's default app. */
 export const openAttachment = (a: Attachment, file: Blob) => handOver<void>("open_attachment", a, file);
 
+/** Shows a path on this computer, written in a description, selected in the file manager. */
+export const reveal = (written: string) => invoke<void>("reveal", { written });
+
 /** Asks where to save the file; where it went, nothing when the user cancelled. */
 export const saveAttachment = (a: Pick<Attachment, "id" | "name">, file: Blob) => handOver<string | null>("save_attachment", a, file);
 
