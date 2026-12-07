@@ -39,7 +39,7 @@ export function Tidied() {
       if (parts.some((p) => p.now !== undefined)) continue;
       const taking = ops(parts, j, board).map((o) => (o.op === "ai_job.delete" ? { ...o, if_updated_at: updated_at } : o));
       const r = commit(taking);
-      if (r) snack({ text: parts.length ? tr("AI 整理已应用 {{count}} 处修改", { count: parts.length }) : tr("AI 整理完成，无需修改"), action: tr("撤销"), onAction: () => undo(r.id) });
+      if (r) snack({ text: parts.length ? tr("AI 整理已应用 {{count}} 处修改", { count: parts.length }) : tr("AI 整理完成，无需修改"), action: tr("撤销"), onAction: () => undo(r.id), news: true });
     }
   });
   return null;

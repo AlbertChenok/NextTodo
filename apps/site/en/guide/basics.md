@@ -294,7 +294,7 @@ It searches every folder's tasks by title and description, with each result mark
 
 After completing, deleting, moving and the like, the bar at the bottom of the screen has "Undo": tap it within a few seconds to take it back. When you make another change, the bar goes at once, as what it would undo is no longer the latest change. Changes agents make show such bars too.
 
-Missed the bar, or want to take back something earlier? Find it in [History](#log).
+Missed the bar, or want to take back something earlier? Find it in [History](#log). If you don't need the bar, turn off "Notice" under "Undo" in "Settings → Lists and adding" and undo from History instead; changes agents make still show it.
 
 ## History {#log}
 

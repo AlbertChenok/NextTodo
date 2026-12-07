@@ -43,7 +43,7 @@ export function Failures() {
       const show = async () => {
         if (await confirm({ title: tr("错误详情"), body: tr("反馈问题时请附上以下内容。"), detail: details, ok: tr("复制"), cancel: tr("关闭") })) await copy(details, tr("错误详情"));
       };
-      snack({ text: tr("页面出错，操作可能未完成"), action: tr("错误详情"), onAction: () => void show(), ms: 8000 });
+      snack({ text: tr("页面出错，操作可能未完成"), action: tr("错误详情"), onAction: () => void show(), news: true });
     };
     tell = told;
     for (const e of untold.splice(0)) told(e);

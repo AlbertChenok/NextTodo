@@ -110,10 +110,10 @@ function Events({ onSignedOut }: { onSignedOut(notice?: string): void }) {
         for (const e of entries.filter((e) => e.created_at > Date.now() - RECENT_MS).reverse()) {
           if (e.user === board.me) {
             if (e.actor === null || !told(e)) continue;
-            return snack({ text: describe(e, e.actor, board), action: tr("撤销"), onAction: () => undo(e.id), ms: 8000 });
+            return snack({ text: describe(e, e.actor, board), action: tr("撤销"), onAction: () => undo(e.id), news: true });
           }
           const notice = concerning(e, board);
-          if (notice) return snack({ text: notice.text, action: tr("查看"), onAction: () => (notice.open ? select(notice.open) : navigate("/")), ms: 8000 });
+          if (notice) return snack({ text: notice.text, action: tr("查看"), onAction: () => (notice.open ? select(notice.open) : navigate("/")), news: true });
         }
       },
     });
@@ -163,15 +163,15 @@ function Updates() {
     };
   }, [local]);
   useEffect(() => {
-    if (pending?.kind === "apk") snack({ text: tr("NextTodo {{version}} 可以安装", { version: pending.version }), action: tr("安装"), onAction: () => void install(pending.url, snack), ms: 8000 });
-    if (pending?.kind === "restart") snack({ text: tr("新版本已准备好，重启后生效"), action: tr("重启"), onAction: () => void restart(snack), ms: 8000 });
-    if (pending?.kind === "sidestore") snack({ text: tr("NextTodo {{version}} 已发布，在 SideStore 里更新", { version: pending.version }), ms: 8000 });
+    if (pending?.kind === "apk") snack({ text: tr("NextTodo {{version}} 可以安装", { version: pending.version }), action: tr("安装"), onAction: () => void install(pending.url, snack), news: true });
+    if (pending?.kind === "restart") snack({ text: tr("新版本已准备好，重启后生效"), action: tr("重启"), onAction: () => void restart(snack), news: true });
+    if (pending?.kind === "sidestore") snack({ text: tr("NextTodo {{version}} 已发布，在 SideStore 里更新", { version: pending.version }), news: true });
   }, [pending, snack]);
   // In a browser: it loads once downloaded, which would otherwise come out of the blue; nor is the user
   // left waiting for that when the download fails.
   useEffect(() => {
-    if (download === "downloading") snack({ text: tr("正在下载新版本，完成后自动刷新"), ms: 8000 });
-    if (download === "failed") snack({ text: tr("新版本没有下载完，稍后自动重试"), ms: 8000 });
+    if (download === "downloading") snack({ text: tr("正在下载新版本，完成后自动刷新"), news: true });
+    if (download === "failed") snack({ text: tr("新版本没有下载完，稍后自动重试"), news: true });
   }, [download, snack]);
   return null;
 }
@@ -205,7 +205,7 @@ function ServerVersions({ admin }: { admin: boolean }) {
     const tell = (key: string, version: string, text: string) => {
       if (localStorage.getItem(key + versions.of) === version) return;
       localStorage.setItem(key + versions.of, version);
-      snack(admin ? { text, action: tr("查看"), onAction: () => navigate(settingsUrl("server")), ms: 8000 } : { text, ms: 8000 });
+      snack(admin ? { text, action: tr("查看"), onAction: () => navigate(settingsUrl("server")), news: true } : { text, news: true });
     };
     const latest = versions.latest;
     if (admin && latest && newer(latest, versions.server)) tell(SERVER_TOLD, latest, tr("服务器可升级到 {{latest}}", { latest }));

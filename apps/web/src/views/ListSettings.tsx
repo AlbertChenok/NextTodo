@@ -1,12 +1,15 @@
 // How lists behave (docs/ui/settings.md): done tasks kept, where quick add puts tasks and where new ones go
-// in a list, what swiping a task does, and the keys that send.
+// in a list, whether changes come with a snackbar to undo them, what swiping a task does, and the keys
+// that send.
 
 import { useState } from "react";
 import { phoneApp } from "../api/http";
 import type { FolderId } from "../api/types/FolderId";
 import type { NewTasks } from "../api/types/NewTasks";
+import { useKept } from "../kept";
 import { usePrefs, useSetPrefs, useView } from "../session";
-import { Action, Seg, Stepper } from "../ui/controls";
+import { Action, Seg, Stepper, Switch } from "../ui/controls";
+import { UNDO_SNACKS } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
 import { useEnterSends } from "../ui/keys";
 import { fixedAddTo, pickAddTo, unpickAddTo, useAddTo } from "./add-to";
@@ -14,11 +17,13 @@ import { FolderPicker } from "./pickers";
 import { type SwipeAction, useSwipeAction } from "./rows";
 import { tr } from "../i18n";
 
-/** How the lists keep what is done, where quick add puts a task and where new tasks go in a list, what swiping
- * a task does where there is touch, and which keys send AI organizing's text. */
+/** How the lists keep what is done, where quick add puts a task and where new tasks go in a list, whether
+ * changes come with a snackbar to undo them, what swiping a task does where there is touch, and which keys
+ * send AI organizing's text. */
 export function Lists() {
   const prefs = usePrefs();
   const keepDone = prefs.keep_done ?? 0;
+  const [undoSnacks, keepUndoSnacks] = useKept(UNDO_SNACKS);
   const setPrefs = useSetPrefs();
   const touch = useMedia("(any-pointer: coarse)");
   return (
@@ -56,6 +61,10 @@ export function Lists() {
             </span>
           </div>
         </div>
+      </div>
+      <h2 className="group-title">{tr("撤销")}</h2>
+      <div className="group">
+        <Switch label={tr("提示条")} sub={tr("关闭后，可在“改动记录”中撤销")} on={undoSnacks !== "off"} onChange={(on) => keepUndoSnacks(on ? "on" : "off")} />
       </div>
       {touch && <Swipes />}
       {!phoneApp && <SendKeys />}

@@ -48,8 +48,13 @@ interface Snack {
   text: string;
   action?: string;
   onAction?: () => void;
-  ms?: number;
+  /** Tells of what was done elsewhere or came later, not of what the user has just done: it stays
+   * longer, and shows with undo snackbars off too. */
+  news?: boolean;
 }
+
+/** Kept "off" on this device, where what the user has just done comes with no snackbar to undo it. */
+export const UNDO_SNACKS = "nexttodo.undoSnacks";
 
 interface Confirm {
   title: string;
@@ -114,7 +119,9 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
   const feedback = useMemo<Feedback>(
     () => ({
       snack(s) {
-        setSnack({ ...(typeof s === "string" ? { text: s } : s), key: Date.now() });
+        const shown = typeof s === "string" ? { text: s } : s;
+        if (shown.action === tr("撤销") && !shown.news && localStorage.getItem(UNDO_SNACKS) === "off") return;
+        setSnack({ ...shown, key: Date.now() });
       },
       committed() {
         setSnack((s) => (s?.action === tr("撤销") ? null : s));
@@ -159,7 +166,7 @@ export function FeedbackProvider({ outside, children }: { outside: boolean; chil
   return (
     <FeedbackContext value={feedback}>
       {children}
-      {snack && <Snackbar key={snack.key} text={snack.text} action={snack.action} ms={snack.ms ?? (snack.action ? 5000 : 3000)} onAction={act} onClose={close} />}
+      {snack && <Snackbar key={snack.key} text={snack.text} action={snack.action} ms={snack.news ? 8000 : snack.action ? 5000 : 3000} onAction={act} onClose={close} />}
       {open?.kind === "confirm" && <ConfirmDialog {...open} close={(ok) => (setOpen(null), open.resolve(ok))} />}
       {open?.kind === "choose" && <ChooseDialog {...open} close={(chosen) => (setOpen(null), open.resolve(chosen))} />}
       {open?.kind === "prompt" && <PromptDialog {...open} close={(value) => (setOpen(null), open.resolve(value))} />}
