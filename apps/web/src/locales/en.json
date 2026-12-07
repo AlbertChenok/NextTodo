@@ -1411,7 +1411,7 @@
   "网址": "Link",
   "网盘": "Cloud drive",
   "网盘上保存的 API 密钥无法取回，换成仅本机后要在这台设备上重新填写每套配置的密钥。": "API keys kept on the cloud drive can't be read back; with this device only, enter each setup's key on this device again.",
-  "网盘的密码、密钥或地址换了时在这里改，同步照常进行。密码和 Secret Access Key 要重新填写。": "Change the drive's password, key or address here when they change; syncing goes on. The password and Secret Access Key have to be entered again.",
+  "网盘的密码、密钥或地址换了时在这里改，同步照常进行。密码和 Secret Access Key 要重新填写。要换一个网盘，先停止同步，再在新网盘上开启。": "Change the drive's password, key or address here when they change; syncing goes on. The password and Secret Access Key have to be entered again. To use another drive, stop syncing, then turn it on with the new drive.",
   "网页版本": "Web version",
   "置顶": "Always on top",
   "群号": "Group number",

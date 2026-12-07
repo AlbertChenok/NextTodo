@@ -244,7 +244,7 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
       <form id={form} onSubmit={submit}>
         <p className="empty">
           {shown ? (
-            tr("网盘的密码、密钥或地址换了时在这里改，同步照常进行。密码和 Secret Access Key 要重新填写。")
+            tr("网盘的密码、密钥或地址换了时在这里改，同步照常进行。密码和 Secret Access Key 要重新填写。要换一个网盘，先停止同步，再在新网盘上开启。")
           ) : (
             <>
               {tr("几台设备的本机模式通过网盘同步，无需服务器，改动几十秒内同步到其他设备。先在数据最全的设备上开启，其他设备开启时换成网盘里的数据。")}
@@ -253,17 +253,19 @@ function DriveForm({ shown, stopped = null, onCancel, onDone }: { shown?: DriveC
             </>
           )}
         </p>
-        <div style={{ margin: "0 16px 14px" }}>
-          <Seg<Kind>
-            label={tr("网盘")}
-            items={[
-              ["webdav", "WebDAV"],
-              ["s3", "S3"],
-            ]}
-            value={kind}
-            onChange={setKind}
-          />
-        </div>
+        {!shown && (
+          <div style={{ margin: "0 16px 14px" }}>
+            <Seg<Kind>
+              label={tr("网盘")}
+              items={[
+                ["webdav", "WebDAV"],
+                ["s3", "S3"],
+              ]}
+              value={kind}
+              onChange={setKind}
+            />
+          </div>
+        )}
         {kind === "webdav" ? (
           <>
             {field("url", tr("地址"), dav.url, (url) => setDav({ ...dav, url }), tr("坚果云不用改"))}

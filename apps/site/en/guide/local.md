@@ -67,6 +67,7 @@ Set the bucket's access to private, or anyone who knows a file's address can dow
 - The local mode card in "Settings" shows which drive it syncs to and when it last did, and the reason when something's wrong.
 - The AI setup can sync to every device through the drive, see [AI](./ai); [settings that follow the account](./basics#prefs), like default reminders and the accent color, sync through it too.
 - The data on the drive isn't encrypted: the drive's provider can see it.
+- When the drive's password, key or address changes (say a new Nutstore app password), tap "Edit" in "Sync through a cloud drive"; syncing goes on. To use another drive, stop syncing first, then turn it on with the new drive.
 
 ### Stop syncing
 
