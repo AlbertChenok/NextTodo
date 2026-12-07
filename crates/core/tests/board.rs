@@ -27,6 +27,9 @@ struct Case {
     /// The shared folders the user keeps others' tasks off their calendar in, by name.
     #[serde(default)]
     calendar_only_mine: Vec<String>,
+    /// The folders the user keeps out of “接下来”, by name.
+    #[serde(default)]
+    hidden_from_next: Vec<String>,
     /// The times repeating tasks were done: `{task, due, done, again?}`, the task by name.
     #[serde(default)]
     completions: Vec<Value>,
@@ -50,6 +53,9 @@ struct Expect {
     /// The tasks in a folder and its subfolders, by name.
     #[serde(default)]
     within: HashMap<String, Vec<String>>,
+    /// What “接下来” lists picked from a folder, `/` being the root, by name.
+    #[serde(default)]
+    in_next: HashMap<String, Vec<String>>,
     #[serde(default)]
     steps: HashMap<String, Option<(usize, usize)>>,
     /// Each task due by another after it, by name: all of them.
@@ -144,7 +150,10 @@ fn snapshot(case: &Case, names: &mut Names) -> Snapshot {
         .collect();
     serde_json::from_value(json!({
         "folders": folders, "tasks": tasks, "dependencies": dependencies, "completions": completions, "ai_jobs": [], "shares": shares, "people": people,
-        "prefs": { "calendar_only_mine": case.calendar_only_mine.iter().map(|f| names.id(f)).collect::<Vec<_>>() },
+        "prefs": {
+            "calendar_only_mine": case.calendar_only_mine.iter().map(|f| names.id(f)).collect::<Vec<_>>(),
+            "hidden_from_next": case.hidden_from_next.iter().map(|f| names.id(f)).collect::<Vec<_>>(),
+        },
     }))
     .unwrap()
 }
@@ -246,6 +255,10 @@ fn board_matches_fixtures() {
             got.sort();
             assert_eq!(&got, want, "{c}: within {f:?}");
         }
+        for (f, want) in &case.expect.in_next {
+            let from = folder(&mut names, f);
+            assert_eq!(&list(&names, board.next().into_iter().filter(|t| board.in_next(t, from)).collect()), want, "{c}: in next from {f}");
+        }
     }
 }
 
@@ -284,6 +297,7 @@ fn ordering_stays_linear_through_a_shared_task() {
         deps,
         shares: Vec::new(),
         calendar_only_mine: Vec::new(),
+        hidden_from_next: Vec::new(),
         completions: Vec::new(),
         expect: serde_json::from_value(json!({})).unwrap(),
     };

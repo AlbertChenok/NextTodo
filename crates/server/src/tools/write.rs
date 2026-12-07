@@ -969,6 +969,7 @@ pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
             keep_done: None,
             add_to: None,
             new_tasks: None,
+            hidden_from_next: None,
             calendar_only_mine: None,
             tidy_prompts: None,
             ai_pictures: None,
@@ -1000,6 +1001,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         a.keep_done.is_some(),
         a.add_to.is_some(),
         a.new_tasks.is_some(),
+        a.hidden_from_next.is_some(),
         a.calendar_only_mine.is_some(),
         a.tidy_prompts.is_some(),
         a.filters.is_some(),
@@ -1062,6 +1064,11 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         Some(None) => Some(None),
         None => None,
     };
+    let folder = |path: &String| -> Result<FolderId, ApiError> {
+        find_folder(w.board, path)?.ok_or_else(|| invalid(tr!("根目录总在“接下来”中显示")))
+    };
+    let hidden_from_next =
+        a.hidden_from_next.map(|paths| paths.map(|ps| ps.iter().map(folder).collect::<Result<Vec<_>, _>>()).transpose()).transpose()?;
     let calendar_only_mine =
         a.calendar_only_mine.map(|paths| paths.map(|ps| ps.iter().map(shared).collect::<Result<Vec<_>, _>>()).transpose()).transpose()?;
     Ok(vec![Op::PrefsSet {
@@ -1078,6 +1085,7 @@ pub fn set_prefs(w: &WriteCx, a: SetPrefsArgs) -> Result<Write, ApiError> {
         keep_done: a.keep_done.map(Some),
         add_to,
         new_tasks: a.new_tasks.map(Some),
+        hidden_from_next,
         calendar_only_mine,
         tidy_prompts: a.tidy_prompts,
         ai_pictures: a.ai_pictures.map(Some),

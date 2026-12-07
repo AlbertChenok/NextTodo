@@ -67,6 +67,11 @@ pub struct Prefs {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub new_tasks: Option<NewTasks>,
+    /// The folders whose tasks, those in their subfolders too, are not in “接下来” unless picked from within
+    /// (docs/design.md#接下来).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub hidden_from_next: Option<Vec<FolderId>>,
     /// The shared folders whose tasks are on the user's calendars only if they are theirs to do
     /// (docs/design/sharing.md).
     #[serde(default, skip_serializing_if = "Option::is_none")]

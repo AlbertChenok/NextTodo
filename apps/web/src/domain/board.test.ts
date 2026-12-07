@@ -18,6 +18,8 @@ interface Case {
   shares?: { folder: string; owner: string; members: string[]; viewers?: string[] }[];
   /** The shared folders the user keeps others' tasks off their calendar in. */
   calendar_only_mine?: string[];
+  /** The folders the user keeps out of “接下来”. */
+  hidden_from_next?: string[];
   /** The times repeating tasks were done, the task by name. */
   completions?: { task: string; due: string; done: string; again?: number }[];
   expect: {
@@ -29,6 +31,8 @@ interface Case {
     paths?: Record<string, string>;
     /** The tasks in a folder and its subfolders, by name. */
     within?: Record<string, string[]>;
+    /** What “接下来” lists picked from a folder, `/` being the root, by name. */
+    in_next?: Record<string, string[]>;
     steps?: Record<string, [number, number] | null>;
     /** Each task due by another after it, by name: all of them. */
     due_by?: Record<string, string>;
@@ -92,7 +96,7 @@ function snapshot(c: Case, id: (name: string) => string): Snapshot {
   const shares = (c.shares ?? []).map((sh) => ({ folder_id: id(sh.folder), owner: id(sh.owner), members: people(sh.members), viewers: people(sh.viewers ?? []) }));
   const usernames = [...new Set(["me", ...(c.shares ?? []).flatMap((sh) => [sh.owner, ...sh.members])])].sort();
   const completions = (c.completions ?? []).map((r) => ({ task_id: id(r.task), due: r.due, done: r.done, again: r.again ?? 0 }));
-  return { folders, tasks, dependencies, completions, attachments: [], ai_jobs: [], shares, people: usernames.map((u) => ({ id: id(u), username: u, display_name: u })), prefs: { calendar_only_mine: (c.calendar_only_mine ?? []).map(id) }, devices: [] };
+  return { folders, tasks, dependencies, completions, attachments: [], ai_jobs: [], shares, people: usernames.map((u) => ({ id: id(u), username: u, display_name: u })), prefs: { calendar_only_mine: (c.calendar_only_mine ?? []).map(id), hidden_from_next: (c.hidden_from_next ?? []).map(id) }, devices: [] };
 }
 
 describe.each(cases as unknown as Case[])("$name", (c) => {
@@ -144,6 +148,9 @@ describe.each(cases as unknown as Case[])("$name", (c) => {
   });
   test("within", () => {
     for (const [f, want] of Object.entries(c.expect.within ?? {})) expect(titles(board.within(folder(f))).sort(), f).toEqual(want);
+  });
+  test("in next", () => {
+    for (const [f, want] of Object.entries(c.expect.in_next ?? {})) expect(titles(board.next().filter((t) => board.inNext(t, folder(f)))), f).toEqual(want);
   });
   test.runIf(c.expect.agenda)("agenda", () => {
     const want = c.expect.agenda!;

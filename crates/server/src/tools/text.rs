@@ -86,6 +86,9 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     let gone = p.add_to.as_ref().is_some_and(|a| a.folder.is_some_and(|id| b.folder(id).is_none()));
     let add_to = p.add_to.as_ref().filter(|_| !gone).map(|a| b.path(a.folder));
     let tidy = p.tidy_prompts();
+    // Those still there and shared with the user, deleted ones being nothing until they come back.
+    let hidden: Vec<String> =
+        p.hidden_from_next.iter().flatten().filter(|&&id| b.folder(id).is_some()).map(|&id| b.path(Some(id))).collect();
     // Those still shared with the user; one they have left is no longer anything.
     let only_mine: Vec<String> =
         p.calendar_only_mine.iter().flatten().filter(|&&id| b.folder(id).is_some()).map(|&id| b.path(Some(id))).collect();
@@ -138,6 +141,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
                 NewTasks::Bottom => tr!("最后"),
             }
         ),
+        tr!("不在“接下来”中显示的文件夹：{{folders}}", folders = none_or(hidden.clone(), tr!("、"))),
         tr!("日历里只列我的事项的共享文件夹：{{folders}}", folders = none_or(only_mine.clone(), tr!("、"))),
         tr!("AI 整理的快捷指令：{{prompts}}", prompts = none_or(tidy.iter().map(|t| t.name.as_str().to_owned()).collect(), tr!("、"))),
         tr!("保存的筛选：{{filters}}", filters = none_or(filters.iter().map(filter_text).collect(), tr!("；"))),
@@ -166,6 +170,7 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         "keep_done": keep_done,
         "add_to": add_to,
         "new_tasks": p.new_tasks.unwrap_or_default(),
+        "hidden_from_next": hidden,
         "calendar_only_mine": only_mine,
         "tidy_prompts": tidy,
         "filters": filters.iter().map(|(name, folders, tags)| json!({ "name": name, "folders": folders, "tags": tags })).collect::<Vec<_>>(),

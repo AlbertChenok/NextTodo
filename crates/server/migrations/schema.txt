@@ -856,3 +856,4 @@ table devices:
         request TEXT CHECK (request IS NULL OR json_valid(request))
     ) STRICT
 -- migration 47
+-- migration 48

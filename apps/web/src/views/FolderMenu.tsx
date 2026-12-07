@@ -1,7 +1,7 @@
 // What can be done to a folder: make one inside it, tidy it with AI, share, rename, move, delete. From
 // the buttons on its page, or by right-clicking it on a computer.
 
-import { Copy, FolderInput, FolderPlus, ListChecks, NotebookPen, Palette, Pencil, Trash2, Users, WandSparkles } from "lucide-react";
+import { Copy, EyeOff, FolderInput, FolderPlus, ListChecks, NotebookPen, Palette, Pencil, Trash2, Users, WandSparkles } from "lucide-react";
 import { Switch as Toggle } from "radix-ui";
 import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -18,7 +18,7 @@ import { localTime } from "../domain/dates";
 import { rekey } from "../domain/reorder";
 import { checkFolderName, checkJobText } from "../domain/text";
 import { TIDY_SHOWN, tidyOpen } from "../domain/tidy";
-import { useCommit, useCommitCopy, useSession, useUndo, useView } from "../session";
+import { useCommit, useCommitCopy, usePrefs, useSession, useSetPrefs, useUndo, useView } from "../session";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
 import { jobReminders } from "../remind-settings";
@@ -260,6 +260,8 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
   const [styling, setStyling] = useState(false);
   const { board } = useView();
   const { user } = useSession();
+  const hidden = usePrefs().hidden_from_next ?? [];
+  const setPrefs = useSetPrefs();
   const ai = {
     tidy: { icon: WandSparkles, label: tr("AI 整理事项"), onSelect: () => tidy.start(folder) },
     note: { icon: NotebookPen, label: tr("AI 说明"), onSelect: note.start },
@@ -294,6 +296,18 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
 
   const theirs = sharer(board, f.id);
   const copying = { icon: Copy, label: tr("复制…"), onSelect: () => void copy(f) };
+  // The user's own, in a folder shared with them or one they can only see too (docs/design.md#接下来).
+  const away = hidden.includes(f.id);
+  const hiding = {
+    icon: EyeOff,
+    label: tr("不在“接下来”中显示"),
+    checked: away,
+    onSelect: () => {
+      const rest = hidden.filter((id) => id !== f.id);
+      if (!setPrefs({ hidden_from_next: away ? (rest.length ? rest : null) : [...hidden, f.id] })) return;
+      snack(away ? tr("“{{name}}”已在“接下来”中显示", { name: f.name }) : tr("“{{name}}”已不在“接下来”中显示", { name: f.name }));
+    },
+  };
   const viewing = !board.editable(f.id);
   if (viewing && (moving || styling)) {
     setMoving(false);
@@ -304,12 +318,13 @@ function useFolderActions(folder: FolderId | null): FolderActions | null {
     rest: [
       ...(shareable(board, f.id) && !user.local ? [{ icon: Users, label: tr("共享…"), onSelect: () => setSharing(true) }] : []),
       ...(theirs
-        ? [copying]
+        ? [hiding, copying]
         : viewing
-          ? []
+          ? [hiding]
           : [
               { icon: Pencil, label: tr("重命名"), onSelect: rename },
               { icon: Palette, label: tr("颜色和图标…"), onSelect: () => setStyling(true) },
+              hiding,
               copying,
               { icon: FolderInput, label: tr("移动到…"), onSelect: () => setMoving(true) },
               { icon: Trash2, label: tr("删除文件夹"), danger: true, onSelect: remove },

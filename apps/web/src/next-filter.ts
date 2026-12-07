@@ -72,9 +72,10 @@ export function retagFilter(user: string, from: Tag, to: Tag): () => void {
 
 export const narrows = (f: NextFilter) => !f.folders.includes(null) || f.tags.length > 0;
 
+const tagged = (tags: Tag[], t: Task) => !tags.length || tags.some((g) => t.tags?.includes(g));
+
 /** Whether `filter` lets task `t` through. */
-export const passes = (board: Board, { folders, tags }: NextFilter, t: Task) =>
-  folders.some((f) => board.inSubtree(t.folder_id, f)) && (!tags.length || tags.some((g) => t.tags?.includes(g)));
+export const passes = (board: Board, { folders, tags }: NextFilter, t: Task) => folders.some((f) => board.inSubtree(t.folder_id, f)) && tagged(tags, t);
 
 /** Which tasks the calendars show: those on the user's calendar the calendar's filter lets through. */
 export function useCalendarShows(board: Board): (t: Task) => boolean {
@@ -82,8 +83,10 @@ export function useCalendarShows(board: Board): (t: Task) => boolean {
   return (t) => board.onCalendar(t) && passes(board, filter, t);
 }
 
-/** The ready tasks `filter` lets through. */
-export const readyIn = (board: Board, filter: NextFilter): Task[] => board.next().filter((t) => passes(board, filter, t));
+/** The ready tasks `filter` lets through to “接下来”: none from within a folder hidden from it, unless
+ * picked there. */
+export const readyIn = (board: Board, { folders, tags }: NextFilter): Task[] =>
+  board.next().filter((t) => folders.some((f) => board.inNext(t, f)) && tagged(tags, t));
 
 /** A saved filter as one to go by, its folders deleted or no longer shared left out. */
 export const savedFilter = (board: Board, f: Filter): NextFilter => live(board, [f.folders?.length ? JSON.stringify(f.folders) : null, JSON.stringify(f.tags ?? [])]);

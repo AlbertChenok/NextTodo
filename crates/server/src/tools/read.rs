@@ -161,9 +161,14 @@ pub fn next(c: &Connection, cx: &Cx, a: NextArgs) -> Result<Output, ApiError> {
     let steps = b.steps();
     let by = b.due_by();
     let mut tasks = b.next();
-    if let Some(picked) = picked(&b, a.folders.as_deref())? {
-        tasks.retain(|t| picked.contains(&t.id));
-    }
+    // The root has the others in it, even those gone.
+    let from = match a.folders.as_deref() {
+        Some(paths) if !paths.iter().any(|p| b.find_folder(p) == Some(None)) => {
+            paths.iter().map(|p| find_folder(&b, p)).collect::<Result<Vec<_>, _>>()?
+        }
+        _ => vec![None],
+    };
+    tasks.retain(|t| from.iter().any(|&f| b.in_next(t, f)));
     tasks.retain(|t| tagged(t, &a.tags));
     let total = tasks.len();
     tasks.truncate(limit);

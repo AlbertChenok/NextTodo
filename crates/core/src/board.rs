@@ -426,6 +426,22 @@ impl<'a> Board<'a> {
         }
     }
 
+    /// Whether task `t` is in “接下来” picked from folder `from`: inside it, with no folder hidden from
+    /// “接下来” on the way, `from` itself aside (docs/design.md#接下来).
+    pub fn in_next(&self, t: &Task, from: Option<FolderId>) -> bool {
+        let hidden = self.prefs.hidden_from_next.as_deref().unwrap_or_default();
+        let mut f = t.folder_id;
+        loop {
+            if f == from {
+                return true;
+            }
+            match f {
+                Some(id) if !hidden.contains(&id) => f = self.folders[&id].parent_id,
+                _ => return false,
+            }
+        }
+    }
+
     /// `/` for the root, otherwise `/工作/网站改版`; `@alice/装修/水电` in a folder Alice shares.
     pub fn path(&self, f: Option<FolderId>) -> String {
         let names = self.names(f);

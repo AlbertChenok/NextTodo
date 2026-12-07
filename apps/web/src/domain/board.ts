@@ -420,6 +420,16 @@ export class Board {
     return n;
   }
 
+  /** Whether task `t` is in “接下来” picked from folder `from`: inside it, with no folder hidden from
+   * “接下来” on the way, `from` itself aside (docs/design.md#接下来). */
+  inNext(t: Task, from: FolderId | null): boolean {
+    const hidden = this.snapshot.prefs?.hidden_from_next ?? [];
+    for (let cur = t.folder_id; ; cur = this.folders.get(cur)!.parent_id) {
+      if (cur === from) return true;
+      if (cur === null || hidden.includes(cur)) return false;
+    }
+  }
+
   /** Whether `f` is `root` or inside it. */
   inSubtree(f: FolderId | null, root: FolderId | null): boolean {
     for (let cur = f; ; cur = this.folders.get(cur)!.parent_id) {

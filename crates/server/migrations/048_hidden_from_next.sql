@@ -1,0 +1,2 @@
+-- The settings that go with the account say which folders are not in “接下来” (docs/design.md#接下来).
+-- The tables stay as they are, but older versions must turn down snapshots and backups with it.

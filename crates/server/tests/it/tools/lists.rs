@@ -30,6 +30,28 @@ async fn next_lists_only_the_folders_asked_for() {
 }
 
 #[tokio::test]
+async fn next_leaves_out_the_folders_hidden_from_it_unless_picked_from_within() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "add", json!({ "title": "写周报", "folder": "/工作" })).await;
+    t.ok(&s, "add", json!({ "title": "随手记", "folder": "/备忘" })).await;
+    t.ok(&s, "add", json!({ "title": "书单", "folder": "/备忘/读书" })).await;
+    let titles = async |folders: Value| {
+        let next = t.ok(&s, "next", if folders.is_null() { json!({}) } else { json!({ "folders": folders }) }).await;
+        next["data"]["tasks"].as_array().unwrap().iter().map(|t| t["title"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    t.ok(&s, "set_prefs", json!({ "hidden_from_next": ["/备忘"] })).await;
+    assert_eq!(t.ok(&s, "prefs", json!({})).await["data"]["hidden_from_next"], json!(["/备忘"]));
+    assert_eq!(titles(Value::Null).await, ["写周报"], "with its subfolders");
+    assert_eq!(titles(json!(["/"])).await, ["写周报"]);
+    assert_eq!(titles(json!(["/备忘"])).await, ["随手记", "书单"], "picked, it lists them");
+    assert_eq!(titles(json!(["/备忘/读书"])).await, ["书单"], "and from within");
+    assert_eq!(t.tool(&s, "set_prefs", json!({ "hidden_from_next": ["/"] })).await.status, StatusCode::BAD_REQUEST);
+    t.ok(&s, "set_prefs", json!({ "hidden_from_next": null })).await;
+    assert_eq!(titles(Value::Null).await, ["写周报", "随手记", "书单"]);
+}
+
+#[tokio::test]
 async fn agenda_lists_what_is_due_each_day_and_what_is_overdue() {
     let t = TestApp::new();
     let s = t.admin().await;

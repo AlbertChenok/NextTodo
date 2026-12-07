@@ -25,7 +25,8 @@ use crate::ai::settings::Synced;
 /// 14: a tidying sees the tasks in the folders inside, and may move one back up, into the root too;
 /// tasks have tags; the devices with the privacy lock on are on a list.
 /// 15: the settings that go with the account say where new tasks go.
-pub(crate) const FORMAT: i64 = 15;
+/// 16: and which folders are not in “接下来”.
+pub(crate) const FORMAT: i64 = 16;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {

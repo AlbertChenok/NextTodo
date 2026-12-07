@@ -510,6 +510,7 @@ impl Cx<'_> {
                 keep_done,
                 add_to,
                 new_tasks,
+                hidden_from_next,
                 calendar_only_mine,
                 tidy_prompts,
                 ai_pictures,
@@ -534,6 +535,7 @@ impl Cx<'_> {
                 set(&mut p.keep_done, keep_done, *if_unset);
                 set(&mut p.add_to, add_to, *if_unset);
                 set(&mut p.new_tasks, new_tasks, *if_unset);
+                set(&mut p.hidden_from_next, hidden_from_next, *if_unset);
                 set(&mut p.calendar_only_mine, calendar_only_mine, *if_unset);
                 set(&mut p.tidy_prompts, tidy_prompts, *if_unset);
                 set(&mut p.ai_pictures, ai_pictures, *if_unset);

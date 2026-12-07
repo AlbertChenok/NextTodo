@@ -381,6 +381,9 @@ pub enum Op {
         new_tasks: Option<Option<NewTasks>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
+        hidden_from_next: Option<Option<Vec<FolderId>>>,
+        #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
         calendar_only_mine: Option<Option<Vec<FolderId>>>,
         #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
         #[ts(optional)]

@@ -249,6 +249,16 @@ pub struct PrefsArgs {
         long,
         num_args = 1..,
         value_name = tr!("路径"),
+        conflicts_with = "no_hidden_from_next",
+        help = tr!("不在“接下来”中显示的文件夹，连同子文件夹，整组换掉原来的")
+    )]
+    pub hidden_from_next: Option<Vec<String>>,
+    #[arg(long, help = tr!("每个文件夹都在“接下来”中显示"))]
+    pub no_hidden_from_next: bool,
+    #[arg(
+        long,
+        num_args = 1..,
+        value_name = tr!("路径"),
         conflicts_with = "no_calendar_only_mine",
         help = tr!("日历和 agenda 里只列我的事项的共享的文件夹，整组换掉原来的")
     )]

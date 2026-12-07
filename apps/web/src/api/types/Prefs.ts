@@ -65,6 +65,11 @@ add_to?: AddTo,
  */
 new_tasks?: NewTasks, 
 /**
+ * The folders whose tasks, those in their subfolders too, are not in “接下来” unless picked from within
+ * (docs/design.md#接下来).
+ */
+hidden_from_next?: Array<FolderId>, 
+/**
  * The shared folders whose tasks are on the user's calendars only if they are theirs to do
  * (docs/design/sharing.md).
  */

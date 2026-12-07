@@ -496,6 +496,12 @@ pub struct SetPrefsArgs {
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(
         with = "Option<Vec<String>>",
+        description = "不在“接下来”中显示的文件夹路径，连同子文件夹，next 里也不列（筛选时选了它或它里面的文件夹除外）；整组换掉原来的，[] 或 null 是都显示；不给就不改"
+    )]
+    pub hidden_from_next: Option<Option<Vec<String>>>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(
+        with = "Option<Vec<String>>",
         description = "日历和 agenda 里只列我的事项的共享的文件夹路径：其余共享的文件夹里交给别人的、只能看的文件夹里的也列出；整组换掉原来的，[] 或 null 是都列出；不给就不改"
     )]
     pub calendar_only_mine: Option<Option<Vec<String>>>,

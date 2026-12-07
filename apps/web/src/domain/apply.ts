@@ -583,6 +583,7 @@ class Applier {
           keep_done: to(was.keep_done, op.keep_done),
           add_to: to(was.add_to, op.add_to),
           new_tasks: to(was.new_tasks, op.new_tasks),
+          hidden_from_next: to(was.hidden_from_next, op.hidden_from_next),
           calendar_only_mine: to(was.calendar_only_mine, op.calendar_only_mine),
           tidy_prompts: to(was.tidy_prompts, op.tidy_prompts),
           ai_pictures: to(was.ai_pictures, op.ai_pictures),
