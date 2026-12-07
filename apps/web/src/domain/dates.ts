@@ -268,7 +268,7 @@ export const DAY_REMINDERS: RemindOn[] = [
 /** The furthest ahead a reminder by the day may be, as the server has it. */
 export const MAX_REMIND_DAYS = 30;
 
-const minutesOf = (time: string) => {
+export const minutesOf = (time: string) => {
   const [h, m] = time.split(":").map(Number);
   return h * 60 + m;
 };

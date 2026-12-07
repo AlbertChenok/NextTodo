@@ -81,6 +81,7 @@ export function MonthTitles({
           <div
             key={d}
             className={["cal-titled", ...classes].join(" ")}
+            data-day={d}
             onClick={(e) => {
               // A title's menu and the picker it opens send their clicks here too, by React's tree.
               if (!e.currentTarget.contains(e.target as Node)) return;
@@ -107,7 +108,7 @@ export function MonthTitles({
                 // Tab goes through the picked day's alone, the arrow keys to the others.
                 <DayBlock key={keyOf(b)} block={b} now={now} actions={actions} label tabIndex={d === picked ? 0 : -1} />
               ) : (
-                <span key={keyOf(b)} {...blockTint(`tg-label ${b.look}${b.theirs ? " theirs" : ""}`, color(b.task))}>
+                <span key={keyOf(b)} data-task={b.later || b.record ? undefined : b.task.id} {...blockTint(`tg-label ${b.look}${b.theirs ? " theirs" : ""}`, color(b.task))}>
                   {b.task.title}
                 </span>
               ),

@@ -10,9 +10,9 @@ import { useLocation } from "wouter";
 import { inPanel } from "../desktop";
 import { lastKey, newTaskKeys } from "../domain/apply";
 import { copyTask } from "../domain/copy";
-import { formatDue, isoDate, took } from "../domain/dates";
+import { day, formatDue, inOrder, isoDate, isoTime, minutesOf, monthDay, took, weekdayName } from "../domain/dates";
 import { rekey } from "../domain/reorder";
-import { movedOn, nextStart, occurrence, skipTo } from "../domain/repeat";
+import { movedOn, nextStart, occurrence, shifted, skipTo, usual } from "../domain/repeat";
 import { useCommit, useCommitCopy, useSession, useUndo } from "../session";
 import { useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
@@ -30,6 +30,7 @@ export function useTaskActions(): RowActions & {
   link(before: TaskId, after: TaskId): void;
   linkNew(task: Task, dir: "pred" | "succ", title: string, folder: FolderId | null): void;
   unlink(before: TaskId, after: TaskId): void;
+  reschedule(t: Task, date: string, time?: string | null): void;
 } {
   const { store } = useSession();
   const commit = useCommit();
@@ -165,6 +166,38 @@ export function useTaskActions(): RowActions & {
       );
       const text = [going.length > 1 ? tr("已放弃 {{count}} 项", { count: going.length }) : tr("已放弃“{{title}}”", { title: t.title }), unlocking(unlocked)].filter(Boolean).join(tr("，"));
       snack({ text, action: tr("撤销"), onAction: () => undo(r.id) });
+    },
+
+    /** Moves `t`'s due date to `date`, at `time`, with none for `null` or as it is for none given; its start
+     * as far, a repeating one's this time only (docs/ui/drag.md). */
+    reschedule(task: Task, date: string, time?: string | null) {
+      const t = board().task(task.id);
+      const due = t?.due;
+      if (!t || !due) return;
+      const at = time === undefined ? due.time : (time ?? undefined);
+      if (date === due.date && at === due.time) return;
+      if (due.repeat?.until && due.repeat.until < date) return snack(tr("重复到不能早于截止"));
+      let repeat = due.repeat;
+      if (repeat?.from === "due") {
+        const { moved_from: _, ...rest } = repeat;
+        repeat = date === usual(due) ? rest : { ...rest, moved_from: usual(due) };
+      }
+      const reminders = inOrder(due.reminders ?? [], at);
+      const moved: Due = { date, ...(at && { time: at }), ...(reminders.length && { reminders }), ...(repeat && { repeat }) };
+      // By the days, and by the minutes where both had a time and keep one. Repeating by its due date, it
+      // goes along only where the later times still start where they would (docs/design/repeat.md#重复).
+      let start = {};
+      if (t.start) {
+        const s = new Date(`${shifted(t.start, due.date, date)}T${t.start_time ?? "00:00"}`);
+        if (t.start_time && due.time && at) s.setMinutes(s.getMinutes() + minutesOf(at) - minutesOf(due.time));
+        const along = { start: isoDate(s), ...(t.start_time && { start_time: isoTime(s) }) };
+        if (repeat?.from !== "due" || nextStart(moved, along.start, along.start_time, date) === nextStart(due, t.start, t.start_time, date)) start = along;
+      }
+      const r = commit([{ op: "task.update", id: t.id, due: moved, ...start }]);
+      if (!r) return;
+      const d = day(date);
+      const when = [tr("{{date}} {{weekday}}", { date: monthDay(d), weekday: weekdayName(d) }), at].filter(Boolean).join(" ");
+      snack({ text: tr("已改到 {{when}}", { when }), action: tr("撤销"), onAction: () => undo(r.id) });
     },
 
     skip(task) {

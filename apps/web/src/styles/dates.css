@@ -230,6 +230,12 @@
 /* The half hour picked to add to, under what is added there. */
 .tg-new { position: absolute; z-index: 1; display: grid; place-items: center; border: 1.5px solid var(--primary); border-radius: 6px; color: var(--primary); }
 .tg-new::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--primary); opacity: .08; }
+/* A task dragged to another day (docs/ui/drag.md): where it would go, lit or framed; faint where it was;
+   its copy following the pointer over everything. */
+.cal-page [data-day][data-drop] { background: var(--primary-container); }
+.cal-page [data-task][data-lifted] { opacity: .4; }
+.cal-ghost { z-index: 50; margin: 0; pointer-events: none; opacity: .9; box-shadow: var(--shadow-3); background: var(--surface); }
+.tg-drop { z-index: 3; }
 
 /* Hours and minutes, side by side. */
 .time-menu { min-width: 0; padding: 6px; }

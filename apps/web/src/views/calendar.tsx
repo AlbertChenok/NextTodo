@@ -21,6 +21,7 @@ import { Icon } from "../ui/icons";
 import { useSwipeTurn } from "../ui/swipe";
 import { tint } from "../ui/tint";
 import { useTaskActions } from "./actions";
+import { useCalendarDrag } from "./calendar-drag";
 import { useTaskColor } from "./folder-look";
 import { DayNote, DayNotes, daySpoken, useDayShown } from "./daynote";
 import { useMarks } from "./marks";
@@ -187,6 +188,17 @@ export function CalendarBody({
   const current = view === "year" ? picked.slice(0, 4) === today.slice(0, 4) : picked === today;
   // The arrow keys move the day picked, which takes the focus, to another month, week or year too.
   const { el: grid, step, handlers } = useSwipeTurn(turn);
+  // A task dragged to another day (docs/ui/drag.md).
+  const page = useRef<HTMLDivElement>(null);
+  const { reschedule } = useTaskActions();
+  useCalendarDrag(page, {
+    can(id) {
+      const t = board.task(id);
+      return t && t.done_at === null && !t.dropped && t.due && board.editable(t.folder_id) ? t : undefined;
+    },
+    turn: (by) => step(by, (by * grid.current!.offsetWidth) / 4),
+    drop: reschedule,
+  });
   const focus = (date: string) => grid.current!.querySelector<HTMLElement>(`[data-date="${date}"]`)!.focus();
   const move = (e: React.KeyboardEvent, from: Date) => {
     const by = ARROWS.get(e.key);
@@ -249,7 +261,7 @@ export function CalendarBody({
           {bar}
         </div>
       )}
-      <div className={classes}>
+      <div ref={page} className={classes}>
         <div ref={top} className="cal-top" />
         {!headed ? bar : head && createPortal(bar, head)}
         <div ref={grid} className="cal-swipe" {...handlers}>
@@ -298,6 +310,7 @@ export function CalendarBody({
                       key={iso}
                       type="button"
                       data-date={iso}
+                      data-day={iso}
                       className={out ? "out" : undefined}
                       tabIndex={iso === picked ? 0 : -1}
                       aria-pressed={iso === picked}

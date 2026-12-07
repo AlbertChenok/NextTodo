@@ -143,7 +143,7 @@ export function TimeGrid({
             const list = week.get(d)!.filter((b) => !b.time);
             const more = list.length > fits;
             return (
-              <div key={d} className="tg-cell" onClick={(e) => onDay(e) && onPick(d)}>
+              <div key={d} className="tg-cell" data-day={d} data-allday="" onClick={(e) => onDay(e) && onPick(d)}>
                 {(more && !allDay ? list.slice(0, fits - 1) : list).map((b) => blockButton(b))}
                 {more && (
                   <button type="button" className="tg-label more" onClick={(e) => (e.stopPropagation(), setAllDay(!allDay))}>
@@ -179,7 +179,7 @@ export function TimeGrid({
               onPick(d, slotTime(Math.min(47, Math.floor(((e.clientY - r.top) / r.height) * 48))));
             };
             return (
-              <div key={d} className={`tg-col${d === today ? " today" : ""}`} onClick={pick}>
+              <div key={d} className={`tg-col${d === today ? " today" : ""}`} data-day={d} onClick={pick}>
                 {d === today && <div className="tg-now-today" style={{ top: `calc(${minutes} / 60 * var(--hour))` }} />}
                 {at && d === picked && (
                   <button type="button" className="tg-new" aria-label={tr("添加事项")} style={place(slotOf(at), slotOf(at) + 1, 0, 1)} onClick={(e) => (e.stopPropagation(), onWrite())}>
@@ -244,7 +244,16 @@ function BlockButton({ block, label, onOpen, ...rest }: { block: Block; label: b
   const color = useTaskColor();
   const look = blockTint(`${label ? "tg-label" : "tg-block"} ${block.look}${block.theirs ? " theirs" : ""}`, color(block.task));
   return (
-    <button {...rest} type="button" className={look.className} style={{ ...rest.style, ...look.style }} title={block.task.title} onClick={(e) => (e.stopPropagation(), onOpen())}>
+    <button
+      {...rest}
+      type="button"
+      className={look.className}
+      style={{ ...rest.style, ...look.style }}
+      title={block.task.title}
+      // Dragged to another day or time (docs/ui/drag.md): the task as it is, not another time of it.
+      data-task={block.later || block.record ? undefined : block.task.id}
+      onClick={(e) => (e.stopPropagation(), onOpen())}
+    >
       <span key={block.task.title} ref={label ? undefined : fitTitle}>
         {block.task.title}
       </span>

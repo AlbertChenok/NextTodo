@@ -789,6 +789,7 @@
   "已撤销": "Undone",
   "已撤销上一次完成": "Undid the last completion",
   "已改“{{name}}”的颜色和图标": "Changed the color and icon of “{{name}}”",
+  "已改到 {{when}}": "Moved to {{when}}",
   "已改名为“#{{to}}”": "Renamed to “#{{to}}”",
   "已改完成日期": "Done date changed",
   "已改完成时间": "Done time changed",
