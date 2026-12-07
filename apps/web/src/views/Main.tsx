@@ -19,7 +19,7 @@ import { forUser, useFeedback } from "../ui/feedback";
 import { useWide } from "../ui/hooks";
 import { Root } from "../ui/Root";
 import { followPrefs, systemLanguageHere, zoneHere } from "../prefs";
-import { SERVER_EVERY_MS, checkServer, useServerVersions } from "../server-update";
+import { useServerVersions } from "../server-update";
 import { EVERY_MS, check, install, newer, restart, useDownload, usePending } from "../updates";
 import { BatchProvider } from "./batch";
 import { Card } from "./Card";
@@ -181,25 +181,13 @@ function Updates() {
 const SERVER_TOLD = "nexttodo.serverUpdateTold:";
 const OLDER_TOLD = "nexttodo.olderServerTold:";
 
-/** Looks at the server's version when the app opens, comes back to the front, and while it runs. For
- * its admin, beside the latest release, telling once about each newer (docs/design.md#部署); for
- * others, in an app, telling once of each server version older than the app, which may turn down what
- * the app sends (docs/design/updates.md). */
+/** As the app hears the server's version (`watchServer`): for its admin, beside the latest release,
+ * telling once about each newer (docs/design.md#部署); for others, in an app, telling once of each
+ * server version older than the app, which may turn down what the app sends (docs/design/updates.md). */
 function ServerVersions({ admin }: { admin: boolean }) {
   const { snack } = useFeedback();
   const [, navigate] = useLocation();
   const versions = useServerVersions();
-  useEffect(() => {
-    const ask = () => void checkServer({ latest: admin });
-    const shown = () => document.visibilityState === "visible" && ask();
-    ask();
-    document.addEventListener("visibilitychange", shown);
-    const timer = setInterval(ask, SERVER_EVERY_MS);
-    return () => {
-      document.removeEventListener("visibilitychange", shown);
-      clearInterval(timer);
-    };
-  }, [admin]);
   useEffect(() => {
     if (!versions) return;
     const tell = (key: string, version: string, text: string) => {

@@ -297,6 +297,23 @@ export class Session {
     return opened instanceof Session ? opened : fresh(opened, copy);
   }
 
+  /** Who `resume` would open the session of, before it is opened: no one while a sign-out is to be
+   * finished, or once the app's token is gone, which `resume` sees to first. */
+  static signedIn(): User | null {
+    return pendingSignOut() || (native && !syncToken()) ? null : (cachedLogin()?.user ?? null);
+  }
+
+  /** Signs out of the sign-in kept on this device as `signOut` does, without opening its session: its
+   * server is too old for this app to read (docs/design/updates.md). */
+  static async leave() {
+    await turn(async () => {
+      const login = cachedLogin();
+      if (!login) return;
+      localStorage.setItem(SIGNED_OUT, JSON.stringify(login));
+      await finishSignOut(login);
+    });
+  }
+
   /** The session this device was in last time, if any. */
   static async resume(): Promise<Session | null> {
     // In the app, the session is the token kept on the device: without one, what the widget and the

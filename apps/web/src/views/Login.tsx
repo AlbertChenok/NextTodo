@@ -6,12 +6,13 @@ import type { Session as SignedIn } from "../api/types/Session";
 import type { SetupNeeded } from "../api/types/SetupNeeded";
 import type { User } from "../api/types/User";
 import * as local from "../local";
+import { MIN_SERVER, heardFrom, tooOld, tooOldText } from "../server-update";
 import type { Session } from "../session";
 import { Password, Seg } from "../ui/controls";
 import { forUser, useFeedback } from "../ui/feedback";
 import { Help, QQ_GROUP } from "../ui/help";
 import { Icon } from "../ui/icons";
-import { tr } from "../i18n";
+import { UserError, sentences, tr } from "../i18n";
 
 /** `onSignIn` signs in with `request`, which asks the server and says who signed in; `onLocal` hears
  * of the session opened in local mode. */
@@ -65,6 +66,12 @@ export function Login({
     setBusy(true);
     try {
       if (native) setServer(form.server);
+      // Not into a server too old for this app, whose data it would not read (docs/design/updates.md).
+      if (mode !== "pair") {
+        await heardFrom();
+        const old = tooOld();
+        if (old) throw new UserError(tooOldText(old));
+      }
       const account = { username: form.username.trim(), password: form.password, device: deviceName() };
       const named = { ...account, display_name: form.display_name.trim() };
       const body = {
@@ -339,6 +346,35 @@ export function StartFailedPage({
             {tr("到 QQ 群反馈问题")}
           </a>
         </p>
+      </div>
+    </div>
+  );
+}
+
+/** In an app, a server older than it takes, in place of the app (docs/design/updates.md). */
+export function OldServerPage({ version, admin, onRetry, onSignOut }: { version: string; admin: boolean; onRetry(): Promise<void>; onSignOut(): Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const run = (f: () => Promise<void>) => () => {
+    setBusy(true);
+    void f().finally(() => setBusy(false));
+  };
+  return (
+    <div className="login" data-tauri-drag-region="deep">
+      <div className="login-card">
+        <Brand />
+        <p className="form-error">{tr("服务器版本过旧")}</p>
+        <p className="login-setup">
+          {sentences([tr("服务器是 {{version}}，App 需要 {{min}} 或更新的版本。", { version, min: MIN_SERVER }), admin ? tr("请先升级服务器。") : tr("请联系管理员升级服务器。")])}
+        </p>
+        <button className="filled-btn" disabled={busy} onClick={run(onRetry)}>
+          {tr("重试")}
+        </button>
+        <div className="login-local">
+          <Help to="server#升级">{tr("查看升级方法")}</Help>
+          <button className="text-btn" disabled={busy} onClick={run(onSignOut)}>
+            {tr("退出登录")}
+          </button>
+        </div>
       </div>
     </div>
   );

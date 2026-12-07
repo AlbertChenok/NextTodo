@@ -5,7 +5,7 @@
 import { useSyncExternalStore } from "react";
 import { api, app, fetchServer, serverUrl } from "./api/http";
 import type { UpgradeStatus } from "./api/types/UpgradeStatus";
-import { check } from "./updates";
+import { check, newer } from "./updates";
 import { tr } from "./i18n";
 
 /** The latest release, which GitHub's API gives pages from any origin. */
@@ -18,7 +18,17 @@ export const SERVER_EVERY_MS = 24 * 3600_000;
  * asked. `of`: the server they are about, as the app may sign in to another. */
 export type ServerVersions = { of: string; server: string; latest: string | null; at: number };
 
-let versions: ServerVersions | null = null;
+/** The oldest server this app takes (docs/design/updates.md): older ones' answers it may not read. */
+export const MIN_SERVER = "0.1.625";
+
+/** The versions last heard, for the next start to know the server's before asking it again. */
+const KEPT = "nexttodo.serverVersions";
+
+let versions: ServerVersions | null = JSON.parse(localStorage.getItem(KEPT) ?? "null");
+
+/** The server asked in this run: what is kept from before is asked again as the app opens. */
+let asked: string | null = null;
+
 const listeners = new Set<() => void>();
 const subscribe = (f: () => void) => {
   listeners.add(f);
@@ -54,18 +64,65 @@ async function serverVersion(): Promise<string> {
  * no one: the row in the settings says the latest is not known. */
 export async function checkServer({ now = false, latest: withLatest = true } = {}) {
   const of = serverUrl();
-  if (!now && versions?.of === of && (versions.latest !== null || !withLatest) && Date.now() - versions.at < SERVER_EVERY_MS) return;
-  const [server, latest] = await Promise.allSettled([
-    serverVersion(),
-    withLatest ? json<{ tag_name: string }>(fetch(LATEST)).then((r) => r.tag_name.replace(/^v/, "")) : null,
-  ]);
-  for (const r of [server, latest]) if (r.status === "rejected") console.warn("server version not fetched", r.reason);
-  // A server without the apps' updates, a development one say, has no version to tell; one left
-  // meanwhile for another, no use.
-  if (server.status === "rejected" || serverUrl() !== of) return;
-  versions = { of, server: server.value, latest: latest.status === "fulfilled" ? latest.value : null, at: Date.now() };
+  if (!now && asked === of && versions?.of === of && (versions.latest !== null || !withLatest) && Date.now() - versions.at < SERVER_EVERY_MS) return;
+  const latest = withLatest
+    ? json<{ tag_name: string }>(fetch(LATEST)).then(
+        (r) => r.tag_name.replace(/^v/, ""),
+        (e) => (console.warn("latest release not fetched", e), null),
+      )
+    : null;
+  const [asking] = await Promise.allSettled([serverVersion()]);
+  // A server without the apps' updates, a development one say, has no version to tell.
+  if (asking.status === "rejected") console.warn("server version not fetched", asking.reason);
+  // One left meanwhile for another, no use.
+  if (asking.status === "rejected" || serverUrl() !== of) return;
+  asked = of;
+  // At once, for the app to know whether it can read this server: GitHub may take its time.
+  heard({ of, server: asking.value, latest: versions?.of === of ? versions.latest : null, at: Date.now() });
+  if (!latest) return;
+  const release = await latest;
+  // Onto what is known by now: another check may have heard from the server since.
+  if (versions?.of === of) heard({ ...versions, latest: release });
+}
+
+function heard(v: ServerVersions) {
+  versions = v;
+  localStorage.setItem(KEPT, JSON.stringify(v));
   for (const f of listeners) f();
 }
+
+/** Asks for the server's version as `checkServer` does, as the app opens, comes back to the front and
+ * every day it runs; returns how to stop. */
+export function watchServer(latest: boolean): () => void {
+  const ask = () => void checkServer({ latest });
+  const shown = () => document.visibilityState === "visible" && ask();
+  ask();
+  document.addEventListener("visibilitychange", shown);
+  const timer = setInterval(ask, SERVER_EVERY_MS);
+  return () => {
+    document.removeEventListener("visibilitychange", shown);
+    clearInterval(timer);
+  };
+}
+
+/** In an app, the version of the server it opens, when older than the app takes. */
+export function tooOld(): string | null {
+  const v = versions?.of === serverUrl() ? versions.server : null;
+  return app && v !== null && newer(MIN_SERVER, v) ? v : null;
+}
+
+export function useTooOld(): string | null {
+  useServerVersions();
+  return tooOld();
+}
+
+/** Before an app opens a server's data: its version, unless known to be one it takes (docs/design/updates.md). */
+export async function heardFrom() {
+  if (app && (versions?.of !== serverUrl() || tooOld())) await checkServer({ now: true, latest: false });
+}
+
+/** Why the app won't open the server's data, in a sentence. */
+export const tooOldText = (version: string) => tr("服务器版本过旧（{{version}}），App 需要 {{min}} 或更新的版本。", { version, min: MIN_SERVER });
 
 /** Upgrading from the settings, as the server tells it, and after the switch as far as this side
  * can tell: `restarting` while the server does not answer, since `since`; `upgraded` once the new

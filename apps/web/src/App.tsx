@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { webLocal } from "./api/http";
+import { app, webLocal } from "./api/http";
 import { watchDevices } from "./devices";
 import * as local from "./local";
 import { Session } from "./session";
@@ -9,10 +9,11 @@ import { inPanel } from "./desktop";
 import { inCard } from "./mobile";
 import { unlock, useLocked, usePrivacyLock } from "./lock";
 import { reloadWhenIdle } from "./reload";
+import { checkServer, heardFrom, tooOld, tooOldText, useTooOld, watchServer } from "./server-update";
 import { started, useArrived } from "./updates";
 import { LockScreen } from "./views/Lock";
 import { CardOut } from "./views/Card";
-import { Login, StartFailedPage } from "./views/Login";
+import { Login, OldServerPage, StartFailedPage } from "./views/Login";
 import { Main } from "./views/Main";
 import { PanelLocked, PanelOut } from "./views/Panel";
 import { WebIntro, begun } from "./views/WebLocal";
@@ -25,14 +26,16 @@ type State =
   | { kind: "out"; notice?: string }
   /** `taking`: on the app page, the data is in another tab's, and trying again takes it over. */
   | { kind: "failed"; message: string; retry: boolean; settings: boolean; taking: boolean }
-  | { kind: "in"; session: Session };
+  | { kind: "in"; session: Session }
+  /** In an app, a server too old for it, whose data it does not open (docs/design/updates.md). */
+  | { kind: "old"; version: string; admin: boolean };
 
-const resume = () => (local.inLocalMode() ? local.resume() : Session.resume());
+type Old = Extract<State, { kind: "old" }>;
 
 /** Where opening a session leads. */
-const outcome = (opening: Promise<Session | null>): Promise<State> =>
+const outcome = (opening: Promise<Session | Old | null>): Promise<State> =>
   opening.then(
-    (session) => (session ? { kind: "in", session } : { kind: "out" }),
+    (opened) => (opened instanceof Session ? { kind: "in", session: opened } : (opened ?? { kind: "out" })),
     (e: Error): State => {
       if (e instanceof local.StartFailed) {
         return { kind: "failed", message: e.message, retry: e.reason !== null, settings: e.reason === "blocked", taking: webLocal && e.reason === "locked" };
@@ -44,8 +47,21 @@ const outcome = (opening: Promise<Session | null>): Promise<State> =>
     },
   );
 
+/** The session this device was in last time, unless its server is too old for the app to read. */
+async function resumed(): Promise<Session | Old | null> {
+  const user = Session.signedIn();
+  if (user && !user.local) {
+    await heardFrom();
+    const old = tooOld();
+    if (old) return { kind: "old", version: old, admin: user.is_admin };
+  }
+  return Session.resume();
+}
+
+const resume = () => outcome(local.inLocalMode() ? local.resume() : resumed());
+
 // Started once, outside React, so that development's double effects do not open two sessions.
-let resuming: Promise<Session | null> | undefined;
+let resuming: Promise<State> | undefined;
 
 /** What the app shows first: on the app page before its data is first used, the page before it. */
 const first = (): State => (!webLocal || begun() ? { kind: "loading" } : { kind: "intro" });
@@ -54,8 +70,14 @@ export function App() {
   const [state, setState] = useState(first);
   const lock = usePrivacyLock();
   const locked = useLocked();
+  const old = useTooOld();
   const session = state.kind === "in" ? state.session : null;
   useEffect(() => (session && !inPanel && !inCard ? watchDevices(session) : undefined), [session]);
+  // Only the main window asks GitHub.
+  useEffect(
+    () => (session && (session.user.is_admin || app) && !session.user.local ? watchServer(session.user.is_admin && !inPanel && !inCard) : undefined),
+    [session],
+  );
   // Whatever shows, the sign-in page or the app page's first one too: the parts of the version before
   // are no longer there to load. Tried again as the copy changes, should saving it have failed.
   const arrived = useArrived();
@@ -75,21 +97,22 @@ export function App() {
     if (shown) started();
   }, [shown]);
   useEffect(() => {
-    if (!shown) void outcome((resuming ??= resume())).then(setState);
+    if (!shown) void (resuming ??= resume()).then(setState);
   }, [shown]);
 
   if (state.kind === "loading") return null;
+  const failed = state.kind === "failed" ? state.message : state.kind === "old" ? tooOldText(state.version) : undefined;
   if (inPanel && state.kind !== "in") {
     return (
       <Root className="app phone panel">
-        <PanelOut failed={state.kind === "failed" ? state.message : undefined} />
+        <PanelOut failed={failed} />
       </Root>
     );
   }
   if (inCard && state.kind !== "in") {
     return (
       <Root className="app phone card">
-        <CardOut failed={state.kind === "failed" ? state.message : undefined} />
+        <CardOut failed={failed} />
       </Root>
     );
   }
@@ -97,7 +120,26 @@ export function App() {
     // Not before: the page holds no data while it is shown, for the app installed from it to open.
     return (
       <Root className="app">
-        <WebIntro onStart={() => void outcome((resuming ??= resume())).then(setState)} />
+        <WebIntro onStart={() => void (resuming ??= resume()).then(setState)} />
+      </Root>
+    );
+  }
+  if (state.kind === "old") {
+    return (
+      <Root className="app">
+        {lock && locked ? (
+          <LockScreen lock={lock} password />
+        ) : (
+          <OldServerPage
+            version={state.version}
+            admin={state.admin}
+            onRetry={() => (resuming = resume()).then(setState)}
+            onSignOut={async () => {
+              await Session.leave();
+              setState({ kind: "out" });
+            }}
+          />
+        )}
       </Root>
     );
   }
@@ -109,7 +151,7 @@ export function App() {
           retry={state.retry}
           settings={state.settings}
           taking={state.taking}
-          onRetry={() => outcome((resuming = local.resume(true))).then(setState)}
+          onRetry={() => (resuming = outcome(local.resume(true))).then(setState)}
         />
       </Root>
     );
@@ -145,5 +187,23 @@ export function App() {
   }
   // Only while still in this session: a sign-out may finish after the user signed in again.
   const signedOut = (notice?: string) => setState((s) => (s.kind === "in" && s.session === open ? { kind: "out", notice } : s));
+  // Heard of while the app runs.
+  if (old && !open.user.local) {
+    return inPanel || inCard ? (
+      <Root className={inPanel ? "app phone panel" : "app phone card"}>{inPanel ? <PanelOut failed={tooOldText(old)} /> : <CardOut failed={tooOldText(old)} />}</Root>
+    ) : (
+      <Root className="app">
+        <OldServerPage
+          version={old}
+          admin={open.user.is_admin}
+          onRetry={() => checkServer({ now: true, latest: false })}
+          onSignOut={async () => {
+            await open.signOut();
+            signedOut();
+          }}
+        />
+      </Root>
+    );
+  }
   return <Main key={open.user.id} session={open} onSignedOut={signedOut} />;
 }
