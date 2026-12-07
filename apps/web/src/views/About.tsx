@@ -164,7 +164,9 @@ function LastCheck() {
           ? null
           : checked.staged
             ? tr("新版本已下载，下次打开时生效")
-            : tr("已是最新版本，{{v1}}检查", { v1: ago(checked.at, new Date()) });
+            : checked.server
+              ? tr("已是服务器提供的最新版本，{{v1}}检查", { v1: ago(checked.at, new Date()) })
+              : tr("已是最新版本，{{v1}}检查", { v1: ago(checked.at, new Date()) });
   return text && <span className="folder-sub full">{text}</span>;
 }
 

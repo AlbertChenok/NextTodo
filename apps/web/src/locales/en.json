@@ -790,6 +790,7 @@
   "已新建前置“{{title}}”": "Created prerequisite “{{title}}”",
   "已新建后续“{{title}}”": "Created follow-up “{{title}}”",
   "已是最新版本，{{v1}}检查": "Up to date, checked {{v1}}",
+  "已是服务器提供的最新版本，{{v1}}检查": "Up to date for this server, checked {{v1}}",
   "已更新到 {{WEB_VERSION}}": "Updated to {{WEB_VERSION}}",
   "已有另一个 nexttodo": "Another nexttodo is there",
   "已有同名的筛选": "A filter with this name exists",

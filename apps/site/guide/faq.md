@@ -19,6 +19,10 @@ QQ 群里问得多的问题。每条先说结论，详细的步骤点链接去�
 
 小写的 `nexttodo-` 开头的是给 agent 用的[命令行](./agent#cli)，不是 App；`.tar.gz`、`.json` 这几个是 App 自动更新用的。普通用户都不用下。
 
+### Windows 上为什么查不到 GitHub 已发布的新版本？ {#windows-update}
+
+在“设置 → 关于”里点“App 版本”可以立即检查。连接自建服务器时，Windows App 检查的是该服务器提供的版本。服务器落后于 GitHub 发布页时，请联系服务器管理员[升级服务器](./server#升级)。在本机使用时，App 直接检查 GitHub。如果检查失败，也可以从 [Windows 安装指南](./install#windows) 打开发布页，下载最新的安装包。
+
 ### iPhone 能用吗？ {#iphone}
 
 能，但不在 App Store 上架：用 SideStore 以自己的 Apple ID 签名安装，不花钱、不用越狱。免费 Apple ID 签的 App 7 天后过期，要隔几天续签一次。步骤见 [iOS](./install#ios)。App Store 里名字相近的 App 不是它。
@@ -57,6 +61,10 @@ NextTodo 的页面由手机的 Android System WebView 显示，要 99 或更新�
 ### 填了坚果云的地址登录，提示“服务器错误（501）” {#jianguoyun-501}
 
 借网盘同步不用登录。在登录页点下方的“在本机使用”，进 App 后在“设置 → 本机模式 → 借网盘同步”里填坚果云，见[借网盘同步](./local#drive)。“连接服务器”是给自己部署了 NextTodo 服务器的人用的，坚果云不是这种服务器。
+
+### WebDAV 提示“同时写入时会互相覆盖” {#drive-overwrite}
+
+NextTodo 开启同步前会试写一个临时文件，再要求 WebDAV 用 `MOVE` 和 `Overwrite: F` 拒绝覆盖它。通过 OpenList 等服务连接时，如果服务或它挂载的网盘没通过这项检查，同步就无法开启。可以改用[坚果云或兼容的 S3 对象存储](./local#drive)，也可以在电脑上[让其他设备连接](./local#lan)，通过局域网同步。
 
 ### 第二台设备开启借网盘同步，它原来的数据会怎样？ {#second-device}
 

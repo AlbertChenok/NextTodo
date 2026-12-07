@@ -21,9 +21,9 @@ export type Pending = { kind: "apk"; version: string; url: string } | { kind: "r
  * a version downloaded that would not install. */
 export type Failure = "offline" | "unavailable" | "install";
 
-/** When updates were last looked for, and why that failed if it did; whether a newer build of the web
- * app has been downloaded, for the next start. */
-type Checked = { at: number; failure: Failure | null; staged: boolean } | null;
+/** When and where updates were last looked for, and why that failed if it did; whether a newer build
+ * of the web app has been downloaded, for the next start. */
+type Checked = { at: number; failure: Failure | null; staged: boolean; server: boolean } | null;
 
 let pending: Pending = null;
 let lastChecked: Checked = null;
@@ -157,6 +157,7 @@ export async function check({ local: signedInLocal, now = false }: { local: bool
   if (from !== source()) {
     from = source();
     checked = 0;
+    lastChecked = null;
     staged = false;
     if (pending?.kind === "apk") set(null);
   }
@@ -172,7 +173,7 @@ export async function check({ local: signedInLocal, now = false }: { local: bool
   checking = false;
   for (const f of failed) console.warn("update check failed", f.reason);
   if (!failed.length) checked = Date.now();
-  lastChecked = { at: Date.now(), failure: failed.length ? failureOf(failed[0].reason) : null, staged };
+  lastChecked = { at: Date.now(), failure: failed.length ? failureOf(failed[0].reason) : null, staged, server: !!app && from !== GITHUB };
   told();
   if (again) {
     again = false;

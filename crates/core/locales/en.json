@@ -1094,7 +1094,7 @@
   "这个文件夹里有其他文件，请换一个空文件夹或新的文件夹名": "This folder has other files in it; pick an empty folder or a new folder name",
   "这个浏览器不能在本机保存数据，请关闭无痕模式后重试": "This browser can't keep data on this device. Turn off private browsing and try again",
   "这个网盘不支持只在不存在时写入": "This drive can't write only when a file doesn't exist",
-  "这个网盘不能用来同步：同时写入时会互相覆盖": "This drive can't be used to sync: writes at the same time overwrite each other",
+  "这个网盘不能用来同步：同时写入时会互相覆盖，请换一个网盘": "Concurrent writes can overwrite each other on this drive. Choose a different drive to sync.",
   "这些文件夹里{{from}} 起 {{count}} 天没有截止的事项，也没有逾期的。_one": "Nothing due in these folders on {{from}}, and nothing overdue.",
   "这些文件夹里{{from}} 起 {{count}} 天没有截止的事项，也没有逾期的。_other": "Nothing due in these folders in the {{count}} days from {{from}}, and nothing overdue.",
   "这些文件夹里今天起 {{count}} 天没有截止的事项，也没有逾期的。_one": "Nothing due in these folders today, and nothing overdue.",
