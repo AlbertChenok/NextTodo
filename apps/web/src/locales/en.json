@@ -57,7 +57,7 @@
   "“{{title}}”跟在“{{title2}}”后面，只能在这一串里移动": "“{{title}}” follows “{{title2}}” and can only move within that chain",
   "“{{title}}”需等待“{{title2}}”完成": "“{{title}}” waits for “{{title2}}”",
   "“一周”的日子": "Days in “Week”",
-  "“接下来”和日历的快速添加栏使用上次选择的文件夹。": "The quick add bars in Next and the calendar use the folder picked last.",
+  "“接下来”和日历的快速添加栏各自使用上次选择的文件夹。": "The quick add bars in Next and the calendar each use the folder picked last in them.",
   "“接下来”和日历的快速添加栏总是使用该文件夹，在栏中临时选择的只用一次。": "The quick add bars in Next and the calendar always use this folder; one picked in the bar is used once.",
   "“提醒”这类通知已调低或静音，到点可能不响或不弹出": "“Reminders” notifications are turned down or silenced; they may not sound or pop up on time",
   "“日程”没有添加按钮": "“Agenda” has no add button",

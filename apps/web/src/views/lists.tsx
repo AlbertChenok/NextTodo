@@ -9,7 +9,7 @@ import type { Task } from "../api/types/Task";
 import { finds, searching } from "../domain/tags";
 import { dueKind, formatDay, upperFirst } from "../domain/dates";
 import { usePrefs, useView } from "../session";
-import { narrows, readyIn, setNextFilter, useNextFilter } from "../next-filter";
+import { narrows, readyIn, setFilter, useFilter } from "../next-filter";
 import { Fold, FoldTitle } from "../ui/fold";
 import { Seg } from "../ui/controls";
 import { Icon } from "../ui/icons";
@@ -41,7 +41,7 @@ export function NextBody({ now }: { now: Date }) {
   const { linger, leaving } = useMarks();
   const { selected } = useSelection();
   const actions = useTaskActions();
-  const filter = useNextFilter(board);
+  const filter = useFilter(board, "next");
   const ready = readyIn(board, filter);
   const lingering = [...linger.keys()].map((id) => board.task(id)).filter((t): t is Task => !!t && t.done_at !== null);
   // The deadline of a task after it that it is to make (docs/design/dates.md#后续的截止); one lingering, as
@@ -72,7 +72,7 @@ export function NextBody({ now }: { now: Date }) {
       {!groups.size && narrows(filter) && (
         <div className="empty">
           <p>{filter.tags.length ? tr("现在没有符合筛选的能做的事") : tr("这些文件夹里现在没有能做的事")}</p>
-          <button className="text-btn" onClick={() => setNextFilter(board.me, { folders: [null], tags: [] })}>
+          <button className="text-btn" onClick={() => setFilter(board.me, "next", { folders: [null], tags: [] })}>
             {tr("看全部")}
           </button>
         </div>

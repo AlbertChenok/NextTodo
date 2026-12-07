@@ -215,7 +215,7 @@ export function CalendarBody({
         <button type="button" className="text-btn" disabled={current} onClick={() => setPicked(today)}>
           {tr("今天")}
         </button>
-        {headed && <FilterButton bare={!wide} small />}
+        {headed && <FilterButton page="calendar" bare={!wide} small />}
         {view === "month" && !compact && (
           <Tip label={tr("显示标题")}>
             <button type="button" className="icon-btn sm" aria-pressed={titled} onClick={() => setTitled(!titled)}>

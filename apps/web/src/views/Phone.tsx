@@ -22,7 +22,7 @@ import { SharedWith, sharer } from "./share";
 import { DoneBody, FolderBody, FolderGraph, FolderViewSeg, NextBody, SearchResults } from "./lists";
 import { FilterButton } from "./filter";
 import { QuickAdd } from "./quick-add";
-import { readyIn, useNextFilter } from "../next-filter";
+import { readyIn, useFilter } from "../next-filter";
 import { folderUrl, type SettingsSection, settingsUrl, useFolderView, useRevealRequest, useSelection } from "./nav";
 import { SettingsHome, SettingsPage, settingsTitle, useSectionAt } from "./Settings";
 import { ConnectionNote } from "./status";
@@ -154,7 +154,7 @@ function Back({ to, label }: { to: string; label: string }) {
 
 function NextScreen({ anim, now }: { anim: string; now: Date }) {
   const { board } = useView();
-  const listed = useNextFilter(board);
+  const listed = useFilter(board, "next");
   const connection = useConnection();
   const [, navigate] = useLocation();
   return (
@@ -162,7 +162,7 @@ function NextScreen({ anim, now }: { anim: string; now: Date }) {
       <div className="hero">
         <h1 className="large-title">{tr("接下来")}</h1>
         <span className="hero-actions">
-          <FilterButton />
+          <FilterButton page="next" />
           <Tip label={tr("已完成")}>
             <button className="icon-btn" onClick={() => navigate("/done")}>
               <Icon of={History} />

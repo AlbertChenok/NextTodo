@@ -7,7 +7,7 @@ import type { Filter } from "../api/types/Filter";
 import type { FolderId } from "../api/types/FolderId";
 import type { Tag } from "../api/types/Tag";
 import { checkFilterName } from "../domain/text";
-import { MAX_FILTERS, type NextFilter, filterName, filterParts, narrows, sameFilter, savedFilter, setNextFilter, useNextFilter } from "../next-filter";
+import { type FilterPage, MAX_FILTERS, type NextFilter, filterName, filterParts, narrows, sameFilter, savedFilter, setFilter, useFilter } from "../next-filter";
 import { usePrefs, useSetPrefs, useView } from "../session";
 import { Box } from "../ui/controls";
 import { Modal, Tip, useFeedback } from "../ui/feedback";
@@ -21,12 +21,12 @@ import { tr } from "../i18n";
 /** More tags than this, the panel can search them. */
 const SEARCHED = 12;
 
-/** The filter's button: an icon while it lets everything through, else a pill naming what it picks;
- * `bare`, as the phone's calendar has it, an icon on the pill's tint while it filters. `small` among the
- * calendar's small buttons. */
-export function FilterButton({ bare = false, small = false }: { bare?: boolean; small?: boolean }) {
+/** The button of `page`'s filter: an icon while it lets everything through, else a pill naming what it
+ * picks; `bare`, as the phone's calendar has it, an icon on the pill's tint while it filters. `small`
+ * among the calendar's small buttons. */
+export function FilterButton({ page, bare = false, small = false }: { page: FilterPage; bare?: boolean; small?: boolean }) {
   const { board } = useView();
-  const filter = useNextFilter(board);
+  const filter = useFilter(board, page);
   const saved = usePrefs().filters ?? [];
   const [open, setOpen] = useState(false);
   const on = narrows(filter);
@@ -38,7 +38,7 @@ export function FilterButton({ bare = false, small = false }: { bare?: boolean; 
           {on && !bare && <span>{filterName(board, filter, saved)}</span>}
         </button>
       </Tip>
-      {open && <FilterPanel onClose={() => setOpen(false)} />}
+      {open && <FilterPanel page={page} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -50,9 +50,9 @@ const asKept = (name: string, { folders, tags }: NextFilter): Filter => ({
   ...(tags.length > 0 && { tags }),
 });
 
-function FilterPanel({ onClose }: { onClose(): void }) {
+function FilterPanel({ page, onClose }: { page: FilterPage; onClose(): void }) {
   const { board } = useView();
-  const filter = useNextFilter(board);
+  const filter = useFilter(board, page);
   const saved = usePrefs().filters ?? [];
   const setPrefs = useSetPrefs();
   const { prompt, snack } = useFeedback();
@@ -63,7 +63,7 @@ function FilterPanel({ onClose }: { onClose(): void }) {
   // all of them again.
   const [none, setNone] = useState(false);
   const [editing, setEditing] = useState(false);
-  const set = (to: Partial<NextFilter>) => setNextFilter(board.me, to);
+  const set = (to: Partial<NextFilter>) => setFilter(board.me, page, to);
   const pickFolders = (to: (FolderId | null)[]) => {
     setNone(!to.length);
     if (to.length) set({ folders: to });

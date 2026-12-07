@@ -13,7 +13,7 @@
 
 When something breaks down into steps that come one after another, write each step as a task and link them as prerequisites. Next then shows only the step to do now.
 
-To see fewer tasks at once, tap the filter icon to the right of the Next title (left of "Done" on phones), and tick the folders to see under "Folders" (with their subfolders), like only "Work" on a computer. Untick "Top level" first, then tick the folders. Each device remembers its own, and Android widgets and the menu bar mini window on computers follow it.
+To see fewer tasks at once, tap the filter icon to the right of the Next title (left of "Done" on phones), and tick the folders to see under "Folders" (with their subfolders), like only "Work" on a computer. Untick "Top level" first, then tick the folders. Each device remembers its own, and Android widgets and the menu bar mini window on computers follow it. The calendar has a filter of its own, picked in its title row, apart from Next's.
 
 Next groups tasks by due time; tap a group's title to fold it, and again to unfold it. When a task has follow-ups not yet done, a down arrow sits at the right end of its row: tap it to list the chain after it right there, without going into the folder.
 
@@ -22,7 +22,7 @@ Next groups tasks by due time; tap a group's title to fold it, and again to unfo
 Write the title in the add box and press Enter. The add box is at the bottom of the screen on phones, below the title on computers.
 
 - Added in a folder, the task goes in that folder.
-- Added in Next, it goes in the folder picked in the add box, by default the one picked last time. To always add to the same folder, choose "A fixed one" for "Quick add" in "Settings → Lists and adding", then pick the folder.
+- Added in Next, it goes in the folder picked in the add box, by default the one last picked in Next; the calendar remembers its own. To always add to the same folder, choose "A fixed one" for "Quick add" in "Settings → Lists and adding", then pick the folder.
 - New tasks go at the top of their folder; to put them at the bottom, choose "Bottom" for "Position" under "New tasks" in "Settings → Lists and adding".
 - Text not yet sent stays in the box, even when you switch pages or close the app.
 - Paste or drag images and files into the add box, and the new task takes them; see [Attachments](#attachments).

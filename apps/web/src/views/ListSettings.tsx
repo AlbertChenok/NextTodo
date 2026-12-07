@@ -149,7 +149,7 @@ const GONE = tr("已不在");
 function AddTo() {
   const { board } = useView();
   const fixed = fixedAddTo(board);
-  const shown = useAddTo(board);
+  const shown = { next: useAddTo(board, "next"), calendar: useAddTo(board, "calendar") };
   const [picking, setPicking] = useState(false);
   const gone = fixed !== undefined && !board.hasFolder(fixed);
   const setPrefs = useSetPrefs();
@@ -160,7 +160,10 @@ function AddTo() {
   // The bars go on from the folder last picked as if it were the one they show now, so that they stay
   // as they are; unless that is their own default.
   const unfix = () => {
-    if (shown !== undefined) pickAddTo(board.me, shown);
+    for (const page of ["next", "calendar"] as const) {
+      const f = shown[page];
+      if (f !== undefined) pickAddTo(board.me, page, f);
+    }
     setPrefs({ add_to: null });
   };
   return (
@@ -187,7 +190,7 @@ function AddTo() {
       </div>
       <p className="group-note">
         {fixed === undefined
-          ? tr("“接下来”和日历的快速添加栏使用上次选择的文件夹。")
+          ? tr("“接下来”和日历的快速添加栏各自使用上次选择的文件夹。")
           : gone
             ? tr("该文件夹已删除或不再共享，恢复前改用默认位置，也可另选一个。")
             : tr("“接下来”和日历的快速添加栏总是使用该文件夹，在栏中临时选择的只用一次。")}

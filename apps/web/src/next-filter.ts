@@ -1,7 +1,7 @@
-// What “接下来” lists, picked on this device for each user (docs/ui/next.md#接下来的筛选): the tasks in
-// some folders, the root being all of them, and of those the ones with any of some tags, none being
-// any. The calendar, the menu bar panel and the widgets go by it too; the panel hears it change in the
-// main window by `storage`.
+// What “接下来” lists, and apart from it what the calendar shows, picked on this device for each user
+// (docs/ui/next.md#接下来的筛选): the tasks in some folders, the root being all of them, and of those the
+// ones with any of some tags, none being any. The menu bar panel goes by the page it shows, the widgets by
+// “接下来”'s; the panel hears them change in the main window by `storage`.
 
 import { useMemo, useSyncExternalStore } from "react";
 import type { Filter } from "./api/types/Filter";
@@ -19,45 +19,55 @@ export interface NextFilter {
   tags: Tag[];
 }
 
-const FOLDERS = "next-folders:";
-const TAGS = "next-tags:";
-/** Calls `l` whenever the filter changes, in this window or another. */
-export const onNextFilter = (l: () => void) => onKept((key) => (key === null || key.startsWith(FOLDERS) || key.startsWith(TAGS)) && l());
+/** Whose filter: “接下来”'s or the calendar's. */
+export type FilterPage = "next" | "calendar";
+
+const PAGES: FilterPage[] = ["next", "calendar"];
+// The calendar's not `calendar-folders:`, which is what Android writes into the phone's calendar (`mobile.ts`).
+const PREFIX: Record<FilterPage, string> = { next: "next", calendar: "calendar-filter" };
+const folders = (page: FilterPage, user: string) => `${PREFIX[page]}-folders:${user}`;
+const tags = (page: FilterPage, user: string) => `${PREFIX[page]}-tags:${user}`;
+
+/** Calls `l` whenever a filter changes, in this window or another. */
+export const onFilters = (l: () => void) => onKept((key) => (key === null || /^(next|calendar-filter)-(folders|tags):/.test(key)) && l());
 
 type Kept = [string | null, string | null];
-const stored = (user: string): Kept => [localStorage.getItem(FOLDERS + user), localStorage.getItem(TAGS + user)];
+const stored = (page: FilterPage, user: string): Kept => [localStorage.getItem(folders(page, user)), localStorage.getItem(tags(page, user))];
 
 /** The filter as kept, without the folders deleted or no longer shared with the user, all of them when
  * none is left; tags no task has any more stay (docs/design/tags.md#筛选). */
-function live(board: Board, [folders, tags]: Kept): NextFilter {
-  const picked = (JSON.parse(folders ?? "[null]") as (FolderId | null)[]).filter((f) => board.hasFolder(f));
-  return { folders: picked.length ? picked : [null], tags: JSON.parse(tags ?? "[]") as Tag[] };
+function live(board: Board, [picked, tagged]: Kept): NextFilter {
+  const kept = (JSON.parse(picked ?? "[null]") as (FolderId | null)[]).filter((f) => board.hasFolder(f));
+  return { folders: kept.length ? kept : [null], tags: JSON.parse(tagged ?? "[]") as Tag[] };
 }
 
-export const nextFilter = (board: Board) => live(board, stored(board.me));
+export const nextFilter = (board: Board) => live(board, stored("next", board.me));
 
-export function useNextFilter(board: Board): NextFilter {
-  const kept = useSyncExternalStore(onNextFilter, () => JSON.stringify(stored(board.me)));
+export function useFilter(board: Board, page: FilterPage): NextFilter {
+  const kept = useSyncExternalStore(onFilters, () => JSON.stringify(stored(page, board.me)));
   return useMemo(() => live(board, JSON.parse(kept) as Kept), [board, kept]);
 }
 
-export function setNextFilter(user: string, { folders, tags }: Partial<NextFilter>) {
-  if (folders) keep(FOLDERS + user, folders.includes(null) ? null : JSON.stringify(folders));
-  if (tags) keep(TAGS + user, tags.length ? JSON.stringify(tags) : null);
+export function setFilter(user: string, page: FilterPage, to: Partial<NextFilter>) {
+  if (to.folders) keep(folders(page, user), to.folders.includes(null) ? null : JSON.stringify(to.folders));
+  if (to.tags) keep(tags(page, user), to.tags.length ? JSON.stringify(to.tags) : null);
 }
 
-/** On this device, a tag renamed keeps its place in the filter under its new name `to`; one deleted stays,
- * with no tasks (docs/design/tags.md#筛选). Returns how to put the filter back as it was, as the renaming
- * is undone, unless it has been changed since. */
+/** On this device, a tag renamed keeps its place in the filters under its new name `to`; one deleted
+ * stays, with no tasks (docs/design/tags.md#筛选). Returns how to put the filters back as they were, as the
+ * renaming is undone, each unless it has been changed since. */
 export function retagFilter(user: string, from: Tag, to: Tag): () => void {
-  const was = stored(user)[1];
-  const tags = JSON.parse(was ?? "[]") as Tag[];
-  if (!tags.includes(from)) return () => {};
-  setNextFilter(user, { tags: [...new Set(tags.map((g) => (g === from ? to : g)))] });
-  const renamed = JSON.stringify(stored(user));
-  return () => {
-    if (JSON.stringify(stored(user)) === renamed) keep(TAGS + user, was);
-  };
+  const undos = PAGES.map((page) => {
+    const was = stored(page, user)[1];
+    const had = JSON.parse(was ?? "[]") as Tag[];
+    if (!had.includes(from)) return () => {};
+    setFilter(user, page, { tags: [...new Set(had.map((g) => (g === from ? to : g)))] });
+    const renamed = JSON.stringify(stored(page, user));
+    return () => {
+      if (JSON.stringify(stored(page, user)) === renamed) keep(tags(page, user), was);
+    };
+  });
+  return () => undos.forEach((undo) => undo());
 }
 
 export const narrows = (f: NextFilter) => !f.folders.includes(null) || f.tags.length > 0;
@@ -66,9 +76,9 @@ export const narrows = (f: NextFilter) => !f.folders.includes(null) || f.tags.le
 export const passes = (board: Board, { folders, tags }: NextFilter, t: Task) =>
   folders.some((f) => board.inSubtree(t.folder_id, f)) && (!tags.length || tags.some((g) => t.tags?.includes(g)));
 
-/** Which tasks the calendars show: those on the user's calendar the filter lets through. */
+/** Which tasks the calendars show: those on the user's calendar the calendar's filter lets through. */
 export function useCalendarShows(board: Board): (t: Task) => boolean {
-  const filter = useNextFilter(board);
+  const filter = useFilter(board, "calendar");
   return (t) => board.onCalendar(t) && passes(board, filter, t);
 }
 

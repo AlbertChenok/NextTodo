@@ -20,7 +20,7 @@ import { takeFolder } from "../domain/at-folder";
 import { takeTags } from "../domain/tags";
 import { blank, checkJobText, checkTitle } from "../domain/text";
 import { useCommit, useConnection, useSession, useView } from "../session";
-import { useNextFilter } from "../next-filter";
+import { type FilterPage, useFilter } from "../next-filter";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
 import { addOps, draggingFiles, filesIn, filesPasted, isPicture, plan, seesAny, unseen } from "../attach";
 import { type Staged, draft, keepDraft, keepStaged, onDrafts, stagedFiles } from "../sync/drafts";
@@ -100,14 +100,11 @@ export function QuickAdd({
   at = null,
   writing = 0,
   hide = false,
-  filtered = false,
   floats = false,
   onSent,
 }: {
   folder?: FolderId | null;
   on?: string;
-  /** Shown under 接下来's folder filter, as the panel's agenda is: adds where 接下来 would. */
-  filtered?: boolean;
   /** On a phone's page, over its bottom: the snackbar keeps above it. */
   floats?: boolean;
   at?: string | null;
@@ -176,23 +173,18 @@ export function QuickAdd({
   const toVision = ai && vision === false ? () => navigate(settingsUrl("ai")) : undefined;
   // Pictures the model sees say it all: AI organizing needs no text with them (docs/ai.md#附件).
   const empty = blank(title) && !(ai && vision !== undefined && seesAny(staged, vision));
-  // Until one is picked or fixed, in “接下来” and what shares its filter the first folder it lists, so
-  // that a new task shows there; in the calendar, the root.
-  const target = useAddTo(board);
-  const filter = useNextFilter(board);
+  // The calendar's, the panel's agenda too, apart from “接下来”'s.
+  const page: FilterPage = on === undefined ? "next" : "calendar";
+  const target = useAddTo(board, page);
+  const filter = useFilter(board, page);
   // Under a filter by tags, written in to start with, for a task added to show (docs/design/tags.md#加标签).
   const prefill = folder === undefined && !inCard ? filter.tags.map((g) => `#${g} `).join("") : "";
   const [picking, setPicking] = useState(false);
   const [tall, setTall] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  // Until one is picked or fixed, the first folder the page's filter lists, so that a new task shows there.
   const into =
-    folder !== undefined
-      ? folder
-      : target !== undefined
-        ? target
-        : on === undefined || filtered
-          ? (board.folderTree().find((f) => filter.folders.includes(f) && board.editable(f)) ?? null)
-          : null;
+    folder !== undefined ? folder : target !== undefined ? target : (board.folderTree().find((f) => filter.folders.includes(f) && board.editable(f)) ?? null);
   const when = on && `${formatDay(day(on).getTime(), new Date())}${at ? ` ${at}` : ""}`;
   const area = useRef<HTMLTextAreaElement>(null);
   const focus = () => area.current?.focus();
@@ -334,7 +326,7 @@ export function QuickAdd({
     if (!made) return false;
     edit(prefill);
     stage([]);
-    if (folder === undefined) addedTo(board, into);
+    if (folder === undefined) addedTo(board, page, into);
     snack(tr("已交给 AI 添加"));
     onSent?.({ changes: [made.id], job: id });
     return true;
@@ -373,7 +365,7 @@ export function QuickAdd({
     }
     edit(prefill);
     stage([]);
-    if (folder === undefined) addedTo(board, into);
+    if (folder === undefined) addedTo(board, page, into);
     snack(to === into ? tr("已添加“{{value}}”", { value: c.value }) : tr("已添加到“{{folder}}”", { folder: board.folderName(to) }));
     onSent?.({ changes, task: id, into: to });
   };
@@ -494,7 +486,7 @@ export function QuickAdd({
           {send}
         </Editor>
       )}
-      {picking && <FolderPicker mode="add" current={into} onPick={(f) => pickAddTo(user.id, f)} onClose={() => setPicking(false)} />}
+      {picking && <FolderPicker mode="add" current={into} onPick={(f) => pickAddTo(user.id, page, f)} onClose={() => setPicking(false)} />}
     </>
   );
 }

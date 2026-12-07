@@ -28,7 +28,7 @@ import { roles } from "./domain/color";
 import { blockTones, folderColor } from "./domain/folder-color";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
-import { type NextFilter, nextFilter, onNextFilter, passes, readyIn } from "./next-filter";
+import { type NextFilter, nextFilter, onFilters, passes, readyIn } from "./next-filter";
 import { markedRegionOf, prefsOf, weekStartOf } from "./prefs";
 import { tr } from "./i18n";
 import { NativeError } from "./native";
@@ -508,7 +508,7 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
     changed();
   };
   const unsubscribe = store.subscribe(changed);
-  const unpicked = onNextFilter(changed);
+  const unpicked = onFilters(changed);
   const unset = onRemindSettings(changed);
   document.addEventListener("visibilitychange", shown);
   if (app === "android") writeCalendar = calendar;

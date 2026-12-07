@@ -128,7 +128,7 @@ export function Panel() {
           <>
             <Pages path={path} />
             <span className="hero-actions">
-              {(next || agenda || view) && <FilterButton />}
+              {(next || agenda || view) && <FilterButton page={next ? "next" : "calendar"} />}
               {inLocalMode() && <SyncNow />}
               <Tip label={tr("在主窗口打开")}>
                 <button className="icon-btn" onClick={() => void openMain(mainPath)}>
@@ -143,7 +143,7 @@ export function Panel() {
       {!batch.on && (view ? (
         <QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} />
       ) : (
-        board.editable(folder) && <QuickAdd key={path} on={agenda ? board.now.today : undefined} filtered={agenda} folder={next || agenda ? undefined : folder} />
+        board.editable(folder) && <QuickAdd key={path} on={agenda ? board.now.today : undefined} folder={next || agenda ? undefined : folder} />
       ))}
       {/* Keyed apart from the quick add beside it, which is keyed by the page too. */}
       <div key={`page:${path}`} className="panel-scroll">
