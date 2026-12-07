@@ -301,7 +301,7 @@
   "升级到 {{version}} 失败：新版本未能启用，服务器仍是 {{now}}，原因见服务器的日志（docker compose logs）": "Upgrade to {{version}} failed: the new version didn't start, and the server is still {{now}}. See the server's log for why (docker compose logs)",
   "升级失败：下载的内容不完整，请重试": "Upgrade failed: the download was incomplete. Please try again",
   "升级失败：新版本无法在这台服务器上运行，请用命令升级": "Upgrade failed: the new version can't run on this server; upgrade with the command instead",
-  "升级失败：无法从 GHCR 下载新版本，请检查服务器的网络，或用命令升级": "Upgrade failed: can't download the new version from GHCR. Check the server's network, or upgrade with the command instead",
+  "升级失败：无法从 {{registry}} 下载新版本，请检查服务器的网络，或用命令升级": "Upgrade failed: can't download the new version from {{registry}}. Check the server's network, or upgrade with the command instead",
   "原文": "old",
   "去掉标签": "Remove tags",
   "去掉负责人": "Remove assignees",

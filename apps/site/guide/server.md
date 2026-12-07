@@ -57,7 +57,7 @@ NAS 的 Docker 里搜索 `juniexd/nexttodo` 能找到 NextTodo 的镜像；只�
 1. 在 NAS 上建一个文件夹，比如 `docker/nexttodo`，里面再建一个 `data` 文件夹。
 2. 新建项目，路径选这个文件夹，内容粘贴 [compose.yaml](https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml) 的全文。
 
-   拉取很慢的，把 `image:` 后面换成 `juniexd/nexttodo:latest`（从 Docker Hub 拉取，NAS 里设置了加速的用得上），或者上面镜像站的地址，如 `ghcr.nju.edu.cn/juniexd/nexttodo:latest`。
+   拉取很慢的，把 `image:` 和 `NEXTTODO_IMAGE:` 两行里的 `ghcr.io/juniexd/nexttodo:latest` 都换成 `juniexd/nexttodo:latest`（从 Docker Hub 拉取，NAS 里设置了加速的用得上），或者上面镜像站的地址，如 `ghcr.nju.edu.cn/juniexd/nexttodo:latest`；在设置里升级时也从那里下载。
 3. 只在局域网里用、不配反向代理的，把 `ports` 一行开头的 `127.0.0.1:` 删掉，再按[直接用 HTTP](#http) 访问。
 4. 启动后容器反复重启、日志里有 `Permission denied` 的，是容器写不了 `data` 文件夹：在 NAS 的文件管理里给它加上所有人（Everyone）的读写权限，再重启项目。
 
@@ -326,7 +326,9 @@ NextTodo 在容器里，`127.0.0.1` 指的是容器自己。同一台机器上�
 
 在“设置 → 服务器”的“服务器版本”一行点 **升级**，确认后，服务器自己下载新版本并换上，这一行显示下载的进度。换上时各设备会断开几秒，随后自动重连，网页会自动刷新。新版本起不来时，服务器自动退回原来的版本，数据不受影响。
 
-- 服务器要能连上 GHCR（`ghcr.io`），连不上时用命令升级。设置里的升级不看 `.env` 里的 `NEXTTODO_IMAGE`，总是从 GHCR 下载，改从[镜像站或 Docker Hub](#start) 拉取的也一样。
+- 设置里的升级从 `.env` 里 `NEXTTODO_IMAGE` 写的地方下载，改从[镜像站或 Docker Hub](#start) 拉取的也从那里下载；没写的从 GHCR（`ghcr.io`）下载。服务器连不上那里，或者下载一分钟没有进展时，用命令升级。
+- 以前下载的 `compose.yaml` 里没有把 `NEXTTODO_IMAGE` 交给服务器的那一行，设置里的升级仍从 GHCR 下载。在它的 `environment` 下面加一行 `NEXTTODO_IMAGE: ${NEXTTODO_IMAGE:-ghcr.io/juniexd/nexttodo:latest}`（和上下几行对齐；在 NAS 里把 `image:` 换成了别的地址的，这一行也写那个地址），再按下面的命令升级一次（NAS 上改好项目的配置，更新镜像后重新启动项目）：以前的版本不看这一行。
+- Docker 设置里的 `registry-mirrors` 只在 Docker 自己拉取时起作用。`NEXTTODO_IMAGE` 写的是 `juniexd/nexttodo` 的，设置里的升级直接连 Docker Hub，连不上时用命令升级。
 - 这一行没有 **升级** 按钮的，是服务器的版本太旧：用命令升级一次，以后就能在设置里升级了。
 - 在 `.env` 里用 `NEXTTODO_IMAGE` 固定了版本的，在设置里升级以后，服务器用的是新版本。要换回旧版本，见[部署文档](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#在设置里升级)。
 

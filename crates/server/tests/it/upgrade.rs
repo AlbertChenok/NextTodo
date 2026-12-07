@@ -1,10 +1,12 @@
-//! Upgrading from the settings, against a registry that works as GHCR does: a token asked for after
-//! a 401, blobs redirected to where no token goes. Unix only: the server in the image is a script.
+//! Upgrading from the settings, against a registry that works as GHCR and Docker Hub do: a token
+//! asked for after a 401 and good for a while (Docker Hub's for 5 minutes, here until a blob is
+//! asked for), blobs redirected to where no token goes. Unix only: the server in the image is a script.
 #![cfg(unix)]
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use crate::common::TestApp;
@@ -15,11 +17,10 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use flate2::Compression;
 use flate2::write::GzEncoder;
-use nexttodo_server::upgrade::{self, Upgrade, Version};
+use nexttodo_server::upgrade::{self, Source, Upgrade, Version};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-const TOKEN: &str = "t0k";
 const LAYER: &str = "application/vnd.oci.image.layer.v1.tar+gzip";
 const MANIFEST: &str = "application/vnd.oci.image.manifest.v1+json";
 
@@ -91,9 +92,35 @@ fn image(tag: &str, layers: &[Vec<u8>]) -> Image {
     Image { tag: tag.into(), index, blobs }
 }
 
-type Served = State<(Arc<Image>, String)>;
+/// The image, the registry's address and how many tokens it gave out: only the last one is good.
+type Served = State<(Arc<Image>, String, Arc<AtomicUsize>)>;
 
 /// Serves `image` as a registry; returns its address.
+#[test]
+fn upgrades_come_from_where_the_image_does() {
+    let of = |image| {
+        let s = Source::of(image);
+        format!("{} {}", s.base, s.repository)
+    };
+    assert_eq!(of(None), "https://ghcr.io juniexd/nexttodo");
+    assert_eq!(of(Some("ghcr.io/juniexd/nexttodo:latest")), "https://ghcr.io juniexd/nexttodo");
+    assert_eq!(of(Some("ghcr.nju.edu.cn/juniexd/nexttodo:0.1.630")), "https://ghcr.nju.edu.cn juniexd/nexttodo");
+    assert_eq!(of(Some("docker.1ms.run/juniexd/nexttodo")), "https://docker.1ms.run juniexd/nexttodo");
+    assert_eq!(of(Some("juniexd/nexttodo:latest")), "https://registry-1.docker.io juniexd/nexttodo");
+    assert_eq!(of(Some("docker.io/juniexd/nexttodo:latest")), "https://registry-1.docker.io juniexd/nexttodo");
+    assert_eq!(of(Some("index.docker.io/juniexd/nexttodo")), "https://registry-1.docker.io juniexd/nexttodo");
+    assert_eq!(of(Some("REGISTRY/juniexd/nexttodo")), "https://REGISTRY juniexd/nexttodo");
+    assert_eq!(of(Some("127.0.0.1/juniexd/nexttodo")), "http://127.0.0.1 juniexd/nexttodo");
+    assert_eq!(of(Some("localhost:5000/juniexd/nexttodo@sha256:00")), "http://localhost:5000 juniexd/nexttodo");
+    // A local image, as deploy/switch.sh loads one: from where releases go.
+    assert_eq!(of(Some("nexttodo:1b447268")), "https://ghcr.io juniexd/nexttodo");
+}
+
+/// The image's repository in the registry at `base`.
+fn ours(base: String) -> Source {
+    Source { base, repository: "juniexd/nexttodo".into() }
+}
+
 async fn registry(image: Image) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -102,43 +129,48 @@ async fn registry(image: Image) -> String {
         .route("/v2/juniexd/nexttodo/manifests/{reference}", get(manifests))
         .route("/v2/juniexd/nexttodo/blobs/{digest}", get(blobs))
         .route("/cdn/{digest}", get(cdn))
-        .with_state((Arc::new(image), base.clone()));
+        .with_state((Arc::new(image), base.clone(), Arc::new(AtomicUsize::new(0))));
     nexttodo_server::spawn(axum::serve(listener, app).into_future());
     base
 }
 
-async fn token(Query(q): Query<HashMap<String, String>>) -> Response {
+async fn token(State((_, _, given)): Served, Query(q): Query<HashMap<String, String>>) -> Response {
     if q.get("scope").map(String::as_str) != Some("repository:juniexd/nexttodo:pull")
         || q.get("service").map(String::as_str) != Some("test")
     {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    axum::Json(json!({ "token": TOKEN })).into_response()
+    axum::Json(json!({ "token": format!("t{}", given.fetch_add(1, Ordering::SeqCst) + 1) })).into_response()
 }
 
 /// Without the token, the challenge that says where to get it.
-fn unauthorized(headers: &HeaderMap, base: &str) -> Option<Response> {
-    if headers.get(header::AUTHORIZATION).is_some_and(|v| v == &*format!("Bearer {TOKEN}")) {
+fn unauthorized(headers: &HeaderMap, base: &str, given: &AtomicUsize) -> Option<Response> {
+    if headers.get(header::AUTHORIZATION).is_some_and(|v| v == &*format!("Bearer t{}", given.load(Ordering::SeqCst))) {
         return None;
     }
     let challenge = format!(r#"Bearer realm="{base}/token",service="test",scope="repository:juniexd/nexttodo:pull""#);
     Some((StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, challenge)]).into_response())
 }
 
-async fn manifests(State((image, base)): Served, UrlPath(reference): UrlPath<String>, headers: HeaderMap) -> Response {
-    if let Some(no) = unauthorized(&headers, &base) {
+async fn manifests(State((image, base, given)): Served, UrlPath(reference): UrlPath<String>, headers: HeaderMap) -> Response {
+    if let Some(no) = unauthorized(&headers, &base, &given) {
         return no;
     }
     let body = if reference == image.tag { Some(image.index.clone()) } else { image.blobs.get(&reference).cloned() };
     body.map_or(StatusCode::NOT_FOUND.into_response(), IntoResponse::into_response)
 }
 
-async fn blobs(State((_, base)): Served, UrlPath(digest): UrlPath<String>, headers: HeaderMap) -> Response {
-    unauthorized(&headers, &base).unwrap_or_else(|| Redirect::temporary(&format!("/cdn/{digest}")).into_response())
+async fn blobs(State((_, base, given)): Served, UrlPath(digest): UrlPath<String>, headers: HeaderMap) -> Response {
+    if let Some(no) = unauthorized(&headers, &base, &given) {
+        return no;
+    }
+    // The token runs out before the next request.
+    given.fetch_add(1, Ordering::SeqCst);
+    Redirect::temporary(&format!("/cdn/{digest}")).into_response()
 }
 
 /// As GHCR's storage, which takes no token besides its own in the address.
-async fn cdn(State((image, _)): Served, UrlPath(digest): UrlPath<String>, headers: HeaderMap) -> Response {
+async fn cdn(State((image, ..)): Served, UrlPath(digest): UrlPath<String>, headers: HeaderMap) -> Response {
     if headers.contains_key(header::AUTHORIZATION) {
         return StatusCode::BAD_REQUEST.into_response();
     }
@@ -148,7 +180,7 @@ async fn cdn(State((image, _)): Served, UrlPath(digest): UrlPath<String>, header
 /// Starts upgrading a server of 0.1.900 to `image`'s 0.1.901 and waits until the download is over.
 async fn upgrade_to(image: Image) -> (Value, PathBuf) {
     let data = temp();
-    let upgrade = Arc::new(Upgrade::new(data.clone(), v("0.1.900"), registry(image).await).unwrap());
+    let upgrade = Arc::new(Upgrade::new(data.clone(), v("0.1.900"), ours(registry(image).await)).unwrap());
     let app = TestApp::with_upgrade(upgrade);
     let admin = app.admin().await;
     let started = app.call("POST", "/admin/upgrade", Some(&admin), Some(json!({ "version": "0.1.901" }))).await;
@@ -214,7 +246,7 @@ async fn a_release_that_does_not_check_out_is_not_kept() {
 #[tokio::test]
 async fn only_an_administrator_signed_in_upgrades_and_only_to_a_newer_version() {
     let data = temp();
-    let upgrade = Arc::new(Upgrade::new(data.clone(), v("0.1.900"), "http://127.0.0.1:9".into()).unwrap());
+    let upgrade = Arc::new(Upgrade::new(data.clone(), v("0.1.900"), ours("http://127.0.0.1:9".into())).unwrap());
     let app = TestApp::with_upgrade(upgrade);
     let admin = app.admin().await;
     let user = app.user(&admin, "bob").await;
@@ -259,7 +291,7 @@ async fn a_switch_that_did_not_start_goes_back_to_the_database_from_before() {
     assert!(!data.join("nexttodo.db-wal").exists());
     assert_eq!(versions(&data), ["failed"]);
     // The settings of the version gone back to tell; once on that version or a newer, no more.
-    let app = TestApp::with_upgrade(Arc::new(Upgrade::new(data.clone(), v("0.1.900"), String::new()).unwrap()));
+    let app = TestApp::with_upgrade(Arc::new(Upgrade::new(data.clone(), v("0.1.900"), ours(String::new())).unwrap()));
     let admin = app.admin().await;
     let status = app.call("GET", "/admin/upgrade", Some(&admin), None).await.body;
     assert_eq!((&status["state"], &status["version"]), (&json!("failed"), &json!("0.1.901")));
@@ -267,7 +299,7 @@ async fn a_switch_that_did_not_start_goes_back_to_the_database_from_before() {
     app.mutate(&admin, json!([{ "op": "prefs.set", "language": "en" }])).await;
     let status = app.call("GET", "/admin/upgrade", Some(&admin), None).await.body;
     assert!(status["message"].as_str().unwrap().starts_with("Upgrade to 0.1.901 failed"), "{status}");
-    Upgrade::new(data.clone(), v("0.1.901"), String::new()).unwrap();
+    Upgrade::new(data.clone(), v("0.1.901"), ours(String::new())).unwrap();
     assert!(versions(&data).is_empty());
     // Nothing to go back from: nothing changes.
     upgrade::recover(&data, &database).unwrap();

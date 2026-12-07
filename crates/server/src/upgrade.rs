@@ -28,9 +28,50 @@ use crate::auth::Auth;
 use crate::db;
 use crate::error::{ApiError, Json, for_user};
 
-/// Where `deploy/release.sh` publishes the image.
-pub const REGISTRY: &str = "https://ghcr.io";
-const REPOSITORY: &str = "juniexd/nexttodo";
+/// Where an upgrade downloads from: the registry and repository of the image the server came in.
+#[derive(Clone)]
+pub struct Source {
+    /// `https://ghcr.io`, say.
+    pub base: String,
+    /// `juniexd/nexttodo`, say.
+    pub repository: String,
+}
+
+impl Source {
+    /// From the image `compose.yaml` runs (`NEXTTODO_IMAGE`), named as Docker names one: a first part
+    /// with a `.`, a `:` or a capital, or `localhost`, is the registry; without one it is on Docker
+    /// Hub. Where `deploy/release.sh` publishes it when there is none, or it is a local one, such as
+    /// `deploy/switch.sh`'s `nexttodo:<commit>`.
+    pub fn of(image: Option<&str>) -> Source {
+        let name = image.unwrap_or_default().split('@').next().unwrap_or_default();
+        let name = match name.rfind(':') {
+            Some(colon) if colon > name.rfind('/').unwrap_or(0) => &name[..colon],
+            _ => name,
+        };
+        let (host, repository) = match name.split_once('/') {
+            Some((host, path)) if host.contains(['.', ':']) || host == "localhost" || host.contains(|c: char| c.is_ascii_uppercase()) => {
+                (host, path)
+            }
+            Some(_) => ("docker.io", name),
+            None => ("ghcr.io", "juniexd/nexttodo"),
+        };
+        let bare = host.rsplit_once(':').map_or(host, |(bare, _)| bare);
+        let base = match host {
+            // The name Docker Hub goes by, and its API's address.
+            "docker.io" | "index.docker.io" => "https://registry-1.docker.io".to_owned(),
+            // Docker lets a registry on this machine go without TLS.
+            _ if bare == "localhost" || bare.parse::<std::net::Ipv4Addr>().is_ok_and(|ip| ip.is_loopback()) => format!("http://{host}"),
+            _ => format!("https://{host}"),
+        };
+        Source { base, repository: repository.to_owned() }
+    }
+
+    /// The registry, as the settings name it.
+    fn name(&self) -> &str {
+        let host = self.base.split_once("://").map_or(self.base.as_str(), |(_, host)| host);
+        if host == "registry-1.docker.io" { "Docker Hub" } else { host }
+    }
+}
 
 const VERSIONS: &str = "versions";
 /// The version being switched to and the copy of the database from before: there until it listens.
@@ -141,10 +182,9 @@ pub struct Failed {
 enum Why {
     /// The switch to it did not get to listening, the server still on `now`: gone back from it, or
     /// stopped before it.
-    NotSwitched {
-        now: Version,
-    },
-    Download(Arc<Failure>),
+    NotSwitched { now: Version },
+    /// From the registry named.
+    Download(Arc<Failure>, String),
 }
 
 impl Serialize for Failed {
@@ -156,7 +196,7 @@ impl Serialize for Failed {
                 version = self.version,
                 now = now
             ),
-            Why::Download(failure) => failure.message(),
+            Why::Download(failure, from) => failure.message(from),
         };
         let mut failed = s.serialize_struct("Failed", 2)?;
         failed.serialize_field("version", &self.version)?;
@@ -174,9 +214,9 @@ enum Failure {
 }
 
 impl Failure {
-    fn message(&self) -> String {
+    fn message(&self, from: &str) -> String {
         match self {
-            Failure::Unreachable(_) => tr!("升级失败：无法从 GHCR 下载新版本，请检查服务器的网络，或用命令升级"),
+            Failure::Unreachable(_) => tr!("升级失败：无法从 {{registry}} 下载新版本，请检查服务器的网络，或用命令升级", registry = from),
             Failure::Invalid(_) => tr!("升级失败：下载的内容不完整，请重试"),
             Failure::Unrunnable(_) => tr!("升级失败：新版本无法在这台服务器上运行，请用命令升级"),
             Failure::Storage(e) => for_user(&tr!("升级"), e),
@@ -223,15 +263,15 @@ struct Trying {
 pub struct Upgrade {
     data: PathBuf,
     own: Version,
-    registry: String,
+    source: Source,
     status: Mutex<Status>,
     /// The version downloaded, once it is.
     ready: watch::Sender<Option<Version>>,
 }
 
 impl Upgrade {
-    /// From the image in `registry`; telling of the last upgrade, should it have gone back.
-    pub fn new(data: PathBuf, own: Version, registry: String) -> anyhow::Result<Self> {
+    /// From the image in `source`; telling of the last upgrade, should it have gone back.
+    pub fn new(data: PathBuf, own: Version, source: Source) -> anyhow::Result<Self> {
         let failed = data.join(VERSIONS).join(FAILED);
         let version = match fs::read_to_string(&failed) {
             Ok(v) => Some(v.parse::<Version>().map_err(anyhow::Error::msg)?),
@@ -247,7 +287,7 @@ impl Upgrade {
             }
             None => Status::Idle,
         };
-        Ok(Upgrade { data, own, registry, status: Mutex::new(status), ready: watch::channel(None).0 })
+        Ok(Upgrade { data, own, source, status: Mutex::new(status), ready: watch::channel(None).0 })
     }
 
     fn status(&self) -> std::sync::MutexGuard<'_, Status> {
@@ -279,7 +319,8 @@ impl Upgrade {
                 }
                 Err(e) => {
                     tracing::warn!(%version, "upgrade failed: {e}");
-                    *upgrade.status() = Status::Failed(Failed { version, why: Why::Download(Arc::new(e)) });
+                    *upgrade.status() =
+                        Status::Failed(Failed { version, why: Why::Download(Arc::new(e), upgrade.source.name().to_owned()) });
                 }
             });
         }
@@ -306,7 +347,7 @@ impl Upgrade {
     /// Unpacks the image of `version` into `part`, checks that its server runs, and syncs it all: the
     /// switch is noted only after.
     fn image(&self, version: Version, part: &Path) -> Result<(), Failure> {
-        let mut registry = Registry { base: self.registry.clone(), token: None, agent: agent() };
+        let mut registry = Registry { source: self.source.clone(), token: None, agent: agent() };
 
         let index: Index = json(registry.get(&format!("manifests/{version}"), INDEX)?)?;
         let arch = platform().expect("upgrades only where there is an image");
@@ -427,18 +468,19 @@ fn agent() -> ureq::Agent {
 }
 
 struct Registry {
-    base: String,
+    source: Source,
     token: Option<String>,
     agent: ureq::Agent,
 }
 
 impl Registry {
-    /// `path` of the repository, with a token once the registry asks for one. Blobs come from where it
+    /// `path` of the repository, with a token once the registry asks for one, and a new one once that
+    /// has run out (Docker Hub's last 5 minutes, less than a slow download). Blobs come from where it
     /// redirects, which gets no token.
     fn get(&mut self, path: &str, accept: &str) -> Result<ureq::http::Response<ureq::Body>, Failure> {
-        let url = format!("{}/v2/{REPOSITORY}/{path}", self.base);
+        let url = format!("{}/v2/{}/{path}", self.source.base, self.source.repository);
         let mut res = self.send(&url, accept)?;
-        if res.status() == 401 && self.token.is_none() {
+        if res.status() == 401 {
             let challenge = res.headers().get("www-authenticate").and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
             self.token = Some(self.authorize(&challenge)?);
             res = self.send(&url, accept)?;

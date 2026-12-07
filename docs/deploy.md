@@ -104,7 +104,7 @@ server {
 
 服务端自己下载新版本、换上，不经过 Docker：容器里的服务端碰不到宿主机的 Docker，把 `docker.sock` 交给它等于交出整台服务器。代码在 `crates/server/src/upgrade.rs`。
 
-1. **下载**：管理员点“升级”并确认后，服务端从 GHCR 匿名拉取这个版本的镜像 `ghcr.io/juniexd/nexttodo:<版本号>` 里服务器架构的那一份，和 `docker compose pull` 拉的是同一份，约 45 MB。按 OCI 的分发协议：先取镜像索引，挑出 `linux/<架构>` 的清单，再取清单里的两层（服务端程序和网页），令牌在仓库回 401 时按它给的地址取。清单和每一层下载完都按 SHA-256 摘要校验，再解压进 `data/versions/<版本号>.part/`：只能有 `nexttodo-server` 这个文件和 `web/` 下的普通文件和目录，有别的路径或文件类型就整个作废，缺了 `nexttodo-server` 或 `web/index.html` 也作废。最后运行一次新的 `nexttodo-server --version`，报出的版本号对得上，再把这些文件同步到磁盘。这期间照常服务。下载好的版本在记下切换以前一直叫 `.part`，镜像里的服务端不会交给它：这时它起不来，没有可以退回的副本。
+1. **下载**：管理员点“升级”并确认后，服务端从它所在的镜像的仓库匿名拉取这个版本里服务器架构的那一份，和 `docker compose pull` 拉的是同一份，约 45 MB。`compose.yaml` 把 `NEXTTODO_IMAGE` 交给服务端，按 Docker 的写法认出仓库：第一段带 `.`、`:` 或大写字母，或者是 `localhost`，是仓库的地址（`docker.io` 就是 Docker Hub；`localhost`、`127.*` 上的用 HTTP，同 Docker），其余在 Docker Hub（API 在 `registry-1.docker.io`）；去掉标签和摘要，换成要下载的版本号。没有 `NEXTTODO_IMAGE`（以前下载的 `compose.yaml`），或者是本机的镜像（没有 `/`，如 `deploy/switch.sh` 的 `nexttodo:<提交>`），从发布的地方 `ghcr.io/juniexd/nexttodo` 下载。按 OCI 的分发协议：先取镜像索引，挑出 `linux/<架构>` 的清单，再取清单里的两层（服务端程序和网页），令牌在仓库回 401 时按它给的地址取，过期了（Docker Hub 的只有 5 分钟）再取一次。清单和每一层下载完都按 SHA-256 摘要校验，再解压进 `data/versions/<版本号>.part/`：只能有 `nexttodo-server` 这个文件和 `web/` 下的普通文件和目录，有别的路径或文件类型就整个作废，缺了 `nexttodo-server` 或 `web/index.html` 也作废。最后运行一次新的 `nexttodo-server --version`，报出的版本号对得上，再把这些文件同步到磁盘。这期间照常服务。下载好的版本在记下切换以前一直叫 `.part`，镜像里的服务端不会交给它：这时它起不来，没有可以退回的副本。
 2. **切换**：像收到 SIGTERM 时一样停止服务，进行中的请求最多等 10 秒（和 Compose 停容器时一样，等模型的请求可能更久，期间谁都连不上）。然后拿住数据库的连接一直到换掉进程，还没结束的请求、同步连接和后台任务都写不进去，副本之后就不会再有确认过的改动：把数据库复制一份到 `data/snapshots/before-<版本号>.db`（只留最近一次升级的，不计入每天的 7 份）；在 `data/versions/trying` 记下要试的版本和这份副本；再把 `<版本号>.part` 改名为 `<版本号>`。每一步都同步到磁盘（连同所在目录）再做下一步，断电也不会乱了顺序。最后用 `exec` 把进程换成新版本的服务端，参数不变。进程和容器都不退出，各设备断开几秒后自动重连。
 3. **确认**：新版本迁移完数据库、开始监听后，处理请求前，删掉 `trying` 并同步到磁盘，升级就算成功；`data/versions/` 里别的版本这时删掉。从 `data/versions/` 运行的服务端，用它旁边的 `web/` 提供网页，不管 `--web` 和 `NEXTTODO_WEB`。
 4. **以后每次启动**：镜像里的服务端不论运行的是哪个命令（`serve`、`create-admin`、`reset-password`、`restore` 都是），先看有没有 `trying`，有就先退回（见下表最后一行，要独占数据目录锁，服务端正在运行时报错）；再看 `data/versions/`，有比自己新的版本，就用 `exec` 交给它，所以 `docker compose exec nexttodo /nexttodo-server create-admin` 照样能用；没有就自己运行，`serve` 时删掉 `data/versions/` 里不比自己新的版本（比如之后又用命令换了更新的镜像）。所以哪个新就用哪个。
@@ -113,7 +113,7 @@ server {
 
 | 什么时候 | 怎么办 | “服务器”里写 |
 |---|---|---|
-| 连不上 GHCR，或没有这个版本 | 删掉 `.part`，照常服务 | 升级失败：无法从 GHCR 下载新版本，请检查服务器的网络，或用命令升级 |
+| 连不上镜像所在的仓库，或没有这个版本 | 删掉 `.part`，照常服务 | 升级失败：无法从 ghcr.io 下载新版本，请检查服务器的网络，或用命令升级（按仓库写 `ghcr.io`、Docker Hub 或镜像站的域名） |
 | 校验不符，或内容不对 | 同上 | 升级失败：下载的内容不完整，请重试 |
 | 新版本运行不了（比如 `data/` 所在的盘不允许执行程序） | 同上 | 升级失败：新版本无法在这台服务器上运行，请用命令升级 |
 | 写不进 `data/`（比如磁盘满了） | 同上 | 升级失败：存储空间不足（按原因写） |
@@ -124,11 +124,13 @@ server {
 
 **限制**：
 
-- 服务器要能连上 `ghcr.io`，连不上的用命令升级。这里总是从 GHCR 下载，不看 `NEXTTODO_IMAGE`，换成了镜像站或 Docker Hub 的也一样。要经代理连接的，在 `compose.yaml` 的 `environment` 里加上 `HTTPS_PROXY`。
+- 服务器要能连上镜像所在的仓库，连不上的用命令升级。Docker 的 `registry-mirrors` 只管 Docker 自己拉取，`NEXTTODO_IMAGE` 写 `juniexd/nexttodo` 的，这里直接连 Docker Hub。要经代理连接的，在 `compose.yaml` 的 `environment` 里加上 `HTTPS_PROXY`。
+- 下载时“服务器”里写“正在下载 0.1.N，12%”；一分钟没有进展（下载得极慢时连接不会超时），后面接着写“进展缓慢”和升级方法的链接。一次读取 60 秒没有收到数据就算失败。
+- 以前下载的 `compose.yaml` 没有把 `NEXTTODO_IMAGE` 交给服务端的那一行，仍从 GHCR 下载；用命令升级时不重新下载 `compose.yaml`，要自己加上这一行，再用命令升级一次（这个功能以前的版本不看 `NEXTTODO_IMAGE`）；在 NAS 的界面里直接改了 `image:` 的，这一行也写同一个地址。官网的[升级](https://juniexd.github.io/NextTodo/guide/server#升级)写了做法。
 - 只有 Linux 上带版本号构建（`deploy/build.sh`）的服务端能这样升级；开发版、本机模式和加上这个功能以前的版本没有“升级”按钮，照旧附升级方法的链接。
 - 每个版本解压后约 60 MB，升级期间 `data/versions/` 里最多有两个。
 - 想换回旧的镜像（比如用 `NEXTTODO_IMAGE` 固定一个旧版本）时，先删掉 `data/versions/`，否则启动时又会交给里面更新的版本；数据库已被新版本迁移过的，再用 `data/snapshots/before-<新版本号>.db` 恢复，见[备份和恢复](#备份和恢复)。
-- 测试：`crates/server/tests/it/upgrade.rs` 用一个照 GHCR 行为的假仓库测下载和退回。换进程（`exec`）和容器的重启策略只能在真实的 Compose 部署上测：用本机的 `registry:2` 放两个版本的镜像，临时把 `upgrade::REGISTRY` 改成它的地址构建，试一次成功的升级和一次起不来的。
+- 测试：`crates/server/tests/it/upgrade.rs` 用一个照 GHCR 行为的假仓库测下载和退回。换进程（`exec`）和容器的重启策略只能在真实的 Compose 部署上测：用本机的 `registry:2` 放两个版本的镜像，`NEXTTODO_IMAGE` 写成 `localhost:5000/juniexd/nexttodo:<版本号>`，试一次成功的升级和一次起不来的。容器里的 `localhost` 是容器自己，所以在 Linux 上（如 Ubuntu 虚拟机）测，给 `nexttodo` 加上 `network_mode: host`、去掉 `ports`，它和 Docker 连的才是同一个仓库。
 
 ## 备份和恢复
 

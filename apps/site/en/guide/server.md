@@ -57,7 +57,7 @@ Searching a NAS's Docker app for `juniexd/nexttodo` finds NextTodo's image; sear
 1. Make a folder on the NAS, `docker/nexttodo` say, and a `data` folder inside it.
 2. Create a project in that folder and paste the whole of [compose.yaml](https://raw.githubusercontent.com/JunieXD/NextTodo/main/deploy/compose.yaml) as its content.
 
-   If pulling is very slow, put `juniexd/nexttodo:latest` after `image:` (pulled from Docker Hub, sped up if the NAS has an accelerator set), or a mirror's address above, like `ghcr.nju.edu.cn/juniexd/nexttodo:latest`.
+   If pulling is very slow, replace `ghcr.io/juniexd/nexttodo:latest` on both the `image:` and the `NEXTTODO_IMAGE:` lines with `juniexd/nexttodo:latest` (pulled from Docker Hub, sped up if the NAS has an accelerator set), or a mirror's address above, like `ghcr.nju.edu.cn/juniexd/nexttodo:latest`; upgrading in the settings then downloads from there too.
 3. Used only on your home network without a reverse proxy, delete `127.0.0.1:` at the start of the `ports` line, then open it as in [Plain HTTP](#http).
 4. If the container keeps restarting with `Permission denied` in its log, it can't write to the `data` folder: in the NAS's file manager give everyone (Everyone) read and write access to it, then restart the project.
 
@@ -326,7 +326,9 @@ There are two ways to upgrade, with the same result, and they can be mixed. The 
 
 Click **Upgrade** on the "Server version" row of "Settings → Server" and confirm: the server downloads the new version and switches to it by itself, the row showing the download's progress. While it switches, devices disconnect for a few seconds and then reconnect by themselves, and web pages reload. If the new version can't start, the server goes back to the old one by itself, and the data isn't affected.
 
-- The server must reach GHCR (`ghcr.io`); if it can't, upgrade with a command. Upgrading in the settings ignores `NEXTTODO_IMAGE` in `.env` and always downloads from GHCR, even if you pull from a [mirror or Docker Hub](#start).
+- Upgrading in the settings downloads from where `NEXTTODO_IMAGE` in `.env` points, a [mirror or Docker Hub](#start) included; without it, from GHCR (`ghcr.io`). If the server can't reach it, or the download makes no progress for a minute, upgrade with a command.
+- An older `compose.yaml` lacks the line that passes `NEXTTODO_IMAGE` to the server, so upgrading in the settings still downloads from GHCR. Add the line `NEXTTODO_IMAGE: ${NEXTTODO_IMAGE:-ghcr.io/juniexd/nexttodo:latest}` under its `environment` (lined up with the lines around it; if you put another address after `image:` on a NAS, write that address on this line too), then upgrade once with the command below (on a NAS, edit the project's configuration, update the image and restart the project): older versions ignore this line.
+- `registry-mirrors` in Docker's settings only work for Docker's own pulls. With `NEXTTODO_IMAGE` set to `juniexd/nexttodo`, upgrading in the settings connects to Docker Hub itself; if it can't, upgrade with a command.
 - If the row has no **Upgrade** button, the server's version is too old: upgrade with a command once, and from then on you can upgrade in the settings.
 - If `NEXTTODO_IMAGE` in `.env` pins a version, after upgrading in the settings the server runs the new version. To go back to the old one, see the [deployment docs](https://github.com/JunieXD/NextTodo/blob/main/docs/deploy.md#在设置里升级) (in Chinese).
 

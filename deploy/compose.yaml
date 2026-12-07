@@ -11,6 +11,8 @@ services:
       - ./data:/data
     environment:
       RUST_LOG: info
+      # Where upgrading from the settings downloads from: the registry and repository of this image.
+      NEXTTODO_IMAGE: ${NEXTTODO_IMAGE:-ghcr.io/juniexd/nexttodo:latest}
       # Encrypts the API keys of AI organizing kept on the server; without it they stay on devices.
       NEXTTODO_SECRET_KEY: ${NEXTTODO_SECRET_KEY:-}
       # The mailbox email reminders come from; without a host, there are none.

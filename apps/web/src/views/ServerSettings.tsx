@@ -65,7 +65,18 @@ function ServerVersion({ server }: { server: ServerVersions }) {
   }, []);
   const latest = server.latest !== null && newer(server.latest, server.server) ? server.latest : null;
   const howTo = <Help to="server#升级">{tr("查看升级方法")}</Help>;
+  const percent = upgrading?.state === "downloading" ? (upgrading.total ? Math.floor((upgrading.received * 100) / upgrading.total) : 0) : null;
+  // A download that trickles never times out: a minute at the same percent says so, and what else to do.
+  const at = upgrading?.state === "downloading" ? `${upgrading.version} ${percent}` : null;
+  const [stalledAt, setStalledAt] = useState<string | null>(null);
+  useEffect(() => {
+    if (at === null) return;
+    const timer = setTimeout(() => setStalledAt(at), 60_000);
+    return () => clearTimeout(timer);
+  }, [at]);
+  const stalled = at !== null && at === stalledAt;
   const start = async (version: string) => {
+    setStalledAt(null);
     const body = tr("服务器将下载约 45 MB，更新时各设备断开几秒；新版本无法启动时自动回退。");
     if (await confirm({ title: tr("升级到 {{version}}？", { version }), body, ok: tr("升级") })) await upgrade(version).catch((e) => snack(forUser(tr("升级"), e)));
   };
@@ -77,7 +88,14 @@ function ServerVersion({ server }: { server: ServerVersions }) {
   );
   const text =
     upgrading?.state === "downloading" ? (
-      tr("正在下载 {{version}}，{{v1}}%", { version: upgrading.version, v1: upgrading.total ? Math.floor((upgrading.received * 100) / upgrading.total) : 0 })
+      stalled ? (
+        <>
+          {tr("正在下载 {{version}}，{{v1}}%，进展缓慢，", { version: upgrading.version, v1: percent })}
+          {howTo}
+        </>
+      ) : (
+        tr("正在下载 {{version}}，{{v1}}%", { version: upgrading.version, v1: percent })
+      )
     ) : upgrading?.state === "switching" || upgrading?.state === "restarting" ? (
       tr("正在重启，换上 {{version}}…", { version: upgrading.version })
     ) : upgrading?.state === "upgraded" ? (
