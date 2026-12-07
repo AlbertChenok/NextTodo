@@ -4,9 +4,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use nexttodo_core::board::{Now, Snapshot};
 use nexttodo_core::i18n::upper_first;
-use nexttodo_core::model::{Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person, Task, TaskId};
+use nexttodo_core::model::{
+    AttachmentId, Change, Completion, Date, Due, Effect, Folder, FolderId, Holder, JobState, Link, Person, Task, TaskId,
+};
 use nexttodo_core::tr;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use ts_rs::TS;
 
@@ -664,6 +666,118 @@ pub fn changes(effects: &[Effect], names: &mut Names, limit: usize) -> (Vec<Stri
     (lines, data)
 }
 
+/// How the change log's list heads a batch (docs/ui/history.md): its main change, the kind of change
+/// first in the order of `Kind`; what that was done to, by name, or how many; and what was done.
+#[derive(Debug, Serialize, TS)]
+#[ts(export)]
+pub struct LogHead {
+    /// The main change's kind, as `changes` names it in data (`task_done`); `undo` for undoing a batch.
+    pub kind: String,
+    /// What it does (`完成`), to say of several such batches together.
+    pub verb: String,
+    /// The thing's name, or how many: `交季度报告`, `添加 12 项`.
+    pub title: String,
+    /// What was done to it, or which they are, and what else: `修改截止、提醒`, `每日清点、每日记录、周报 等`.
+    pub detail: String,
+    /// The task it changed, when it changed that alone.
+    pub task: Option<TaskId>,
+}
+
+/// What a change was to, telling the same thing changed twice from two alike: a member by the folder and
+/// the user; what no change elsewhere is to, by where it was said.
+#[derive(PartialEq)]
+enum Subject {
+    Task(TaskId),
+    Folder(FolderId),
+    Attachment(AttachmentId),
+    Member(Value, Value),
+    Said(usize, usize),
+}
+
+/// A thing a batch changed, once however often: what it is, its name, and each kind of change to it with
+/// what to say of it.
+struct Thing {
+    subject: Subject,
+    name: String,
+    said: Vec<(Kind, String)>,
+}
+
+/// The head of a batch that changed `effects`, with the names as `step` has them.
+pub fn head(effects: &[Effect], names: &mut Names) -> LogHead {
+    // Each change to each thing: what it is, its name, and what to say of the change.
+    let mut seen = 0;
+    let found = step(effects, names, |e, n, edit| {
+        seen += 1;
+        let task = match (e, edit) {
+            (_, Some((_, a))) => Some(a.task_id),
+            (Effect::Task(Change::Created(t) | Change::Updated { after: t, .. } | Change::Deleted(t)), None) => Some(t.id),
+            _ => None,
+        };
+        let subject = |i: usize, data: &Value| match (e, task) {
+            (_, Some(id)) => Subject::Task(id),
+            (Effect::Folder(Change::Created(f) | Change::Updated { after: f, .. } | Change::Deleted(f)), _) => Subject::Folder(f.id),
+            (Effect::Attachment(Change::Created(a) | Change::Updated { after: a, .. } | Change::Deleted(a)), _) => {
+                Subject::Attachment(a.id)
+            }
+            (Effect::Share(_), _) => Subject::Member(data["folder"].clone(), data["user"].clone()),
+            _ => Subject::Said(seen, i),
+        };
+        let found = match edit {
+            Some((_, a)) => vec![(Kind::TaskEdited, n.mention(a.task_id), json!({ "fields": ["completion_date"] }))],
+            None => describe(e, n),
+        };
+        let name = |item: String| match e {
+            Effect::Folder(Change::Created(f) | Change::Updated { after: f, .. } | Change::Deleted(f)) => {
+                n.path_of(f.id, f.parent_id, f.name.as_str())
+            }
+            Effect::Task(Change::Created(t) | Change::Updated { after: t, .. } | Change::Deleted(t)) => excerpt(t.title.as_str(), SHORT),
+            _ => task.and_then(|id| n.titles.get(&id)).map_or(item, |title| excerpt(title, SHORT)),
+        };
+        let said = |kind: Kind, data: &Value| match kind {
+            Kind::TaskEdited => {
+                let fields: Vec<String> = data["fields"]
+                    .as_array()
+                    .expect("an edit lists its fields")
+                    .iter()
+                    .map(|f| ChangedField::deserialize(f).expect("edited names its fields as ChangedField").name())
+                    .collect();
+                tr!("修改{{fields}}", fields = fields.join(&tr!("、")))
+            }
+            Kind::TaskMoved | Kind::FolderMoved => tr!("移到“{{to}}”", to = data["to"].as_str().expect("a move says where to")),
+            _ => kind.one(),
+        };
+        let found = found.into_iter().enumerate();
+        found.map(|(i, (kind, item, data))| (subject(i, &data), name(item), kind, said(kind, &data))).collect::<Vec<_>>()
+    });
+    // Each thing once, however often it changed.
+    let mut things: Vec<Thing> = Vec::new();
+    for (subject, name, kind, said) in found.into_iter().flatten() {
+        match things.iter_mut().find(|t| t.subject == subject) {
+            Some(t) if t.said.iter().any(|(_, s)| *s == said) => {}
+            Some(t) => t.said.push((kind, said)),
+            None => things.push(Thing { subject, name, said: vec![(kind, said)] }),
+        }
+    }
+    let Some(main) = things.iter().flat_map(|t| t.said.iter().map(|(kind, _)| *kind)).min() else {
+        return LogHead { kind: String::new(), verb: String::new(), title: tr!("没有变化"), detail: String::new(), task: None };
+    };
+    let of_main: Vec<&Thing> = things.iter().filter(|t| t.said.iter().any(|(kind, _)| *kind == main)).collect();
+    let (title, detail) = match of_main.as_slice() {
+        [t] => (t.name.clone(), upper_first(&t.said.iter().map(|(_, said)| said.as_str()).collect::<Vec<_>>().join(&tr!("、")))),
+        many => {
+            let listed = many.iter().take(3).map(|t| t.name.as_str()).collect::<Vec<_>>().join(&tr!("、"));
+            (upper_first(&main.many(many.len())), if many.len() > 3 { tr!("{{items}} 等", items = listed) } else { listed })
+        }
+    };
+    let others = things.len() - of_main.len();
+    let detail = if others > 0 { tr!("{{detail}}，连同其他 {{count}} 处改动", count = others, detail = detail) } else { detail };
+    let task = match things.as_slice() {
+        [Thing { subject: Subject::Task(id), .. }] => Some(*id),
+        _ => None,
+    };
+    LogHead { kind: main.code().into(), verb: main.one(), title, detail, task }
+}
+
 /// One thing a batch changed, in full (docs/agent.md#输出): what was done to it, and each field it
 /// changed; of one added or deleted, each it had.
 #[derive(Debug, Serialize, TS)]
@@ -732,7 +846,7 @@ impl LogField {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
 pub enum ChangedField {

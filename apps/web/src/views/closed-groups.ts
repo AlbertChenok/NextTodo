@@ -1,6 +1,6 @@
-// Which groups are folded away, of “接下来” (docs/design.md#接下来) and of the panel its filter is picked
-// in (docs/ui/next.md#接下来的筛选), kept on this device for each user. The menu bar panel and other tabs
-// hear changes by `storage`.
+// Which groups are folded away, of “接下来” (docs/design.md#接下来), of the panel its filter is picked
+// in (docs/ui/next.md#接下来的筛选) and of the change log, kept on this device for each user. The menu
+// bar panel and other tabs hear changes by `storage`.
 
 import { useSyncExternalStore } from "react";
 import type { DueKind } from "../domain/dates";
@@ -12,7 +12,10 @@ export type DueGroup = DueKind | "none";
 /** A group of the filter's panel. */
 export type FilterGroup = "tags" | "folders" | "shared";
 
-type Group = DueGroup | FilterGroup;
+/** A group of the change log, by when (docs/ui/history.md). */
+export type LogGroup = "log-today" | "log-yesterday" | "log-earlier";
+
+type Group = DueGroup | FilterGroup | LogGroup;
 
 const PREFIX = "nexttodo.closedGroups:";
 

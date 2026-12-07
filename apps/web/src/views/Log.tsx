@@ -1,22 +1,32 @@
-// The change log (docs/ui/history.md): the batches the user sees, newest first, by day, each to be
-// undone; or only those that delete something. As the `log` tool gives them, fetched from the top
-// again as changes come in, and undone by the `undo` tool: the local log has only the latest.
+// The change log (docs/ui/history.md): the batches the user sees, newest first, of the last week until
+// asked for more, today's, yesterday's and those before apart, each opened to be undone; or only those
+// that delete something. As the `log` tool gives them, fetched from the top again as changes come in,
+// and undone by the `undo` tool: the local log has only the latest.
 
+import { ArrowRight, Ban, Check, ChevronDown, type LucideIcon, Pencil, Plus, Repeat, RotateCcw, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation, useSearchParams } from "wouter";
 import { api } from "../api/http";
 import type { ChangedField } from "../api/types/ChangedField";
 import type { LogBatch } from "../api/types/LogBatch";
 import type { LogItem } from "../api/types/LogItem";
-import { formatDay, formatMoment, isoTime, upperFirst } from "../domain/dates";
-import { useSession } from "../session";
+import { dateOf, formatMoment, isoDate, isoTime, upperFirst } from "../domain/dates";
+import { useSession, useView } from "../session";
 import { Seg } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
+import { Fold, FoldTitle } from "../ui/fold";
 import { useNow } from "../ui/hooks";
+import { Icon } from "../ui/icons";
+import { type LogGroup, setGroupClosed, useClosedGroups } from "./closed-groups";
 import { LookValue } from "./folder-look";
 import { tr } from "../i18n";
 
 const PAGE = 50;
+
+/** How far back the list goes until asked for more. */
+const RECENT_MS = 7 * 24 * 3600_000;
+/** How soon after each other the same change to one task after another goes with the last. */
+const BURST_MS = 10 * 60_000;
 
 const log = async (args: { limit?: number; deleted?: boolean; before?: number; batch?: number }) =>
   (await api<{ data: LogBatch[] }>("POST", "/tools/log", args)).data;
@@ -28,7 +38,11 @@ export function LogPage() {
   const seq = useSyncExternalStore(store.subscribe, () => store.since);
   const { snack } = useFeedback();
   const now = useNow();
+  const { board } = useView();
+  const closed = useClosedGroups(board.me);
   const [deleted, setDeleted] = useState(false);
+  /** Whether those older than a week show too. */
+  const [older, setOlder] = useState(false);
   /** The batches shown and whether there are older ones; none while the first page comes. */
   const [shown, setShown] = useState<{ batches: LogBatch[]; more: boolean } | null>(null);
   const batches = shown?.batches ?? null;
@@ -36,6 +50,8 @@ export function LogPage() {
   const [failed, setFailed] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
   const [undoing, setUndoing] = useState<ReadonlySet<number>>(new Set());
+  /** The batches in runs gone together that are opened: a run stays open as more join it. */
+  const [unfolded, setUnfolded] = useState<ReadonlySet<number>>(new Set());
   /** The batch whose details are open. */
   const [open, setOpen] = useState<number | null>(null);
   // `?batch=12`, as 查看 on a snackbar of what was added has it: that batch open.
@@ -124,11 +140,20 @@ export function LogPage() {
       );
   };
 
-  const days = new Map<string, LogBatch[]>();
-  for (const b of batches ?? []) {
-    const day = upperFirst(formatDay(b.created_at, now));
-    days.set(day, [...(days.get(day) ?? []), b]);
-  }
+  const recent = older ? batches : batches?.filter((b) => b.created_at >= now.getTime() - RECENT_MS);
+  const hidden = recent && batches && recent.length < batches.length;
+  const today = isoDate(now);
+  const yesterday = isoDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  const groupOf = (b: LogBatch): LogGroup => {
+    const day = isoDate(new Date(b.created_at));
+    return day === today ? "log-today" : day === yesterday ? "log-yesterday" : "log-earlier";
+  };
+  const groups: [LogGroup, string][] = [
+    ["log-today", tr("今天")],
+    ["log-yesterday", tr("昨天")],
+    ["log-earlier", tr("更早")],
+  ];
+  const when = (b: LogBatch) => (groupOf(b) === "log-earlier" ? dateOf(new Date(b.created_at), now) : isoTime(new Date(b.created_at)));
   return (
     <>
       <div style={{ marginInline: 16, marginBottom: 8 }}>
@@ -141,6 +166,7 @@ export function LogPage() {
           value={deleted ? "deleted" : "all"}
           onChange={(v) => {
             setShown(null);
+            setOlder(false);
             setDeleted(v === "deleted");
           }}
         />
@@ -154,40 +180,57 @@ export function LogPage() {
           </button>
         </p>
       ) : (
-        batches &&
-        !batches.length && <p className="empty">{deleted ? tr("90 天内暂无删除") : tr("90 天内暂无改动")}</p>
+        recent &&
+        !recent.length && (
+          <p className="empty">{hidden ? (deleted ? tr("7 天内暂无删除") : tr("7 天内暂无改动")) : deleted ? tr("90 天内暂无删除") : tr("90 天内暂无改动")}</p>
+        )
       )}
-      {[...days].map(([day, list]) => (
-        <section key={day}>
-          <h2 className="group-title">{day}</h2>
-          <div className="group">
-            {list.map((b) => (
-              <div className="row" key={b.batch}>
-                <div className="row-inner">
-                  <button className="folder-main" onClick={() => setOpen(b.batch)}>
-                    <span>{b.summary}</span>
-                    <span className="folder-sub log-sub">
-                      <span>{b.source}</span>
-                      <span>{tr(" · {{v1}} · 批次 {{batch}}", { v1: isoTime(new Date(b.created_at)), batch: b.batch })}</span>
-                    </span>
-                  </button>
-                  {b.undone ? (
-                    <span className="folder-sub">{tr("已撤销")}</span>
-                  ) : (
-                    <button className="text-btn" disabled={undoing.has(b.batch)} onClick={() => void undo(b.batch)}>
-                      {tr("撤销")}
-                    </button>
+      {groups.map(([group, label]) => {
+        const list = recent?.filter((b) => groupOf(b) === group) ?? [];
+        const open = !closed.has(group);
+        return (
+          list.length > 0 && (
+            <section key={group}>
+              <FoldTitle label={label} open={open} folded={tr("{{count}} 条", { count: list.length })} onToggle={() => setGroupClosed(board.me, group, open)} />
+              <Fold open={open}>
+                <div className="group log-list">
+                  {bursts(list).map((run) =>
+                    run.length === 1 ? (
+                      <LogRow key={run[0].batch} batch={run[0]} when={when(run[0])} onOpen={() => setOpen(run[0].batch)} />
+                    ) : (
+                      <Burst
+                        key={run[0].batch}
+                        run={run}
+                        open={run.some((b) => unfolded.has(b.batch))}
+                        onToggle={(open) =>
+                          setUnfolded((s) => {
+                            const now = new Set(s);
+                            for (const b of run) if (open) now.add(b.batch);
+                            else now.delete(b.batch);
+                            return now;
+                          })
+                        }
+                        when={when}
+                        onOpen={setOpen}
+                      />
+                    ),
                   )}
                 </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
-      {shown?.more && (
-        <button className="text-btn log-more" disabled={loading} onClick={() => loadMore(shown.batches)}>
-          {tr("加载更多")}
+              </Fold>
+            </section>
+          )
+        );
+      })}
+      {hidden ? (
+        <button className="text-btn log-more" onClick={() => setOlder(true)}>
+          {tr("查看 7 天前的改动")}
         </button>
+      ) : (
+        shown?.more && (
+          <button className="text-btn log-more" disabled={loading} onClick={() => loadMore(shown.batches)}>
+            {tr("加载更多")}
+          </button>
+        )
       )}
       {open !== null && (
         <LogDetail
@@ -199,6 +242,98 @@ export function LogPage() {
           onClose={() => setOpen(null)}
         />
       )}
+    </>
+  );
+}
+
+/** What a batch did, as its icon, and how that looks. */
+function iconOf(kind: string): [LucideIcon, string] {
+  if (kind === "undo") return [Undo2, ""];
+  if (kind === "task_done") return [Check, "done"];
+  if (kind === "task_repeated") return [Repeat, ""];
+  if (kind === "task_reopened") return [RotateCcw, ""];
+  if (kind === "task_dropped") return [Ban, ""];
+  if (kind.startsWith("job_")) return [Sparkles, ""];
+  if (/_(created|added)$/.test(kind)) return [Plus, ""];
+  if (/_(deleted|removed)$/.test(kind)) return [Trash2, "deleted"];
+  if (/_(moved|sorted)$/.test(kind)) return [ArrowRight, ""];
+  return [Pencil, ""];
+}
+
+/** `list` in runs: one source doing the same to one task after another, each soon after the last, goes
+ * as one; the same task again begins another. */
+function bursts(list: LogBatch[]): LogBatch[][] {
+  const runs: LogBatch[][] = [];
+  for (const b of list) {
+    const run = runs.at(-1);
+    const last = run?.at(-1);
+    const joins =
+      run &&
+      last &&
+      last.source === b.source &&
+      last.head.kind === b.head.kind &&
+      last.head.kind.startsWith("task_") &&
+      last.head.task !== null &&
+      b.head.task !== null &&
+      !run.some((r) => r.head.task === b.head.task) &&
+      !last.undone &&
+      !b.undone &&
+      last.created_at - b.created_at <= BURST_MS;
+    if (joins) run.push(b);
+    else runs.push([b]);
+  }
+  return runs;
+}
+
+/** A batch in the list: what it did to what, then how and who, and when. */
+function LogRow({ batch: b, when, onOpen }: { batch: LogBatch; when: string; onOpen(): void }) {
+  const [of, look] = iconOf(b.head.kind);
+  return (
+    <div className={`row log-row${b.undone ? " undone" : ""}`}>
+      <button className="row-inner" onClick={onOpen}>
+        <span className={`log-icon ${look}`}>
+          <Icon of={of} size={16} />
+        </span>
+        <span className="log-main">
+          <span className="log-title">{b.head.title}</span>
+          <span className="log-sub">{[b.undone && tr("已撤销"), b.head.detail, b.source].filter(Boolean).join(" · ")}</span>
+        </span>
+        <span className="log-time">{when}</span>
+      </button>
+    </div>
+  );
+}
+
+/** Batches that went together, as one row that opens into them. */
+function Burst({ run, open, onToggle, when, onOpen }: { run: LogBatch[]; open: boolean; onToggle(open: boolean): void; when(b: LogBatch): string; onOpen(batch: number): void }) {
+  const [first] = run;
+  const [of, look] = iconOf(first.head.kind);
+  const names = run
+    .slice(0, 3)
+    .map((b) => b.head.title)
+    .join(tr("、"));
+  return (
+    <>
+      <div className="row log-row">
+        <button className="row-inner" aria-expanded={open} onClick={() => onToggle(!open)}>
+          <span className={`log-icon ${look}`}>
+            <Icon of={of} size={16} />
+          </span>
+          <span className="log-main">
+            <span className="log-title">{upperFirst(tr("{{verb}} {{count}} 项", { count: run.length, verb: first.head.verb }))}</span>
+            <span className="log-sub">{[run.length > 3 ? tr("{{items}} 等", { items: names }) : names, first.source].join(" · ")}</span>
+          </span>
+          <span className="log-time">
+            {when(first)}
+            <Icon of={ChevronDown} size={14} />
+          </span>
+        </button>
+      </div>
+      <Fold open={open}>
+        {run.map((b) => (
+          <LogRow key={b.batch} batch={b} when={when(b)} onOpen={() => onOpen(b.batch)} />
+        ))}
+      </Fold>
     </>
   );
 }

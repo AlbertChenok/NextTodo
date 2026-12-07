@@ -32,6 +32,63 @@ async fn the_log_reads_each_batch_with_the_folders_of_its_time() {
 }
 
 #[tokio::test]
+async fn the_list_heads_each_batch_by_what_it_did_to_what() {
+    let t = TestApp::new();
+    let s = t.admin().await;
+    t.ok(&s, "mkdir", json!({ "path": "/生活" })).await;
+    t.ok(&s, "add", json!({ "title": "交季度报告" })).await;
+    t.ok(&s, "add", json!({ "title": "iPhone 配件" })).await;
+    t.ok(&s, "apply", json!({ "plan": { "tasks": [{ "title": "甲" }, { "title": "乙" }, { "title": "丙" }, { "title": "丁" }] } })).await;
+    t.ok(&s, "done", json!({ "tasks": [1] })).await;
+    t.ok(&s, "edit", json!({ "task": 3, "due": "2026-12-10 18:00", "remind": ["30m"] })).await;
+    t.ok(&s, "move", json!({ "tasks": [4], "to": "/生活" })).await;
+    t.ok(&s, "delete", json!({ "folders": ["/生活"] })).await;
+    let log = t.ok(&s, "log", json!({})).await["data"].clone();
+    let batches = log.as_array().unwrap();
+    let heads: Vec<String> = batches
+        .iter()
+        .map(|b| {
+            let h = &b["head"];
+            format!(
+                "{} {} | {} | {}",
+                h["kind"].as_str().unwrap(),
+                h["title"].as_str().unwrap(),
+                h["detail"].as_str().unwrap(),
+                !h["task"].is_null()
+            )
+        })
+        .collect();
+    assert_eq!(
+        heads,
+        [
+            "folder_deleted /生活 | 删除文件夹，连同其他 1 处改动 | false",
+            "task_moved 乙 | 移到“/生活” | true",
+            "task_edited 甲 | 修改截止 | true",
+            "task_done 交季度报告 | 完成 | true",
+            "task_created 添加 4 项 | 甲、乙、丙 等 | false",
+            "task_created iPhone 配件 | 添加 | true",
+            "task_created 交季度报告 | 添加 | true",
+            "folder_created /生活 | 新建文件夹 | false",
+        ]
+    );
+    let deleted = batches[0]["batch"].as_i64().unwrap();
+    t.ok(&s, "undo", json!({ "batch": deleted })).await;
+    let undo = &t.ok(&s, "log", json!({ "limit": 1 })).await["data"][0]["head"];
+    assert_eq!((undo["kind"].as_str(), undo["title"].as_str()), (Some("undo"), Some("撤销：/生活")));
+    t.user(&s, "bob").await;
+    t.user(&s, "carol").await;
+    let head = async |args: Value| {
+        t.ok(&s, "share", args).await;
+        t.ok(&s, "log", json!({ "limit": 1 })).await["data"][0]["head"].clone()
+    };
+    // Asked in to view, one is added and their role set: one person, as two alike are two.
+    let viewer = head(json!({ "folder": "/生活", "users": ["bob"], "view": true })).await;
+    assert_eq!((viewer["title"].as_str(), viewer["detail"].as_str()), (Some("bob（/生活）"), Some("添加成员、改成员的权限")), "{viewer}");
+    let two = head(json!({ "folder": "/生活", "users": ["carol"] })).await;
+    assert_eq!(two["title"], "carol（/生活）", "{two}");
+}
+
+#[tokio::test]
 async fn changes_inside_one_batch_read_with_the_folders_of_that_moment() {
     let t = TestApp::new();
     let s = t.admin().await;

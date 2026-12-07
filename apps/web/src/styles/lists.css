@@ -206,10 +206,19 @@
 .usage-detail > div { display: flex; gap: 12px; }
 .usage-detail dt { flex: none; width: 5.5em; color: var(--on-surface-variant); }
 .usage-detail dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-/* Short of room, who made it gives way: the batch number is what an undo of it names. */
-.folder-main > .log-sub { display: flex; }
-.log-sub > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.log-sub > :last-child { flex: none; white-space: pre; }
+/* The change log: what was done as an icon, to what, how and by whom, and when on the right. */
+.log-list { --sep-left: 60px; }
+.log-row > .row-inner { width: 100%; text-align: start; }
+.log-icon { width: 32px; height: 32px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-highest); color: var(--on-surface-variant); }
+.log-icon.done { background: var(--primary-container); color: var(--on-primary-container); }
+.log-icon.deleted { background: color-mix(in srgb, var(--error) 12%, transparent); color: var(--error); }
+.log-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.log-title, .log-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log-sub { font-size: 13px; color: var(--on-surface-variant); }
+.log-row.undone .log-title { text-decoration: line-through; color: var(--outline); }
+.log-time { flex: none; align-self: flex-start; margin-top: 2px; display: inline-flex; align-items: center; gap: 2px; font-size: 13px; color: var(--on-surface-variant); font-variant-numeric: tabular-nums; }
+.log-time svg { transition: transform .2s; }
+[aria-expanded="true"] > .log-time svg { transform: rotate(180deg); }
 /* The change detail: a block for each thing changed, a field's name above what it was, struck through,
    and what it became. */
 .log-item + .log-item { margin-top: 12px; }

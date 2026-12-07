@@ -842,6 +842,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         }
         // In full only for the one batch asked for; the names are stepped back over it once, below.
         let detail = a.batch.is_some().then(|| log::items(&r.effects, &mut names.clone()));
+        let mut head = log::head(&r.effects, &mut names.clone());
         let changes = log::changes(&r.effects, &mut names, items).0;
         let mut summary = if changes.is_empty() { tr!("没有变化") } else { changes.join(&tr!("；")) };
         // As the apps undo: one batch, alone. Several, or along with other changes, read as changes.
@@ -851,6 +852,12 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
                 summary = match undoes {
                     Some(batch) => tr!("撤销批次 {{batch}}：{{summary}}", batch = batch, summary = summary),
                     None => tr!("撤销：{{summary}}", summary = summary),
+                };
+                head = log::LogHead {
+                    kind: "undo".into(),
+                    verb: tr!("撤销", context = "log"),
+                    title: tr!("撤销：{{title}}", title = head.title),
+                    ..head
                 };
                 undoes
             }
@@ -881,6 +888,7 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
             source,
             created_at: r.created_at,
             summary,
+            head,
             changes,
             undoes,
             undone,
@@ -900,6 +908,8 @@ pub struct LogBatch {
     source: String,
     created_at: i64,
     summary: String,
+    /// As the change log's list heads it.
+    head: log::LogHead,
     changes: Vec<String>,
     undoes: Option<i64>,
     undone: bool,
