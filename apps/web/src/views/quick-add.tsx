@@ -22,7 +22,7 @@ import { blank, checkJobText, checkTitle } from "../domain/text";
 import { useCommit, useConnection, useSession, useView } from "../session";
 import { useNextFilter } from "../next-filter";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
-import { addOps, draggingFiles, filesIn, isPicture, plan, seesAny, unseen } from "../attach";
+import { addOps, draggingFiles, filesIn, filesPasted, isPicture, plan, seesAny, unseen } from "../attach";
 import { type Staged, draft, keepDraft, keepStaged, onDrafts, stagedFiles } from "../sync/drafts";
 import { dropFiles } from "../sync/files";
 import { useBack } from "../ui/back";
@@ -153,7 +153,7 @@ export function QuickAdd({
   /** What pasting files does in the box's text. */
   const files = {
     onPaste: (e: React.ClipboardEvent) => {
-      const list = filesIn(e.clipboardData);
+      const list = filesPasted(e.clipboardData);
       if (!list.length) return;
       e.preventDefault();
       void addFiles(list);

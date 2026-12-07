@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import cases from "../../../fixtures/ai-pictures.json";
-import { isPicture, nameFor, reference, unseen } from "./attach";
+import { filesPasted, isPicture, nameFor, reference, unseen } from "./attach";
 
 test.each(cases)("pictures go with an AI job as the fixtures say: $name", ({ vision, attachments, seen }) => {
   // Ids in the order added, which is how the server takes them; given here the other way round.
@@ -44,4 +44,26 @@ test("pictures with names a system made up are numbered, others keep theirs", ()
 
 test("a reference escapes what would end the link's text", () => {
   expect(reference({ id: "1", name: "a [b] \\c.png" })).toBe("[a \\[b\\] \\\\c.png](attachment:1)");
+});
+
+test("pasting text that comes with a picture of it pastes the text", () => {
+  const clipboard = (files: File[], text = "", html = "") =>
+    ({ files, getData: (type: string) => ({ "text/plain": text, "text/html": html })[type] ?? "" }) as unknown as DataTransfer;
+  const cells = new File(["png"], "image.png", { type: "image/png" });
+  // Cells copied from Excel: the text, and a picture of the cells; also when a cell names it.
+  expect(filesPasted(clipboard([cells], "1月\t200\n2月\t300", "<table><tr><td>1月</td></tr></table>"))).toEqual([]);
+  expect(filesPasted(clipboard([cells], "待办\t文件\n处理\timage.png"))).toEqual([]);
+  // A screenshot; files copied in a file manager, which names them as the text; a picture copied in
+  // Safari, which gives its address.
+  expect(filesPasted(clipboard([cells]))).toEqual([cells]);
+  const report = new File(["pdf"], "报告.pdf", { type: "application/pdf" });
+  expect(filesPasted(clipboard([report, cells], "报告.pdf\nimage.png"))).toEqual([report, cells]);
+  const url = "https://example.com/o'reilly.jpg?w=1&h=2";
+  expect(filesPasted(clipboard([cells], url, `<meta charset="utf-8"><img src="https://example.com/o'reilly.jpg?w=1&#38;h=2" alt="">`))).toEqual([cells]);
+  // As Word copies a picture alone.
+  const word = `<html><head><style><!-- p.MsoNormal {margin:0} --></style></head><body><!--StartFragment--><p class=MsoNormal><img width=200 src="file:///a.png"><o:p>&nbsp;</o:p></p><!--EndFragment--></body></html>`;
+  expect(filesPasted(clipboard([cells], " ", word))).toEqual([cells]);
+  expect(filesPasted(clipboard([cells], "图 1", word))).toEqual([cells]);
+  // Cells with text: one an address, another the picture at it.
+  expect(filesPasted(clipboard([cells], url, `<table><tr><td>${url}</td><td><img src="${url}"></td></tr></table>`))).toEqual([]);
 });

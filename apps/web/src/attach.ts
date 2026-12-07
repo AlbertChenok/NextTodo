@@ -183,6 +183,31 @@ export const reference = (a: { id: string; name: string }) => `[${a.name.replace
 /** The files in what was pasted or dropped. */
 export const filesIn = (data: DataTransfer | null): File[] => [...(data?.files ?? [])];
 
+/** The files pasted into a text box, none when text comes with them: cells copied from Excel or WPS
+ * come with a picture of them too, and the text is what is meant. Text that is only the files' names,
+ * a line each, is a file manager's; a copied picture comes with text that isn't in it, as Safari gives
+ * its address. */
+export function filesPasted(data: DataTransfer | null): File[] {
+  if (!data) return [];
+  const files = filesIn(data);
+  const text = data.getData("text/plain").trim();
+  if (!files.length || !text) return files;
+  const names = text.split(/\r?\n/).map((line) => line.trim());
+  const named = names.length === files.length && files.every((f) => names.includes(f.name));
+  return named || onlyPictures(data.getData("text/html")) ? files : [];
+}
+
+/** Whether `html` has pictures and no text, as a picture copied in a browser or Word. Read roughly,
+ * without a parser, enough for what browsers and Office put on the clipboard: what it can't tell it
+ * mostly takes for text, which pastes as before there was this. */
+const onlyPictures = (html: string) =>
+  /<img\b/i.test(html) &&
+  !html
+    .replace(/<!--[\s\S]*?-->|<(head|style|script)\b[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;|&#160;|&#xa0;/gi, "")
+    .trim();
+
 /** Whether what is dragged has files. */
 export const draggingFiles = (e: DragEvent | React.DragEvent): boolean => !!e.dataTransfer?.types.includes("Files");
 

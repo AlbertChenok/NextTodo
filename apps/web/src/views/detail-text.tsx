@@ -7,7 +7,7 @@ import type { MutationId } from "../api/types/MutationId";
 import type { Task } from "../api/types/Task";
 import type { TaskId } from "../api/types/TaskId";
 import type { Board } from "../domain/board";
-import { filesIn, reference } from "../attach";
+import { filesIn, filesPasted, reference } from "../attach";
 import { checkDescription, checkTitle } from "../domain/text";
 import { useSession, useUndo } from "../session";
 import { Seg } from "../ui/controls";
@@ -368,7 +368,7 @@ export function DescriptionSection({
             onFocus={openFully}
             onBlur={() => void blur()}
             onPaste={(e) => {
-              const files = filesIn(e.clipboardData);
+              const files = filesPasted(e.clipboardData);
               if (!files.length) return;
               e.preventDefault();
               addHere(files, [e.currentTarget.selectionStart, e.currentTarget.selectionEnd]);
