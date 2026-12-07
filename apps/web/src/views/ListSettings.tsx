@@ -1,4 +1,4 @@
-// How lists behave (docs/ui/settings.md): done tasks kept, where quick add puts tasks and where new ones go
+// How lists behave (docs/ui/settings.md): done tasks kept and the sound of one marked done, where quick add puts tasks and where new ones go
 // in a list, whether changes come with a snackbar to undo them, what swiping a task does, and the keys
 // that send.
 
@@ -6,9 +6,10 @@ import { useState } from "react";
 import { phoneApp } from "../api/http";
 import type { FolderId } from "../api/types/FolderId";
 import type { NewTasks } from "../api/types/NewTasks";
-import { useKept } from "../kept";
+import { keep, useKept } from "../kept";
 import { usePrefs, useSetPrefs, useView } from "../session";
-import { Action, Seg, Stepper, Switch } from "../ui/controls";
+import { Action, Seg, Select, Stepper, Switch } from "../ui/controls";
+import { DONE_SOUND, isSound, play, type Sound } from "../ui/sounds";
 import { UNDO_SNACKS } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
 import { useEnterSends } from "../ui/keys";
@@ -17,13 +18,14 @@ import { FolderPicker } from "./pickers";
 import { type SwipeAction, useSwipeAction } from "./rows";
 import { tr } from "../i18n";
 
-/** How the lists keep what is done, where quick add puts a task and where new tasks go in a list, whether
+/** How the lists keep what is done and what one marked done sounds like, where quick add puts a task and where new tasks go in a list, whether
  * changes come with a snackbar to undo them, what swiping a task does where there is touch, and which keys
  * send AI organizing's text. */
 export function Lists() {
   const prefs = usePrefs();
   const keepDone = prefs.keep_done ?? 0;
   const [undoSnacks, keepUndoSnacks] = useKept(UNDO_SNACKS);
+  const [sound] = useKept(DONE_SOUND);
   const setPrefs = useSetPrefs();
   const touch = useMedia("(any-pointer: coarse)");
   return (
@@ -39,6 +41,24 @@ export function Lists() {
             <Stepper label={tr("保留最近完成的事项数")} value={keepDone} min={0} max={20} onChange={(n) => setPrefs({ keep_done: n })} />
           </div>
         </div>
+        <Select<Sound | "off">
+          look="row"
+          label={tr("完成音效")}
+          items={[
+            ["off", tr("关")],
+            ["ding", tr("叮")],
+            ["crisp", tr("清脆")],
+            ["drop", tr("水滴")],
+            ["wood", tr("木块")],
+            ["bubble", tr("气泡")],
+            ["chord", tr("和弦")],
+          ]}
+          value={isSound(sound) ? sound : "off"}
+          onChange={(s) => {
+            keep(DONE_SOUND, s === "off" ? null : s);
+            if (s !== "off") play(s);
+          }}
+        />
       </div>
       <h2 className="group-title">{tr("快速添加")}</h2>
       <AddTo />

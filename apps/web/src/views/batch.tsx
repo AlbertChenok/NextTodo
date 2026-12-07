@@ -24,6 +24,7 @@ import { FolderPicker } from "./pickers";
 import { AssigneePicker, lost, sharers } from "./share";
 import { TagPicker } from "./tags";
 import { tr } from "../i18n";
+import { playDone } from "../ui/sounds";
 
 const them = (n: number) => (n === 1 ? tr("它") : tr("它们"));
 
@@ -187,6 +188,7 @@ function useBatchActions(place: Place, chosen: Task[], end: () => void): { actio
       snack(tr("事项已在别处更改，未标为完成"));
       return end();
     }
+    playDone();
     const unlocked = board()
       .next()
       .filter((t) => !readyBefore.has(t.id))

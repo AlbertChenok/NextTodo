@@ -21,6 +21,7 @@ import { folderUrl, useSelection } from "./nav";
 import type { RowActions } from "./rows";
 import { lost } from "./share";
 import { tr } from "../i18n";
+import { playDone } from "../ui/sounds";
 
 /** “解锁了“写周报””, “解锁了 3 项”, or nothing. */
 const unlocking = (unlocked: Task[]) => (unlocked.length === 1 ? tr("解锁了“{{title}}”", { title: unlocked[0].title }) : unlocked.length ? tr("解锁了 {{count}} 项", { count: unlocked.length }) : "");
@@ -86,6 +87,8 @@ export function useTaskActions(): RowActions & {
       snack({ text: tr("已恢复“{{title}}”", { title: t.title }), action: tr("撤销"), onAction: () => undo(r.id) });
       return;
     }
+    // Done meanwhile elsewhere, or that time of it, it changed nothing.
+    if (r.effects.length) playDone();
     const unlocked = board()
       .next()
       .filter((x) => !readyBefore.has(x.id));
