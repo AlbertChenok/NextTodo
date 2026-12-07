@@ -145,13 +145,18 @@ export function MenuButton({
   );
 }
 
+/** Whether `target` is in the text selected, which the browser's menu copies. */
+export function inSelection(target: Node) {
+  const selection = getSelection();
+  return !!selection && !selection.isCollapsed && selection.containsNode(target, true);
+}
+
 /** Keeps the browser's menu to what it is good for, copying and pasting: in text fields, on selected
  * text and on links. Elsewhere there is the app's menu or none. */
 export function limitBrowserMenu() {
   addEventListener("contextmenu", (e) => {
     const target = e.target as Element;
-    const selection = getSelection();
-    if (target.closest("input, textarea, [contenteditable], a[href]") || (selection && !selection.isCollapsed && selection.containsNode(target, true))) return;
+    if (target.closest("input, textarea, [contenteditable], a[href]") || inSelection(target)) return;
     e.preventDefault();
   });
 }

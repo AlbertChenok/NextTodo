@@ -2,7 +2,7 @@
 // open task's details on the right.
 
 import { CalendarDays, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, CircleCheck, History, ListChecks, Lock, PanelLeft, RefreshCw, Search } from "lucide-react";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type MouseEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, Redirect, useLocation, useSearchParams } from "wouter";
 import type { FolderId } from "../api/types/FolderId";
 import { formatToday } from "../domain/dates";
@@ -13,6 +13,7 @@ import { Tip } from "../ui/feedback";
 import { Fold } from "../ui/fold";
 import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
+import { inSelection } from "../ui/menu";
 import { BatchTools, batchTitle, useBatch } from "./batch";
 import { useColumns } from "./columns";
 import { Crumbs } from "./crumbs";
@@ -47,6 +48,8 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
   const open = selected !== null && board.task(selected) !== undefined;
   const columns = useColumns({ sidebar: sideOpen, pane: open });
   useBack("panel", open ? close : null);
+  // In the column itself: not on what a dialog opened from it puts over the page.
+  const blank = (e: MouseEvent<HTMLElement>) => open && e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest(MEANT);
   // Esc closes what is open over the page, the latest first, as back does on Android: the details, the
   // graph's linking, which then leaves Esc alone. Not what a field, a dialog or a menu takes.
   useEffect(() => {
@@ -204,7 +207,11 @@ export function Desktop({ onSignOut }: { onSignOut(): void }) {
       onTransitionEnd={(e) => e.target === e.currentTarget && !open && setShown(null)}
     >
       <Sidebar at={query.trim() ? null : at} query={query} setQuery={search} />
-      <main className={`main${batch.on ? " choosing" : ""}`} onClick={(e) => open && !(e.target as Element).closest(MEANT) && close()}>
+      <main
+        className={`main${batch.on ? " choosing" : ""}`}
+        onClick={(e) => blank(e) && close()}
+        onContextMenu={(e) => blank(e) && !inSelection(e.target as Node) && close()}
+      >
         {sideOpen && <div className="col-edge sidebar-edge" {...columns.edge("sidebar")} />}
         {open && <div className="col-edge pane-edge" {...columns.edge("pane")} />}
         <div className="main-tools" data-tauri-drag-region="deep">
