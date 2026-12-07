@@ -319,11 +319,13 @@ impl Worker {
         let commit = Commit { id: Uuid::now_v7(), format: commit::FORMAT, items };
         let body = serde_json::to_vec(&commit).expect("commits serialize");
         let sent = Sent { id: commit.id, body, requests: kept };
-        self.create(sent).await
+        self.create(sent, false).await
     }
 
-    /// Writes `sent` at the next number, unless another commit is there.
-    async fn create(&mut self, sent: Sent) -> Result<bool, Trouble> {
+    /// Writes `sent` at the next number, unless another commit is there. Sent `again`, after one
+    /// without an answer, it may be in already: nothing this write meets says otherwise, and it stays
+    /// to settle.
+    async fn create(&mut self, sent: Sent, again: bool) -> Result<bool, Trouble> {
         let path = commit::path(&self.generation, self.applied + 1);
         let body = sent.body.clone();
         match self.call(move |r| r.create(&path, &body)).await {
@@ -339,13 +341,18 @@ impl Worker {
                 self.wrote(sent.requests, read.cleared).await?;
                 Ok(true)
             }
+            // There now, when it was not as it was read just before: the first, or another device's.
+            Ok(Created::Exists) if again => {
+                self.sent = Some(sent);
+                Err(Failed::Unknown(tr!("网盘的回答前后矛盾")).into())
+            }
             // Another device was first: read its commit, then try again on what it did.
             Ok(Created::Exists) => {
                 self.contested = true;
                 self.requeue(sent.requests);
                 Ok(true)
             }
-            Err(unsent @ Trouble::Drive(Failed::Unsent(_))) => {
+            Err(unsent @ Trouble::Drive(Failed::Unsent(_))) if !again => {
                 self.requeue(sent.requests);
                 Err(unsent)
             }
@@ -372,7 +379,7 @@ impl Worker {
                 return Err(trouble);
             }
         };
-        let Some(body) = found else { return self.create(sent).await };
+        let Some(body) = found else { return self.create(sent, true).await };
         match self.apply(&body, &sent.requests).await {
             Ok(read) if read.id == sent.id => self.wrote(sent.requests, read.cleared).await?,
             Ok(_) => self.requeue(sent.requests),

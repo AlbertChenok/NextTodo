@@ -19,7 +19,7 @@ Choose "Use on this device" the first time the app opens. If you're signed in to
 
 ## Sync through a cloud drive {#drive}
 
-When phones and computers all work on their own, a cloud drive can sync them, without a server. WebDAV drives (like Nutstore) and S3-compatible object storage (like Qiniu, Aliyun OSS and MinIO) work. Turning it on first checks the drive can be used for syncing, and says why if not.
+When phones and computers all work on their own, a cloud drive can sync them, without a server. WebDAV drives (like Nutstore, or OpenList 4.2.8 or newer) and S3-compatible object storage (like Qiniu, Aliyun OSS and MinIO) work. Turning it on first checks the drive can be used for syncing, and says why if not.
 
 <img class="light-only" src="../../../../docs/images/en/steps-drive-light.svg" width="400" alt="Three steps: get the drive ready; on the first device, fill it in under Settings → Local mode → Sync through a cloud drive and tap Turn on sync; on other devices, fill in the same drive and folder, and they take the data on it">
 <img class="dark-only" src="../../../../docs/images/en/steps-drive-dark.svg" width="400" alt="Three steps: get the drive ready; on the first device, fill it in under Settings → Local mode → Sync through a cloud drive and tap Turn on sync; on other devices, fill in the same drive and folder, and they take the data on it">

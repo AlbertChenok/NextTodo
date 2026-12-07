@@ -80,6 +80,12 @@ impl Remote for WebDav {
                 let _ = self.delete(&tmp);
                 Ok(Created::Exists)
             }
+            // Locked, as by another move to the same name on OpenList, or by a client's LOCK. This one
+            // moved nothing.
+            423 => {
+                let _ = self.delete(&tmp);
+                Err(Failed::Unsent(tr!("网盘里的文件被锁定，暂时无法写入")))
+            }
             status => Err(refused(status)),
         }
     }

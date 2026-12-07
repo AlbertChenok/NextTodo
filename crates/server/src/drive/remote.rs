@@ -76,6 +76,8 @@ pub(crate) mod memory {
         AnswerLost,
         /// The write is lost on the way: nothing is done, and no answer comes.
         RequestLost,
+        /// The write is turned away: nothing is done, as the answer says.
+        Refused,
     }
 
     #[derive(Clone, Copy)]
@@ -151,6 +153,7 @@ pub(crate) mod memory {
             let mut files = self.store.0.lock().unwrap();
             match fault {
                 Some(Fault::RequestLost) => Err(Failed::Unknown("no answer".into())),
+                Some(Fault::Refused) => Err(Failed::Unsent("refused".into())),
                 Some(Fault::AnswerLost) => {
                     f(&mut files);
                     Err(Failed::Unknown("no answer".into()))

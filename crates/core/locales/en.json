@@ -968,6 +968,7 @@
   "网盘里的数据不完整：没有快照": "The data on the drive is incomplete: there is no snapshot",
   "网盘里的数据无法读取：{{why}}": "Can't read the data on the drive: {{why}}",
   "网盘里的文件夹换过了，请重新开启同步": "The folder on the drive was replaced; turn sync on again",
+  "网盘里的文件被锁定，暂时无法写入": "The file on the drive is locked and can't be written for now",
   "网页端不能借网盘同步": "The web app can't sync through a cloud drive",
   "置顶桌面小组件": "Keeping the desktop widget on top",
   "腊八节": "Laba Festival",

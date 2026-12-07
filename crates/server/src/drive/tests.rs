@@ -531,6 +531,35 @@ async fn a_change_that_may_be_in_the_drive_is_said_so_and_sent_again_is_answered
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_commit_sent_again_and_turned_away_may_still_have_gone_in_the_first_time() {
+    let (store, devices) = devices(1).await;
+    let d = &devices[0];
+    // In, without an answer; then read as if before it was; then sent again, and turned away.
+    let first = d.view.gate_next_write();
+    d.view.fail_writes([Fault::AnswerLost, Fault::Refused]);
+    let m: Mutation = serde_json::from_value(json!({ "id": id(), "ops": [{ "op": "task.create", "id": id(), "title": "一" }] })).unwrap();
+    // Its deadline is past once it is asked, below, after the write sent again was turned away: it
+    // answers as the change stands then.
+    let waiting = d.drive().mutate(d.maker(), m.clone(), Some(Instant::now()));
+    arrived(first.arrived).await;
+    d.view.read_early("g/log/1.json");
+    let again = d.view.gate_next_write();
+    first.open.send(()).unwrap();
+    arrived(again.arrived).await;
+    // Nothing read back meanwhile; the first request turned away is the next after this write.
+    d.view.set_offline(true);
+    again.open.send(()).unwrap();
+    until(|| d.view.refused() > 0).await;
+    // Not “not made”: the first one may have gone in, and it did.
+    assert_eq!(waiting.await.unwrap_err().code(), "outcome_unknown");
+    d.view.set_offline(false);
+    assert_eq!(d.drive().mutate(d.maker(), m, None).await.unwrap().seq, 1);
+    caught_up(&store, &devices).await;
+    assert_eq!(d.count("SELECT count(*) FROM tasks"), 1);
+    assert_eq!(log(&store), ["g/log/1.json"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn changes_are_answered_by_their_deadline_even_as_the_drive_hangs() {
     let (store, devices) = devices(1).await;
     let d = &devices[0];
