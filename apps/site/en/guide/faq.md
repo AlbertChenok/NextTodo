@@ -19,9 +19,11 @@ The questions asked most in the QQ group. Each answer comes first; follow the li
 
 The ones starting with a lowercase `nexttodo-` are the [command line](./agent#cli) for agents, not the app; the `.tar.gz` and `.json` files are for the apps' automatic updates. Most people need neither.
 
-### Why can't Windows find a newer version already on GitHub? {#windows-update}
+### The app says it's up to date, but GitHub has a newer version? {#app-update}
 
-Click "App version" under "Settings → About" to check right away. When connected to a self-hosted server, the Windows app checks the version that server offers. If it's behind the GitHub release, ask your administrator to [upgrade the server](./server#升级). In local mode, the app checks GitHub directly. If the check fails, you can also follow the [Windows installation guide](./install#windows) to the release page and download the latest installer.
+When connected to a server, the Android, macOS and Windows apps get their updates from that server, so they go no further than the server's version: upgrade the server first. An administrator taps "Upgrade" in "Settings → Server"; without an "Upgrade" button, or when that fails, upgrade with the commands in [Upgrades](./server#升级). Once the server is upgraded, the apps fetch the new version by themselves; to check right away, tap "App version" in "Settings → About".
+
+The apps on iPhone and Linux, and local mode, don't go through a server and get their updates from GitHub.
 
 ### Does it work on iPhone? {#iphone}
 
@@ -62,9 +64,13 @@ An app password can read and write your files on Nutstore: don't post screenshot
 
 Syncing through a cloud drive needs no signing in. Tap "Use on this device" at the bottom of the sign-in page, then fill in Nutstore in "Settings → Local mode → Sync through a cloud drive" in the app, see [Sync through a cloud drive](./local#drive). "Connect to a server" is for people who deployed a NextTodo server of their own, and Nutstore isn't one.
 
-### WebDAV says that concurrent writes can overwrite each other {#drive-overwrite}
+### Turning on cloud drive sync says writes at the same time overwrite each other {#drive-overwrite}
 
-Before enabling sync, NextTodo writes a temporary file and checks whether WebDAV rejects replacing it with `MOVE` and `Overwrite: F`. When using a service such as OpenList, sync can't start if the service or its backing drive fails this check. You can use [Nutstore or compatible S3 object storage](./local#drive), or [let other devices connect](./local#lan) to your computer and sync over the local network.
+This drive overwrites files that are already there. When several devices sync at once, the later write replaces the earlier one and the devices' data drift apart, so it can't be used to sync.
+
+- OpenList: 4.2.7 and earlier overwrite; upgrade to 4.2.8 or newer.
+- An Alibaba Cloud OSS bucket with versioning enabled or suspended does the same.
+- Otherwise, switch to a drive that has been tested: Nutstore, Qiniu or MinIO, see [Sync through a cloud drive](./local#drive). You can also [let other devices connect](./local#lan) to this computer, or deploy a [server](./server).
 
 ### What happens to a second device's data when it turns on cloud drive sync? {#second-device}
 

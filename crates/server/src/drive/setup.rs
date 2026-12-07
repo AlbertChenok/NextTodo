@@ -412,7 +412,7 @@ pub(super) fn probe(r: &dyn Remote) -> Result<Option<Pointer>, ApiError> {
     // What is left is cleared with `tmp/`.
     let _ = r.delete(&path);
     if written != (Created::Written, Created::Exists) {
-        return Err(ApiError::invalid(tr!("这个网盘不能用来同步：同时写入时会互相覆盖，请换一个网盘"), None));
+        return Err(ApiError::invalid(tr!("这个网盘不能用来同步：同时写入时会互相覆盖"), None));
     }
     let Some(bytes) = r.get(POINTER).map_err(failed)? else {
         // What NextTodo leaves in a folder of its own: `tmp/`, and generations made halfway.

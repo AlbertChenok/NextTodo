@@ -29,7 +29,7 @@ When phones and computers all work on their own, a cloud drive can sync them, wi
 1. Open "Settings", tap "Local mode" at the top, then "Sync through a cloud drive".
 2. Pick the drive and fill in:
    - **WebDAV**: the address, username and password. Nutstore's address is filled in already; its password must be an app password, not your sign-in password, see below. For a WebDAV server on your own computer without a password, leave the username and password empty.
-   - **S3**: the API URL, region, bucket, Access Key ID and Secret Access Key. "Address style" can usually stay as it is; for self-hosted ones like MinIO, pick "Path". The bucket can't have versioning on, or syncing won't work. For Qiniu, see below.
+   - **S3**: the API URL, region, bucket, Access Key ID and Secret Access Key. "Address style" can usually stay as it is; for self-hosted ones like MinIO, pick "Path". An Alibaba Cloud OSS bucket can't have versioning on, or syncing won't work. For Qiniu, see below.
    - **Folder**: the folder on the drive the data goes in, `NextTodo` by default, made if it doesn't exist. Use an empty one.
 3. Tap "Turn on sync". This device's data goes up to the drive.
 

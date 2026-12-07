@@ -157,7 +157,6 @@ export async function check({ local: signedInLocal, now = false }: { local: bool
   if (from !== source()) {
     from = source();
     checked = 0;
-    lastChecked = null;
     staged = false;
     if (pending?.kind === "apk") set(null);
   }
