@@ -1,12 +1,13 @@
-// The calendar's time grid (docs/ui/calendar.md): a week by the hour, what is due in half-hour cells and
-// what is due on a day alone above them; a tap on an empty cell picks it to add to.
+// The calendar's time grid (docs/ui/calendar.md): a week by the hour, what is due in half-hour cells, from
+// when it starts that day if it does, and what is due on a day alone above them; a tap on an empty cell
+// picks it to add to.
 
 import { Plus } from "lucide-react";
 import { type ComponentProps, type CSSProperties, useLayoutEffect, useRef, useState } from "react";
 import { completionKey } from "../domain/apply";
 import { lateness } from "../domain/calendar";
 import { day, isoTime, monthDay, weekdayLong, weekdayName, weekdayOf } from "../domain/dates";
-import { type Block, fit, firstLook, opensAt, slotOf, slotTime, weekBlocks } from "../domain/timegrid";
+import { type Block, firstLook, layOut, opensAt, slotOf, slotTime, spanOf, timed, weekBlocks } from "../domain/timegrid";
 import { useCalendarShows } from "../next-filter";
 import { useMarked } from "./tags";
 import { useView } from "../session";
@@ -22,7 +23,7 @@ import { useSelection } from "./nav";
 import { Occurrence, type RowActions, TaskRow, useTaskMenu } from "./rows";
 import { tr } from "../i18n";
 
-/** How narrow a block may be beside others in its cell, and the room around each. */
+/** How narrow a block may be beside others, and the room around each. */
 const MIN_BLOCK = 50;
 const AROUND = 4;
 
@@ -32,10 +33,10 @@ const NEAR_NOW = 20;
 /** A block's key among a day's. */
 export const keyOf = (b: Block) => (b.record ? `record ${completionKey(b.record)}` : `${b.later ? "later" : "task"} ${b.task.id}`);
 
-/** Where a block goes in its half hour: `i`th of `k` side by side. */
-const place = (slot: number, i: number, k: number): CSSProperties => ({
-  top: `calc(${slot} * var(--hour) / 2 + 1px)`,
-  height: "calc(var(--hour) / 2 - 2px)",
+/** Where a block goes: over half hours `[from, to)`, `i`th of `k` side by side. */
+const place = (from: number, to: number, i: number, k: number): CSSProperties => ({
+  top: `calc(${from} * var(--hour) / 2 + 1px)`,
+  height: `calc(${to - from} * var(--hour) / 2 - 2px)`,
   left: `calc(${i} * 100% / ${k} + ${AROUND / 2}px)`,
   width: `calc(100% / ${k} - ${AROUND}px)`,
 });
@@ -74,9 +75,10 @@ export function TimeGrid({
   const shows = useCalendarShows(board);
   const week = weekBlocks(board, days, now, shows);
   const marked = useMarked(days[0], days[days.length - 1]);
-  const [cell, setCell] = useState<{ date: string; slot: number } | null>(null);
+  /** The half hours of blocks gone together, open in a panel. */
+  const [cell, setCell] = useState<{ date: string; from: number; to: number } | null>(null);
   const [allDay, setAllDay] = useState(false);
-  // How many blocks a cell has room for side by side.
+  // How many blocks a day has room for side by side.
   const cols = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState(1);
   useLayoutEffect(() => {
@@ -100,7 +102,15 @@ export function TimeGrid({
   // Opening a task from the panel closes it.
   const fromPanel: RowActions = { ...actions, open: (t) => (setCell(null), actions.open(t)) };
   // Gone with the week it is in, or once nothing is left in it.
-  const inCell = cell && week.get(cell.date)?.filter((b) => b.time && slotOf(b.time) === cell.slot);
+  const inCell =
+    cell &&
+    week
+      .get(cell.date)
+      ?.filter(timed)
+      .filter((b) => {
+        const [from, to] = spanOf(b);
+        return from < cell.to && to > cell.from;
+      });
   if (cell && !inCell?.length) setCell(null);
   // A block's menu and the picker it opens send their clicks to the day too, by React's tree.
   const onDay = (e: React.MouseEvent) => e.currentTarget.contains(e.target as Node);
@@ -163,8 +173,6 @@ export function TimeGrid({
         <div ref={cols} className="tg-cols">
           {thisWeek && <div className="tg-now" style={{ top: `calc(${minutes} / 60 * var(--hour))` }} />}
           {days.map((d) => {
-            const bySlot = new Map<number, Block[]>();
-            for (const b of week.get(d)!) if (b.time) bySlot.set(slotOf(b.time), [...(bySlot.get(slotOf(b.time)) ?? []), b]);
             const pick = (e: React.MouseEvent<HTMLDivElement>) => {
               if (!onDay(e)) return;
               const r = e.currentTarget.getBoundingClientRect();
@@ -174,30 +182,25 @@ export function TimeGrid({
               <div key={d} className={`tg-col${d === today ? " today" : ""}`} onClick={pick}>
                 {d === today && <div className="tg-now-today" style={{ top: `calc(${minutes} / 60 * var(--hour))` }} />}
                 {at && d === picked && (
-                  <button type="button" className="tg-new" aria-label={tr("添加事项")} style={place(slotOf(at), 0, 1)} onClick={(e) => (e.stopPropagation(), onWrite())}>
+                  <button type="button" className="tg-new" aria-label={tr("添加事项")} style={place(slotOf(at), slotOf(at) + 1, 0, 1)} onClick={(e) => (e.stopPropagation(), onWrite())}>
                     <Icon of={Plus} size={16} />
                   </button>
                 )}
-                {[...bySlot].flatMap(([slot, list]) => {
-                  const { shown, merged } = fit(list, room);
-                  const k = shown.length + (merged.length ? 1 : 0);
-                  return [
-                    ...shown.map((b, i) => blockButton(b, place(slot, i, k))),
-                    ...(merged.length
-                      ? [
-                          <button
-                            key={`merged ${slot}`}
-                            type="button"
-                            className={`tg-block merged ${firstLook(merged)}${merged.every((b) => b.theirs) ? " theirs" : ""}`}
-                            style={place(slot, k - 1, k)}
-                            onClick={(e) => (e.stopPropagation(), setCell({ date: d, slot }))}
-                          >
-                            <span>{shown.length ? `+${merged.length}` : tr("{{count}} 项", { count: merged.length })}</span>
-                          </button>,
-                        ]
-                      : []),
-                  ];
-                })}
+                {layOut(week.get(d)!.filter(timed), room).map((p) =>
+                  "block" in p ? (
+                    blockButton(p.block, place(p.from, p.to, p.i, p.k))
+                  ) : (
+                    <button
+                      key={`merged ${p.from}`}
+                      type="button"
+                      className={`tg-block merged ${firstLook(p.merged)}${p.merged.every((b) => b.theirs) ? " theirs" : ""}`}
+                      style={place(p.from, p.to, p.i, p.k)}
+                      onClick={(e) => (e.stopPropagation(), setCell({ date: d, from: p.from, to: p.to }))}
+                    >
+                      <span>{p.k > 1 ? `+${p.merged.length}` : tr("{{count}} 项", { count: p.merged.length })}</span>
+                    </button>
+                  ),
+                )}
               </div>
             );
           })}
@@ -205,7 +208,7 @@ export function TimeGrid({
         </div>
       </div>
       {cell && inCell && (
-        <Modal title={`${dayName(cell.date)} ${slotTime(cell.slot)}–${cell.slot === 47 ? "24:00" : slotTime(cell.slot + 1)}`} onClose={() => setCell(null)}>
+        <Modal title={`${dayName(cell.date)} ${slotTime(cell.from)}–${cell.to === 48 ? "24:00" : slotTime(cell.to)}`} onClose={() => setCell(null)}>
           <div className="group">
             {inCell.map((b) =>
               b.later ? (

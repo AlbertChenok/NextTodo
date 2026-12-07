@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { Completion } from "../api/types/Completion";
 import type { Task } from "../api/types/Task";
 import { Board } from "./board";
-import { type Block, firstLook, fit, opensAt, slotOf, slotTime, weekBlocks } from "./timegrid";
+import { type Block, firstLook, fit, layOut, opensAt, type Placed, slotOf, slotTime, type Timed, weekBlocks } from "./timegrid";
 
 const ME = "019a4b2c-0000-7000-8000-0000000000ee";
 const id = (n: number) => `019a4b2c-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -90,6 +90,33 @@ test("one of several in a place goes with the rest; with room for one, all go to
   const looks = (...l: Block["look"][]) => l.map((look) => ({ ...blocks(1)[0], look }));
   expect(firstLook(looks("done", "later", "waiting"))).toBe("waiting");
   expect(firstLook(looks("dropped", "ready", "overdue"))).toBe("overdue");
+});
+
+test("one starting at a time earlier on the day it is due goes from then; starting another day, or with no time, at its due time", () => {
+  const b = board([
+    task(1, "开会", { start: "2026-11-26", start_time: "14:00", due: { date: "2026-11-26", time: "15:10" } }),
+    task(2, "写周报", { start: "2026-11-25", start_time: "14:00", due: { date: "2026-11-26", time: "16:00" } }),
+    task(3, "取快递", { start: "2026-11-26", due: { date: "2026-11-26", time: "17:00" } }),
+  ]);
+  const day = weekBlocks(b, WEEK, NOW).get("2026-11-26")!;
+  expect(day.map((x) => `${x.task.title} ${x.start ?? "-"}–${x.time}`)).toEqual(["开会 14:00–15:10", "写周报 -–16:00", "取快递 -–17:00"]);
+  // Due later this time only, it starts the day before; the next time, as usual, the same day.
+  const moved = board([task(4, "例会", { start: "2026-11-23", start_time: "14:00", due: { date: "2026-11-25", time: "15:10", repeat: { every: 1, unit: "week", from: "due", moved_from: "2026-11-23" } } })]);
+  const week = weekBlocks(moved, ["2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30"], NOW);
+  expect([week.get("2026-11-25")![0].start, week.get("2026-11-30")![0].start]).toEqual([undefined, "14:00"]);
+});
+
+test("a day laid out: what overlaps side by side, to its due time rounded up; with no room, together from the first start to the last end", () => {
+  const at = (title: string, time: string, start?: string): Timed => ({ task: task(0, title, {}), look: "ready", time, ...(start && { start }) });
+  const where = (placed: Placed[]) => placed.map((p) => `${"block" in p ? p.block.task.title : `+${p.merged.map((b) => b.task.title).join("")}`} ${slotTime(p.from)}–${slotTime(p.to)} ${p.i}/${p.k}`);
+  const day = [at("会", "15:10", "14:00"), at("电话", "14:20"), at("饭", "18:00"), at("短", "14:10", "14:00"), at("晚", "15:00")];
+  expect(where(layOut(day, 4))).toEqual(["会 14:00–15:30 0/3", "电话 14:00–14:30 1/3", "短 14:00–14:30 2/3", "晚 15:00–15:30 1/3", "饭 18:00–18:30 0/1"]);
+  expect(where(layOut(day, 2))).toEqual(["会 14:00–15:30 0/2", "+电话短晚 14:00–15:30 1/2", "饭 18:00–18:30 0/1"]);
+  // Starting together, the longer goes first.
+  expect(where(layOut([at("短", "14:10", "14:00"), at("长", "16:00", "14:00")], 2))).toEqual(["长 14:00–16:00 0/2", "短 14:00–14:30 1/2"]);
+  expect(where(layOut(day, 1))).toEqual(["+会电话短晚 14:00–15:30 0/1", "饭 18:00–18:30 0/1"]);
+  // Ending as the next starts, they don't overlap.
+  expect(where(layOut([at("上", "15:00", "14:00"), at("下", "16:00", "15:00")], 1))).toEqual(["上 14:00–15:00 0/1", "下 15:00–16:00 0/1"]);
 });
 
 test("half hours: a time is in the one it begins in", () => {
