@@ -901,6 +901,7 @@
   "截止日期算": "Due date",
   "截止时": "At due time",
   "截止时间": "Due date",
+  "截止显示剩余天数": "Show the days left till the due date",
   "房子": "House",
   "所有成员将无法查看这个文件夹，事项的负责人一并去掉。": "No member will be able to see this folder, and assignees are removed from its tasks.",
   "手机用系统的锁屏。这里可以锁定或解锁其他设备": "Phones use the system's lock screen. Here you can lock or unlock the other devices",

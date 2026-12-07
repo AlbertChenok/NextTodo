@@ -267,6 +267,7 @@ local/
 - 格式 14：[整理文件夹](ai.md#整理文件夹)也看子文件夹里的事项，建议可以把事项移回被整理的文件夹，包括根目录（`folder` 为 `null`），并记下事项原来在哪个文件夹（`was.folder_id`）；跟着账号的设置有一周的第一天 `week_start`、农历开关 `lunar` 和倒数日 `countdown`；重复可以记下[只改这一次](design/repeat.md#重复)时这一次原来的日子（`moved_from`）；事项有[标签](design/tags.md)（`tags`，改动的 `tag`、`untag`，`tag.rename`、`tag.delete`），跟着账号的设置有标签的颜色和标记 `tag_styles` 和保存的筛选 `filters`，整理文件夹的建议可以加、减标签；跟着账号的设置有[节假日的地区](design/repeat.md#其他地区) `holiday_region` 和[语言](design/languages.md#用哪种) `language`、`system_language`，每个法定工作日的重复可以记下地区（`region`）；跟着账号的设置有 AI 整理[识别过的图片](ai.md#附件)留不留 `ai_pictures`。开了隐私锁的设备有[列表](design.md#远程锁定和解锁)（`devices`，改动的 `device.set`、`device.request`、`device.remove`）。数据库升到版本 46，保存 `moved_from`、`tags`、`region` 和设备的列表。
 - 格式 15：跟着账号的设置有[新事项的位置](ui/settings.md) `new_tasks`。数据库升到版本 47（表不变），防止旧版本接收带它的快照或备份。
 - 格式 16：跟着账号的设置有[不在“接下来”中显示的文件夹](design.md#接下来) `hidden_from_next`。数据库升到版本 48（表不变），理由同上。
+- 格式 17：标签的样式可以有[倒数日](design/tags.md#颜色和日历标记) `countdown`。数据库升到版本 49（表不变），理由同上。
 
 ## 不做
 

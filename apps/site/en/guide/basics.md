@@ -135,7 +135,7 @@ Folders keep projects apart; tags sort tasks across folders: things for the morn
 - **Add tags**: write `Groceries #morning` in the add box, and the task is titled "Groceries" with the tag "morning"; all digits (like `#42`) is a task number, not a tag. Or tick them in the "Tags" row of the details, or add and remove them on the selected tasks in [batch actions](#batch-actions).
 - **Filter**: in the filter of "Next" and the calendar, the "Tags" group comes first; pick some to see only the tasks with them. Save a filter you use often with "Save", and switch to it later at the top of the dialog.
 - **Search**: write `#morning` in the search box to find tasks with that tag, alone or with other words, like `#morning call`.
-- **Colors and the month view**: in "Settings → Tags", give a tag a color, and `#morning` in task rows takes it; turn on "Mark in the month view", and the month view writes the tag's name under the day a task with it is due. New tags, renaming (to an existing name, merging the two) and deleting are here too.
+- **Colors and the month view**: in "Settings → Tags", give a tag a color, and `#morning` in task rows takes it; turn on "Mark in the month view", and the month view writes the tag's name under the day a task with it is due; turn on "Countdown", and tasks with it show the days left till they are due, whether or not "Countdown" is on in "Appearance". New tags, renaming (to an existing name, merging the two) and deleting are here too.
 - Tags go with the task: everyone in a shared folder sees the same tags, and those who can edit can add and remove them; colors, month view marks and saved filters are each person's own, [following the account](#prefs).
 - In [AI organize](./ai), `#morning` in the text becomes a tag.
 

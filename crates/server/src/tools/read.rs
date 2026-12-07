@@ -744,6 +744,10 @@ pub fn tags(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
             line += &format!(" · {}", tr!("在月历上标出"));
             v["mark"] = true.into();
         }
+        if style.is_some_and(|s| s.countdown) {
+            line += &format!(" · {}", tr!("倒数日"));
+            v["countdown"] = true.into();
+        }
         lines.push(line);
         data.push(v);
     }

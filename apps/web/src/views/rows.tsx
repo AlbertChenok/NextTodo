@@ -99,7 +99,8 @@ export function TaskRow({
 }) {
   const marks = useMarks();
   const status = board.status(t);
-  const countdown = useCountdown() && status !== "done" && status !== "dropped";
+  const counts = useCountdown();
+  const countdown = counts(t) && status !== "done" && status !== "dropped";
   const paths = useFolderPaths();
   const unlocks = status === "ready" ? board.unlocks(t).length : 0;
   const meta: ReactNode[] = [];
@@ -130,7 +131,7 @@ export function TaskRow({
     meta.push(
       <span key="due" className={dueClass(dueBy, now)}>
         <Icon of={Clock} size={14} />
-        {tr("后续 {{v1}}", { v1: dueLabel(dueBy.due, now, countdown) })}
+        {tr("后续 {{v1}}", { v1: dueLabel(dueBy.due, now, counts(dueBy)) })}
       </span>,
     );
   } else if (!dueTimeOnly && t.due_after) {

@@ -103,7 +103,13 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
         .collect();
     let styles = p.tag_styles.as_ref().map_or(&[][..], |s| s.get());
     let style_text = |s: &TagStyle| {
-        let parts: Vec<String> = s.color.map(String::from).into_iter().chain(s.mark.then(|| tr!("在月历上标出"))).collect();
+        let parts: Vec<String> = s
+            .color
+            .map(String::from)
+            .into_iter()
+            .chain(s.mark.then(|| tr!("在月历上标出")))
+            .chain(s.countdown.then(|| tr!("倒数日")))
+            .collect();
         tr!("{{v1}}（{{v2}}）", v1 = format!("#{}", s.name.as_str()), v2 = parts.join(&tr!("，")))
     };
     let filter_text = |(name, folders, tags): &(&str, Vec<String>, &[Tag])| {

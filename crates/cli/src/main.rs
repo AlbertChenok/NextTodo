@@ -420,7 +420,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             write("move", json!({ "tasks": tasks, "folders": folders, "to": to }), j)
         }
         Command::Tags => read("tags", json!({}), j),
-        Command::Tag(TagArgs { name, rename, color, no_color, mark, delete }) => {
+        Command::Tag(TagArgs { name, rename, color, no_color, mark, countdown, delete }) => {
             let mut args = json!({ "name": name });
             if let Some(rename) = rename {
                 args["rename"] = rename.into();
@@ -432,6 +432,9 @@ fn run(cli: Cli) -> anyhow::Result<()> {
             }
             if let Some(mark) = mark {
                 args["mark"] = mark.into();
+            }
+            if let Some(countdown) = countdown {
+                args["countdown"] = countdown.into();
             }
             if delete {
                 args["delete"] = true.into();

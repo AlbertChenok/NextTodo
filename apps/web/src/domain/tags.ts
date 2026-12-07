@@ -67,16 +67,17 @@ export const finds = (q: { tags: Tag[]; text: string }, t: Task) => q.tags.every
 export function renamedStyles(styles: TagStyle[], from: Tag, to: Tag | null): TagStyle[] {
   const kept = styles.filter((s) => s.name !== from);
   const style = styles.find((s) => s.name === from);
-  return to !== null && style && !kept.some((s) => s.name === to && (s.color || s.mark)) ? [...kept.filter((s) => s.name !== to), { ...style, name: to }] : kept;
+  return to !== null && style && !kept.some((s) => s.name === to && (s.color || s.mark || s.countdown)) ? [...kept.filter((s) => s.name !== to), { ...style, name: to }] : kept;
 }
 
-/** As `TagStyles::styled`: with tag `name` in `color` and marked as `mark` says, where given; kept in no
- * colour and not marked too, as a tag made before any task has it. */
-export function styled(styles: TagStyle[], name: Tag, color: FolderColor | null | undefined, mark: boolean | undefined): TagStyle[] {
+/** As `TagStyles::styled`: with tag `name` in `color`, marked and counting down as `mark` and `countdown`
+ * say, where given; kept with none of them too, as a tag made before any task has it. */
+export function styled(styles: TagStyle[], name: Tag, color: FolderColor | null | undefined, mark?: boolean, countdown?: boolean): TagStyle[] {
   const was = styles.find((s) => s.name === name);
   const c = color === undefined ? was?.color : (color ?? undefined);
   const m = mark ?? was?.mark ?? false;
-  return [...styles.filter((s) => s.name !== name), { name, ...(c ? { color: c } : {}), ...(m ? { mark: true } : {}) }];
+  const d = countdown ?? was?.countdown ?? false;
+  return [...styles.filter((s) => s.name !== name), { name, ...(c ? { color: c } : {}), ...(m ? { mark: true } : {}), ...(d ? { countdown: true } : {}) }];
 }
 
 export type TagUse = { name: Tag; all: number; open: number };

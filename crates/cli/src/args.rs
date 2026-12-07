@@ -73,9 +73,9 @@ pub enum Command {
     Mv(MvArgs),
     #[command(about = tr!("设文件夹的颜色和图标"))]
     Style(StyleArgs),
-    #[command(about = tr!("我的标签：各有几项待办，颜色和是否在月历上标出"))]
+    #[command(about = tr!("我的标签：各有几项待办，颜色、是否在月历上标出和倒数日"))]
     Tags,
-    #[command(about = tr!("新建标签（只给名字），给标签改名（改成已有的就是合并）、设颜色和月历标记，或删除标签"))]
+    #[command(about = tr!("新建标签（只给名字），给标签改名（改成已有的就是合并）、设颜色、月历标记和倒数日，或删除标签"))]
     Tag(TagArgs),
     #[command(about = tr!("复制一个事项（编号，带着附件，不连依赖），或者文件夹（路径，连同里面的事项、附件和依赖），事项都是待办"))]
     Cp(CpArgs),
@@ -476,7 +476,9 @@ pub struct TagArgs {
     pub no_color: bool,
     #[arg(long, value_name = "true|false", help = tr!("在月历上标出：带这个标签的事项截止的那天，日期下面写上标签名（纪念日、生日）"))]
     pub mark: Option<bool>,
-    #[arg(long, conflicts_with_all = ["rename", "color", "no_color", "mark"], help = tr!("从我能编辑的事项上去掉这个标签，可以撤销"))]
+    #[arg(long, value_name = "true|false", help = tr!("倒数日：带这个标签的事项截止显示剩余天数"))]
+    pub countdown: Option<bool>,
+    #[arg(long, conflicts_with_all = ["rename", "color", "no_color", "mark", "countdown"], help = tr!("从我能编辑的事项上去掉这个标签，可以撤销"))]
     pub delete: bool,
 }
 

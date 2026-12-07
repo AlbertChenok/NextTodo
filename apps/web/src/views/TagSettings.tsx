@@ -120,7 +120,7 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
   const hex = style?.color ? hexOfColor(style.color) : null;
   const own = style?.color?.startsWith("#") ? hex : null;
   const [picking, setPicking] = useState(false);
-  const restyle = (color: FolderColor | null | undefined, mark?: boolean) => setPrefs({ tag_styles: styled(styles, name, color, mark) });
+  const restyle = (color: FolderColor | null | undefined, mark?: boolean, countdown?: boolean) => setPrefs({ tag_styles: styled(styles, name, color, mark, countdown) });
   // The colour being dragged to, kept once it rests: not a change at each step.
   const [tuning, setTuning] = useState<Hex | null>(null);
   const resting = useRef(0);
@@ -199,6 +199,7 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
       )}
       <div className="group tag-mark">
         <Switch label={tr("在月历上标出")} sub={tr("带它的事项截止的那天，日期下面写上标签名")} on={!!style?.mark} onChange={(on) => restyle(undefined, on)} />
+        <Switch label={tr("倒数日")} sub={tr("截止显示剩余天数")} on={!!style?.countdown} onChange={(on) => restyle(undefined, undefined, on)} />
       </div>
       <div className="group tag-delete">
         <button className="row danger" onClick={() => void remove()}>

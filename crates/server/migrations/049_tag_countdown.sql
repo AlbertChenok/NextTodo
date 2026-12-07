@@ -1,0 +1,2 @@
+-- A tag's style may say its tasks are due in so many days (docs/design/tags.md#颜色和日历标记).
+-- The tables stay as they are, but older versions must turn down snapshots and backups with it.

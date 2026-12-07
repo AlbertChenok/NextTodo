@@ -547,6 +547,8 @@ pub struct TagArgs {
     pub color: Option<Option<FolderColor>>,
     #[schemars(description = "在月历上标出：带这个标签的事项截止的那天，日期下面写上标签名（纪念日、生日）；不给就不改")]
     pub mark: Option<bool>,
+    #[schemars(description = "倒数日：带这个标签的事项截止写还有几天，不管设置里的倒数日开没开；不给就不改")]
+    pub countdown: Option<bool>,
     #[serde(default)]
     #[schemars(description = "从我能编辑的事项上去掉这个标签，连同颜色和标记；和其他参数不能一起给")]
     pub delete: bool,

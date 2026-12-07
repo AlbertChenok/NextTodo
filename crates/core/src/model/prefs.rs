@@ -304,8 +304,9 @@ impl TryFrom<Vec<TidyPrompt>> for TidyPrompts {
     }
 }
 
-/// How the user shows a tag: in a colour, and whether the days its tasks are due on are marked on the
-/// month calendar (docs/design/tags.md#颜色和日历标记).
+/// How the user shows a tag: in a colour, whether the days its tasks are due on are marked on the
+/// month calendar, and whether its tasks are due in so many days rather than on a date
+/// (docs/design/tags.md#颜色和日历标记).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
@@ -317,6 +318,9 @@ pub struct TagStyle {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub mark: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub countdown: bool,
 }
 
 const MAX_TAG_STYLES: usize = 200;
@@ -337,7 +341,7 @@ impl TagStyles {
     pub fn renamed(&self, from: &Tag, to: Option<&Tag>) -> TagStyles {
         let mut kept: Vec<TagStyle> = self.0.iter().filter(|s| s.name != *from).cloned().collect();
         if let (Some(to), Some(style)) = (to, self.0.iter().find(|s| s.name == *from))
-            && !kept.iter().any(|s| s.name == *to && (s.color.is_some() || s.mark))
+            && !kept.iter().any(|s| s.name == *to && (s.color.is_some() || s.mark || s.countdown))
         {
             kept.retain(|s| s.name != *to);
             kept.push(TagStyle { name: to.clone(), ..style.clone() });
@@ -345,14 +349,22 @@ impl TagStyles {
         TagStyles(kept)
     }
 
-    /// With tag `name` in the colour `color` gives and marked as `mark` says, where given; kept in no
-    /// colour and not marked too, as a tag made before any task has it (docs/design/tags.md#标签是什么).
-    pub fn styled(&self, name: &Tag, color: Option<Option<FolderColor>>, mark: Option<bool>) -> Result<TagStyles, String> {
+    /// With tag `name` in the colour `color` gives, marked and counting down as `mark` and `countdown` say,
+    /// where given; kept with none of them too, as a tag made before any task has it
+    /// (docs/design/tags.md#标签是什么).
+    pub fn styled(
+        &self,
+        name: &Tag,
+        color: Option<Option<FolderColor>>,
+        mark: Option<bool>,
+        countdown: Option<bool>,
+    ) -> Result<TagStyles, String> {
         let was = self.0.iter().find(|s| s.name == *name);
         let style = TagStyle {
             name: name.clone(),
             color: color.unwrap_or_else(|| was.and_then(|s| s.color)),
             mark: mark.unwrap_or_else(|| was.is_some_and(|s| s.mark)),
+            countdown: countdown.unwrap_or_else(|| was.is_some_and(|s| s.countdown)),
         };
         let mut kept: Vec<TagStyle> = self.0.iter().filter(|s| s.name != *name).cloned().collect();
         kept.push(style);

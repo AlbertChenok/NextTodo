@@ -857,3 +857,4 @@ table devices:
     ) STRICT
 -- migration 47
 -- migration 48
+-- migration 49

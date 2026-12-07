@@ -56,8 +56,8 @@ async fn renaming_or_deleting_a_tag_changes_what_the_user_may_and_their_settings
     t.ok(&bob, "add", json!({ "title": "跑步", "tags": ["早上", "运动"] })).await;
     // With the root among them, every folder.
     t.ok(&bob, "set_prefs", json!({ "filters": [{ "name": "早晨", "folders": ["/", "@alice/装修"], "tags": ["早上"] }] })).await;
-    let styled = t.ok(&bob, "tag", json!({ "name": "早上", "color": "red", "mark": true })).await;
-    assert!(text(&styled).contains("标签的颜色和标记：#早上（red，在月历上标出）"), "{}", text(&styled));
+    let styled = t.ok(&bob, "tag", json!({ "name": "早上", "color": "red", "mark": true, "countdown": true })).await;
+    assert!(text(&styled).contains("标签的颜色和标记：#早上（red，在月历上标出，倒数日）"), "{}", text(&styled));
     let tags = async |who: &str, task: Value| t.ok(who, "show", json!({ "task": task })).await["data"]["tags"].clone();
     let settings = async || {
         let prefs = t.ok(&bob, "prefs", json!({})).await;
@@ -76,7 +76,7 @@ async fn renaming_or_deleting_a_tag_changes_what_the_user_may_and_their_settings
         styles,
         json!([
             { "name": "早上", "open": 1, "all": 1 },
-            { "name": "晨间", "open": 1, "all": 1, "color": "red", "mark": true },
+            { "name": "晨间", "open": 1, "all": 1, "color": "red", "mark": true, "countdown": true },
             { "name": "运动", "open": 1, "all": 1 },
         ])
     );
@@ -84,7 +84,7 @@ async fn renaming_or_deleting_a_tag_changes_what_the_user_may_and_their_settings
     assert_eq!(tags(&bob, json!(1)).await, json!(["早上", "运动"]));
     let (filters, styles) = settings().await;
     assert_eq!(filters[0]["tags"], json!(["早上"]), "the filter comes back with it");
-    assert_eq!(styles[0], json!({ "name": "早上", "open": 2, "all": 2, "color": "red", "mark": true }));
+    assert_eq!(styles[0], json!({ "name": "早上", "open": 2, "all": 2, "color": "red", "mark": true, "countdown": true }));
 
     // Deleted, a filter keeps it rather than show more than it did; its style goes, and comes back.
     let deleted = t.ok(&bob, "tag", json!({ "name": "早上", "delete": true })).await;

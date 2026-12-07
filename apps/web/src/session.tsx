@@ -16,6 +16,7 @@ import type { Mutation } from "./api/types/Mutation";
 import type { MutationId } from "./api/types/MutationId";
 import type { Op } from "./api/types/Op";
 import type { SeqSnapshot } from "./api/types/SeqSnapshot";
+import type { Task } from "./api/types/Task";
 import type { User } from "./api/types/User";
 import { devicesOf, thisDevice } from "./devices";
 import { Rejected } from "./domain/apply";
@@ -576,12 +577,13 @@ export const usePrefs = () => prefsOf(useView().board);
 
 export const useWeekStart = () => weekStartOf(usePrefs());
 
-/** Whether due dates are written as the days left: as “倒数日” says, or in a desktop widget as its own look
- * does (docs/desktop.md#桌面小组件). */
-export function useCountdown() {
-  const on = usePrefs().countdown === true;
+/** Whether a task's due date is written as the days left: as “倒数日” says, or one of its tags does
+ * (docs/design/tags.md#颜色和日历标记); in a desktop widget as its own look does (docs/desktop.md#桌面小组件). */
+export function useCountdown(): (t: Task) => boolean {
+  const prefs = usePrefs();
   const due = useWidgetDue();
-  return due === "follow" ? on : due === "countdown";
+  const counted = new Set(prefs.tag_styles?.filter((s) => s.countdown).map((s) => s.name));
+  return (t) => (due === "follow" ? prefs.countdown === true || !!t.tags?.some((g) => counted.has(g)) : due === "countdown");
 }
 
 /** Changes settings that go with the account; `null` takes one back to the default. Not in the history,

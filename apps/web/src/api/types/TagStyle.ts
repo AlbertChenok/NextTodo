@@ -3,7 +3,8 @@ import type { FolderColor } from "./FolderColor";
 import type { Tag } from "./Tag";
 
 /**
- * How the user shows a tag: in a colour, and whether the days its tasks are due on are marked on the
- * month calendar (docs/design/tags.md#颜色和日历标记).
+ * How the user shows a tag: in a colour, whether the days its tasks are due on are marked on the
+ * month calendar, and whether its tasks are due in so many days rather than on a date
+ * (docs/design/tags.md#颜色和日历标记).
  */
-export type TagStyle = { name: Tag, color?: FolderColor, mark?: boolean, };
+export type TagStyle = { name: Tag, color?: FolderColor, mark?: boolean, countdown?: boolean, };

@@ -208,7 +208,7 @@ function Canvas({ folder, across, now }: { folder: FolderId | null; across: bool
       meta = (
         <span className={`n-meta ${dueClass(t, now)}`}>
           <Icon of={Clock} size={12} />
-          {upperFirst(dueLabel(t.due, now, countdown && status !== "done" && status !== "dropped"))}
+          {upperFirst(dueLabel(t.due, now, countdown(t) && status !== "done" && status !== "dropped"))}
         </span>
       );
     } else if (!outside && t.due_after) {

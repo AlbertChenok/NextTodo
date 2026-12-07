@@ -13,7 +13,7 @@ import { type WidgetDue, type WidgetFolders, type WidgetLook, type WidgetTextSiz
 import { NextTodo } from "../mobile";
 import { nextFilter, readyIn } from "../next-filter";
 import { useKept } from "../kept";
-import { useCountdown, useView, useWeekStart } from "../session";
+import { useCountdown, usePrefs, useView, useWeekStart } from "../session";
 import { useAccent, useDark } from "../theme";
 import { ColorPicker } from "../ui/color-picker";
 import { Seg, Switch } from "../ui/controls";
@@ -27,6 +27,7 @@ import { useTimeGridOn } from "./calendar";
 import { useTaskColor } from "./folder-look";
 import { PAGES, PanelPageIcon, PanelPageName } from "./Panel";
 import { tr } from "../i18n";
+import type { Task } from "../api/types/Task";
 
 const SCALES: Record<WidgetTextSize, number> = { small: 0.88, standard: 1, large: 1.15 };
 
@@ -130,7 +131,7 @@ function DesktopWidget() {
       <div className="group settings">
         <Switch label={tr("贴边收起")} sub={tr("拖到屏幕边缘时收起，鼠标移过去展开")} on={widgets?.dock ?? true} disabled={!widgets} onChange={dock} />
       </div>
-      <Preview look={look} dark={useDark()} size={size} head={{ title: true, refresh: false, add: false }} folders={look.folders === "show"} due={look.due} />
+      <Preview look={look} dark={useDark()} size={size} head={{ title: true, refresh: false, add: false }} folders={look.folders === "show"} due={look.due} tags />
       <Colors look={look} change={(to) => setDesktopLook({ ...look, ...to })} />
       <TextSize value={size} onChange={(z) => void setZoom("widget", z).catch((e: unknown) => snack(forUser(tr("设置文字大小"), e)))} />
       <Rows folders={look.folders} items={SHOWN} due={look.due} change={(to) => setDesktopLook({ ...look, ...to })} />
@@ -330,6 +331,7 @@ function Preview({
   head,
   folders,
   due: written,
+  tags = false,
 }: {
   look: ColorLook;
   dark: boolean;
@@ -338,13 +340,16 @@ function Preview({
   /** Whether tasks have a second line with their folder. */
   folders: boolean;
   due: WidgetDue;
+  /** Whether “跟随” goes by tags' “倒数日” too, as the desktop's widgets do; Android's go by “倒数日” alone. */
+  tags?: boolean;
 }) {
   const { board } = useView();
   const tasks = readyIn(board, nextFilter(board)).slice(0, 3);
   const c = widgetColors(look, dark, nativePalettes(useAccent()));
   const taskColor = useTaskColor();
-  const followed = useCountdown();
-  const countdown = written === "follow" ? followed : written === "countdown";
+  const followed = usePrefs().countdown === true;
+  const counts = useCountdown();
+  const countdown = (t: Task) => (written === "follow" ? (tags ? counts(t) : followed) : written === "countdown");
   const now = new Date();
   const headed = head.title || head.refresh || head.add;
   return (
@@ -374,15 +379,15 @@ function Preview({
             tasks.map((t) => {
               // As the widget shows it (docs/design/dates.md#后续的截止).
               const by = board.dueBy().get(t.id);
-              const due = t.due ?? by?.due;
-              const kind = due && dueKind(due, now);
+              const dated = t.due ? { ...t, due: t.due } : by;
+              const kind = dated && dueKind(dated.due, now);
               const hex = taskColor(t);
               const meta = (
                 <>
-                  {due && (
+                  {dated && (
                     <span className="widget-meta" style={{ color: kind === "overdue" ? c.overdue : kind === "today" ? c.today : c.secondary }}>
                       {t.due ? "" : tr("后续 ")}
-                      {upperFirst(dueLabel(due, now, countdown))}
+                      {upperFirst(dueLabel(dated.due, now, countdown(dated)))}
                     </span>
                   )}
                   {t.due && by && (

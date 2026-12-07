@@ -58,7 +58,7 @@ export function Chain({ task: t, board, now, selected, actions }: { task: Task; 
     const others = board.before(a).filter((p) => p.id !== t.id && !chained.has(p.id) && board.holdsUp(p));
     if (others.length) return <span className="chain-note">{tr("另需{{tasks}}", { tasks: others.length === 1 ? tr("“{{title}}”", { title: others[0].title }) : tr(" {{count}} 项", { count: others.length }) })}</span>;
     if (board.notStarted(a)) return <span className="chain-note">{upperFirst(startLabel(a.start!, a.start_time, now))}</span>;
-    if (a.due) return <span className={`chain-note ${dueClass(a, now)}`}>{upperFirst(dueLabel(a.due, now, countdown))}</span>;
+    if (a.due) return <span className={`chain-note ${dueClass(a, now)}`}>{upperFirst(dueLabel(a.due, now, countdown(a)))}</span>;
     if (a.due_after) return <span className="chain-note">{dueAfterLabel(a.due_after)}</span>;
     return null;
   };
