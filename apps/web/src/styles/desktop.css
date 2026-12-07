@@ -1,3 +1,5 @@
+/* Clear of the system's bars where there are any, a tablet's say, and of the banners. */
+.app.desk { padding: var(--safe-top) 0 var(--safe-bottom); }
 .desk-cols { --side-w: var(--sidebar); --pane-w: var(--pane); display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr) var(--pane-w); height: 100%; transition: grid-template-columns .32s var(--ease); }
 .desk-cols.side-closed { --side-w: 0px; }
 .desk-cols.pane-closed { --pane-w: 0px; }
@@ -67,14 +69,14 @@
 .pane-inner { width: var(--pane); height: 100%; overflow-y: auto; padding: 20px 0 32px; scroll-padding-bottom: calc(32px + 45px); transition: width .32s var(--ease); }
 .pane-closed .detail-pane { border-left-color: transparent; }
 .detail-empty { height: 100%; display: grid; place-items: center; color: var(--outline); font-size: 14px; text-align: center; padding: 32px; }
-.desk .modal { left: 0; right: 0; margin: 0 auto; bottom: auto; top: 12vh; width: 440px; border-radius: 28px; max-height: calc(88vh - 24px); padding-bottom: 12px; }
+.desk .modal { left: 0; right: 0; margin: 0 auto; bottom: auto; top: calc(12vh + var(--safe-top)); width: 440px; border-radius: 28px; max-height: calc(88vh - 24px - var(--safe-top) - var(--safe-bottom)); padding-bottom: 12px; }
 .desk .modal.wide { width: clamp(440px, 56%, 640px); }
 .desk .modal.enter { animation: dialog-in .25s var(--ease); }
 .desk .modal-scrim.leave { animation-duration: .16s; }
 .desk .modal.leave, .desk .editor.leave { animation: dialog-out .16s var(--ease-exit) forwards; }
-.desk .editor { inset: auto; left: 0; right: 0; top: 10vh; margin: 0 auto; width: 640px; height: min(560px, 76vh); border-radius: 28px; padding: 0 0 16px; }
+.desk .editor { inset: auto; left: 0; right: 0; top: calc(10vh + var(--safe-top)); margin: 0 auto; width: 640px; height: min(560px, 76vh - var(--safe-top) - var(--safe-bottom)); border-radius: 28px; padding: 0 0 16px; }
 .desk .editor.enter { animation: dialog-in .25s var(--ease); }
-.desk .snackbar { left: 0; right: 0; margin: 0 auto; bottom: 24px; width: 440px; }
+.desk .snackbar { left: 0; right: 0; margin: 0 auto; bottom: calc(24px + var(--safe-bottom)); width: 440px; }
 .desk .row:hover > .row-inner { background: color-mix(in srgb, var(--group-bg), var(--on-surface) 4%); }
 /* Details' rows that open nothing, as where the task can only be viewed. */
 .desk div.prop:not(:has(button.prop-main)):hover > .row-inner { background: var(--group-bg); }

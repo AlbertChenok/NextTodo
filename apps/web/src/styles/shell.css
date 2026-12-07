@@ -74,7 +74,6 @@
    first under the system's bars, and the app the rest; on a phone as it keeps clear of those bars. */
 .banners { position: absolute; z-index: 6; top: 0; left: 0; right: 0; }
 .app.with-banner { --safe-top: var(--banner-h); }
-.app.desk.with-banner { padding-top: var(--banner-h); }
 .banner { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 4px 8px 4px 16px; font-size: 14px; text-align: start; }
 .banners > .banner:first-child { padding-top: calc(4px + var(--system-top)); }
 .banner > span { flex: 1; }
