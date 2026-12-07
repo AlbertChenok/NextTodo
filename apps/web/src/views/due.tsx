@@ -17,7 +17,7 @@ import { defaultReminders } from "../remind-settings";
 import { useView, useWeekStart } from "../session";
 import { useBack } from "../ui/back";
 import { Seg, Select, Stepper, Switch } from "../ui/controls";
-import { Modal, RootContext, Tip, useFeedback } from "../ui/feedback";
+import { Modal, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { composing } from "../ui/keys";
@@ -592,6 +592,7 @@ export function TimeRow({
   onChange(time: string): void;
 }) {
   const root = useContext(RootContext);
+  const safe = useContext(SafeAreaContext);
   const [open, setOpen] = useState(false);
   useBack("dialog", open ? () => setOpen(false) : null);
   const hours = useRef<HTMLDivElement>(null);
@@ -641,7 +642,7 @@ export function TimeRow({
         </div>
       </Popover.Trigger>
       <Popover.Portal container={root}>
-        <Popover.Content className="menu time-menu" align="end" sideOffset={4} onOpenAutoFocus={show}>
+        <Popover.Content className="menu time-menu" align="end" sideOffset={4} collisionBoundary={safe} onOpenAutoFocus={show}>
           <TimeInput key={picks} onChange={typed} onDone={() => setOpen(false)} />
           <div className="time-cols">
             <div ref={hours} role="group" aria-label={tr("时")}>
@@ -679,6 +680,7 @@ export function TimeRow({
 /** The last day a repeat falls on, not before `min`, the due date; or none, on and on. */
 function UntilRow({ value, min, onChange }: { value: string | null; min: string; onChange(until: string | null): void }) {
   const root = useContext(RootContext);
+  const safe = useContext(SafeAreaContext);
   const now = useNow();
   const [open, setOpen] = useState(false);
   useBack("dialog", open ? () => setOpen(false) : null);
@@ -699,7 +701,7 @@ function UntilRow({ value, min, onChange }: { value: string | null; min: string;
         </div>
       </Popover.Trigger>
       <Popover.Portal container={root}>
-        <Popover.Content ref={content} className="menu until-menu" align="end" sideOffset={4} collisionPadding={8} onOpenAutoFocus={show}>
+        <Popover.Content ref={content} className="menu until-menu" align="end" sideOffset={4} collisionBoundary={safe} collisionPadding={8} onOpenAutoFocus={show}>
           <Calendar value={value ?? ""} min={min} onChange={onChange} onPicked={() => setOpen(false)} />
           <button className="menu-item" onClick={() => (onChange(null), setOpen(false))}>
             {tr("一直重复")}

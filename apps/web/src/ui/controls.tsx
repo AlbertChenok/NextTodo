@@ -5,7 +5,7 @@ import type { Status } from "../domain/board";
 import type { Hex } from "../domain/color";
 import { useBack } from "./back";
 import { useCopy } from "./clipboard";
-import { RootContext, Tip } from "./feedback";
+import { RootContext, SafeAreaContext, Tip } from "./feedback";
 import { Icon } from "./icons";
 import { useTapOpens } from "./menu";
 import { tint } from "./tint";
@@ -156,6 +156,7 @@ export function Select<T extends string>({
   disabled?: boolean;
 }) {
   const root = useContext(RootContext);
+  const safe = useContext(SafeAreaContext);
   const [open, setOpen] = useState(false);
   useBack("dialog", open ? () => setOpen(false) : null);
   const text = items.find((i) => i?.[0] === value)![1];
@@ -183,7 +184,7 @@ export function Select<T extends string>({
         </Choice.Trigger>
       )}
       <Choice.Portal container={root}>
-        <Choice.Content className="menu choose" position="popper" align={look ? "end" : "start"} sideOffset={4}>
+        <Choice.Content className="menu choose" position="popper" align={look ? "end" : "start"} sideOffset={4} collisionBoundary={safe}>
           <Choice.Viewport>
             {items.map((i, n) =>
               i ? (
@@ -236,6 +237,7 @@ export function MultiSelect<T extends string>({
   more?: [string, () => void];
 }) {
   const root = useContext(RootContext);
+  const safe = useContext(SafeAreaContext);
   const [open, setOpen] = useState(false);
   const tap = useTapOpens(() => setOpen(true));
   useBack("dialog", open ? () => setOpen(false) : null);
@@ -257,7 +259,7 @@ export function MultiSelect<T extends string>({
         </div>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={root}>
-        <DropdownMenu.Content className="menu choose multi" align="end" sideOffset={4} {...tap.content}>
+        <DropdownMenu.Content className="menu choose multi" align="end" sideOffset={4} collisionBoundary={safe} {...tap.content}>
           <div className="menu-scroll">
             <DropdownMenu.CheckboxItem className="menu-item" checked={value.length === 0} onSelect={(e) => e.preventDefault()} onCheckedChange={() => onChange([])}>
               {none}

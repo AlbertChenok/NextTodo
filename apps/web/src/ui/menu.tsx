@@ -5,7 +5,7 @@ import { Check, Ellipsis, type LucideIcon } from "lucide-react";
 import { ContextMenu as Context, DropdownMenu } from "radix-ui";
 import { type ReactElement, type ReactNode, useContext, useRef, useState } from "react";
 import { useBack } from "./back";
-import { RootContext, Tip } from "./feedback";
+import { RootContext, SafeAreaContext, Tip } from "./feedback";
 import { Icon } from "./icons";
 
 export interface MenuItem {
@@ -40,6 +40,7 @@ const itemBody = (item: MenuItem) => (
 /** `off`: right-clicking does what it does elsewhere, as while tasks are being chosen. */
 export function ContextMenu({ items, off, children }: { items: MenuItem[]; off?: boolean; children: ReactElement }) {
   const root = useContext(RootContext);
+  const safe = useContext(SafeAreaContext);
   // Radix opens the menu on a long press itself, and on the browser's menu that comes of one. Off
   // from a touch on, which also stops the long press begun (Radix 2.4); on again for a mouse, or for
   // the menu key.
@@ -55,7 +56,7 @@ export function ContextMenu({ items, off, children }: { items: MenuItem[]; off?:
         {children}
       </Context.Trigger>
       <Context.Portal container={root}>
-        <Context.Content className="menu">
+        <Context.Content className="menu" collisionBoundary={safe}>
           {items.map((item) => (
             <Context.Item key={item.label} {...itemProps(item)}>
               {itemBody(item)}
@@ -106,6 +107,7 @@ export function MenuButton({
   children?: ReactNode;
 }) {
   const root = useContext(RootContext);
+  const safe = useContext(SafeAreaContext);
   const [menu, setMenu] = useState(false);
   const tap = useTapOpens(() => setMenu(true));
   useBack("dialog", menu ? () => setMenu(false) : null);
@@ -127,6 +129,7 @@ export function MenuButton({
       <DropdownMenu.Portal container={root}>
         <DropdownMenu.Content
           className="menu"
+          collisionBoundary={safe}
           align={align}
           sideOffset={4}
           {...tap.content}

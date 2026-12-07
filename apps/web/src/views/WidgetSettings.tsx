@@ -17,7 +17,7 @@ import { useCountdown, useView, useWeekStart } from "../session";
 import { useAccent, useDark } from "../theme";
 import { ColorPicker } from "../ui/color-picker";
 import { Seg, Switch } from "../ui/controls";
-import { forUser, RootContext, Tip, useFeedback } from "../ui/feedback";
+import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useMedia } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { useTapOpens } from "../ui/menu";
@@ -89,6 +89,7 @@ function DesktopWidget() {
     };
   }, [snack]);
   const root = useContext(RootContext);
+  const safe = useContext(SafeAreaContext);
   const grid = useTimeGridOn();
   const [menu, setMenu] = useState(false);
   const tap = useTapOpens(() => setMenu(true));
@@ -115,7 +116,7 @@ function DesktopWidget() {
             </span>
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal container={root}>
-            <DropdownMenu.Content className="menu" align="start" sideOffset={4} {...tap.content}>
+            <DropdownMenu.Content className="menu" align="start" sideOffset={4} collisionBoundary={safe} {...tap.content}>
               {PAGES.filter((p) => grid || p.path !== "/calendar/time").map((p) => (
                 <DropdownMenu.Item key={p.path} className="menu-item" onSelect={() => add(p.path)}>
                   <Icon of={p.icon} />

@@ -123,7 +123,8 @@
 .copy-head .seg button { white-space: nowrap; }
 .dialog .field { margin: 0 0 20px; }
 .status-note { margin: 4px 16px 0; font-size: 13px; color: var(--outline); }
-.menu { min-width: 200px; padding: 6px; border-radius: 14px; background: var(--surface-high); box-shadow: var(--shadow-3); z-index: 60;
+/* No higher than the room the safe area leaves it (`.safe-area`), scrolling within. */
+.menu { min-width: 200px; max-height: var(--radix-popper-available-height); overflow-y: auto; padding: 6px; border-radius: 14px; background: var(--surface-high); box-shadow: var(--shadow-3); z-index: 60;
   transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-context-menu-content-transform-origin, var(--radix-select-content-transform-origin, var(--radix-popover-content-transform-origin)))); }
 .menu[data-state="open"] { animation: menu-in .18s var(--ease); }
 .menu[data-state="closed"] { animation: menu-out .12s var(--ease-exit) forwards; }
@@ -184,7 +185,7 @@ label.row.off > .row-inner { opacity: .5; }
 .row.pick:disabled .row-value, .row.pick:disabled svg { color: var(--outline); opacity: .6; }
 
 /* What a button without words does, on hovering it. */
-.tip { z-index: 70; max-width: var(--radix-tooltip-content-available-width); overflow-wrap: anywhere; padding: 6px 10px; border-radius: 8px; background: var(--inverse-surface); color: var(--inverse-on-surface); font-size: 13px; line-height: 1.3; box-shadow: var(--shadow-1); pointer-events: none; }
+.tip { max-height: var(--radix-popper-available-height); overflow: hidden; z-index: 70; max-width: var(--radix-tooltip-content-available-width); overflow-wrap: anywhere; padding: 6px 10px; border-radius: 8px; background: var(--inverse-surface); color: var(--inverse-on-surface); font-size: 13px; line-height: 1.3; box-shadow: var(--shadow-1); pointer-events: none; }
 .tip[data-state$="open"] { animation: fade .12s; }
 .detail-actions { margin: 22px 16px 0; --sep-left: 16px; }
 .detail-actions .end-repeat .row-inner { color: var(--primary); justify-content: center; font-weight: 500; }

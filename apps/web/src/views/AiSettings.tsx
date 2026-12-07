@@ -3,7 +3,7 @@
 
 import { Check, ChevronRight, Plus } from "lucide-react";
 import { Popover, Switch as Toggle } from "radix-ui";
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { ApiError, api } from "../api/http";
 import type { AiConfigId } from "../api/types/AiConfigId";
@@ -23,7 +23,7 @@ import { checkConfigName } from "../domain/text";
 import { usePrefs, useSession, useSetPrefs } from "../session";
 import { useBack } from "../ui/back";
 import { Password, Seg, Select } from "../ui/controls";
-import { Modal, Tip, useFeedback } from "../ui/feedback";
+import { Modal, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
 import { AiNotes } from "./AiNotes";
@@ -525,6 +525,7 @@ function ConfigEditor({
 /** A text field with `options` listed under it: all of them as it is focused or the options come,
  * then those with what is typed in them. Arrow keys and Enter pick one too. */
 function Suggest({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange(v: string): void }) {
+  const safe = useContext(SafeAreaContext);
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -590,6 +591,7 @@ function Suggest({ label, value, options, onChange }: { label: string; value: st
         role="listbox"
         className="menu suggest"
         align="start"
+        collisionBoundary={safe}
         sideOffset={4}
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => e.preventDefault()}

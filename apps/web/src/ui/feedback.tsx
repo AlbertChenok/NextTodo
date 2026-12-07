@@ -13,6 +13,8 @@ import { useLeave } from "./leave";
 import { UserError, tr } from "../i18n";
 
 export const RootContext = createContext<HTMLElement | null>(null);
+/** Within the root, clear of the system's bars and the banners: menus and popovers stay inside it. */
+export const SafeAreaContext = createContext<HTMLElement | null>(null);
 
 /** What to tell the user of `e`, which made `what` fail, as docs/ui.md#文案 has it: that `what` failed,
  * then the server's reason; a message written for the user, by the app's native part or this page,
@@ -470,6 +472,7 @@ export function Modal({
  * screen readers. */
 export function Tip({ label, children }: { label: string; children: ReactElement }) {
   const root = useContext(RootContext);
+  const safe = useContext(SafeAreaContext);
   return (
     <Tooltip.Root>
       <Tooltip.Trigger
@@ -481,7 +484,7 @@ export function Tip({ label, children }: { label: string; children: ReactElement
         {children}
       </Tooltip.Trigger>
       <Tooltip.Portal container={root}>
-        <Tooltip.Content className="tip" sideOffset={6} collisionPadding={8}>
+        <Tooltip.Content className="tip" sideOffset={6} collisionBoundary={safe} collisionPadding={8}>
           {label}
         </Tooltip.Content>
       </Tooltip.Portal>

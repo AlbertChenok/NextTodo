@@ -71,6 +71,8 @@ svg { display: block; flex: none; }
 /* Not Tailwind's, which mixes the text's color: Chromium before 111 would show it unmixed, like typed text. */
 ::placeholder { color: var(--outline); }
 .app { position: relative; height: calc(100 * var(--dvh)); overflow: hidden; }
+/* What menus and popovers keep inside, for none to open under the system bars or the banners. */
+.safe-area { position: absolute; inset: var(--safe-top) 0 var(--safe-bottom); visibility: hidden; pointer-events: none; }
 
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .3s; }
 @media (prefers-reduced-motion: reduce) {

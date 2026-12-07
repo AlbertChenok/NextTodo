@@ -9,7 +9,7 @@ import { desktopWidget, hidePanel, inWidget, openMain, whenRemoved, widgetLabel,
 import { inLocalMode } from "../local";
 import type { PrivacyLock } from "../lock";
 import { useConnection, useSession, useView } from "../session";
-import { forUser, RootContext, Tip, useFeedback } from "../ui/feedback";
+import { forUser, RootContext, SafeAreaContext, Tip, useFeedback } from "../ui/feedback";
 import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { useTapOpens } from "../ui/menu";
@@ -184,6 +184,7 @@ function Pages({ path }: { path: string }) {
   const { board } = useView();
   const [, navigate] = useLocation();
   const root = useContext(RootContext);
+  const safe = useContext(SafeAreaContext);
   const { snack } = useFeedback();
   const grid = useTimeGridOn();
   const [menu, setMenu] = useState(false);
@@ -221,7 +222,7 @@ function Pages({ path }: { path: string }) {
         <Icon of={ChevronDown} size={18} />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal container={root}>
-        <DropdownMenu.Content className="menu panel-menu" align="start" sideOffset={4} {...tap.content}>
+        <DropdownMenu.Content className="menu panel-menu" align="start" sideOffset={4} collisionBoundary={safe} {...tap.content}>
           {PAGES.filter((p) => grid || p.path !== "/calendar/time").map((p) => item(p.path, <Icon of={p.icon} />, p.name))}
           <DropdownMenu.Separator className="menu-sep" />
           {tree(null, 0)}

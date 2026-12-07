@@ -2,11 +2,12 @@
 // docs/ui.md#其他).
 
 import { Popover } from "radix-ui";
-import { type ReactNode, type RefObject, useId, useState } from "react";
+import { type ReactNode, type RefObject, useContext, useId, useState } from "react";
 import { flushSync } from "react-dom";
 import { folderAt, foldersFor } from "../domain/at-folder";
 import { tagAt } from "../domain/tags";
 import { useView } from "../session";
+import { SafeAreaContext } from "../ui/feedback";
 import { composing } from "../ui/keys";
 import { FolderGlyph } from "./folder-look";
 import { TagDot, useTagColor, useTags } from "./tags";
@@ -24,6 +25,7 @@ export function useCompletion(field: RefObject<HTMLTextAreaElement | null>, text
   const tags = useTags();
   const color = useTagColor();
   const { board } = useView();
+  const safe = useContext(SafeAreaContext);
   const id = useId();
   // What is written where the caret is, as of the text it was in: Esc, or the text being changed
   // otherwise, as by adding it, puts it away.
@@ -118,6 +120,7 @@ export function useCompletion(field: RefObject<HTMLTextAreaElement | null>, text
           className="menu suggest tag-suggest"
           side="top"
           align="start"
+          collisionBoundary={safe}
           sideOffset={8}
           onOpenAutoFocus={(e) => e.preventDefault()}
           onCloseAutoFocus={(e) => e.preventDefault()}
