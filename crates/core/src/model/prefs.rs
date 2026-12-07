@@ -304,14 +304,17 @@ impl TryFrom<Vec<TidyPrompt>> for TidyPrompts {
     }
 }
 
-/// How the user shows a tag: in a colour, whether the days its tasks are due on are marked on the
-/// month calendar, and whether its tasks are due in so many days rather than on a date
-/// (docs/design/tags.md#颜色和日历标记).
+/// How the user shows a tag: in which of their groups, in a colour, whether the days its tasks are due on
+/// are marked on the month calendar, and whether its tasks are due in so many days rather than on a date
+/// (docs/design/tags.md#颜色和日历标记); where it is among them, the order of the tags.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 #[ts(export)]
 pub struct TagStyle {
     pub name: Tag,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub group: Option<TagGroup>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub color: Option<FolderColor>,
@@ -321,6 +324,24 @@ pub struct TagStyle {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(as = "Option<bool>", optional)]
     pub countdown: bool,
+}
+
+impl TagStyle {
+    fn bare(name: &Tag) -> TagStyle {
+        TagStyle { name: name.clone(), group: None, color: None, mark: false, countdown: false }
+    }
+}
+
+text_type!(
+    /// A group of the user's tags (docs/design/tags.md#分组和顺序).
+    TagGroup,
+    |s| line(s, || tr!("分组名"), 20)
+);
+
+/// Where a tag goes among the others: just before one, into its group, or last in a group.
+pub enum TagPlace {
+    Before(Tag),
+    Last(Option<TagGroup>),
 }
 
 const MAX_TAG_STYLES: usize = 200;
@@ -337,16 +358,21 @@ impl TagStyles {
     }
 
     /// As they are once tag `from` is renamed `to`, or with none deleted: its style goes to the new
-    /// name, unless that has a colour or a mark of its own (docs/design/tags.md#颜色和日历标记).
+    /// name where it was, unless that has a group, a colour or a mark of its own
+    /// (docs/design/tags.md#颜色和日历标记).
     pub fn renamed(&self, from: &Tag, to: Option<&Tag>) -> TagStyles {
-        let mut kept: Vec<TagStyle> = self.0.iter().filter(|s| s.name != *from).cloned().collect();
-        if let (Some(to), Some(style)) = (to, self.0.iter().find(|s| s.name == *from))
-            && !kept.iter().any(|s| s.name == *to && (s.color.is_some() || s.mark || s.countdown))
-        {
-            kept.retain(|s| s.name != *to);
-            kept.push(TagStyle { name: to.clone(), ..style.clone() });
-        }
-        TagStyles(kept)
+        let own = |s: &TagStyle| s.group.is_some() || s.color.is_some() || s.mark || s.countdown;
+        let to = to.filter(|to| self.0.iter().any(|s| s.name == *from) && !self.0.iter().any(|s| s.name == **to && own(s)));
+        let kept = self.0.iter().filter_map(|s| {
+            if s.name == *from {
+                to.map(|to| TagStyle { name: to.clone(), ..s.clone() })
+            } else if Some(&s.name) == to {
+                None
+            } else {
+                Some(s.clone())
+            }
+        });
+        TagStyles(kept.collect())
     }
 
     /// With tag `name` in the colour `color` gives, marked and counting down as `mark` and `countdown` say,
@@ -362,18 +388,47 @@ impl TagStyles {
         let was = self.0.iter().find(|s| s.name == *name);
         let style = TagStyle {
             name: name.clone(),
+            group: was.and_then(|s| s.group.clone()),
             color: color.unwrap_or_else(|| was.and_then(|s| s.color)),
             mark: mark.unwrap_or_else(|| was.is_some_and(|s| s.mark)),
             countdown: countdown.unwrap_or_else(|| was.is_some_and(|s| s.countdown)),
         };
+        let mut kept = self.0.clone();
+        match kept.iter_mut().find(|s| s.name == *name) {
+            Some(s) => *s = style,
+            None => kept.push(style),
+        }
+        kept.try_into()
+    }
+
+    /// With tag `name` moved `to` its place (docs/design/tags.md#分组和顺序); the tag it goes before kept
+    /// here too, should it not be yet.
+    pub fn placed(&self, name: &Tag, to: &TagPlace) -> Result<TagStyles, String> {
         let mut kept: Vec<TagStyle> = self.0.iter().filter(|s| s.name != *name).cloned().collect();
-        kept.push(style);
+        let mut style = self.0.iter().find(|s| s.name == *name).cloned().unwrap_or_else(|| TagStyle::bare(name));
+        let at = match to {
+            TagPlace::Before(other) if other == name => return Err(tr!("不能排到自己前面")),
+            TagPlace::Before(other) => {
+                let at = kept.iter().position(|s| s.name == *other).unwrap_or_else(|| {
+                    kept.push(TagStyle::bare(other));
+                    kept.len() - 1
+                });
+                style.group = kept[at].group.clone();
+                at
+            }
+            TagPlace::Last(group) => {
+                style.group = group.clone();
+                kept.iter().rposition(|s| s.group == *group).map_or(kept.len(), |i| i + 1)
+            }
+        };
+        kept.insert(at, style);
         kept.try_into()
     }
 }
 
 /// `now`, with what a change made of `before` into `after` put back entry by entry, told apart by `key`:
-/// each it changed that is still as it left it. One it took away comes back at the end.
+/// each it changed that is still as it left it. One it took away comes back where it was: after the one
+/// before it then that is still there, else first.
 fn put_back<T: Clone + PartialEq, K: PartialEq>(now: Vec<T>, before: &[T], after: &[T], key: impl Fn(&T) -> K) -> Vec<T> {
     let find = |list: &[T], k: &K| list.iter().find(|x| key(x) == *k).cloned();
     let mut keys: Vec<K> = Vec::new();
@@ -393,7 +448,11 @@ fn put_back<T: Clone + PartialEq, K: PartialEq>(now: Vec<T>, before: &[T], after
                 back.remove(i);
             }
             (Some(b), Some(i)) => back[i] = b,
-            (Some(b), None) => back.push(b),
+            (Some(b), None) => {
+                let earlier: Vec<&T> = before.iter().take_while(|x| key(x) != k).collect();
+                let at = earlier.iter().rev().find_map(|x| back.iter().position(|y| key(y) == key(x))).map_or(0, |i| i + 1);
+                back.insert(at, b);
+            }
             (None, None) => {}
         }
     }

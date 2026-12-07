@@ -89,25 +89,29 @@ export function endedBetween(board: Board, from: string, to: string, shows: Show
 }
 
 /** The task each day from `from` to `to` that has one is marked for (docs/design/tags.md#颜色和日历标记),
- * with the tag written under the day, which `marks` gives: of the tasks the calendar `shows` with such a tag,
- * those due that day, open, coming again then or done that time, not given up; the first due, of those
- * due at once the first as `dueBetween` and `endedBetween` list them. */
-export function markedBetween(board: Board, from: string, to: string, marks: (t: Task) => Tag | undefined, shows: Shows): Map<string, { task: Task; tag: Tag }> {
+ * with the tag written under the day: of the tasks the calendar `shows` with one of the tags `marks`, in
+ * order, those due that day, open, coming again then or done that time, not given up; of those, one with
+ * the first of these tags, the first due, of those due at once the first as `dueBetween` and
+ * `endedBetween` list them. */
+export function markedBetween(board: Board, from: string, to: string, marks: readonly Tag[], shows: Shows): Map<string, { task: Task; tag: Tag }> {
+  const rank = (t: Task) => marks.findIndex((g) => t.tags?.includes(g));
   const days = new Map<string, Task[]>();
-  const marked: Shows = (t) => marks(t) !== undefined && shows(t);
+  const marked: Shows = (t) => rank(t) >= 0 && shows(t);
   const add = (day: string, task: Task) => days.set(day, [...(days.get(day) ?? []), task]);
   for (const [day, list] of dueBetween(board, from, to, marked)) for (const { task } of list) add(day, task);
   for (const [day, list] of endedBetween(board, from, to, marked)) for (const { task, record } of list) if (record || !task.dropped) add(day, task);
   const time = (t: Task) => t.due?.time ?? "24:00";
   // Due first; of those due as early, the first in the order of what to do next.
-  const first = (tasks: Task[]) => {
+  const first = (all: Task[]) => {
+    const top = Math.min(...all.map(rank));
+    const tasks = all.filter((t) => rank(t) === top);
     const earliest = tasks.map(time).reduce((a, b) => (b < a ? b : a));
     return board.byDue(tasks.filter((t) => time(t) === earliest), (t) => board.dueBy().get(t.id) ?? t)[0];
   };
   return new Map(
     [...days].map(([day, tasks]) => {
       const task = first(tasks);
-      return [day, { task, tag: marks(task)! }];
+      return [day, { task, tag: marks[rank(task)] }];
     }),
   );
 }

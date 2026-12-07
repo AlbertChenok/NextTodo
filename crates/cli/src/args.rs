@@ -470,6 +470,12 @@ pub struct TagArgs {
     pub name: String,
     #[arg(long, value_name = tr!("新名字"), help = tr!("改名，我能编辑的事项上都改；改成已有的标签就是合并"))]
     pub rename: Option<String>,
+    #[arg(long, value_name = tr!("分组"), conflicts_with_all = ["no_group", "before"], help = tr!("放进这个分组，排在这一组最后"))]
+    pub group: Option<String>,
+    #[arg(long, conflicts_with = "before", help = tr!("移到未分组"))]
+    pub no_group: bool,
+    #[arg(long, value_name = tr!("标签"), help = tr!("排到这个标签前面，进它的分组"))]
+    pub before: Option<String>,
     #[arg(long, conflicts_with = "no_color", help = tr!("颜色，取值同 style 的 --color"))]
     pub color: Option<String>,
     #[arg(long, help = tr!("改回默认的颜色"))]
@@ -478,7 +484,7 @@ pub struct TagArgs {
     pub mark: Option<bool>,
     #[arg(long, value_name = "true|false", help = tr!("倒数日：带这个标签的事项截止显示剩余天数"))]
     pub countdown: Option<bool>,
-    #[arg(long, conflicts_with_all = ["rename", "color", "no_color", "mark", "countdown"], help = tr!("从我能编辑的事项上去掉这个标签，可以撤销"))]
+    #[arg(long, conflicts_with_all = ["rename", "group", "no_group", "before", "color", "no_color", "mark", "countdown"], help = tr!("从我能编辑的事项上去掉这个标签，可以撤销"))]
     pub delete: bool,
 }
 

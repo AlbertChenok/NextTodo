@@ -120,3 +120,39 @@ async fn a_tag_made_before_any_task_has_it_stays_until_deleted() {
     t.ok(&alice, "add", json!({ "title": "跑步", "tags": ["早上"] })).await;
     assert_eq!(t.tool(&alice, "tag", json!({ "name": "早上" })).await.status, StatusCode::CONFLICT, "one a task has is there too");
 }
+
+#[tokio::test]
+async fn tags_go_into_groups_and_in_order_and_keep_their_place_as_they_change() {
+    let t = TestApp::new();
+    let alice = t.admin().await;
+    t.ok(&alice, "add", json!({ "title": "跑步", "tags": ["早上", "出门", "生日"] })).await;
+    let order = async || {
+        let prefs = t.ok(&alice, "prefs", json!({})).await;
+        let styles = prefs["data"]["tag_styles"].as_array().cloned().unwrap_or_default();
+        styles
+            .iter()
+            .map(|s| format!("{}{}", s["name"].as_str().unwrap(), s["group"].as_str().map(|g| format!("@{g}")).unwrap_or_default()))
+            .collect::<Vec<_>>()
+    };
+    t.ok(&alice, "tag", json!({ "name": "早上", "group": "场景" })).await;
+    t.ok(&alice, "tag", json!({ "name": "生日", "group": "日子" })).await;
+    t.ok(&alice, "tag", json!({ "name": "出门", "group": "场景" })).await;
+    assert_eq!(order().await, ["早上@场景", "出门@场景", "生日@日子"], "last in its group");
+    t.ok(&alice, "tag", json!({ "name": "生日", "before": "早上" })).await;
+    assert_eq!(order().await, ["生日@场景", "早上@场景", "出门@场景"], "before it, in its group");
+    t.ok(&alice, "tag", json!({ "name": "早上", "color": "red" })).await;
+    t.ok(&alice, "tag", json!({ "name": "早上", "rename": "晨间" })).await;
+    assert_eq!(order().await, ["生日@场景", "晨间@场景", "出门@场景"], "restyled and renamed where it was");
+    t.ok(&alice, "tag", json!({ "name": "生日", "group": null })).await;
+    assert_eq!(order().await, ["晨间@场景", "出门@场景", "生日"]);
+    let listed = t.ok(&alice, "tags", json!({})).await;
+    assert!(listed["data"]["tags"].as_array().unwrap().iter().any(|v| v["name"] == "出门" && v["group"] == "场景"));
+    assert!(listed["text"].as_str().unwrap_or_default().contains("出门 · 1 项待办，共 1 项 · 分组 场景"), "{listed}");
+    for bad in [
+        json!({ "name": "出门", "before": "出门" }),
+        json!({ "name": "出门", "group": "场景", "before": "晨间" }),
+        json!({ "name": "出门", "before": "没有" }),
+    ] {
+        assert_ne!(t.tool(&alice, "tag", bad.clone()).await.status, StatusCode::OK, "{bad}");
+    }
+}

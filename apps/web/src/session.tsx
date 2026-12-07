@@ -593,12 +593,18 @@ export function useSetPrefs() {
   const { snack } = useFeedback();
   // Whether they were changed.
   return (fields: Omit<Extract<Op, { op: "prefs.set" }>, "op">): boolean => {
-    if (session.store.getView().board.snapshot.prefs) {
+    if (!session.store.getView().board.snapshot.prefs) {
+      snack(session.connection === "online" ? tr("服务器版本较旧，无法保存这项设置，请联系管理员升级服务器") : tr("联网后才能修改这项设置"));
+      return false;
+    }
+    try {
       session.store.commit([{ op: "prefs.set", ...fields }]);
       return true;
+    } catch (e) {
+      if (!(e instanceof Rejected)) throw e;
+      snack(e.message);
+      return false;
     }
-    snack(session.connection === "online" ? tr("服务器版本较旧，无法保存这项设置，请联系管理员升级服务器") : tr("联网后才能修改这项设置"));
-    return false;
   };
 }
 

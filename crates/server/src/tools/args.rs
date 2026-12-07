@@ -5,8 +5,8 @@ use nexttodo_core::holidays::Region;
 use nexttodo_core::lunar;
 use nexttodo_core::model::{
     Accent, AiPictures, AttachmentId, Date, Description, DueAfter, Every, FileName, FilterName, FolderColor, FolderIcon, KeepDone,
-    Language, MediaType, Monthdays, NewTasks, Period, Remind, RemindBefore, RemindOn, RepeatFrom, Tag, TidyPrompts, Time, Title, WeekStart,
-    Weekdays,
+    Language, MediaType, Monthdays, NewTasks, Period, Remind, RemindBefore, RemindOn, RepeatFrom, Tag, TagGroup, TidyPrompts, Time, Title,
+    WeekStart, Weekdays,
 };
 use nexttodo_core::tr;
 use schemars::JsonSchema;
@@ -542,6 +542,11 @@ pub struct TagArgs {
     pub name: Tag,
     #[schemars(with = "Option<String>", description = "改成这个名字：我能编辑的事项上都改；改成已有的标签就是合并")]
     pub rename: Option<Tag>,
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(with = "Option<String>", description = "放进这个分组，排在这一组最后；null 移到未分组；不给就不改")]
+    pub group: Option<Option<TagGroup>>,
+    #[schemars(with = "Option<String>", description = "排到这个标签前面，进它的分组；和 group 不能一起给")]
+    pub before: Option<Tag>,
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(with = "Option<String>", description = "颜色，取值同 style 的 color；null 改回默认；不给就不改")]
     pub color: Option<Option<FolderColor>>,

@@ -2,10 +2,12 @@
 // docs/design/tags.md#筛选): the button in their title rows, its panel, and the filters kept to switch to.
 
 import { ChevronRight, ListFilter, Pencil, Plus, Search } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { Fragment, type ReactNode, useId, useState } from "react";
 import type { Filter } from "../api/types/Filter";
 import type { FolderId } from "../api/types/FolderId";
 import type { Tag } from "../api/types/Tag";
+import type { TagGroup } from "../api/types/TagGroup";
+import { grouped } from "../domain/tags";
 import { checkFilterName } from "../domain/text";
 import { type FilterPage, MAX_FILTERS, type NextFilter, filterName, filterParts, narrows, sameFilter, savedFilter, setFilter, useFilter } from "../next-filter";
 import { usePrefs, useSetPrefs, useView } from "../session";
@@ -57,6 +59,7 @@ function FilterPanel({ page, onClose }: { page: FilterPage; onClose(): void }) {
   const setPrefs = useSetPrefs();
   const { prompt, snack } = useFeedback();
   const tags = useTags();
+  const styles = usePrefs().tag_styles ?? [];
   const color = useTagColor();
   const [query, setQuery] = useState("");
   // No folder ticked is a step on the way to ticking some once the root is unticked; closed so, it is
@@ -93,12 +96,31 @@ function FilterPanel({ page, onClose }: { page: FilterPage; onClose(): void }) {
   };
   if (editing) return <KeptFilters onBack={() => setEditing(false)} onClose={close} />;
 
-  // Those ticked that no task has now are listed too, last; unticked, they go.
+  // By group and in order; those ticked that no task has now are listed too, last; unticked, they go.
   const uses = new Map(tags.map((u) => [u.name, u.all]));
-  const listed = [...tags.map((u) => u.name), ...filter.tags.filter((g) => !uses.has(g))];
+  const groups = grouped(tags, styles).map(([g, list]): [TagGroup | null, Tag[]] => [g, list.map((u) => u.name)]);
+  const gone = filter.tags.filter((g) => !uses.has(g));
+  if (gone.length) groups[groups.length - 1][1].push(...gone);
+  const listed = groups.flatMap(([, names]) => names);
+  const titled = groups.length > 1;
   const typed = query.trim().replace(/^#/, "").toLowerCase();
   const shown = listed.filter((g) => g.toLowerCase().includes(typed));
   const tick = (g: Tag) => set({ tags: filter.tags.includes(g) ? filter.tags.filter((x) => x !== g) : [...filter.tags, g] });
+  // A group's name ticks all of it, or, all ticked, none.
+  const tickAll = (names: Tag[]) =>
+    set({ tags: names.every((g) => filter.tags.includes(g)) ? filter.tags.filter((g) => !names.includes(g)) : [...filter.tags, ...names.filter((g) => !filter.tags.includes(g))] });
+  const tagRow = (g: Tag) => (
+    <button key={g} className="row" role="checkbox" aria-checked={filter.tags.includes(g)} onClick={() => tick(g)}>
+      <div className="row-inner">
+        <TagDot hex={color(g)} />
+        <span className="folder-main">
+          <span>#{g}</span>
+          {!uses.get(g) && <span className="folder-sub">{tr("暂无事项")}</span>}
+        </span>
+        <Box checked={filter.tags.includes(g)} />
+      </div>
+    </button>
+  );
   const chosen = none ? [] : filter.folders;
   const { mine, theirs } = folderGroups(board);
   return (
@@ -135,20 +157,23 @@ function FilterPanel({ page, onClose }: { page: FilterPage; onClose(): void }) {
               <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("搜索标签")} autoComplete="off" />
             </label>
           )}
-          {shown.length > 0 ? (
+          {typed && shown.length > 0 ? (
+            <div className="group tag-rows">{shown.map(tagRow)}</div>
+          ) : !typed ? (
             <div className="group tag-rows">
-              {shown.map((g) => (
-                <button key={g} className="row" role="checkbox" aria-checked={filter.tags.includes(g)} onClick={() => tick(g)}>
-                  <div className="row-inner">
-                    <TagDot hex={color(g)} />
-                    <span className="folder-main">
-                      <span>#{g}</span>
-                      {!uses.get(g) && <span className="folder-sub">{tr("暂无事项")}</span>}
-                    </span>
-                    <Box checked={filter.tags.includes(g)} />
-                  </div>
-                </button>
-              ))}
+              {groups.map(
+                ([group, names]) =>
+                  names.length > 0 && (
+                    <Fragment key={group ?? ""}>
+                      {titled && (
+                        <button className="row tag-group-row" onClick={() => tickAll(names)}>
+                          <div className="row-inner">{group ?? tr("未分组")}</div>
+                        </button>
+                      )}
+                      {names.map(tagRow)}
+                    </Fragment>
+                  ),
+              )}
             </div>
           ) : (
             <p className="empty">{tr("没有名字包含“{{v1}}”的标签。", { v1: query.trim() })}</p>

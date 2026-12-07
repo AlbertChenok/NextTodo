@@ -736,6 +736,10 @@ pub fn tags(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
         let style = styles.iter().find(|s| s.name == *name);
         let mut line = format!("{} · {}", name.as_str(), tr!("{{open}} 项待办，共 {{count}} 项", count = all, open = open));
         let mut v = json!({ "name": name, "open": open, "all": all });
+        if let Some(group) = style.and_then(|s| s.group.as_ref()) {
+            line += &format!(" · {}", tr!("分组 {{group}}", group = group.as_str()));
+            v["group"] = json!(group);
+        }
         if let Some(color) = style.and_then(|s| s.color) {
             line += &format!(" · {}", tr!("颜色 {{color}}", color = String::from(color)));
             v["color"] = json!(color);

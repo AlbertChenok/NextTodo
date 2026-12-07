@@ -733,3 +733,11 @@ test("settings change field by field, null back to the default, and are not undo
   expect(run(d, 103, [{ op: "undo", mutation: id(100) }])).toEqual([]);
   expect(d.prefs?.keep_done).toBe(5);
 });
+
+test("no more tag styles are kept than the server takes, as it says before it is asked", () => {
+  const d = empty();
+  const styles = Array.from({ length: 200 }, (_, i) => ({ name: `t${i}` }));
+  run(d, 100, [{ op: "prefs.set", tag_styles: styles }]);
+  expect(() => apply(d, [{ op: "prefs.set", tag_styles: [...styles, { name: "多一个" }] }], cx)).toThrow(new Rejected("invalid", "设置里的标签最多 200 个"));
+  expect(d.prefs?.tag_styles).toHaveLength(200);
+});

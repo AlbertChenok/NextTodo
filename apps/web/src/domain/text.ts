@@ -83,6 +83,9 @@ export const checkPromptName = (s: string) => line(s, tr("名字"), 20);
 /** A saved filter's name, on its chip. */
 export const checkFilterName = (s: string) => line(s, tr("名字"), 20);
 
+/** As `TagGroup` in the core. */
+export const checkTagGroup = (s: string) => line(s, tr("分组名"), 20);
+
 /** What a quick instruction puts in the request for a tidying: as that may be, but not empty. */
 export function checkPromptText(s: string): Checked {
   const c = checkJobText(s);

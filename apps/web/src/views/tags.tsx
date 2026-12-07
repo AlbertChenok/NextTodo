@@ -2,13 +2,13 @@
 // which tags the user has.
 
 import { Plus, Search } from "lucide-react";
-import { Fragment, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { Tag } from "../api/types/Tag";
 import type { Task } from "../api/types/Task";
 import { markedBetween } from "../domain/calendar";
 import type { Hex } from "../domain/color";
 import { hexOfColor } from "../domain/folder-color";
-import { type TagUse, tagsOf } from "../domain/tags";
+import { type TagUse, grouped, tagsOf } from "../domain/tags";
 import { checkTag } from "../domain/text";
 import { useCalendarShows } from "../next-filter";
 import { usePrefs, useView } from "../session";
@@ -42,22 +42,24 @@ export function useMarked(from: string, to: string): Map<string, Mark> {
   const styles = usePrefs().tag_styles;
   const shows = useCalendarShows(board);
   const color = useTagColor();
-  const marked = new Set(styles?.filter((s) => s.mark).map((s) => s.name));
-  if (!marked.size) return new Map();
-  const days = markedBetween(board, from, to, (t) => t.tags?.find((g) => marked.has(g)), shows);
+  const tags = useTags();
+  // In the order the settings list them (docs/design/tags.md#分组和顺序).
+  const marking = new Set(styles?.filter((s) => s.mark).map((s) => s.name));
+  if (!marking.size) return new Map();
+  const marked = grouped(tags, styles ?? []).flatMap(([, list]) => list.map((u) => u.name).filter((name) => marking.has(name)));
+  const days = markedBetween(board, from, to, marked, shows);
   return new Map([...days].map(([day, { tag }]) => [day, { tag, hex: color(tag) }]));
 }
 
-/** A task's tags, last in its row's details. */
+/** A task's tags, last in its row's details: each a small block in its colour. */
 export function TagsMeta({ tags }: { tags: Tag[] }) {
   const color = useTagColor();
   return (
     <span className="m-tags">
-      {tags.map((name, i) => (
-        <Fragment key={name}>
-          {i > 0 && " "}
-          <span {...tint("m-tag", color(name))}>#{name}</span>
-        </Fragment>
+      {tags.map((name) => (
+        <span key={name} {...tint("m-tag", color(name))}>
+          {name}
+        </span>
       ))}
     </span>
   );

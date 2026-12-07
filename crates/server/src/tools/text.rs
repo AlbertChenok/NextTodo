@@ -104,9 +104,11 @@ pub fn prefs(p: &Prefs, b: &Board) -> (Vec<String>, Value) {
     let styles = p.tag_styles.as_ref().map_or(&[][..], |s| s.get());
     let style_text = |s: &TagStyle| {
         let parts: Vec<String> = s
-            .color
-            .map(String::from)
+            .group
+            .as_ref()
+            .map(|g| tr!("分组 {{group}}", group = g.as_str()))
             .into_iter()
+            .chain(s.color.map(String::from))
             .chain(s.mark.then(|| tr!("在月历上标出")))
             .chain(s.countdown.then(|| tr!("倒数日")))
             .collect();

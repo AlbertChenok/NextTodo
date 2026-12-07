@@ -27,7 +27,8 @@ use crate::ai::settings::Synced;
 /// 15: the settings that go with the account say where new tasks go.
 /// 16: and which folders are not in “接下来”.
 /// 17: a tag's style may count down to its tasks' due dates.
-pub(crate) const FORMAT: i64 = 17;
+/// 18: a tag's style may put it in a group.
+pub(crate) const FORMAT: i64 = 18;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {

@@ -9,8 +9,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use nexttodo_core::board::{Board, Now, Status};
 use nexttodo_core::model::{
     AddTo, Attachment, AttachmentId, Change, Date, DefaultReminders, Description, DeviceName, Due, DueAfter, Effect, FileName, FileSize,
-    Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId, Name, Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, Task,
-    TaskId, Time, Title, Updated,
+    Filter, Filters, FolderId, MAX_NAME, MediaType, Misfit, MutationId, Name, Remind, RemindAt, Repeat, RepeatFrom, Role, Tag, TagPlace,
+    Task, TaskId, Time, Title, Updated,
 };
 use nexttodo_core::ops::{MAX_OPS, Op};
 use nexttodo_core::sort_key::SortKey;
@@ -932,18 +932,30 @@ pub fn style(w: &WriteCx, a: StyleArgs) -> Result<Write, ApiError> {
     Ok(vec![Op::FolderUpdate { id, name: None, parent_id: None, sort_key: None, color: a.color, icon: a.icon }].into())
 }
 
-/// Renames or deletes a tag, or sets its colour, mark and countdown; given only its name, makes it, for it to be
-/// there before any task has it (docs/design/tags.md#标签是什么).
+/// Renames or deletes a tag, or sets its place among the others, its colour, mark and countdown; given only
+/// its name, makes it, for it to be there before any task has it (docs/design/tags.md#标签是什么).
 pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
+    let place = match (a.group, a.before) {
+        (Some(_), Some(_)) => return Err(ApiError::invalid(tr!("group 和 before 不能一起给"), Some("before".into()))),
+        (Some(group), None) => Some(TagPlace::Last(group)),
+        (None, Some(other)) => Some(TagPlace::Before(other)),
+        (None, None) => None,
+    };
     if a.delete {
-        if a.color.is_some() || a.mark.is_some() || a.countdown.is_some() || a.rename.is_some() {
+        if a.color.is_some() || a.mark.is_some() || a.countdown.is_some() || a.rename.is_some() || place.is_some() {
             return Err(ApiError::invalid(tr!("delete 不能和其他参数一起给"), Some("delete".into())));
         }
         return Ok(vec![Op::TagDelete { name: a.name }].into());
     }
-    let made = a.color.is_none() && a.mark.is_none() && a.countdown.is_none() && a.rename.is_none();
     let mut styles = store::prefs(w.c, w.user)?.tag_styles.unwrap_or_default();
-    if made && (styles.get().iter().any(|s| s.name == a.name) || w.board.tasks().any(|t| t.tags.contains(&a.name))) {
+    let known = |tag: &Tag| styles.get().iter().any(|s| s.name == *tag) || w.board.tasks().any(|t| t.tags.contains(tag));
+    if let Some(TagPlace::Before(other)) = &place
+        && !known(other)
+    {
+        return Err(ApiError::not_found(tr!("没有标签 #{{name}}", name = other.as_str())));
+    }
+    let made = a.color.is_none() && a.mark.is_none() && a.countdown.is_none() && a.rename.is_none() && place.is_none();
+    if made && known(&a.name) {
         return Err(ApiError::conflict(tr!("已有标签 #{{name}}", name = a.name.as_str())));
     }
     let styling = made || a.color.is_some() || a.mark.is_some() || a.countdown.is_some();
@@ -952,9 +964,16 @@ pub fn tag(w: &WriteCx, a: TagArgs) -> Result<Write, ApiError> {
         styles = styles.renamed(&a.name, Some(&to));
         ops.push(Op::TagRename { from: a.name.clone(), to });
     }
-    if styling {
+    if styling || place.is_some() {
         let name = a.rename.as_ref().unwrap_or(&a.name);
-        let tag_styles = styles.styled(name, a.color, a.mark, a.countdown).map_err(|e| ApiError::invalid(e, None))?;
+        let invalid = |e: String| ApiError::invalid(e, None);
+        let mut tag_styles = styles;
+        if styling {
+            tag_styles = tag_styles.styled(name, a.color, a.mark, a.countdown).map_err(invalid)?;
+        }
+        if let Some(place) = &place {
+            tag_styles = tag_styles.placed(name, place).map_err(invalid)?;
+        }
         ops.push(Op::PrefsSet {
             language: None,
             reminders: None,

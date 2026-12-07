@@ -1,0 +1,2 @@
+-- A tag's style may put it in one of the user's groups (docs/design/tags.md#分组和顺序).
+-- The tables stay as they are, but older versions must turn down snapshots and backups with it.

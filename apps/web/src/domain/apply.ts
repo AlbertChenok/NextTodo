@@ -592,6 +592,7 @@ class Applier {
           time_zone: to(was.time_zone, op.time_zone),
           system_language: to(was.system_language, op.system_language),
         } satisfies Record<keyof Prefs, unknown>;
+        checkStyles(prefs, "invalid");
         if (!same(was, prefs)) this.push({ kind: "prefs", before: was, after: prefs });
         return;
       }
@@ -1195,9 +1196,7 @@ class Applier {
           tag_styles: putBack(cur.tag_styles, e.before.tag_styles, e.after.tag_styles, (s) => s.name),
           filters: putBack(cur.filters, e.before.filters, e.after.filters, (f) => f.name),
         };
-        if ((prefs.tag_styles?.length ?? 0) > MAX_TAG_STYLES) {
-          throw new Rejected("conflict", tr("设置里的标签最多 {{MAX_TAG_STYLES}} 个", { MAX_TAG_STYLES }));
-        }
+        checkStyles(prefs, "conflict");
         if (!same(cur, prefs)) this.push({ kind: "prefs", before: cur, after: prefs });
       } else if (e.kind === "person" || e.kind === "device") {
         continue;
@@ -1347,6 +1346,10 @@ function checkRepeat(title: string, due: Due | null) {
   if (due?.repeat?.lunar && !lunarDate(due.date)) throw new Rejected("invalid", tr("“{{title}}”的按农历重复的截止日期应在 1900-01-31 到 2101-01-28 之间", { title }));
 }
 
+function checkStyles(prefs: Prefs, code: "invalid" | "conflict") {
+  if ((prefs.tag_styles?.length ?? 0) > MAX_TAG_STYLES) throw new Rejected(code, tr("设置里的标签最多 {{MAX_TAG_STYLES}} 个", { MAX_TAG_STYLES }));
+}
+
 function checkDoneAt(at: number, now: number) {
   if (at < 0) throw new Rejected("invalid", tr("完成时间不能早于 1970-01-01"), "done_at");
   if (at > now) throw new Rejected("invalid", tr("完成时间不能晚于现在"), "done_at");
@@ -1409,14 +1412,21 @@ function was(j: AiJob, now: number): AiJob {
 
 /** As `put_back` in crates/core/src/model/prefs.rs: `now`, with what a change made of `before` into `after`
  * put back entry by entry, told apart by `key`: each it changed that is still as it left it. One it took
- * away comes back at the end. None stand for an empty list. */
+ * away comes back where it was: after the one before it then that is still there, else first. None stand
+ * for an empty list. */
 function putBack<T>(now: T[] | undefined, before: T[] | undefined, after: T[] | undefined, key: (x: T) => string): T[] | undefined {
   const find = (list: T[] | undefined, k: string) => list?.find((x) => key(x) === k);
   let back = now ?? [];
   for (const k of new Set([...(before ?? []), ...(after ?? [])].map(key))) {
     const [b, a] = [find(before, k), find(after, k)];
     if (same(b, a) || !same(find(now, k), a)) continue;
-    back = b === undefined ? back.filter((x) => key(x) !== k) : find(back, k) ? back.map((x) => (key(x) === k ? b : x)) : [...back, b];
+    if (b === undefined) back = back.filter((x) => key(x) !== k);
+    else if (find(back, k)) back = back.map((x) => (key(x) === k ? b : x));
+    else {
+      const earlier = before!.slice(0, before!.findIndex((x) => key(x) === k)).reverse();
+      const at = earlier.map((x) => back.findIndex((y) => key(y) === key(x))).find((i) => i >= 0) ?? -1;
+      back = [...back.slice(0, at + 1), b, ...back.slice(at + 1)];
+    }
   }
   return same(back, now ?? []) ? now : back;
 }

@@ -2,7 +2,7 @@
 // in the tree (docs/ui.md#交互细节).
 
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type HTMLAttributes, type ReactNode, useState } from "react";
 import { Icon } from "./icons";
 
 type State = "open" | "opening" | "closing" | "closed";
@@ -22,10 +22,18 @@ export function Fold({ open, instant = false, children }: { open: boolean; insta
 }
 
 /** A group's title that folds it away and back, as “接下来”'s groups: when folded, `folded` after it, what
- * it holds. */
-export function FoldTitle({ label, open, folded, className = "", onToggle }: { label: string; open: boolean; folded?: string; className?: string; onToggle(): void }) {
+ * it holds; a `menu` before the arrow. */
+export function FoldTitle({
+  label,
+  open,
+  folded,
+  className = "",
+  menu,
+  onToggle,
+  ...rest
+}: { label: string; open: boolean; folded?: string; className?: string; menu?: ReactNode; onToggle(): void } & HTMLAttributes<HTMLHeadingElement>) {
   return (
-    <h2 className={`group-title ${className}`}>
+    <h2 className={`group-title ${className}`} {...rest}>
       <button className="fold-title" aria-expanded={open} onClick={onToggle}>
         {label}
         {!open && folded && <span className="fold-count">{folded}</span>}
@@ -33,6 +41,7 @@ export function FoldTitle({ label, open, folded, className = "", onToggle }: { l
           <Icon of={ChevronDown} size={16} />
         </span>
       </button>
+      {menu}
     </h2>
   );
 }

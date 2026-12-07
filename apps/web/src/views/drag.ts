@@ -14,8 +14,9 @@ const SCROLL_STEP = 8;
 /** How long a folder folded away is held over before it unfolds. */
 const UNFOLD_MS = 700;
 
-/** The folder a row standing for one takes in: its `data-into`, empty for the root. */
-const intoOf = (row: HTMLElement): FolderId | null => row.dataset.into || null;
+/** What a row standing for a place takes in: its `data-into`, a folder's id, or none for the root; or a
+ * group of tags, `tag:` and its name. */
+const intoOf = (row: HTMLElement): string | null => row.dataset.into || null;
 
 /** The row standing for a folder under the pointer, other than the one `lifted`. */
 function intoUnder(x: number, y: number, lifted: HTMLElement): HTMLElement | null {
@@ -175,11 +176,11 @@ export interface Drag {
   /** The row at `from` was let go at place `to` in the list without it, which may be further up or
    * down than it may go. */
   drop(from: number, to: number): void;
-  /** Whether the row at `from` may go into `folder`, that of a row standing for one (`data-into`):
+  /** Whether the row at `from` may go into `into`, what a row standing for a place takes in (`data-into`):
    * one elsewhere under the pointer, or one of these rows, by its middle half. */
-  canInto(from: number, folder: FolderId | null): boolean;
-  /** The row at `from` was let go into `folder`. */
-  into(from: number, folder: FolderId | null): void;
+  canInto(from: number, into: string | null): boolean;
+  /** The row at `from` was let go into `into`. */
+  into(from: number, into: string | null): void;
   /** Rows stay put, as while tasks are being chosen. */
   off?: boolean;
 }

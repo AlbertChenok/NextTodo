@@ -858,3 +858,4 @@ table devices:
 -- migration 47
 -- migration 48
 -- migration 49
+-- migration 50

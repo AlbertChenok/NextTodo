@@ -133,8 +133,7 @@ test("a day is marked with the first due of its tasks with a marked tag, open, c
     // Done for the 19 November time early, on the 18th.
     [{ task_id: id(5), due: "2026-11-19", again: 0, done: "2026-11-18" }],
   );
-  const marks = (t: Task) => t.tags?.find((g) => g === "纪念日");
-  const marked = [...markedBetween(b, "2026-11-16", "2026-12-20", marks, () => true)].map(([day, m]) => [day, m.task.title, m.tag]);
+  const marked = [...markedBetween(b, "2026-11-16", "2026-12-20", ["纪念日"], () => true)].map(([day, m]) => [day, m.task.title, m.tag]);
   expect(marked).toEqual([
     ["2026-11-25", "结婚纪念", "纪念日"],
     ["2026-12-19", "交房租", "纪念日"],
@@ -153,7 +152,17 @@ test("of tasks due as early on a marked day, the first to do next is marked", ()
     { today: "2026-11-20" },
     ME,
   );
-  const marked = markedBetween(b, "2026-11-25", "2026-11-25", (t) => t.tags?.[0], () => true);
+  const marked = markedBetween(b, "2026-11-25", "2026-11-25", ["纪念日"], () => true);
   // 写贺卡 is to be done by the 22nd, for what waits on it.
   expect(marked.get("2026-11-25")?.task.title).toBe("写贺卡");
+});
+
+test("a day with several marked tags shows the first of them in the user's order, however late it is due", () => {
+  const tasks = [
+    task(1, "结婚纪念", { tags: ["纪念日"], due: { date: "2026-11-25", time: "09:00" } }),
+    task(2, "妈妈生日", { tags: ["家里", "生日"], due: { date: "2026-11-25", time: "20:00" } }),
+  ];
+  const b = new Board({ folders: [], tasks, dependencies: [], completions: [], attachments: [], ai_jobs: [], shares: [], people: [], prefs: {} }, { today: "2026-11-20" }, ME);
+  expect(markedBetween(b, "2026-11-25", "2026-11-25", ["生日", "纪念日"], () => true).get("2026-11-25")).toMatchObject({ tag: "生日" });
+  expect(markedBetween(b, "2026-11-25", "2026-11-25", ["纪念日", "生日"], () => true).get("2026-11-25")).toMatchObject({ tag: "纪念日" });
 });
