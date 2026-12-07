@@ -10,8 +10,8 @@ import { flushSync } from "react-dom";
  * way across, or flicked, they turn as with the arrows, the next ones coming in where they would be
  * beside these; else these go back. What it began on takes no click from it; a browser may send none,
  * so a key's click (`detail` 0) still counts. Not in what they open, a panel or a menu, whose events
- * come by React's tree. Up and down, the page scrolls. One finger, or pen, at a time: once sideways,
- * that one. Taken up while they still slide, they go on from where they are (`from`), the turn going by
+ * come by React's tree, nor on a task row swiped the way it does something, which keeps those moves
+ * (rows.tsx). Up and down, the page scrolls. One finger, or pen, at a time: once sideways, that one. Taken up while they still slide, they go on from where they are (`from`), the turn going by
  * the finger alone. */
 export function useSwipeTurn(turn: (by: number) => void) {
   const el = useRef<HTMLDivElement>(null);

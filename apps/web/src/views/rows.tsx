@@ -344,7 +344,9 @@ function SwipeLabel({ action }: { action: SwipeAction }) {
 }
 
 /** A swipe past 90px to the left or the right does what is given for that side; none on a side without.
- * Returns whether a swipe just ended, which is then not also a tap. */
+ * Returns whether a swipe just ended, which is then not also a tap. Taken, a swipe goes no further: not
+ * also the calendar's page turning under it (`useSwipeTurn`), which goes by the same moves and so finds
+ * it sideways at the same one, after the row. */
 function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: (() => void) | null; right: (() => void) | null } | null) {
   const swiped = useRef(false);
   const latest = useRef(sides);
@@ -354,51 +356,58 @@ function useSwipe(inner: React.RefObject<HTMLDivElement | null>, sides: { left: 
   useEffect(() => {
     const el = inner.current!;
     const row = el.parentElement!;
-    let s: { x: number; y: number; dx: number; active: boolean } | null = null;
-    const start = (e: TouchEvent) => {
-      if (e.touches.length === 1) s = { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, active: false };
+    let s: { id: number; x: number; y: number; dx: number; active: boolean } | null = null;
+    const start = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" && e.isPrimary) s = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, active: false };
     };
-    const move = (e: TouchEvent) => {
+    const move = (e: PointerEvent) => {
       // A row picked up to be dragged elsewhere doesn't swipe.
       const sides = latest.current;
-      if (!s || !sides || "lifted" in row.dataset) return;
-      let dx = e.touches[0].clientX - s.x;
+      if (s?.id !== e.pointerId || !sides || "lifted" in row.dataset) return;
+      let dx = e.clientX - s.x;
       if (!s.active) {
-        if (Math.abs(e.touches[0].clientY - s.y) > 10) {
+        const dy = e.clientY - s.y;
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
           s = null;
           return;
         }
-        if (Math.abs(dx) < 12) return;
+        if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
         // Nothing that way: a swipe there is no swipe.
         if (!(dx > 0 ? sides.right : sides.left)) {
           s = null;
           return;
         }
         s.active = true;
+        row.setPointerCapture(e.pointerId);
         row.classList.add("swiping");
       }
+      e.stopPropagation();
       // Not over to the side that does nothing.
       if (!(dx > 0 ? sides.right : sides.left)) dx = 0;
       s.dx = dx;
       el.style.transform = `translateX(${dx}px)`;
     };
-    const end = () => {
+    const end = (e: PointerEvent) => {
       const ended = s;
+      if (ended?.id !== e.pointerId) return;
       s = null;
-      if (!ended?.active) return;
+      if (!ended.active) return;
+      e.stopPropagation();
       swiped.current = true;
       setTimeout(() => (swiped.current = false), 50);
       row.classList.remove("swiping");
       el.style.transform = "";
-      if (Math.abs(ended.dx) > 90) (ended.dx > 0 ? latest.current?.right : latest.current?.left)?.();
+      if (e.type === "pointerup" && Math.abs(ended.dx) > 90) (ended.dx > 0 ? latest.current?.right : latest.current?.left)?.();
     };
-    row.addEventListener("touchstart", start, { passive: true });
-    row.addEventListener("touchmove", move, { passive: true });
-    row.addEventListener("touchend", end);
+    row.addEventListener("pointerdown", start);
+    row.addEventListener("pointermove", move);
+    row.addEventListener("pointerup", end);
+    row.addEventListener("pointercancel", end);
     return () => {
-      row.removeEventListener("touchstart", start);
-      row.removeEventListener("touchmove", move);
-      row.removeEventListener("touchend", end);
+      row.removeEventListener("pointerdown", start);
+      row.removeEventListener("pointermove", move);
+      row.removeEventListener("pointerup", end);
+      row.removeEventListener("pointercancel", end);
     };
   }, [inner]);
   return swiped;

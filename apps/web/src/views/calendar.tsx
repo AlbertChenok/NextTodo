@@ -205,7 +205,12 @@ export function CalendarBody({
   }, [view]);
   const headed = hero || head !== undefined;
   const tall = headed && wide;
-  const classes = ["cal-page", view === "time" ? "time" : titles && "titles", titles && compact && "fill", titles && tall && "stretch", headed && "headed"].filter(Boolean).join(" ");
+  const stretch = titles && tall;
+  // Swiped with the days above it; under a month filling the window, out of the height it fills.
+  const list = ((view === "month" && !compact) || view === "week") && (
+    <DayList date={picked} now={now} overdue={picked === today ? overdue(board, today, shows) : []} due={due.get(picked) ?? []} dropped={dropped.get(picked) ?? []} done={done.get(picked) ?? []} />
+  );
+  const classes = ["cal-page", view === "time" ? "time" : titles && "titles", titles && compact && "fill", stretch && "stretch", headed && "headed"].filter(Boolean).join(" ");
   // The month is the page's title where the page has no other.
   const Month = headed ? "h1" : "span";
   const bar = (
@@ -320,8 +325,9 @@ export function CalendarBody({
               </div>
             </>
           )}
+          {!stretch && list}
         </div>
-        {((view === "month" && !compact) || view === "week") && <DayList date={picked} now={now} overdue={picked === today ? overdue(board, today, shows) : []} due={due.get(picked) ?? []} dropped={dropped.get(picked) ?? []} done={done.get(picked) ?? []} />}
+        {stretch && list}
       </div>
     </>
   );

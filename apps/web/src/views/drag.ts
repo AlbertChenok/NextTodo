@@ -127,10 +127,11 @@ function hearDrags(el: HTMLElement, rows: string, g: Gesture): { cancel(): void;
     if (spent !== null) e.stopPropagation();
   };
   el.addEventListener("pointerdown", down);
-  // Moves and the release are heard wherever they happen, also outside `el`.
-  addEventListener("pointermove", move);
-  addEventListener("pointerup", up);
-  addEventListener("pointercancel", up);
+  // Moves and the release are heard wherever they happen, also outside `el`, and first: a row's swipe
+  // (rows.tsx) keeps its moves from what holds it.
+  addEventListener("pointermove", move, true);
+  addEventListener("pointerup", up, true);
+  addEventListener("pointercancel", up, true);
   addEventListener("blur", blur);
   // Before what Esc closes otherwise, such as the details (views/Desktop.tsx), whenever that listens from.
   addEventListener("keydown", key, true);
@@ -142,9 +143,9 @@ function hearDrags(el: HTMLElement, rows: string, g: Gesture): { cancel(): void;
     stop() {
       cancelPress();
       el.removeEventListener("pointerdown", down);
-      removeEventListener("pointermove", move);
-      removeEventListener("pointerup", up);
-      removeEventListener("pointercancel", up);
+      removeEventListener("pointermove", move, true);
+      removeEventListener("pointerup", up, true);
+      removeEventListener("pointercancel", up, true);
       removeEventListener("blur", blur);
       removeEventListener("keydown", key, true);
       el.removeEventListener("touchmove", touchMove);

@@ -26,6 +26,8 @@
 .swipe-bg { position: absolute; inset: 0; display: flex; font-size: 14px; font-weight: 600; }
 .swipe-bg span { flex: 1; display: inline-flex; align-items: center; gap: 6px; padding: 0 20px; }
 .swipe-bg span + span { flex-direction: row-reverse; }
+/* Sideways is the row's own, to swipe it (docs/ui.md#交互细节); up and down scroll. */
+.row.task { touch-action: pan-y pinch-zoom; }
 .row.swiping .swipe-bg { color: var(--on-primary); }
 .row.swiping .swipe-bg .done { background: var(--primary); }
 .row.swiping .swipe-bg .delete { background: var(--error); }

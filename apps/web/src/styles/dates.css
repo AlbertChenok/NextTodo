@@ -153,10 +153,13 @@
 .cal-titled .tg-label { flex: none; text-align: start; }
 /* The panel's and the desktop widgets', as Android's month widget: the weeks share the window's height,
    what is written with a day beside its number, so that six weeks with a title each fit as they open. */
-.cal-page.fill { min-height: 100%; display: flex; flex-direction: column; }
+/* Turned from anywhere on it, below a short list too, under the phone's title row; a month filling a wide
+   window takes its list below it. */
+.cal-page:not(.time, .stretch) { min-height: calc(100% - var(--hero, 0px)); display: flex; flex-direction: column; }
+.cal-page:not(.time, .stretch) .cal-swipe { flex: 1; }
 .cal-page.fill .cal-bar { margin-top: 4px; }
 .cal-page.fill .cal-week span { height: 22px; }
-.cal-page.fill .cal-swipe { flex: 1; display: flex; flex-direction: column; }
+.cal-page.fill .cal-swipe { display: flex; flex-direction: column; }
 .cal-page.fill .cal-titles { flex: 1; grid-auto-rows: minmax(40px, 1fr); }
 .cal-page:is(.fill, .stretch) .cal-titled { height: auto; }
 /* The weeks share the height of the page, the list of the day picked under it, out of sight. */
