@@ -28,7 +28,7 @@ const hand = (list: { title: string; body: string; at: number; task?: string }[]
  * the app takes the first handover as which of those it kept from before are still wanted, and shows
  * those missed meanwhile (docs/desktop.md#提醒). A handover that fails is reported to `failed`; the next
  * change tries again. Returns how to stop and clear them. */
-export function watch(store: Store, settled: Promise<void>, failed: (e: unknown) => void, widgetRemoved: () => void): () => Promise<void> {
+export function watch(store: Store, settled: Promise<void>, failed: (e: unknown) => void, widgetRemoved: (label: string) => void): () => Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let handing = false;
   const update = () => {
@@ -72,7 +72,7 @@ export function watch(store: Store, settled: Promise<void>, failed: (e: unknown)
   const widgets = desktopWidget.onChange((removed) => {
     if (removed) {
       localStorage.removeItem(widgetPageKey(removed));
-      widgetRemoved();
+      widgetRemoved(removed);
     }
   });
   // Report now even if the session lasts a long time; its cleanup still waits for registration.

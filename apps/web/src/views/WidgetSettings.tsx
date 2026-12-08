@@ -2,7 +2,7 @@
 // widgets (docs/android/widgets.md#小组件的设置); in the desktop app the desktop widget's, shown or not, with the
 // same colours (docs/desktop.md#桌面小组件).
 
-import { Plus, RefreshCw, X } from "lucide-react";
+import { ChevronRight, Plus, RefreshCw, X } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useContext, useEffect, useState } from "react";
 import { app } from "../api/http";
@@ -10,8 +10,8 @@ import { desktopWidget, widgetPageKey } from "../desktop";
 import { type Hex, parseHex, roles } from "../domain/color";
 import { dueKind, dueLabel, upperFirst } from "../domain/dates";
 import { type WidgetDue, type WidgetFolders, type WidgetLook, type WidgetTextSize, type WidgetWeek, nativePalettes, widgetColors } from "../domain/widget-look";
-import { NextTodo } from "../mobile";
-import { nextFilter, readyIn } from "../next-filter";
+import { NextTodo, type PlacedWidget, type WidgetKind, setWidgetFilter } from "../mobile";
+import { type NextFilter, chosenFilter, filterParts, readyIn, setFilter, useFilter, widgetFilter } from "../next-filter";
 import { useKept } from "../kept";
 import { useCountdown, usePrefs, useView, useWeekStart } from "../session";
 import { useAccent, useDark } from "../theme";
@@ -24,6 +24,7 @@ import { useTapOpens } from "../ui/menu";
 import { setDesktopLook, useDesktopLook } from "../widget";
 import { setZoom, useZoom } from "../zoom";
 import { useTimeGridOn } from "./calendar";
+import { FilterPanel } from "./filter";
 import { useTaskColor } from "./folder-look";
 import { PAGES, PanelPageIcon, PanelPageName } from "./Panel";
 import { tr } from "../i18n";
@@ -139,17 +140,33 @@ function DesktopWidget() {
   );
 }
 
+/** A desktop widget: what it shows, and what it lists, tapped to pick that; a folder's page lists the
+ * folder, whatever a filter says. */
 function DesktopWidgetRow({ label }: { label: string }) {
-  const [path] = useKept(widgetPageKey(label));
+  const { board } = useView();
+  const [kept] = useKept(widgetPageKey(label));
+  const path = kept ?? "/";
+  const filter = useFilter(board, "next", label);
+  const [picking, setPicking] = useState(false);
   const { snack } = useFeedback();
   const remove = () => void desktopWidget.remove(label).catch((e: unknown) => snack(forUser(tr("移除桌面小组件"), e)));
+  const name = (
+    <span>
+      <PanelPageName path={path} />
+    </span>
+  );
   return (
     <div className="row">
       <div className="row-inner">
-        <PanelPageIcon path={path ?? "/"} />
-        <span className="row-name truncate">
-          <PanelPageName path={path ?? "/"} />
-        </span>
+        <PanelPageIcon path={path} />
+        {PAGES.some((p) => p.path === path) ? (
+          <button type="button" className="folder-main" onClick={() => setPicking(true)}>
+            {name}
+            <span className="folder-sub">{filterParts(board, filter).join(tr("、")) || tr("全部")}</span>
+          </button>
+        ) : (
+          <span className="folder-main">{name}</span>
+        )}
         <span className="row-value">
           <Tip label={tr("移除小组件")}>
             <button type="button" className="icon-btn sm" onClick={remove}>
@@ -158,6 +175,7 @@ function DesktopWidgetRow({ label }: { label: string }) {
           </Tip>
         </span>
       </div>
+      {picking && <FilterPanel filter={filter} set={(to) => setFilter(board.me, "next", to, label)} onClose={() => setPicking(false)} />}
     </div>
   );
 }
@@ -194,7 +212,7 @@ function AndroidWidgets() {
   };
   return (
     <>
-      <p className="empty">{tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。")}</p>
+      <PlacedWidgets />
       <Preview look={look} dark={dark} size={look.size} head={look} folders={look.folders === "show"} due={look.due} />
       <Colors look={look} change={change} />
       <h2 className="group-title">{tr("标题栏")}</h2>
@@ -217,6 +235,72 @@ function AndroidWidgets() {
           onChange={(week) => change({ week })}
         />
       </div>
+    </>
+  );
+}
+
+/** The panel pages showing what each kind of widget does, for their names and icons. */
+const PAGE_OF: Record<WidgetKind, (typeof PAGES)[number]> = { next: PAGES[0], agenda: PAGES[1], week: PAGES[2], month: PAGES[3], timeline: PAGES[4] };
+
+/** The widgets on the home screen, a row each saying what it lists, tapped to pick that
+ * (docs/android/widgets.md#小组件的设置); those of a kind numbered as they were put there. */
+function PlacedWidgets() {
+  const { board } = useView();
+  const { snack } = useFeedback();
+  const [widgets, setWidgets] = useState<PlacedWidget[] | null>(null);
+  const [picking, setPicking] = useState<number | null>(null);
+  // Read again as the app comes back, a widget put on the home screen or taken off meanwhile.
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    let active = true;
+    NextTodo.widgets().then(
+      ({ widgets }) => active && setWidgets(widgets),
+      (e: unknown) => snack(forUser(tr("读取桌面上的小组件"), e)),
+    );
+    const shown = () => document.visibilityState === "visible" && setRound((r) => r + 1);
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      active = false;
+      document.removeEventListener("visibilitychange", shown);
+    };
+  }, [snack, round]);
+  if (!widgets) return null;
+  const chosen = widgets.find((w) => w.id === picking);
+  const pick = (w: PlacedWidget, to: Partial<NextFilter>) => {
+    const filter = { ...widgetFilter(board, w.filter), ...to };
+    setWidgets(widgets.map((x) => (x.id === w.id ? { ...x, filter: chosenFilter(filter) } : x)));
+    setWidgetFilter(board, w.id, filter).catch((e: unknown) => {
+      snack(forUser(tr("设置小组件的筛选"), e));
+      setRound((r) => r + 1);
+    });
+  };
+  return (
+    <>
+      <h2 className="group-title">{tr("桌面上的小组件", { context: "android" })}</h2>
+      <div className="group settings">
+        {widgets.length ? (
+          widgets.map((w) => {
+            const page = PAGE_OF[w.kind];
+            const kind = widgets.filter((x) => x.kind === w.kind);
+            return (
+              <button key={w.id} className="row pick" onClick={() => setPicking(w.id)}>
+                <div className="row-inner">
+                  <Icon of={page.icon} size={18} />
+                  <span className="row-name">{kind.length > 1 ? `${page.name} ${kind.indexOf(w) + 1}` : page.name}</span>
+                  <span className="row-value long">{filterParts(board, widgetFilter(board, w.filter)).join(tr("、")) || tr("全部")}</span>
+                  <Icon of={ChevronRight} size={16} />
+                </div>
+              </button>
+            );
+          })
+        ) : (
+          <div className="row">
+            <div className="row-inner muted">{tr("桌面上还没有 NextTodo 小组件")}</div>
+          </div>
+        )}
+      </div>
+      <p className="empty">{tr("在手机桌面长按空白处，从“小组件”中添加 NextTodo。")}</p>
+      {chosen && <FilterPanel filter={widgetFilter(board, chosen.filter)} set={(to) => pick(chosen, to)} onClose={() => setPicking(null)} />}
     </>
   );
 }
@@ -344,7 +428,7 @@ function Preview({
   tags?: boolean;
 }) {
   const { board } = useView();
-  const tasks = readyIn(board, nextFilter(board)).slice(0, 3);
+  const tasks = readyIn(board, widgetFilter(board)).slice(0, 3);
   const c = widgetColors(look, dark, nativePalettes(useAccent()));
   const taskColor = useTaskColor();
   const followed = usePrefs().countdown === true;

@@ -11,6 +11,7 @@ import type { Language } from "./api/types/Language";
 import { sizeLimit, tooLarge } from "./attach";
 import type { FolderId } from "./api/types/FolderId";
 import type { Mutation } from "./api/types/Mutation";
+import type { Tag } from "./api/types/Tag";
 import type { Task } from "./api/types/Task";
 import type { Region } from "./api/types/Region";
 import type { WeekStart } from "./api/types/WeekStart";
@@ -28,7 +29,7 @@ import { roles } from "./domain/color";
 import { blockTones, folderColor } from "./domain/folder-color";
 import { back } from "./ui/back";
 import { forUser } from "./ui/feedback";
-import { type NextFilter, nextFilter, onFilters, passes, readyIn } from "./next-filter";
+import { type NextFilter, chosenFilter, nextFilter, onFilters, passes, readyIn, widgetFilter } from "./next-filter";
 import { markedRegionOf, prefsOf, weekStartOf } from "./prefs";
 import { tr } from "./i18n";
 import { NativeError } from "./native";
@@ -93,13 +94,17 @@ interface NextTodoPlugin {
   takeChanges(o: { user: string }): Promise<{ changes: string }>;
   /** Deletes those changes: signed out. */
   forgetChanges(): Promise<void>;
-  /** Hands the widget its list, as JSON in the shape of the `next` tool's `tasks`, as of the change
-   * `seq`; without one, as when signing out, it replaces whatever the widget has. At `nextStart`, as
-   * the `next` tool's `next_start` gives it, the widget fetches its list itself. */
-  updateWidget(o: { tasks: string; seq?: number; nextStart?: string; folders?: string; tags?: string }): Promise<void>;
-  /** Hands the agenda widget its data, as JSON in the shape of the `agenda` tool's, as of the change
-   * `seq`; without one, as when signing out, it replaces whatever the widget has. */
-  updateAgenda(o: { agenda: string; seq?: number }): Promise<void>;
+  /** The widgets on the home screen, in the order they were put there, each with what it lists as
+   * `chosenFilter` gave it (docs/android/widgets.md#小组件的设置). */
+  widgets(): Promise<{ widgets: PlacedWidget[] }>;
+  /** Has the widget `id` list what `filter` lets through, as `chosenFilter` gives it, its own fetches
+   * asking for it as `serverFilter` does. */
+  setWidgetFilter(o: { id: number; filter?: string; folders?: string[]; tags?: string[] }): Promise<void>;
+  /** Hands the widgets their lists, `lists` as JSON (`WidgetLists`), as of the change `seq`. At
+   * `nextStart`, as the `next` tool's `next_start` gives it, they fetch their lists themselves. */
+  updateWidgets(o: { lists: string; seq?: number; nextStart?: string }): Promise<void>;
+  /** Empties the widgets: signed out. */
+  clearWidgets(): Promise<void>;
   /** Hands the widgets what is written with each day (`widgetDays`), as JSON. */
   updateDays(o: { days: string }): Promise<void>;
   /** Hands the widgets and the reminder card their colours (`nativeColors`), as JSON. */
@@ -261,12 +266,80 @@ const SETTLE_MS = 2000;
 /** Updates and clearing go one at a time, across sessions too: an update may wait for the user to
  * answer the permission prompt, and a session's clearing up must not come after the next one's
  * first update. */
-let queue = Promise.resolve();
-function inTurn(f: () => Promise<void>) {
+let queue: Promise<unknown> = Promise.resolve();
+function inTurn<T>(f: () => Promise<T>) {
   const done = queue.then(f);
   // eslint-disable-next-line no-restricted-syntax -- the caller hears of the failure from `done`; the next goes on
   queue = done.catch(() => {});
   return done;
+}
+
+export type WidgetKind = "next" | "agenda" | "week" | "timeline" | "month";
+
+export interface PlacedWidget {
+  id: number;
+  kind: WidgetKind;
+  filter?: string;
+  /** There as the version with one list for all of them was left: it is to list what “接下来” did. */
+  inherits?: true;
+}
+
+/** `filter` as the `next` tool takes it, for the widgets to fetch their lists by themselves. */
+const serverFilter = (board: Board, filter: NextFilter) => ({
+  ...(!filter.folders.includes(null) && { folders: filter.folders.map((f) => board.folderPath(f)) }),
+  ...(filter.tags.length > 0 && { tags: filter.tags }),
+});
+
+/** The widgets' lists, one for each filter some list by (`chosenFilter`), with the paths and tags they
+ * fetch by (`serverFilter`): the “接下来” widgets' tasks, and the others' agenda. */
+function widgetLists(board: Board, widgets: PlacedWidget[]) {
+  return [...new Set(widgets.map((w) => w.filter))].map((chosen) => {
+    const by = widgets.filter((w) => w.filter === chosen);
+    const filter = widgetFilter(board, chosen);
+    return {
+      ...(chosen !== undefined && { filter: chosen }),
+      ...serverFilter(board, filter),
+      ...(by.some((w) => w.kind === "next") && { tasks: widgetTasks(board, filter) }),
+      ...(by.some((w) => w.kind !== "next") && { agenda: widgetAgenda(board, filter) }),
+    };
+  });
+}
+
+/** Has the widget `id` list what `filter` lets through, and hands it its list. */
+export async function setWidgetFilter(board: Board, id: number, filter: NextFilter) {
+  await NextTodo.setWidgetFilter({ id, filter: chosenFilter(filter), ...serverFilter(board, filter) });
+  updateWidgets?.();
+}
+
+/** A tag renamed `from` → `to` keeps its place in the widgets' filters, as in the app's (`retagFilter`).
+ * Returns how to put them back as they were, as the renaming is undone, each unless changed since. A
+ * failure goes to `failed`. */
+export function retagWidgets(board: Board, from: Tag, to: Tag, failed: (e: unknown) => void): () => void {
+  if (app !== "android") return () => {};
+  const retag = (f: NextFilter, a: Tag, b: Tag) => ({ ...f, tags: [...new Set(f.tags.map((g) => (g === a ? b : g)))] });
+  // In turn, as another renaming may follow before this one is through.
+  const done = inTurn(async () => {
+    const { widgets } = await NextTodo.widgets();
+    const had = widgets.filter((w) => widgetFilter(board, w.filter).tags.includes(from));
+    for (const w of had) await setWidgetFilter(board, w.id, retag(widgetFilter(board, w.filter), from, to));
+    return had;
+  });
+  done.catch(failed);
+  return () =>
+    void inTurn(async () => {
+      const had = await done;
+      const now = new Map((await NextTodo.widgets()).widgets.map((w) => [w.id, w.filter]));
+      for (const w of had) if (now.get(w.id) === chosenFilter(retag(widgetFilter(board, w.filter), from, to))) await setWidgetFilter(board, w.id, widgetFilter(board, w.filter));
+    }).catch(failed);
+}
+
+/** The widgets with their filters, those put there before they each had one taking “接下来”'s
+ * (docs/android/widgets.md#小组件的设置). */
+async function placedWidgets(board: Board): Promise<PlacedWidget[]> {
+  const { widgets } = await NextTodo.widgets();
+  const next = nextFilter(board);
+  for (const w of widgets) if (w.inherits) await NextTodo.setWidgetFilter({ id: w.id, filter: chosenFilter(next), ...serverFilter(board, next) });
+  return widgets.map((w) => (w.inherits ? { id: w.id, kind: w.kind, filter: chosenFilter(next) } : w));
 }
 
 /** What the widget lists: the ready tasks “接下来” lists, as the `next` tool gives them. */
@@ -408,6 +481,9 @@ let writeCalendar: (() => Promise<void>) | undefined;
 /** Runs the session's update waiting to settle, if one is. */
 let updateNow: (() => void) | undefined;
 
+/** Has the session's update run, the widgets' filters having changed. */
+let updateWidgets: (() => void) | undefined;
+
 /** Brings the reminders, widgets and calendar up to date at once, not when the changes settle: the
  * quick add card closes after adding, its page with it. */
 export async function settle() {
@@ -455,12 +531,8 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
     const start = board.nextStart();
     const nextStart = start ? [start.date, start.time].filter(Boolean).join(" ") : undefined;
     if (app === "android") {
-      const filter = nextFilter(board);
-      // As the `next` tool takes them, for the widget to fetch its list by itself (docs/android/widgets.md).
-      const folders = filter.folders.includes(null) ? undefined : JSON.stringify(filter.folders.map((f) => board.folderPath(f)));
-      const tags = filter.tags.length ? JSON.stringify(filter.tags) : undefined;
-      await NextTodo.updateWidget({ tasks: JSON.stringify(widgetTasks(board, filter)), seq, nextStart, folders, tags });
-      await NextTodo.updateAgenda({ agenda: JSON.stringify(widgetAgenda(board, filter)), seq });
+      const widgets = await placedWidgets(board);
+      await NextTodo.updateWidgets({ lists: JSON.stringify(widgetLists(board, widgets)), seq, nextStart });
       const prefs = prefsOf(board);
       const calendars: Calendars = { region: markedRegionOf(prefs), lunar: prefs.lunar !== false, week_start: weekStartOf(prefs) };
       const from = labelledFrom(board.now.today, calendars.week_start);
@@ -515,12 +587,14 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
   document.addEventListener("visibilitychange", shown);
   if (app === "android") writeCalendar = calendar;
   updateNow = waiting;
+  updateWidgets = changed;
   takeOver().catch(failed);
   run();
   return async () => {
     // The next session may have started watching already.
     if (writeCalendar === calendar) writeCalendar = undefined;
     if (updateNow === waiting) updateNow = undefined;
+    if (updateWidgets === changed) updateWidgets = undefined;
     unsubscribe();
     unpicked();
     unset();
@@ -539,8 +613,7 @@ export const clear = async (failed: (e: unknown) => void = () => {}) => {
   if (app !== "android") return await inTurn(() => NextTodo.clearReminders());
   const calendar = inTurn(() => NextTodo.clearCalendar()).catch(failed);
   await inTurn(async () => {
-    await NextTodo.updateWidget({ tasks: "[]" });
-    await NextTodo.updateAgenda({ agenda: JSON.stringify({ overdue: [], days: [] }) });
+    await NextTodo.clearWidgets();
     await NextTodo.clearReminders();
   });
   await calendar;

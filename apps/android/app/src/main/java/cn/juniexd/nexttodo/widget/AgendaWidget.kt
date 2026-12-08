@@ -14,7 +14,7 @@ import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
@@ -53,9 +53,10 @@ class AgendaWidget : GlanceAppWidget() {
     override val previewSizeMode = previewAt(300.dp, 170.dp)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val changes = Agenda.changes(context)
+        val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val changes = Agenda.changes(context, widget)
         provideContent {
-            val shown by changes.collectAsState(Agenda.shown(context))
+            val shown by changes.collectAsState(Agenda.shown(context, widget))
             CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { AgendaContent(shown.speaking, shown) }
         }
     }
@@ -74,7 +75,7 @@ private fun AgendaContent(context: Context, shown: Agendas) {
     val narrow = LocalSize.current.width < NARROW_BELOW
     val calendar = open(context, "nexttodo://calendar")
     Card {
-        Header(context, look, context.getString(R.string.agenda_widget_name), calendar, actionRunCallback<AgendaRefreshAction>(), null)
+        Header(context, look, shown.title ?: context.getString(R.string.agenda_widget_name), calendar, actionRunCallback<AgendaRefreshAction>(), null)
         when {
             !shown.signedIn -> Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
             shown.days.isEmpty() && shown.more == 0 -> Note(context.resources.getQuantityString(R.plurals.nothing_due_in_days, Agenda.DAYS, Agenda.DAYS), calendar)
@@ -157,7 +158,7 @@ class AgendaRefreshAction : ActionCallback {
     }
 }
 
-class AgendaWidgetReceiver : GlanceAppWidgetReceiver() {
+class AgendaWidgetReceiver : WidgetReceiver() {
     override val glanceAppWidget = AgendaWidget()
 
     override fun onEnabled(context: Context) {

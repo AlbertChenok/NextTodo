@@ -134,7 +134,7 @@
     <string name="reading_changes">读取小组件和提醒里的改动</string>
     <string name="deleting_changes">删除小组件和提醒里的改动</string>
     <string name="updating_widgets">更新小组件</string>
-    <string name="updating_agenda">更新日程小组件</string>
+    <string name="setting_widget_filter">设置小组件的筛选</string>
     <string name="updating_days">更新小组件的日子</string>
     <string name="updating_colors">更新小组件的颜色</string>
     <string name="updating_countdown">更新小组件的倒数日</string>

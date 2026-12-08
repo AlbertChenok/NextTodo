@@ -27,6 +27,7 @@ class NextTodoApp : Application() {
                 Log.w(TAG, "local mode did not start", e)
             }
         }
+        Widget.split(this)
         // To the mode now: in local mode its refreshes need no network (docs/local.md#android).
         if (Widget.placed(this) || Agenda.placed(this)) Widget.schedule(this)
     }

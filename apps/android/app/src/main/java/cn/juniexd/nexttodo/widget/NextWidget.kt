@@ -22,7 +22,7 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
@@ -100,11 +100,12 @@ class NextWidget : GlanceAppWidget() {
     override val previewSizeMode = previewAt(300.dp, 170.dp)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val changes = Widget.changes(context)
+        val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val changes = Widget.changes(context, widget)
         // Glance keeps a session going for a while after an update or a tap, and updates during it
         // only recompose: what to show is read here, again on every change.
         provideContent {
-            val shown by changes.collectAsState(Widget.shown(context))
+            val shown by changes.collectAsState(Widget.shown(context, widget))
             CompositionLocalProvider(LocalColors provides Colors(shown.look, shown.palettes)) { Content(shown.speaking, shown) }
         }
     }
@@ -144,7 +145,7 @@ private fun Content(context: Context, shown: Shown) {
     val compact = tiny || look.oneLine(LocalSize.current.height < COMPACT_BELOW || LocalColors.current.byFolder(shown.items.map { it.folder }))
     val narrow = LocalSize.current.width < NARROW_BELOW
     Card {
-        Header(context, look, context.getString(R.string.next_widget_name), open(context, "nexttodo://home"), actionRunCallback<RefreshAction>(), actionStartActivity(Intent(context, QuickAddActivity::class.java)))
+        Header(context, look, shown.title ?: context.getString(R.string.next_widget_name), open(context, "nexttodo://home"), actionRunCallback<RefreshAction>(), actionStartActivity(Intent(context, QuickAddActivity::class.java)))
         when {
             !shown.signedIn -> Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
             shown.items.isEmpty() && shown.more == 0 -> Note(context.getString(R.string.nothing_ready), open(context, "nexttodo://home"))
@@ -322,7 +323,7 @@ class RefreshAction : ActionCallback {
     }
 }
 
-class NextWidgetReceiver : GlanceAppWidgetReceiver() {
+class NextWidgetReceiver : WidgetReceiver() {
     override val glanceAppWidget = NextWidget()
 
     override fun onEnabled(context: Context) {

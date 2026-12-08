@@ -13,7 +13,7 @@
 
 When something breaks down into steps that come one after another, write each step as a task and link them as prerequisites. Next then shows only the step to do now.
 
-To see fewer tasks at once, tap the filter icon to the right of the Next title (left of "Done" on phones), and tick the folders to see under "Folders" (with their subfolders), like only "Work" on a computer. Untick "Top level" first, then tick the folders. Each device remembers its own, and Android widgets and the menu bar mini window on computers follow it. The calendar has a filter of its own, picked in its title row, apart from Next's.
+To see fewer tasks at once, tap the filter icon to the right of the Next title (left of "Done" on phones), and tick the folders to see under "Folders" (with their subfolders), like only "Work" on a computer. Untick "Top level" first, then tick the folders. Each device remembers its own, and the menu bar mini window on computers follows it; widgets on phones and computers each have their own, see [Home screen widgets](install.md#android-widgets). The calendar has a filter of its own, picked in its title row, apart from Next's.
 
 For a folder of notes, templates and the like that aren't to-dos, tick "Hide from Next" in its "…" menu (or right-click it on a computer): it and its subfolders stay out of Next; a filter that picks it still lists them, and the calendar and reminders are as before. The setting follows your account, and in a shared folder it only affects you.
 

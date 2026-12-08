@@ -39,7 +39,7 @@ object Sample {
 
     /** The week as the user's look has it, with what is written with its days. */
     fun week(context: Context): Week {
-        val week = Agenda.week(context)
+        val week = Agenda.week(context, emptyList<Entry>() to emptyList(), emptyMap(), emptyList(), null)
         return week.copy(signedIn = true, due = entries(week.speaking, week.now.toLocalDate()).groupBy { it.due.date }, ended = emptyMap(), overdue = emptyList(), ticked = emptyList())
     }
 }

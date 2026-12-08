@@ -33,7 +33,6 @@ import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.LocalAppWidgetOptions
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.cornerRadius
@@ -81,9 +80,10 @@ class MonthWidget : GlanceAppWidget() {
     override val previewSizeMode = previewAt(300.dp, 330.dp)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val changes = Agenda.weekChanges(context)
+        val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val changes = Agenda.weekChanges(context, widget)
         provideContent {
-            val week by changes.collectAsState(Agenda.week(context))
+            val week by changes.collectAsState(Agenda.week(context, widget))
             // Turned to another month today, by the arrows in the title: past midnight, or with the title
             // turned off, it is this month again.
             val turned = currentState(TURNED_ON) == week.now.toLocalDate().toString()
@@ -429,7 +429,7 @@ class ThisMonthAction : ActionCallback {
     }
 }
 
-class MonthWidgetReceiver : GlanceAppWidgetReceiver() {
+class MonthWidgetReceiver : WidgetReceiver() {
     override val glanceAppWidget = MonthWidget()
 
     override fun onEnabled(context: Context) {

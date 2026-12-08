@@ -157,7 +157,7 @@
     <string name="reading_changes">Reading the changes from the widgets and reminders</string>
     <string name="deleting_changes">Deleting the changes from the widgets and reminders</string>
     <string name="updating_widgets">Updating the widgets</string>
-    <string name="updating_agenda">Updating the agenda widgets</string>
+    <string name="setting_widget_filter">Setting the widget\'s filter</string>
     <string name="updating_days">Updating the widgets\' days</string>
     <string name="updating_colors">Updating the widgets\' colors</string>
     <string name="updating_countdown">Updating the widgets\' countdown</string>

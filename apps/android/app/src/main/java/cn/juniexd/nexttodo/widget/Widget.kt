@@ -14,6 +14,7 @@ import androidx.collection.intSetOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.updateAll
 import androidx.work.Constraints
@@ -55,9 +56,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** What “接下来” lists on this phone, which the widgets' own fetches ask for too
- * (docs/android/widgets.md#小组件): the paths of the folders and the tags, as the `next` tool takes
- * them, each a JSON array; none for all. */
+/** What a widget lists, which its fetches ask for (docs/android/widgets.md#小组件的设置): the paths of
+ * the folders and the tags, as the `next` tool takes them, each a JSON array; none for all. */
 data class Filter(val folders: String?, val tags: String?) {
     /** `args` asking for what it lets through. */
     fun on(args: JSONObject): JSONObject = args.apply {
@@ -67,9 +67,13 @@ data class Filter(val folders: String?, val tags: String?) {
 
     fun write(edit: SharedPreferences.Editor): SharedPreferences.Editor = edit.putString(FOLDERS, folders).putString(TAGS, tags)
 
+    /** The name of its one folder, with no tags: the widget's title then. */
+    val folder: String? get() = folders?.let(::JSONArray)?.takeIf { tags == null && it.length() == 1 }?.getString(0)?.substringAfterLast('/')
+
     companion object {
-        private const val FOLDERS = "folders"
-        private const val TAGS = "tags"
+        const val FOLDERS = "folders"
+        const val TAGS = "tags"
+        val ALL = Filter(null, null)
         fun read(prefs: SharedPreferences) = Filter(prefs.getString(FOLDERS, null), prefs.getString(TAGS, null))
     }
 }
@@ -82,8 +86,8 @@ data class Item(val id: String, val title: String, val folder: String, val due: 
 /** What the widget shows: the list with the tasks just ticked off in it, each `ticked` at its time
  * should it repeat, and how many `more` there are past it; or that the app is signed out. With the `look` the user chose. As of `now`, to the minute,
  * which what it says of the time goes by: a part of it, so that the widget is drawn again as the time
- * alone moves on. */
-data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Boolean, val now: LocalDateTime, val speaking: Context)
+ * alone moves on. Its `title` the folder it lists, should it list one (`Filter.folder`). */
+data class Shown(val signedIn: Boolean, val items: List<Item>, val more: Int, val ticked: Set<Pair<String, Occurrence?>>, val look: Look, val palettes: Palettes, val countdown: Boolean, val now: LocalDateTime, val speaking: Context, val title: String? = null)
 
 /** How the widgets show the folder at `path`: `/学习/毕业论文` reads `学习 / 毕业论文`; the root, nothing. */
 internal fun folderName(path: String) = path.removePrefix("/").replace("/", " / ")
@@ -92,9 +96,29 @@ internal fun folderName(path: String) = path.removePrefix("/").replace("/", " / 
  * at its least, it would leave out what it leaves out there, the month's titles say. */
 internal fun previewAt(width: Dp, height: Dp) = SizeMode.Responsive(setOf(DpSize(width, height)))
 
-/** The widget's list, kept in its own preferences: written by the app, or fetched from the server. */
+/** The widgets' look, and the “接下来” widgets' lists, each kept in the widget's own preferences:
+ * written by the app, or fetched from the server. */
 object Widget {
+    /** How all the widgets look. */
     fun prefs(context: Context) = context.getSharedPreferences("widget", Context.MODE_PRIVATE)
+
+    /** A widget's own: what it lists, as the app picked it (`CHOSEN`) and as its fetches ask for it
+     * (`Filter`), and its list, the “接下来” widget's as kept here, the others' as `Agenda` keeps theirs.
+     * Deleted with the widget. */
+    fun of(context: Context, id: Int): SharedPreferences = context.getSharedPreferences("widget-$id", Context.MODE_PRIVATE)
+
+    /** The filter the app picked for the widget, as JSON, which it hands the lists of; none for all. */
+    private const val CHOSEN = "chosen"
+
+    fun chosen(prefs: SharedPreferences): String? = prefs.getString(CHOSEN, null)
+
+    /** Kept by a widget on the home screen as the version with one list for all of them was left: it is
+     * to list what “接下来” did, as the app picks it (`split`). */
+    private const val INHERITS = "inherits"
+
+    fun inherits(prefs: SharedPreferences) = prefs.getBoolean(INHERITS, false)
+
+    private const val TASKS = "tasks"
 
     /** A list is as of a change on the server, by its sequence number, kept with it: one as of an
      * earlier change than the list kept is not written. The app's copy can be behind the server's,
@@ -165,7 +189,8 @@ object Widget {
     /** Runs `change` on the preferences in turn, and should it say so draws all the widgets again, and
      * their previews. */
     private suspend fun restyle(context: Context, change: (SharedPreferences) -> Boolean) {
-        if (!update(context, change)) return
+        if (!writing.withLock { change(prefs(context)) }) return
+        NextWidget().updateAll(context)
         AgendaWidget().updateAll(context)
         WeekWidget().updateAll(context)
         TimelineWidget().updateAll(context)
@@ -193,50 +218,68 @@ object Widget {
         }
     }
 
-    /** What the widgets list. */
-    fun filter(context: Context): Filter = Filter.read(prefs(context))
+    /** The “接下来” widgets on the home screen. */
+    fun ids(context: Context) = ids(context, NextWidgetReceiver::class.java)
 
-    /** Changes go one at a time, each checking, the session too, on what the one before left. */
-    private val writing = Mutex()
+    /** The widgets of `receiver`'s on the home screen, in the order they were put there. */
+    fun ids(context: Context, receiver: Class<*>) = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, receiver)).sorted()
 
-    /** Runs `change` on the preferences in turn, and shows the list again when it says so; whether it did. */
+    /** Changes to the widgets' preferences go one at a time, `Agenda`'s too, each checking, the session
+     * too, on what the one before left. */
+    internal val writing = Mutex()
+
+    /** Runs `change` on each “接下来” widget's preferences in turn, and draws them again should it say so
+     * of any; whether it did. */
     private suspend fun update(context: Context, change: (SharedPreferences) -> Boolean): Boolean {
         val draw = writing.withLock {
-            val prefs = prefs(context)
-            change(prefs).also { if (it) prefs.edit().putString(UNTIL, until(listed(prefs).first, LocalDateTime.now()).toString()).apply() }
+            val now = LocalDateTime.now()
+            ids(context).map { of(context, it) }.map { prefs -> change(prefs).also { if (it) prefs.edit().putString(UNTIL, until(listed(prefs).first, now).toString()).apply() } }.any { it }
         }
         if (draw) NextWidget().updateAll(context)
         return draw
     }
 
     /** Keeps `tasks`, with `more` past them, as of the change `seq`, unless the list kept is as of a later
-     * one; and fetches it again when `start`, the next start it comes with, does. */
-    private fun keep(context: Context, prefs: SharedPreferences, tasks: String, more: Int, seq: Long?, start: String?): Boolean {
+     * one; whether it did. */
+    private fun keep(prefs: SharedPreferences, tasks: String, more: Int, seq: Long?): Boolean {
         if (seq != null && prefs.contains(SEQ) && seq < prefs.getLong(SEQ, 0)) return false
-        val edit = prefs.edit().putString("tasks", tasks).putInt(MORE, more)
+        val edit = prefs.edit().putString(TASKS, tasks).putInt(MORE, more)
         if (seq == null) edit.remove(SEQ) else edit.putLong(SEQ, seq)
         Done.keep(prefs, edit, seq)
         edit.apply()
-        refreshAt(context, start)
         return true
     }
 
-    /** Shows `tasks`, the app's list, as JSON in the shape of the `next` tool's `tasks`, as of the
-     * change `seq` its copy has. The app's lists come in the order of its sign-ins and sign-outs. Drawn
-     * again only when the tasks it lists change, it signs in or out, or what it says of the time no
-     * longer holds: the app hands its list over each time it starts, and Glance draws on the main
-     * thread, which holds back the app's first frame. With the list, `start`: see `refreshAt`; and the
-     * `filter` it is of. A list of another filter than the one kept, but older, is not taken either: the
-     * widget fetches the list of that filter itself. */
-    suspend fun show(context: Context, tasks: String, seq: Long?, start: String?, filter: Filter) = update(context) { prefs ->
-        val refiltered = Filter.read(prefs) != filter
-        filter.write(prefs.edit()).apply()
-        val was = drawn(prefs)
-        // A list older than the one kept is not taken, but what that one says of the time may be stale.
-        val kept = keep(context, prefs, tasks, 0, seq, start)
-        if (refiltered && !kept) started(context)
-        val changed = kept && drawn(prefs) != was
-        changed || prefs.getString(UNTIL, null) != until(listed(prefs).first, LocalDateTime.now()).toString()
+    /** Has the widget `id` list what `chosen` lets through, its fetches asking for `filter`: the list it
+     * has is of what it listed before, and the next replaces it, the app's or the one fetched at once. */
+    suspend fun choose(context: Context, id: Int, chosen: String?, filter: Filter) {
+        writing.withLock { filter.write(of(context, id).edit().putString(CHOSEN, chosen).remove(SEQ).remove(INHERITS)).apply() }
+        started(context)
+        // Its title may change.
+        NextWidget().updateAll(context)
+        Agenda.redraw(context, anyway = true)
+    }
+
+    /** Shows `tasks`, the app's list of what `chosen` lets through, as JSON in the shape of the `next`
+     * tool's `tasks`, as of the change `seq` its copy has, in each widget listing that, which asks for
+     * `filter` from then on, the paths of its folders as they are now. The app's lists come in the order
+     * of its sign-ins and sign-outs. Drawn again only when the tasks it lists change, it signs in or out,
+     * or what it says of the time no longer holds: the app hands its lists over each time it starts, and
+     * Glance draws on the main thread, which holds back the app's first frame. Whether any took it. */
+    suspend fun show(context: Context, chosen: String?, filter: Filter, tasks: String, seq: Long?): Boolean {
+        var taken = false
+        update(context) { prefs ->
+            if (chosen(prefs) != chosen) return@update false
+            // The folder, a title, renamed.
+            val retitled = Filter.read(prefs).folder != filter.folder
+            filter.write(prefs.edit()).apply()
+            val was = drawn(prefs)
+            // A list older than the one kept is not taken, but what that one says of the time may be stale.
+            val kept = keep(prefs, tasks, 0, seq)
+            taken = taken || kept
+            retitled || kept && drawn(prefs) != was || prefs.getString(UNTIL, null) != until(listed(prefs).first, LocalDateTime.now()).toString()
+        }
+        return taken
     }
 
     /** What the widget draws of the preferences, but for what it says of the time. */
@@ -255,7 +298,7 @@ object Widget {
     }
 
     private fun items(prefs: SharedPreferences): List<Item> {
-        val list = JSONArray(prefs.getString("tasks", "[]"))
+        val list = JSONArray(prefs.getString(TASKS, "[]"))
         val done = Done.of(prefs)
         return (0 until list.length()).map(list::getJSONObject).map { t ->
             val due = t.optJSONObject("due")?.let { Due.from(it) }
@@ -267,9 +310,9 @@ object Widget {
     }
 
     /** A task ticked off and being completed, at its time `occurrence` should it repeat, in the session
-     * `token`, with where it was in the list, and in the “一周” widget's list of its day
-     * (`Agenda.place`); in either, none when not there. */
-    private data class Ticked(val occurrence: Occurrence?, val row: IndexedValue<Item>?, val entry: IndexedValue<Entry>?, val token: String)
+     * `token`, with where it was in the list of each “接下来” widget it was in, by its id, and in each
+     * of the others' lists of its day (`Agenda.place`). */
+    private data class Ticked(val occurrence: Occurrence?, val rows: Map<Int, IndexedValue<Item>>, val entries: Map<Int, IndexedValue<Entry>>, val token: String)
 
     /** The tasks being completed: each stays where it was, shown done, until it goes, whatever lists
      * come meanwhile; in its own session only. Kept in memory, as the completing is: should the app be
@@ -279,15 +322,16 @@ object Widget {
     /** Each time a task is ticked off, or done being completed. */
     val ticking: Flow<*> = ticked
 
-    /** The tasks being completed in this session, as the “一周” widget lists them. */
-    fun ticked(context: Context): List<IndexedValue<Entry>> = Server.token(context).let { token -> ticked.value.values.filter { it.token == token }.mapNotNull { it.entry } }
+    /** The tasks being completed in this session, as the “一周” widget `id` lists them. */
+    fun ticked(context: Context, id: Int): List<IndexedValue<Entry>> = Server.token(context).let { token -> ticked.value.values.filter { it.token == token }.mapNotNull { it.entries[id] } }
 
-    /** What to show now. */
-    fun shown(context: Context): Shown {
+    /** What the widget `id` shows now. */
+    fun shown(context: Context, id: Int): Shown {
         val token = Server.token(context)
         val ticked = ticked.value.filterValues { it.token == token }
-        val (items, more) = listed(prefs(context), ticked.values.mapNotNull { it.row })
-        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.speaking(context))
+        val prefs = of(context, id)
+        val (items, more) = listed(prefs, ticked.values.mapNotNull { it.rows[id] })
+        return Shown(token != null, items, more, ticked.map { (task, t) -> task to t.occurrence }.toSet(), look(context), palettes(context), countdown(context), LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES), Language.speaking(context), Filter.read(prefs).folder)
     }
 
     /** Hides a task done in session `token` from the list, as `Done.hide` says, unless signed in again
@@ -301,45 +345,57 @@ object Widget {
     /** Shows a task again whose completion, of its time `occurrence`, the server turned down. */
     suspend fun unhide(context: Context, task: String, occurrence: Occurrence?) = update(context) { Done.unhide(it, task, occurrence) }
 
-    /** What to show, each time the list, the sign-in or the language changes: an empty list stays empty
-     * when the app signs in or out. */
-    fun changes(context: Context): Flow<Shown> = callbackFlow {
-        val watched = listOf(prefs(context), Server.prefs(context), Language.prefs(context))
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(shown(context)) }
+    /** What the widget `id` shows, each time its list, the look, the sign-in or the language changes: an
+     * empty list stays empty when the app signs in or out. */
+    fun changes(context: Context, id: Int): Flow<Shown> = callbackFlow {
+        val watched = listOf(of(context, id), prefs(context), Server.prefs(context), Language.prefs(context))
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(shown(context, id)) }
         watched.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
         // Also sends what to show at once: it may have changed since read for the first composition,
         // before the listener was there.
-        launch { ticked.collect { trySend(shown(context)) } }
+        launch { ticked.collect { trySend(shown(context, id)) } }
         awaitClose { watched.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) } }
     }
 
-    /** Fetches the list from the server when signed in. An answer for a session that has ended
-     * meanwhile is dropped. A folder listed that has been renamed or deleted elsewhere leaves the list
-     * as it is until the app hands over the paths as they are now. */
+    /** Fetches the lists from the server when signed in, one for each filter the widgets ask for, and
+     * with each the next start, which the other widgets go by too: it is of all the tasks, whatever the
+     * filter; with none fetched, no “接下来” widget or each of their folders not found, it alone. An
+     * answer for a session that has ended meanwhile is dropped. A folder listed that has been renamed or
+     * deleted elsewhere leaves the list as it is until the app hands over the paths as they are now. */
     suspend fun refresh(context: Context) {
         val token = Server.token(context) ?: return
-        val picked = filter(context)
-        val (data, seq) = try {
-            Server.next(context, token, MOST, picked)
+        // Set as each comes: one failing after leaves it.
+        val startAt = { data: JSONObject -> refreshAt(context, data.optString("next_start").ifEmpty { null }) }
+        try {
+            var fetched = false
+            for (picked in ids(context).map { Filter.read(of(context, it)) }.distinct()) {
+                val (data, seq) = try {
+                    Server.next(context, token, MOST, picked)
+                } catch (e: HttpError) {
+                    if (e.status == 404 && picked.folders != null) continue
+                    throw e
+                }
+                fetched = true
+                startAt(data)
+                val tasks = data.getJSONArray("tasks")
+                // Another filter chosen meanwhile, it is a list of the one before.
+                update(context) {
+                    Server.token(context) == token && Filter.read(it) == picked && keep(it, tasks.toString(), data.getInt("total") - tasks.length(), seq)
+                }
+            }
+            if (!fetched && showsReady(context)) startAt(Server.next(context, token, 1, Filter.ALL).first)
         } catch (e: HttpError) {
             if (e.status == 401) return ended(context, token)
-            if (e.status == 404 && picked.folders != null) return
             throw e
-        }
-        val tasks = data.getJSONArray("tasks")
-        val start = data.optString("next_start").ifEmpty { null }
-        // Another filter chosen meanwhile, it is a list of the one before.
-        update(context) {
-            Server.token(context) == token && Filter.read(it) == picked &&
-                keep(context, it, tasks.toString(), data.getInt("total") - tasks.length(), seq, start)
         }
     }
 
     /** Shows `task` at its time `occurrence` done where it is in the lists, whatever lists come, while it
      * is being completed in session `token`. */
     suspend fun tick(context: Context, task: String, occurrence: Occurrence?, token: String) {
-        val row = shown(context).items.withIndex().find { it.value.id == task && it.value.occurrence == occurrence }
-        ticked.update { it + (task to Ticked(occurrence, row, Agenda.place(context, task, occurrence), token)) }
+        val rows = ids(context).mapNotNull { id -> shown(context, id).items.withIndex().find { it.value.id == task && it.value.occurrence == occurrence }?.let { id to it } }
+        val entries = Agenda.ids(context).mapNotNull { id -> Agenda.place(context, id, task, occurrence)?.let { id to it } }
+        ticked.update { it + (task to Ticked(occurrence, rows.toMap(), entries.toMap(), token)) }
         NextWidget().updateAll(context)
         WeekWidget().updateAll(context)
     }
@@ -354,13 +410,50 @@ object Widget {
     /** The server says the session `token` has ended: unless the app has signed in again since, sign
      * out, and the widgets ask to sign in again. */
     suspend fun ended(context: Context, token: String) {
-        var out = false
-        update(context) { prefs -> Server.ended(context, token).also { out = it } && keep(context, prefs, "[]", 0, null, null) }
-        if (out) Agenda.forget(context)
+        if (!writing.withLock { Server.ended(context, token) }) return
+        forget(context)
+        Agenda.forget(context)
     }
 
-    /** Empties the list: it is of data that is there no more (docs/local.md#数据代号). */
-    suspend fun forget(context: Context) = update(context) { keep(context, it, "[]", 0, null, null) }
+    /** Empties the lists: signed out, or they are of data that is there no more (docs/local.md#数据代号). */
+    suspend fun forget(context: Context) {
+        update(context) { keep(it, "[]", 0, null) }
+        refreshAt(context, null)
+    }
+
+    /** The widgets `ids` are taken off the home screen. */
+    fun removed(context: Context, ids: IntArray) = ids.forEach { context.deleteSharedPreferences("widget-$it") }
+
+    /** Of the widgets `ids` the launcher has updated, those just put there have no list yet: theirs
+     * at once, as soon as online. */
+    fun updated(context: Context, ids: IntArray) {
+        if (ids.any { of(context, it).all.isEmpty() }) started(context)
+    }
+
+    /** From the version with one list for all the widgets, “接下来”'s on this phone: each on the home
+     * screen takes it, and what it was of, as `Agenda`'s take its data (docs/android/widgets.md#小组件的设置). */
+    fun split(context: Context) {
+        move(context, prefs(context), ids(context), listOf(TASKS, MORE, SEQ, UNTIL, Done.KEY, Filter.FOLDERS, Filter.TAGS))
+        Agenda.split(context)
+    }
+
+    /** Moves what `keys` hold in `from` to the preferences of each of the widgets `ids`. */
+    internal fun move(context: Context, from: SharedPreferences, ids: List<Int>, keys: List<String>) {
+        val kept = from.all.filterKeys { it in keys }
+        if (kept.isEmpty()) return
+        for (id in ids) {
+            val edit = of(context, id).edit().putBoolean(INHERITS, true)
+            for ((key, value) in kept) {
+                when (value) {
+                    is String -> edit.putString(key, value)
+                    is Int -> edit.putInt(key, value)
+                    is Long -> edit.putLong(key, value)
+                }
+            }
+            edit.commit()
+        }
+        from.edit().apply { kept.keys.forEach { remove(it) } }.commit()
+    }
 
     suspend fun toast(context: Context, text: String) = withContext(Dispatchers.Main) {
         Toast.makeText(context, text, Toast.LENGTH_LONG).show()
@@ -382,7 +475,7 @@ object Widget {
     }
 
     /** Whether there is a “接下来” widget on the home screen to keep up to date. */
-    fun placed(context: Context) = placed(context, NextWidgetReceiver::class.java)
+    fun placed(context: Context) = ids(context).isNotEmpty()
 
     /** Whether there is a widget on the home screen that shows which tasks can be done, “接下来”, “一周”,
      * “时间轴” or “月历”: that changes as tasks start (`refreshAt`). */
@@ -390,8 +483,7 @@ object Widget {
         placed(context) || listOf(WeekWidgetReceiver::class.java, TimelineWidgetReceiver::class.java, MonthWidgetReceiver::class.java).any { placed(context, it) }
 
     /** Whether there is a widget of `receiver`'s on the home screen. */
-    fun placed(context: Context, receiver: Class<*>) =
-        AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, receiver)).isNotEmpty()
+    fun placed(context: Context, receiver: Class<*>) = ids(context, receiver).isNotEmpty()
 
     /** Refreshes come while online, but in local mode not syncing, whose server is in the app. */
     private fun online(context: Context) = Constraints.Builder().setRequiredNetworkType(Local.network(context)).build()
@@ -406,9 +498,10 @@ object Widget {
     /** Fetches the list when the next task starts, `2026-11-16` or `2026-11-16 20:05` here, as the
      * `next` tool's `next_start` gives it: it comes into the list also with the app not running, and
      * that list sets the one after. An alarm, as reminders have, on time and in place of the one set
-     * before; none without a start, or without a widget that shows which tasks can be done. Set only
-     * with the list it came with, as that is kept. */
-    private fun refreshAt(context: Context, start: String?) {
+     * before; none without a start, or without a widget that shows which tasks can be done. Set with
+     * each fetched from the server, and with each list the app hands over that is kept: its copy may be
+     * behind. */
+    fun refreshAt(context: Context, start: String?) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val alarm = PendingIntent.getBroadcast(
             context,
@@ -429,8 +522,8 @@ object Widget {
         }
     }
 
-    /** A task has started, by the alarm `refreshAt` set, or other folders are chosen than the list
-     * kept is of: the list now, as soon as online. */
+    /** A task has started, by the alarm `refreshAt` set, or a widget is to list other tasks than its
+     * list has: the lists now, as soon as online. */
     fun started(context: Context) {
         val request = OneTimeWorkRequestBuilder<RefreshWorker>().setConstraints(online(context)).build()
         WorkManager.getInstance(context).enqueueUniqueWork(START, ExistingWorkPolicy.REPLACE, request)
@@ -454,6 +547,19 @@ object Widget {
 
     private const val WORK = "widget-refresh"
     private const val START = "widget-start"
+}
+
+/** A NextTodo widget's: each keeps what it lists, and its list (`Widget.of`). */
+abstract class WidgetReceiver : GlanceAppWidgetReceiver() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        super.onUpdate(context, appWidgetManager, appWidgetIds)
+        Widget.updated(context, appWidgetIds)
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        Widget.removed(context, appWidgetIds)
+    }
 }
 
 class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {

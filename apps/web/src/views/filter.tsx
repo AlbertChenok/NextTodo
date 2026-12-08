@@ -40,7 +40,7 @@ export function FilterButton({ page, bare = false, small = false }: { page: Filt
           {on && !bare && <span>{filterName(board, filter, saved)}</span>}
         </button>
       </Tip>
-      {open && <FilterPanel page={page} onClose={() => setOpen(false)} />}
+      {open && <FilterPanel filter={filter} set={(to) => setFilter(board.me, page, to)} saving onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -52,21 +52,22 @@ const asKept = (name: string, { folders, tags }: NextFilter): Filter => ({
   ...(tags.length > 0 && { tags }),
 });
 
-function FilterPanel({ page, onClose }: { page: FilterPage; onClose(): void }) {
+/** The panel picking `filter`'s folders and tags, each change `set`; with the filters kept to switch to,
+ * and to keep it as one, when `saving`. */
+export function FilterPanel({ filter, set, saving = false, onClose }: { filter: NextFilter; set(to: Partial<NextFilter>): void; saving?: boolean; onClose(): void }) {
   const { board } = useView();
-  const filter = useFilter(board, page);
-  const saved = usePrefs().filters ?? [];
+  const prefs = usePrefs();
+  const saved = saving ? (prefs.filters ?? []) : [];
   const setPrefs = useSetPrefs();
   const { prompt, snack } = useFeedback();
   const tags = useTags();
-  const styles = usePrefs().tag_styles ?? [];
+  const styles = prefs.tag_styles ?? [];
   const color = useTagColor();
   const [query, setQuery] = useState("");
   // No folder ticked is a step on the way to ticking some once the root is unticked; closed so, it is
   // all of them again.
   const [none, setNone] = useState(false);
   const [editing, setEditing] = useState(false);
-  const set = (to: Partial<NextFilter>) => setFilter(board.me, page, to);
   const pickFolders = (to: (FolderId | null)[]) => {
     setNone(!to.length);
     if (to.length) set({ folders: to });
@@ -136,7 +137,7 @@ function FilterPanel({ page, onClose }: { page: FilterPage; onClose(): void }) {
             </button>
           ))}
         </div>
-        {narrows(filter) && !kept && !none && (
+        {saving && narrows(filter) && !kept && !none && (
           <button className="chip" onClick={() => void save()}>
             <Icon of={Plus} size={16} />
             {tr("保存")}

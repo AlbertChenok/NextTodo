@@ -23,7 +23,7 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
@@ -66,9 +66,10 @@ class WeekWidget : GlanceAppWidget() {
     override val previewSizeMode = previewAt(300.dp, 250.dp)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val changes = Agenda.weekChanges(context)
+        val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val changes = Agenda.weekChanges(context, widget)
         provideContent {
-            val week by changes.collectAsState(Agenda.week(context))
+            val week by changes.collectAsState(Agenda.week(context, widget))
             val picked = currentState(PICKED)?.let(LocalDate::parse)
             CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { WeekContent(week.speaking, week, picked) }
         }
@@ -95,7 +96,7 @@ private fun WeekContent(context: Context, week: Week, picked: LocalDate?) {
     val calendar = open(context, "nexttodo://calendar")
     val add = actionStartActivity(Intent(context, QuickAddActivity::class.java).putExtra(QuickAddActivity.ON, day.toString()))
     Card {
-        Header(context, look, context.getString(R.string.week_widget_name), calendar, actionRunCallback<AgendaRefreshAction>(), add)
+        Header(context, look, week.title ?: context.getString(R.string.week_widget_name), calendar, actionRunCallback<AgendaRefreshAction>(), add)
         if (!week.signedIn) {
             Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
             return@Card
@@ -257,7 +258,7 @@ class PickDayAction : ActionCallback {
     }
 }
 
-class WeekWidgetReceiver : GlanceAppWidgetReceiver() {
+class WeekWidgetReceiver : WidgetReceiver() {
     override val glanceAppWidget = WeekWidget()
 
     override fun onEnabled(context: Context) {

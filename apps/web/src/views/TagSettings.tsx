@@ -12,11 +12,12 @@ import { BLUE, FOLDER_COLORS, hexOfColor } from "../domain/folder-color";
 import { MAX_TAG_STYLES, type TagUse, arranged, grouped, movedInto, regrouped, styled, tagsOf } from "../domain/tags";
 import { checkTag, checkTagGroup } from "../domain/text";
 import { retagFilter } from "../next-filter";
+import { retagWidgets } from "../mobile";
 import { prefsOf } from "../prefs";
 import { useCommit, usePrefs, useSession, useSetPrefs, useUndo, useView } from "../session";
 import { ColorPicker } from "../ui/color-picker";
 import { Box, Select, Swatch, Switch } from "../ui/controls";
-import { Modal, useFeedback } from "../ui/feedback";
+import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { Fold, FoldTitle } from "../ui/fold";
 import { Icon } from "../ui/icons";
 import { MenuButton } from "../ui/menu";
@@ -348,12 +349,15 @@ function TagSheet({ name, onRename, onClose }: { name: Tag; onRename(to: Tag): v
     const r = commit([{ op: "tag.rename", from: name, to }]);
     if (!r) return;
     const back = retagFilter(board.me, name, to);
+    const widgetsBack = retagWidgets(board, name, to, (e) => snack(forUser(tr("设置小组件的筛选"), e)));
     onRename(to);
     snack({
       text: tr("已改名为“#{{to}}”", { to }),
       action: tr("撤销"),
       onAction: () => {
-        if (undo(r.id)) back();
+        if (!undo(r.id)) return;
+        back();
+        widgetsBack();
       },
     });
   };

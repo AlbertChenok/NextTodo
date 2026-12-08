@@ -488,7 +488,7 @@ test("opening asks the server who is signed in only when no tab is signing in or
 test("signing out in the desktop app goes on when the reminders can't be cleared, and tells of it", async () => {
   const u = user(40);
   vi.doMock("./api/http", async (real) => ({ ...(await real<typeof import("./api/http")>()), app: "desktop" }));
-  vi.doMock("./desktop", () => ({ inPanel: false, watch: () => () => Promise.reject(new Error("磁盘已满")) }));
+  vi.doMock("./desktop", () => ({ inPanel: false, desktopWidget: { list: async () => ({ labels: [] }) }, watch: () => () => Promise.reject(new Error("磁盘已满")) }));
   try {
     const a = await signIn(u);
     const failed: unknown[] = [];
@@ -506,7 +506,7 @@ test("signing out in the desktop app goes on when the reminders can't be cleared
 async function signInLocal(u: User) {
   vi.doMock("./api/http", async (real) => ({ ...(await real<typeof import("./api/http")>()), app: "desktop", connectedLocally: () => true }));
   let settled!: Promise<void>;
-  vi.doMock("./desktop", () => ({ inPanel: false, watch: (_: unknown, s: Promise<void>) => ((settled = s), () => Promise.resolve()) }));
+  vi.doMock("./desktop", () => ({ inPanel: false, desktopWidget: { list: async () => ({ labels: [] }) }, watch: (_: unknown, s: Promise<void>) => ((settled = s), () => Promise.resolve()) }));
   try {
     await signIn(u);
   } finally {

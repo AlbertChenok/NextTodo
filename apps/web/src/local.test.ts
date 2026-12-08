@@ -31,6 +31,7 @@ vi.mock("@tauri-apps/api/core", () => ({
     if (command === "start_local") return { url: "http://127.0.0.1:1", token: "nt_test", user: app.user, epoch: app.epoch };
     if (command === "local_mode") return app.mode;
     if (command === "prepare_restore") return true;
+    if (command === "widgets") return { labels: [] };
   },
 }));
 

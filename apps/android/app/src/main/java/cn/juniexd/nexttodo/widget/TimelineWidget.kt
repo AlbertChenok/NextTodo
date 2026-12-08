@@ -27,7 +27,7 @@ import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.AndroidRemoteViews
 import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -64,9 +64,10 @@ class TimelineWidget : GlanceAppWidget() {
     override val previewSizeMode = previewAt(300.dp, 250.dp)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val changes = Agenda.weekChanges(context)
+        val widget = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val changes = Agenda.weekChanges(context, widget)
         provideContent {
-            val week by changes.collectAsState(Agenda.week(context))
+            val week by changes.collectAsState(Agenda.week(context, widget))
             CompositionLocalProvider(LocalColors provides Colors(week.look, week.palettes)) { TimelineContent(week.speaking, week) }
         }
     }
@@ -131,7 +132,7 @@ private fun TimelineContent(context: Context, week: Week) {
     val scale = look.scale
     val grid = open(context, "nexttodo://calendar/time/$today")
     Card {
-        Header(context, look, context.getString(R.string.timeline_widget_name), grid, actionRunCallback<AgendaRefreshAction>(), add(context, today, null))
+        Header(context, look, week.title ?: context.getString(R.string.timeline_widget_name), grid, actionRunCallback<AgendaRefreshAction>(), add(context, today, null))
         if (!week.signedIn) {
             Note(context.getString(R.string.open_to_sign_in), open(context, "nexttodo://home"))
             return@Card
@@ -234,7 +235,7 @@ private fun CutText(context: Context, text: String, color: ColorProvider, bold: 
     AndroidRemoteViews(views, GlanceModifier.fillMaxWidth())
 }
 
-class TimelineWidgetReceiver : GlanceAppWidgetReceiver() {
+class TimelineWidgetReceiver : WidgetReceiver() {
     override val glanceAppWidget = TimelineWidget()
 
     override fun onEnabled(context: Context) {

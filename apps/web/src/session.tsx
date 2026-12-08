@@ -23,6 +23,7 @@ import { Rejected } from "./domain/apply";
 import { prefsOf, weekStartOf } from "./prefs";
 import * as mobile from "./mobile";
 import * as desktop from "./desktop";
+import { forgetWidgetFilter, splitWidgetFilters } from "./next-filter";
 import { type FileMessage, Files, dropFiles } from "./sync/files";
 import { exclusive } from "./sync/locks";
 import { type Saver, forget, forgetCopy, forgetOthers, load, outbox, saver } from "./sync/persist";
@@ -195,9 +196,14 @@ export class Session {
     // The main window hands the desktop app the reminders, not the panel too.
     if (phoneApp) this.unwatch = mobile.watch(this.store, user.id, failed);
     else if (app === "desktop" && !desktop.inPanel) {
-      this.unwatch = desktop.watch(this.store, this.settled(), failed, () =>
-        void this.takeOver().catch((e: unknown) => this.listeners.told(forUser(tr("接过桌面小组件没发出的改动"), e))),
-      );
+      this.unwatch = desktop.watch(this.store, this.settled(), failed, (label) => {
+        forgetWidgetFilter(label);
+        void this.takeOver().catch((e: unknown) => this.listeners.told(forUser(tr("接过桌面小组件没发出的改动"), e)));
+      });
+      desktop.desktopWidget
+        .list()
+        .then(({ labels }) => splitWidgetFilters(labels))
+        .catch(failed);
     }
   }
 

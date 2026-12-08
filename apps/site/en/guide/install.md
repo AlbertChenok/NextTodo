@@ -41,6 +41,8 @@ Next and Agenda can shrink to 1 cell, dropping the check circles and buttons whe
 
 Widgets follow the app's accent color, and with "Tasks in folder colors" on, tasks take their folder's color. In the app's "Settings → Widgets" you can also set the background color, opacity, text color and size, the title bar, whether tasks name their folder ("Folders": Auto, Show, Hide), whether due dates are dates or days left ("Due date": by default following "Countdown" in "Appearance"), and whether Week starts today or on the first day of the week.
 
+Each widget can show only some folders or tags, apart from Next in the app: tap it under "On the home screen" at the top of "Settings → Widgets" and tick them as in Next's filter. With just one folder picked and no tags, the widget's title is that folder's name (Month's title stays the month).
+
 ### Quick add {#android-quick-add}
 
 To jot something down without opening the app, pop up the add box at the bottom of the screen:
@@ -133,6 +135,7 @@ To keep Next, the calendar or a folder on the desktop, click "Add widget" in "Se
 - Drag the top row to move one, its edges to resize it.
 - To keep one above other windows, tick "Always on top" in its view menu.
 - Their look is set in "Settings → Widgets": the background color, opacity, text color and size, whether tasks name their folder, and whether due dates are dates or days left.
+- To show only some folders or tags, click the filter icon at its top, or its row in the settings. Each widget has its own, apart from Next in the main window; one showing a folder needs none.
 - To remove one, click the remove button on its row in the settings, or choose "Remove this widget" at the end of its view menu.
 
 ## Windows

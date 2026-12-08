@@ -6,13 +6,13 @@ import org.json.JSONObject
 
 /** Tasks done here that a list kept still has, being from before, by the change that did each: hidden
  * from it until a list as of that change comes; by none while the change waits to be sent
- * (docs/android.md#原生发出的改动). Kept in the list's preferences apart from the list, which stays
- * what it was as of its change: the “接下来” widget's (`Widget`), and the agenda's (`Agenda`). A
+ * (docs/android.md#原生发出的改动). Kept in each widget's preferences apart from its list, which
+ * stays what it was as of its change: the “接下来” widgets' (`Widget`), and the others' (`Agenda`). A
  * repeating task by the time done, `<id> 2026-11-25 3` as its `Occurrence` says, as a list may already
  * have the next, handed over by the app with the change in it before it is sent; one done at no time
  * in particular, by its id alone, every time of it then. */
 internal object Done {
-    private const val KEY = "done"
+    const val KEY = "done"
 
     fun of(prefs: SharedPreferences) = JSONObject(prefs.getString(KEY, "{}"))
 

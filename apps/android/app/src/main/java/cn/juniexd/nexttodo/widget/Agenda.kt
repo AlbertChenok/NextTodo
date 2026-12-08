@@ -21,7 +21,6 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
@@ -53,12 +52,12 @@ data class Day(val date: LocalDate?, val entries: List<Entry>)
  * `more` there are; or that the app is signed out. With the `look` the user chose. As of `now`, to
  * the minute, which the days and what is late go by: a part of it, so that the widget is drawn again
  * as the time alone moves on. */
-data class Agendas(val signedIn: Boolean, val days: List<Day>, val more: Int, val look: Look, val palettes: Palettes, val countdown: Boolean, val now: LocalDateTime, val speaking: Context)
+data class Agendas(val signedIn: Boolean, val days: List<Day>, val more: Int, val look: Look, val palettes: Palettes, val countdown: Boolean, val now: LocalDateTime, val speaking: Context, val title: String? = null)
 
 /** What the “一周” widget shows: its seven `days`, what is due on each of them, open and due before
  * today for the days before it, and what is overdue; the tasks being ticked off; what is written with
- * the days; as `Agendas`. Also what the “时间轴” and “月历” widgets show, the month also what was due
- * each day and has `ended`. */
+ * the days; as `Agendas`, its `title` too. Also what the “时间轴” and “月历” widgets show, the month
+ * also what was due each day and has `ended`. */
 data class Week(
     val signedIn: Boolean,
     val days: List<LocalDate>,
@@ -74,6 +73,7 @@ data class Week(
     val countdown: Boolean,
     val now: LocalDateTime,
     val speaking: Context,
+    val title: String?,
 )
 
 /** How many days `day` is into its week, weeks starting on `start`. */
@@ -85,9 +85,10 @@ fun intoWeek(day: LocalDate, start: DayOfWeek) = Math.floorMod(day.dayOfWeek.val
 data class DayLabel(val text: String, val note: Boolean, val holiday: String?)
 
 /** The agenda widgets' data, the `agenda` tool's with `done` for the days the “月历” widget may show
- * (`span`), kept in its own preferences: written by the app, or fetched from the server, as the “接下来”
- * widget's list is (`Widget`). */
+ * (`span`), kept in each widget's own preferences (`Widget.of`): written by the app, or fetched from the
+ * server, as the “接下来” widgets' lists are (`Widget`). */
 object Agenda {
+    /** What is written with each day, the same for all the widgets (`label`). */
     private fun prefs(context: Context) = context.getSharedPreferences("agenda", Context.MODE_PRIVATE)
 
     /** How many days from today the agenda widget lists. */
@@ -107,7 +108,7 @@ object Agenda {
     /** The most tasks it lists, the rest only counted: see `Widget`'s. */
     const val MOST = 30
 
-    /** The data, as of the change `SEQ`, of the `Filter` kept with it, as `Widget` keeps its list. */
+    /** The data, as of the change `SEQ`, as `Widget` keeps its lists. */
     private const val DATA = "agenda"
     private const val SEQ = "seq"
 
@@ -121,23 +122,25 @@ object Agenda {
      * the server's replaces, and on signing out. */
     private const val LABELS = "labels"
 
-    /** Whether a widget of its data, “日程”, “一周”, “时间轴” or “月历”, is on the home screen. */
-    fun placed(context: Context) =
-        listOf(AgendaWidgetReceiver::class.java, WeekWidgetReceiver::class.java, TimelineWidgetReceiver::class.java, MonthWidgetReceiver::class.java).any { Widget.placed(context, it) }
+    /** The widgets of its data on the home screen, “日程”, “一周”, “时间轴” and “月历”. */
+    fun ids(context: Context) =
+        listOf(AgendaWidgetReceiver::class.java, WeekWidgetReceiver::class.java, TimelineWidgetReceiver::class.java, MonthWidgetReceiver::class.java).flatMap { Widget.ids(context, it) }
 
-    private val writing = Mutex()
+    fun placed(context: Context) = ids(context).isNotEmpty()
 
-    /** Runs `change` on the preferences in turn, and draws the widget again when it says so, or when
-     * what is drawn no longer holds: not on each list the app hands over as it starts, as Glance draws
-     * on the main thread and would hold back the app's first frame. */
+    /** Runs `change` on each widget's preferences in turn, and draws them again when it says so of any,
+     * or when what one draws no longer holds: not on each list the app hands over as it starts, as Glance
+     * draws on the main thread and would hold back the app's first frame. */
     private suspend fun update(context: Context, change: (SharedPreferences) -> Boolean) {
-        val draw = writing.withLock {
-            val prefs = prefs(context)
+        val draw = Widget.writing.withLock {
             val now = LocalDateTime.now()
-            val holdsUntil = prefs.getString(UNTIL, null)?.let(LocalDateTime::parse)?.takeIf { it.isAfter(now) }
-            val draw = change(prefs) || holdsUntil == null
-            redrawAt(context, holdsUntil.takeUnless { draw } ?: until(context, prefs, now).also { prefs.edit().putString(UNTIL, it.toString()).apply() })
-            draw
+            val placed = ids(context).map { Widget.of(context, it) }
+            val draws = placed.map { prefs ->
+                val holds = prefs.getString(UNTIL, null)?.let(LocalDateTime::parse)?.isAfter(now) == true
+                (change(prefs) || !holds).also { if (it) prefs.edit().putString(UNTIL, until(context, prefs, now).toString()).apply() }
+            }
+            redrawAt(context, placed.minOfOrNull { LocalDateTime.parse(it.getString(UNTIL, null)) } ?: now)
+            draws.any { it }
         }
         if (draw) {
             AgendaWidget().updateAll(context)
@@ -179,7 +182,7 @@ object Agenda {
      * until when what is drawn holds: drawn again at once, offline too, and the alarm set for what is
      * drawn then; or it goes. */
     fun placedChanged(context: Context) {
-        prefs(context).edit().remove(UNTIL).apply()
+        ids(context).forEach { Widget.of(context, it).edit().remove(UNTIL).apply() }
         redrawAt(context, LocalDateTime.now())
     }
 
@@ -191,12 +194,12 @@ object Agenda {
         return (deadlines + listOfNotNull(hour) + now.toLocalDate().plusDays(1).atStartOfDay()).filter { it.isAfter(now) }.min()
     }
 
-    /** Keeps `data` of `filter` as of the change `seq`, unless what is kept is as of a later one;
-     * returns whether it was kept, and whether that changed what the widgets draw. */
-    private fun keep(prefs: SharedPreferences, data: String, filter: Filter, seq: Long?): Pair<Boolean, Boolean> {
+    /** Keeps `data` as of the change `seq`, unless what is kept is as of a later one; returns whether it
+     * was kept, and whether that changed what the widget draws. */
+    private fun keep(prefs: SharedPreferences, data: String, seq: Long?): Pair<Boolean, Boolean> {
         if (seq != null && prefs.contains(SEQ) && seq < prefs.getLong(SEQ, 0)) return false to false
         val was = drawn(prefs)
-        val edit = filter.write(prefs.edit().putString(DATA, data))
+        val edit = prefs.edit().putString(DATA, data)
         if (seq == null) edit.remove(SEQ) else edit.putLong(SEQ, seq)
         Done.keep(prefs, edit, seq)
         edit.apply()
@@ -206,15 +209,21 @@ object Agenda {
     /** What the widgets draw of the preferences, but for what they say of the time, as `Widget`'s. */
     private fun drawn(prefs: SharedPreferences) = Triple(kept(prefs), ended(prefs), prefs.contains(SEQ))
 
-    /** Shows `data`, the app's, in the shape of the `agenda` tool's, as of the change `seq` its copy has.
-     * Data of another filter than the one kept, but older, is not taken either: the widgets fetch their
-     * data of that filter themselves, as `Widget.show` says. */
-    suspend fun show(context: Context, data: String, seq: Long?) = update(context) { prefs ->
-        val filter = Widget.filter(context)
-        val refiltered = Filter.read(prefs) != filter
-        val (kept, changed) = keep(prefs, data, filter, seq)
-        if (refiltered && !kept) Widget.started(context)
-        changed
+    /** Shows `data`, the app's of what `chosen` lets through, in the shape of the `agenda` tool's, as of
+     * the change `seq` its copy has, in each widget listing that, as `Widget.show` does its list. Whether
+     * any took it. */
+    suspend fun show(context: Context, chosen: String?, filter: Filter, data: String, seq: Long?): Boolean {
+        var taken = false
+        update(context) { prefs ->
+            if (Widget.chosen(prefs) != chosen) return@update false
+            // The folder, a title, renamed.
+            val retitled = Filter.read(prefs).folder != filter.folder
+            filter.write(prefs.edit()).apply()
+            val (kept, changed) = keep(prefs, data, seq)
+            taken = taken || kept
+            changed || retitled
+        }
+        return taken
     }
 
     /** Hides a task done in session `token` from what is due now, its later times staying, as
@@ -230,10 +239,10 @@ object Agenda {
 
     /** Keeps what is written with each day, the app's `labels`: `{from, days: [{text, note?, holiday?}]}`,
      * a day each from `from` on. */
-    suspend fun label(context: Context, labels: String) = update(context) { prefs ->
-        val changed = prefs.getString(LABELS, null) != labels
-        prefs.edit().putString(LABELS, labels).apply()
-        changed
+    suspend fun label(context: Context, labels: String) {
+        val prefs = prefs(context)
+        val changed = Widget.writing.withLock { (prefs.getString(LABELS, null) != labels).also { if (it) prefs.edit().putString(LABELS, labels).apply() } }
+        if (changed) redraw(context, anyway = true)
     }
 
     /** The day weeks start on, given with what is written with each day: Monday until the app gives it. */
@@ -255,49 +264,60 @@ object Agenda {
 
     /** Empties it: signed out, or its data is there no more. Drawn again, empty as it may have been, to
      * say so. */
-    suspend fun forget(context: Context) = update(context) { keep(it, EMPTY, Filter(null, null), null).first }
+    suspend fun forget(context: Context) = update(context) { keep(it, EMPTY, null).first }
 
-    /** Fetches it from the server when signed in, as `Widget.refresh` does its list. */
+    /** Fetches the widgets' data from the server when signed in, as `Widget.refresh` does their lists. */
     suspend fun refresh(context: Context) {
         // What is drawn may no longer hold, whether or not the server answers.
         redraw(context)
         val token = Server.token(context) ?: return
-        val picked = Widget.filter(context)
         val (from, days) = span(LocalDate.now(), weekStart(prefs(context)))
-        val (data, seq) = try {
-            Server.agenda(context, token, from, days, picked)
-        } catch (e: HttpError) {
-            if (e.status == 401) return Widget.ended(context, token)
-            if (e.status == 404 && picked.folders != null) return
-            throw e
+        for (picked in ids(context).map { Filter.read(Widget.of(context, it)) }.distinct()) {
+            val (data, seq) = try {
+                Server.agenda(context, token, from, days, picked)
+            } catch (e: HttpError) {
+                if (e.status == 401) return Widget.ended(context, token)
+                if (e.status == 404 && picked.folders != null) continue
+                throw e
+            }
+            update(context) { Server.token(context) == token && Filter.read(it) == picked && keep(it, data.toString(), seq).second }
         }
-        update(context) { Server.token(context) == token && Widget.filter(context) == picked && keep(it, data.toString(), picked, seq).second }
     }
 
-    /** What to show now. */
-    fun shown(context: Context): Agendas {
+    /** From the version with one agenda for all the widgets: see `Widget.split`. */
+    fun split(context: Context) = Widget.move(context, prefs(context), ids(context), listOf(DATA, SEQ, UNTIL, Done.KEY, Filter.FOLDERS, Filter.TAGS))
+
+    /** What the widget `id` shows now. */
+    fun shown(context: Context, id: Int): Agendas {
         val now = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
         val today = now.toLocalDate()
-        val (overdue, coming) = dated(kept(prefs(context)), today)
+        val prefs = Widget.of(context, id)
+        val (overdue, coming) = dated(kept(prefs), today)
         // The clock turned back, what is kept may go on past the days from today.
         val days = coming.filter { (date, _) -> date.isBefore(today.plusDays(DAYS.toLong())) }
         val all = listOf(Day(null, overdue)) + days.map { (date, entries) -> Day(date, entries) }
         // The first `MOST` tasks, and the days they are on.
         var left = MOST
         val listed = all.mapNotNull { day -> Day(day.date, day.entries.take(left)).also { left -= it.entries.size }.takeIf { it.entries.isNotEmpty() } }
-        return Agendas(Server.token(context) != null, listed, all.sumOf { it.entries.size } - MOST + left, Widget.look(context), Widget.palettes(context), Widget.countdown(context), now, Language.speaking(context))
+        return Agendas(Server.token(context) != null, listed, all.sumOf { it.entries.size } - MOST + left, Widget.look(context), Widget.palettes(context), Widget.countdown(context), now, Language.speaking(context), Filter.read(prefs).folder)
     }
 
-    /** What the “一周” widget shows now: from today, or from the start of this week as its look says; the
-     * days before today have what was due then and is open still, which the overdue has. */
-    fun week(context: Context): Week {
+    /** What the “一周” widget `id` shows now. */
+    fun week(context: Context, id: Int): Week {
+        val prefs = Widget.of(context, id)
+        val ticked = Widget.ticked(context, id)
+        return week(context, kept(prefs, ticked.map { it.value }), ended(prefs), ticked, Filter.read(prefs).folder)
+    }
+
+    /** What a “一周” widget shows now of what is `stored` and has `ended`, with the tasks `ticked` off and
+     * its `title`: from today, or from the start of this week as its look says; the days before today have
+     * what was due then and is open still, which the overdue has. */
+    fun week(context: Context, stored: Kept, ended: Map<LocalDate, List<Entry>>, ticked: List<IndexedValue<Entry>>, title: String?): Week {
         val now = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
         val today = now.toLocalDate()
         val look = Widget.look(context)
         val start = weekStart(prefs(context))
         val first = if (look.week == "week") today.minusDays(intoWeek(today, start)) else today
-        val ticked = Widget.ticked(context)
-        val stored = kept(prefs(context), ticked.map { it.value })
         val (before, coming) = dated(stored, today)
         // One being completed stays where it was, whatever lists come meanwhile, as in the “接下来” widget.
         val listed = stored.first + stored.second.flatMap { it.second }
@@ -306,13 +326,13 @@ object Agenda {
         for ((i, t) in late) overdue.add(minOf(i, overdue.size), t)
         val due = coming.associate { (date, entries) -> date to entries.toMutableList() }.toMutableMap()
         for ((i, t) in soon) due.getOrPut(t.due.date) { mutableListOf() }.let { it.add(minOf(i, it.size), t) }
-        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due + overdue.groupBy { it.due.date }, ended(prefs(context)), overdue, ticked.map { it.value }, labels(prefs(context)), start, look, Widget.palettes(context), Widget.countdown(context), now, Language.speaking(context))
+        return Week(Server.token(context) != null, (0L..6L).map(first::plusDays), due + overdue.groupBy { it.due.date }, ended, overdue, ticked.map { it.value }, labels(prefs(context)), start, look, Widget.palettes(context), Widget.countdown(context), now, Language.speaking(context), title)
     }
 
-    /** Where `task`'s time `occurrence`, the one due now, is in the “一周” widget's lists: with what is
+    /** Where `task`'s time `occurrence`, the one due now, is in the “一周” widget `id`'s lists: with what is
      * overdue, or due on its day. */
-    fun place(context: Context, task: String, occurrence: Occurrence?): IndexedValue<Entry>? {
-        val week = week(context)
+    fun place(context: Context, id: Int, task: String, occurrence: Occurrence?): IndexedValue<Entry>? {
+        val week = week(context, id)
         return (listOf(week.overdue) + week.due.values).firstNotNullOfOrNull { list ->
             list.withIndex().find { it.value.id == task && !it.value.later && it.value.occurrence == occurrence }
         }
@@ -321,7 +341,7 @@ object Agenda {
     /** What is `kept`, as of `today`: what is overdue, with what was due on the days before and is open
      * still, but for the later times of repeating ones; and what is due each day from today. What the
      * list has as overdue but is not, the clock having been turned back, goes first on its day. */
-    private fun dated(kept: Pair<List<Entry>, List<Pair<LocalDate, List<Entry>>>>, today: LocalDate): Pair<List<Entry>, List<Pair<LocalDate, List<Entry>>>> {
+    private fun dated(kept: Kept, today: LocalDate): Kept {
         val (overdue, ahead) = kept.first.partition { it.due.date.isBefore(today) }
         val (past, coming) = kept.second.partition { (date, _) -> date.isBefore(today) }
         val days = (ahead.groupBy { it.due.date }.toList() + coming).groupBy({ it.first }, { it.second }).mapValues { it.value.flatten() }.toSortedMap()
@@ -330,7 +350,7 @@ object Agenda {
 
     /** What is kept: the tasks overdue, and those due each day; but for those done here, unless
      * `ticked` off and being completed, which stay where they are meanwhile. */
-    private fun kept(prefs: SharedPreferences, ticked: List<Entry> = emptyList()): Pair<List<Entry>, List<Pair<LocalDate, List<Entry>>>> {
+    private fun kept(prefs: SharedPreferences, ticked: List<Entry> = emptyList()): Kept {
         val data = JSONObject(prefs.getString(DATA, EMPTY)!!)
         val done = Done.of(prefs)
         val entries = { list: JSONArray -> entries(objects(list)).filter { it.later || !Done.hides(done, it.id, it.occurrence) || ticked.any(it::same) } }
@@ -355,24 +375,28 @@ object Agenda {
         Entry(t.getString("id"), t.getString("title"), t.getString("folder"), due, t.optBoolean("later"), ready, Occurrence.of(t), endedOn != null, t.optBoolean("mine", true), t.optBoolean("editable", true))
     }
 
-    /** What to show, each time the data, the sign-in, the look or the language changes. */
-    fun changes(context: Context): Flow<Agendas> = callbackFlow {
-        val watched = listOf(prefs(context), Server.prefs(context), Widget.prefs(context), Language.prefs(context))
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(shown(context)) }
+    /** What the widget `id` shows, each time its data, what is written with the days, the sign-in, the
+     * look or the language changes. */
+    fun changes(context: Context, id: Int): Flow<Agendas> = callbackFlow {
+        val watched = listOf(Widget.of(context, id), prefs(context), Server.prefs(context), Widget.prefs(context), Language.prefs(context))
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(shown(context, id)) }
         watched.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
         // What to show at once too: it may have changed since read for the first composition.
-        trySend(shown(context))
+        trySend(shown(context, id))
         awaitClose { watched.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) } }
     }
 
-    /** What the “一周” widget shows, each time the data, the sign-in, the look or the language changes, or a
-     * task is ticked off. */
-    fun weekChanges(context: Context): Flow<Week> = callbackFlow {
-        val watched = listOf(prefs(context), Server.prefs(context), Widget.prefs(context), Language.prefs(context))
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(week(context)) }
+    /** What the “一周” widget `id` shows, each time its data, what is written with the days, the sign-in,
+     * the look or the language changes, or a task is ticked off. */
+    fun weekChanges(context: Context, id: Int): Flow<Week> = callbackFlow {
+        val watched = listOf(Widget.of(context, id), prefs(context), Server.prefs(context), Widget.prefs(context), Language.prefs(context))
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> trySend(week(context, id)) }
         watched.forEach { it.registerOnSharedPreferenceChangeListener(listener) }
         // Also sends what to show at once, as `changes` does.
-        launch { Widget.ticking.collect { trySend(week(context)) } }
+        launch { Widget.ticking.collect { trySend(week(context, id)) } }
         awaitClose { watched.forEach { it.unregisterOnSharedPreferenceChangeListener(listener) } }
     }
 }
+
+/** What is overdue, and what is due each day. */
+typealias Kept = Pair<List<Entry>, List<Pair<LocalDate, List<Entry>>>>

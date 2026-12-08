@@ -21,8 +21,13 @@ import androidx.core.view.WindowInsetsCompat
 import cn.juniexd.nexttodo.reminders.Card
 import cn.juniexd.nexttodo.reminders.Reminders
 import cn.juniexd.nexttodo.widget.Agenda
+import cn.juniexd.nexttodo.widget.AgendaWidgetReceiver
 import cn.juniexd.nexttodo.widget.Filter
 import cn.juniexd.nexttodo.widget.Look
+import cn.juniexd.nexttodo.widget.MonthWidgetReceiver
+import cn.juniexd.nexttodo.widget.NextWidgetReceiver
+import cn.juniexd.nexttodo.widget.TimelineWidgetReceiver
+import cn.juniexd.nexttodo.widget.WeekWidgetReceiver
 import cn.juniexd.nexttodo.widget.Widget
 import com.getcapacitor.JSObject
 import com.getcapacitor.PermissionState
@@ -39,6 +44,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** One APK download at a time, whichever activity asked for it: each one has a plugin of its own. */
@@ -230,28 +236,72 @@ class NextTodoPlugin : Plugin() {
         JSObject()
     }
 
+    /** The widgets on the home screen, in the order they were put there: `{widgets: [{id, kind, filter?,
+     * inherits?}]}`, `kind` one of `next`, `agenda`, `week`, `timeline` and `month`, `filter` what it lists
+     * as the app picked it, none for all, and `inherits` there as the version with one list for all of
+     * them was left, to list what “接下来” did (docs/android/widgets.md#小组件的设置). */
     @PluginMethod
-    fun updateWidget(call: PluginCall) {
-        val tasks = call.getString("tasks")!!
-        // Not `getLong`: that gives nothing for a number small enough to arrive as an Int.
-        val seq = call.data.takeIf { it.has("seq") }?.getLong("seq")
-        val nextStart = call.getString("nextStart")
-        val filter = Filter(call.getString("folders"), call.getString("tags"))
-        work(call, R.string.updating_widgets) {
-            Widget.show(context, tasks, seq, nextStart, filter)
+    fun widgets(call: PluginCall) {
+        val kinds = listOf(
+            "next" to NextWidgetReceiver::class.java,
+            "agenda" to AgendaWidgetReceiver::class.java,
+            "week" to WeekWidgetReceiver::class.java,
+            "timeline" to TimelineWidgetReceiver::class.java,
+            "month" to MonthWidgetReceiver::class.java,
+        )
+        val placed = kinds.flatMap { (kind, receiver) -> Widget.ids(context, receiver).map { it to kind } }.sortedBy { it.first }
+        val widgets = JSONArray(
+            placed.map { (id, kind) ->
+                val prefs = Widget.of(context, id)
+                JSONObject().put("id", id).put("kind", kind).putOpt("filter", Widget.chosen(prefs)).putOpt("inherits", Widget.inherits(prefs).takeIf { it })
+            },
+        )
+        call.resolve(JSObject().put("widgets", widgets))
+    }
+
+    /** Has the widget `id` list what `filter`, the app's JSON of it, lets through, its fetches asking for
+     * the `folders` and `tags` as the `next` tool takes them; none for all. */
+    @PluginMethod
+    fun setWidgetFilter(call: PluginCall) {
+        val id = call.getInt("id")!!
+        val chosen = call.getString("filter")
+        val filter = Filter(call.getArray("folders")?.toString(), call.getArray("tags")?.toString())
+        work(call, R.string.setting_widget_filter) {
+            Widget.choose(context, id, chosen, filter)
             JSObject()
         }
     }
 
-    /** Hands the agenda widget its data, as JSON in the shape of the `agenda` tool's, as of the change `seq`. */
+    /** Hands the widgets their lists, `lists`, as JSON `[{filter?, folders?, tags?, tasks?, agenda?}]`: one
+     * for each `filter` the widgets list, as `setWidgetFilter` takes it, with the “接下来” widgets' `tasks`
+     * in the shape of the `next` tool's, and the others' `agenda` of the `agenda` tool's; as of the change
+     * `seq`, without which, as when signing out, they replace whatever the widgets have. At `nextStart`, as
+     * the `next` tool's `next_start` gives it, the widgets fetch their lists themselves. */
     @PluginMethod
-    fun updateAgenda(call: PluginCall) {
-        val agenda = call.getString("agenda")!!
+    fun updateWidgets(call: PluginCall) {
+        val lists = JSONArray(call.getString("lists")!!)
+        // Not `getLong`: that gives nothing for a number small enough to arrive as an Int.
         val seq = call.data.takeIf { it.has("seq") }?.getLong("seq")
-        work(call, R.string.updating_agenda) {
-            Agenda.show(context, agenda, seq)
+        val nextStart = call.getString("nextStart")
+        work(call, R.string.updating_widgets) {
+            var kept = false
+            for (list in (0 until lists.length()).map(lists::getJSONObject)) {
+                val chosen = list.optString("filter").ifEmpty { null }
+                val filter = Filter(list.optJSONArray("folders")?.toString(), list.optJSONArray("tags")?.toString())
+                list.optJSONArray("tasks")?.let { kept = Widget.show(context, chosen, filter, it.toString(), seq) || kept }
+                list.optJSONObject("agenda")?.let { kept = Agenda.show(context, chosen, filter, it.toString(), seq) || kept }
+            }
+            if (kept) Widget.refreshAt(context, nextStart)
             JSObject()
         }
+    }
+
+    /** Empties the widgets: signed out. */
+    @PluginMethod
+    fun clearWidgets(call: PluginCall) = work(call, R.string.updating_widgets) {
+        Widget.forget(context)
+        Agenda.forget(context)
+        JSObject()
     }
 
     /** Hands the widgets what is written with each day: see `Agenda.label`. */
