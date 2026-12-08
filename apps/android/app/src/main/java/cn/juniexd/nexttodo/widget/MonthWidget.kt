@@ -161,7 +161,8 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
             (week.due[day].orEmpty() + week.ended[day].orEmpty()).sortedBy { it.due.time ?: LocalTime.MAX }
         }
         val row = (size.height - (if (look.title) HEAD else headerHeight(look, look.add)) - WEEKDAYS * grow - BOTTOM) / weeks
-        val room = row - (DAY_LINE + CELL_TOP + 1.dp) * grow
+        // The paddings stay as they are as the text grows; the day's number does not.
+        val room = row - textLine(context, 12f * scale, MEDIUM) - CELL_TOP - 1.dp
         // What a title has of a day's width, in pixels as Glance has them: the least of the seven, and each
         // side's margin and padding off it apart.
         val px = { dp: Dp -> (dp.value * context.resources.displayMetrics.density).toInt() }
@@ -172,7 +173,7 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
         // weeks leave of `WEEK_VIEWS`; none, a dot each, as the app's month, should there be room for them.
         val spare = WEEK_VIEWS - weeks * (ROW_VIEWS + 7 * DAY_VIEWS)
         val lines = ((room / label).toInt().coerceIn(0, MOST_LINES) downTo 0).first { n -> listed.sumOf { minOf(it.size, n) } <= spare }
-        val dots = room >= DOTS * grow
+        val dots = room >= textLine(context, DOT_SIZE, Typeface.DEFAULT) + DOTS_TOP
         val line = GlanceModifier.background(ImageProvider(R.drawable.widget_hour), colorFilter = ColorFilter.tint(LocalColors.current.divider))
         Column(GlanceModifier.defaultWeight().fillMaxWidth().padding(bottom = BOTTOM)) {
             for (w in 0 until weeks) {
@@ -190,9 +191,6 @@ private fun MonthContent(context: Context, week: Week, by: Int, size: DpSize) {
 /** The weekdays' row. */
 private val WEEKDAYS = 14.dp
 
-/** The line of a day's number. */
-private val DAY_LINE = 15.dp
-
 /** A line under a day's number, a title, before Android 12. */
 private val LINE = 16.dp
 
@@ -203,8 +201,9 @@ private val CELL_TOP = 2.dp
 private val DAY_MARGIN = 1.dp
 private val LABEL_PADDING = 3.dp
 
-/** The dots under a day's number. */
-private val DOTS = 8.dp
+/** The dots under a day's number, as large whatever the widget's text size, and above them. */
+private const val DOT_SIZE = 5f
+private val DOTS_TOP = 2.dp
 
 /** The views of the weeks, as many as six of them took with three lines a day, the most the widget's 500 have
  * room for: a week's row, its line an image ground, and a day's besides its lines (see `Cell`). */
@@ -239,7 +238,8 @@ private fun MonthHeader(context: Context, look: Look, first: LocalDate, by: Int,
     val arrow = @Composable { label: String, step: Int, start: Boolean ->
         val turns = by + step in MONTHS
         Box(
-            text.width(if (start) EDGE + 14.dp else 28.dp).padding(start = if (start) EDGE - 4.dp else 0.dp)
+            // The month as far from either: each arrow 18 wide beside it, the rest of its room outside.
+            text.width(if (start) EDGE + 14.dp else 28.dp).padding(start = if (start) EDGE - 4.dp else 0.dp, end = if (start) 0.dp else 10.dp)
                 .clickable(if (turns) actionRunCallback<TurnMonthAction>(actionParametersOf(ByKey to step)) else calendar),
             contentAlignment = Alignment.Center,
         ) {
@@ -355,6 +355,19 @@ private fun Label(title: String, state: State, path: String?, theirs: Boolean, w
     )
 }
 
+private val MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+
+/** How high a line of `sp` large text in `face` is, with the system's font size: as a `TextView` with its font
+ * padding has it. */
+private fun textLine(context: Context, sp: Float, face: Typeface): Dp {
+    val metrics = context.resources.displayMetrics
+    val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, metrics)
+        typeface = face
+    }
+    return (paint.fontMetricsInt.let { it.bottom - it.top } / metrics.density).dp
+}
+
 /** How high a label of `title` is, its first line `width` pixels wide and the padding, in the size it is drawn at,
  * with the system's font size and the fonts it falls back to, as a `TextView` lays it out: not the whole
  * title on a line, a higher font of a later line would have some of that show. */
@@ -363,7 +376,7 @@ private fun lineHeight(context: Context, title: String, width: Int, scale: Float
     val metrics = context.resources.displayMetrics
     val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f * scale, metrics)
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = MEDIUM
     }
     val layout = StaticLayout.Builder.obtain(title, 0, title.length, paint, width)
         .setBreakStrategy(LineBreaker.BREAK_STRATEGY_HIGH_QUALITY)
@@ -383,8 +396,8 @@ private fun Dots(entries: List<Pair<Entry, State>>) {
         val c = if (state == State.OVERDUE) ink.overdue else ink.mark(entry.folder).first
         if (runs.lastOrNull()?.first == c) runs[runs.lastIndex] = c to runs.last().second + 1 else runs += c to 1
     }
-    Row(GlanceModifier.fillMaxWidth().padding(top = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        runs.forEachIndexed { i, (c, n) -> Text((if (i > 0) "\u2009" else "") + List(n) { "●" }.joinToString("\u2009"), style = TextStyle(color = c, fontSize = 5.sp)) }
+    Row(GlanceModifier.fillMaxWidth().padding(top = DOTS_TOP), horizontalAlignment = Alignment.CenterHorizontally) {
+        runs.forEachIndexed { i, (c, n) -> Text((if (i > 0) "\u2009" else "") + List(n) { "●" }.joinToString("\u2009"), style = TextStyle(color = c, fontSize = DOT_SIZE.sp)) }
     }
 }
 
