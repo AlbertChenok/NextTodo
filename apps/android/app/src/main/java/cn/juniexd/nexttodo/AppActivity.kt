@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import cn.juniexd.nexttodo.reminders.Reminders
 import cn.juniexd.nexttodo.widget.Widget
 import com.getcapacitor.Bridge
 import com.getcapacitor.BridgeActivity
@@ -33,6 +34,18 @@ class AppActivity : BridgeActivity() {
         if (bridge == null) return
         old?.let { return OldWebView.show(this, it) }
         if (WebUpdate.trying(this)) handler.postDelayed(giveUp, READY_MS)
+        opened(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        opened(intent)
+    }
+
+    /** A task opened, from its reminder or elsewhere, has been seen to: its reminder no longer comes again. */
+    private fun opened(intent: Intent?) {
+        val link = intent?.data ?: return
+        if (link.scheme == "nexttodo" && link.host == "task") link.lastPathSegment?.let { Reminders.opened(this, it) }
     }
 
     /** Back from what it opened, a translucent page too, which only paused it. */

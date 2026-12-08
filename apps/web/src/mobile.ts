@@ -19,7 +19,7 @@ import { agenda, endedBetween } from "./domain/calendar";
 import { day as parseDay, isoDate, monthGrid } from "./domain/dates";
 import { dayLabel, holidayIn } from "./domain/holidays";
 import { type Telling, digests, reminders } from "./domain/reminders";
-import { type Digest, dailyDigest, onRemindSettings, telling } from "./remind-settings";
+import { type Digest, dailyDigest, onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Started } from "./local";
 import type { Store } from "./sync/store";
 import { type WidgetLook, nativePalettes } from "./domain/widget-look";
@@ -68,7 +68,8 @@ interface NextTodoPlugin {
    * and `deviceDigests` give, of the local copy as of change `seq`: the device leaves out the times
    * done on it that the copy may not have yet (docs/android/reminders.md). The first time there are
    * some, asks for notifications. */
-  setReminders(o: { reminders: string; digest: string; seq: number }): Promise<void>;
+  /** `again`, minutes after which a reminder not handled comes again; none for never. */
+  setReminders(o: { reminders: string; digest: string; seq: number; again?: number }): Promise<void>;
   /** Takes every reminder away, those put off and those shown too. */
   clearReminders(): Promise<void>;
   reminderSettings(): Promise<ReminderSettings>;
@@ -481,7 +482,8 @@ export function watch(store: Store, user: string, failed: (e: unknown) => void):
       }
     }
     const says = telling(false);
-    await NextTodo.setReminders({ reminders: JSON.stringify(deviceReminders(board, says)), digest: JSON.stringify(deviceDigests(board, dailyDigest(), says === "hidden")), seq });
+    const again = remindAgain() ?? undefined;
+    await NextTodo.setReminders({ reminders: JSON.stringify(deviceReminders(board, says)), digest: JSON.stringify(deviceDigests(board, dailyDigest(), says === "hidden")), seq, again });
   };
   const calendar = () => NextTodo.updateCalendar({ events: JSON.stringify(calendarEvents(store.getView().board, calendarFolders(user))) });
   const takeOver = async () => {

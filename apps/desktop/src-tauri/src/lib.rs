@@ -295,6 +295,7 @@ pub fn run() {
                         return;
                     }
                     let task = action.notification().and_then(|n| n.extra().get("task")).and_then(|t| t.as_str());
+                    reminders::opened(&handle, task);
                     open_main(handle.clone(), reminders::page(task));
                 })?;
             }
@@ -304,7 +305,9 @@ pub fn run() {
             {
                 let handle = app.handle().clone();
                 app.deep_link().on_open_url(move |event| {
-                    if let Some(page) = linked(&event.urls()) {
+                    let urls = event.urls();
+                    reminders::opened(&handle, urls.first().and_then(reminders::task_of));
+                    if let Some(page) = linked(&urls) {
                         open_main(handle.clone(), page);
                     }
                 });

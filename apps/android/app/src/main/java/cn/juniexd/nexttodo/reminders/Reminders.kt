@@ -113,6 +113,17 @@ object Reminders {
      * a task: the next of its reminders to come takes the place of the one put off. */
     private const val SNOOZED = "snoozed"
 
+    /** Minutes after which a reminder shown and not handled comes again; none for never
+     * (docs/android/reminders.md#再次提醒). */
+    private const val EVERY = "every"
+
+    /** Reminders to come again, by task: `{at, until, n}`, the time of the reminder, when to show it again
+     * and the how manyth time that is. One a task, as with those put off. */
+    private const val AGAIN = "again"
+
+    /** How many times a reminder comes again at most. */
+    private const val MOST_AGAIN = 5
+
     /** Whether the reminder card is on (docs/android/reminders.md#弹窗提醒). */
     private const val CARD = "card"
 
@@ -200,8 +211,11 @@ object Reminders {
 
     /** `task`'s time `occurrence`, every time of it without one, is being done here, by change `id`. */
     @Synchronized
-    fun completing(context: Context, id: String, task: String, occurrence: Occurrence?) =
+    fun completing(context: Context, id: String, task: String, occurrence: Occurrence?) {
         mark(context, marks(context) + JSONObject().put("id", id).put("task", task).put("occurrence", occurrence?.json()))
+        // Its reminders go from now, put off or coming again, not once the server has heard.
+        keep(context, JSONArray(list(context).filter { it.task != task || !occurrence.covers(it.occurrence) }.map(::json)).toString())
+    }
 
     /** Change `id` became change `seq` on the server. */
     @Synchronized
@@ -236,8 +250,15 @@ object Reminders {
      * just set in the app, already past, is not shown. The times done here that the copy may not have
      * yet, sent after `seq` or not sent, are left out. Returns the reminders for the card, as `show` does. */
     @Synchronized
-    fun update(context: Context, list: String, digest: String, seq: Long?): List<Reminder> {
-        val scheduled = times(context).map { (r, at) -> r.task to at }.toSet()
+    fun update(context: Context, list: String, digest: String, seq: Long?, every: Int?): List<Reminder> {
+        // Which reminder, and when it was to show: by its time, put off, or again.
+        val scheduled = times(context).map { (r, at) -> Triple(r.task, r.at, at) }.toSet()
+        // Off or another interval: those coming again stop, counting afresh from the next shown.
+        val was = prefs(context).getInt(EVERY, 0)
+        prefs(context).edit().apply {
+            if (every == null) remove(EVERY) else putInt(EVERY, every)
+            if ((every ?: 0) != was) remove(AGAIN)
+        }.commit()
         val digested = digests(context).map { it.at }.toSet()
         // Without `seq`, from a build of the web app before it, the copy may have any sent: only those
         // not sent are left out, lest one reopened since stay hidden.
@@ -254,7 +275,7 @@ object Reminders {
             if (!shown?.notification?.extras?.getCharSequence(Notification.EXTRA_TEXT).isNullOrEmpty()) manager.cancel(DIGEST_TAG, 0)
         }
         keep(context, JSONArray(JSONArray(list).let { a -> (0 until a.length()).map { Reminder.from(a.getJSONObject(it)) } }.filter { left(it.task, it.occurrence) }.map(::json)).toString())
-        return show(context, { r, at -> (r.task to at) in scheduled }, { it.at in digested })
+        return show(context, { r, at -> Triple(r.task, r.at, at) in scheduled }, { it.at in digested })
     }
 
     /** Keeps `list`, as JSON. A reminder put off stays so while its time is the same. Notifications
@@ -268,7 +289,9 @@ object Reminders {
         for ((task, s) in snoozed.entries()) if ((task to s.getLong("at")) !in wanted) snoozed.remove(task)
         val shown = shown(context)
         for (task in shown.keys().asSequence().toList()) if ((task to shown.getLong(task)) !in wanted) shown.remove(task)
-        prefs(context).edit().putString(LIST, list).putString(SNOOZED, snoozed.toString()).putString(SHOWN, shown.toString()).commit()
+        val again = again(context)
+        for ((task, a) in again.entries()) if ((task to a.getLong("at")) !in wanted) again.remove(task)
+        prefs(context).edit().putString(LIST, list).putString(SNOOZED, snoozed.toString()).putString(SHOWN, shown.toString()).putString(AGAIN, again.toString()).commit()
         val manager = context.getSystemService(NotificationManager::class.java)
         for (shown in manager.activeNotifications) {
             // Reminders only, as in `withdraw`.
@@ -310,15 +333,25 @@ object Reminders {
         val now = System.currentTimeMillis()
         val mark = mark(context, now)
         val snoozed = snoozed(context)
-        val due = times(context).filter { (r, at) -> at in (mark + 1)..now && which(r, at) }.map { it.first }
+        val came = times(context).filter { (r, at) -> at in (mark + 1)..now && which(r, at) }
+        // A task's latest only, once: the next of its reminders takes the place of the one before, come
+        // again or not.
+        val due = came.map { it.first }.groupBy { it.task }.values.map { rs -> rs.maxBy { it.at } }
         // Of several days', as after days switched off, the last.
         val digest = digests(context).filter { it.at in (mark + 1)..now && digested(it) }.maxByOrNull { it.at }
         val shown = shown(context)
-        for (r in due) {
+        val again = again(context)
+        val every = prefs(context).getInt(EVERY, 0)
+        for ((r, _) in came) {
             snoozed.remove(r.task)
             shown.put(r.task, maxOf(r.at, shown.optLong(r.task, r.at)))
         }
-        prefs(context).edit().putLong(MARK, now).putString(SNOOZED, snoozed.toString()).putString(SHOWN, shown.toString()).commit()
+        for (r in due) {
+            // Shown again already this many times: it came by its time, or as put off, the first.
+            val n = came.filter { it.first == r }.maxOf { (_, at) -> again.optJSONObject(r.task)?.takeIf { it.getLong("at") == r.at && it.getLong("until") == at }?.getInt("n") ?: 0 }
+            if (every > 0 && n < MOST_AGAIN) again.put(r.task, JSONObject().put("at", r.at).put("until", now + every * 60_000L).put("n", n + 1)) else again.remove(r.task)
+        }
+        prefs(context).edit().putLong(MARK, now).putString(SNOOZED, snoozed.toString()).putString(SHOWN, shown.toString()).putString(AGAIN, again.toString()).commit()
         schedule(context)
         val card = card(context)
         val present = present(context)
@@ -351,8 +384,19 @@ object Reminders {
     @Synchronized
     fun snooze(context: Context, r: Reminder, minutes: Int) {
         val snoozed = snoozed(context).put(r.task, JSONObject().put("at", r.at).put("until", System.currentTimeMillis() + minutes * 60_000L))
-        prefs(context).edit().putString(SNOOZED, snoozed.toString()).commit()
+        prefs(context).edit().putString(SNOOZED, snoozed.toString()).putString(AGAIN, again(context).apply { remove(r.task) }.toString()).commit()
         withdraw(context, r.task)
+        schedule(context)
+    }
+
+    private fun again(context: Context) = JSONObject(prefs(context).getString(AGAIN, "{}"))
+
+    /** `task` opened, from its reminder's notification or elsewhere: its reminder no longer comes again. */
+    @Synchronized
+    fun opened(context: Context, task: String) {
+        val again = again(context)
+        if (again.remove(task) == null) return
+        prefs(context).edit().putString(AGAIN, again.toString()).commit()
         schedule(context)
     }
 
@@ -385,7 +429,7 @@ object Reminders {
     /** Signed out, or the data is gone: no reminders, none put off, none shown. */
     @Synchronized
     fun clear(context: Context) {
-        prefs(context).edit().remove(LIST).remove(SNOOZED).remove(LOCKED).remove(SHOWN).remove(DIGEST).remove(DONE).commit()
+        prefs(context).edit().remove(LIST).remove(SNOOZED).remove(AGAIN).remove(LOCKED).remove(SHOWN).remove(DIGEST).remove(DONE).commit()
         schedule(context)
         withdraw(context) { true }
         context.getSystemService(NotificationManager::class.java).cancel(DIGEST_TAG, 0)
@@ -412,10 +456,16 @@ object Reminders {
      * have been shown yet; at most `CATCH_UP_MS` ago, as when the phone was off for days. */
     private fun mark(context: Context, now: Long) = minOf(prefs(context).getLong(MARK, now), now).coerceAtLeast(now - CATCH_UP_MS)
 
-    /** When each reminder is to show: at its time, or when it was put off to. */
+    /** When each reminder is to show: at its time, or when it was put off to; and again, not handled. */
     private fun times(context: Context): List<Pair<Reminder, Long>> {
         val snoozed = snoozed(context)
-        return list(context).map { r -> r to if (snoozed.puts(r)) snoozed.getJSONObject(r.task).getLong("until") else r.at }
+        val again = again(context)
+        return list(context).flatMap { r ->
+            listOfNotNull(
+                r to if (snoozed.puts(r)) snoozed.getJSONObject(r.task).getLong("until") else r.at,
+                again.optJSONObject(r.task)?.takeIf { it.getLong("at") == r.at }?.let { r to it.getLong("until") },
+            )
+        }
     }
 
     /** Sets the alarm for the next reminder not shown yet, which may be due already: it goes off at

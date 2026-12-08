@@ -20,7 +20,10 @@ const LOOK_AGAIN: Duration = Duration::from_secs(30);
 /// How long after its time a reminder missed is still shown (docs/design/dates.md#提醒).
 const CATCH_UP_MS: i64 = 72 * 3600 * 1000;
 
-#[derive(Deserialize, Serialize)]
+/// How many times a reminder not handled comes again at most.
+const MOST_AGAIN: u32 = 5;
+
+#[derive(Clone, Deserialize, Serialize)]
 pub struct Reminder {
     title: String,
     body: String,
@@ -46,6 +49,48 @@ struct Queue {
     handed: bool,
     /// Where `list` is kept.
     file: Option<PathBuf>,
+    /// Minutes after which a reminder shown and not handled comes again; none for never.
+    every: Option<u32>,
+    /// The reminders shown and not handled, one a task, to come again (docs/desktop.md#提醒).
+    again: Vec<Again>,
+}
+
+struct Again {
+    reminder: Reminder,
+    /// When it comes again, and the how manyth time that is.
+    at: i64,
+    n: u32,
+}
+
+impl Queue {
+    /// `r` has just been shown: it comes again, unless handled, in place of its task's one before.
+    fn shown(&mut self, r: &Reminder, n: u32, now: i64) {
+        self.again.retain(|a| a.reminder.task != r.task);
+        if let Some(every) = self.every
+            && n < MOST_AGAIN
+        {
+            self.again.push(Again { reminder: r.clone(), at: now + i64::from(every) * 60_000, n: n + 1 });
+        }
+    }
+
+    /// The page handed over `reminders`, to come again `every` so many minutes. Those coming again go
+    /// on as handed over now; not those done, deleted or moved since, and none with the setting off or
+    /// another interval, which counts afresh from the next shown.
+    fn hand(&mut self, reminders: Vec<Reminder>, every: Option<u32>, now: i64) {
+        let again = std::mem::take(&mut self.again);
+        if every.is_some() && every == self.every {
+            self.again = again
+                .into_iter()
+                .filter_map(|a| {
+                    let handed = reminders.iter().find(|r| r.task == a.reminder.task && r.at == a.reminder.at)?;
+                    Some(Again { reminder: handed.clone(), ..a })
+                })
+                .collect();
+        }
+        self.every = every;
+        self.list = kept(&self.list, reminders, self.looked, now);
+        self.handed = true;
+    }
 }
 
 impl Queue {
@@ -178,10 +223,9 @@ pub fn tell_started_hidden(app: &AppHandle) {
 /// Takes over the reminders to come, and those due since the last handover that are still wanted. Not
 /// written down, they are shown all the same while the app runs.
 #[tauri::command]
-pub fn set_reminders(state: State<Reminders>, reminders: Vec<Reminder>) -> Result<(), String> {
+pub fn set_reminders(state: State<Reminders>, reminders: Vec<Reminder>, again: Option<u32>) -> Result<(), String> {
     let mut queue = state.queue.lock().expect("never poisoned");
-    queue.list = kept(&queue.list, reminders, queue.looked, now_ms());
-    queue.handed = true;
+    queue.hand(reminders, again, now_ms());
     state.changed.notify_one();
     queue.keep().map_err(|e| for_user(&nexttodo_core::tr!("保存提醒"), &e))
 }
@@ -202,7 +246,15 @@ fn kept(list: &[Reminder], reminders: Vec<Reminder>, looked: i64, now: i64) -> V
 pub fn clear_reminders(state: State<Reminders>) -> Result<(), String> {
     let mut queue = state.queue.lock().expect("never poisoned");
     queue.list.clear();
+    queue.again.clear();
     queue.keep().map_err(|e| for_user(&nexttodo_core::tr!("清除提醒"), &e))
+}
+
+/// `task`'s reminder, or the daily digest's, clicked: it no longer comes again.
+pub fn opened(app: &AppHandle, task: Option<&str>) {
+    let Some(task) = task else { return };
+    let state = app.state::<Reminders>();
+    state.queue.lock().expect("never poisoned").again.retain(|a| a.reminder.task.as_deref() != Some(task));
 }
 
 fn now_ms() -> i64 {
@@ -248,9 +300,22 @@ pub fn start(app: AppHandle) {
                 if let Err(e) = notify(&app, &r) {
                     tracing::warn!("reminder not shown: {e}");
                 }
+                if r.task.is_some() {
+                    queue.shown(&r, 0, now);
+                }
             }
-            let wait =
-                queue.list.iter().map(|r| r.at - now).min().map_or(LOOK_AGAIN, |ms| LOOK_AGAIN.min(Duration::from_millis(ms as u64)));
+            // Once, should several times have gone by while the computer slept; not missed long ago, as the
+            // reminders are not.
+            let (again, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut queue.again).into_iter().partition(|a| a.at <= now);
+            queue.again = rest;
+            for a in again.into_iter().filter(|a| a.at > now - CATCH_UP_MS) {
+                if let Err(e) = notify(&app, &a.reminder) {
+                    tracing::warn!("reminder not shown again: {e}");
+                }
+                queue.shown(&a.reminder, a.n, now);
+            }
+            let next = queue.list.iter().map(|r| r.at).chain(queue.again.iter().map(|a| a.at)).min();
+            let wait = next.map_or(LOOK_AGAIN, |at| LOOK_AGAIN.min(Duration::from_millis((at - now) as u64)));
             queue = state.changed.wait_timeout(queue, wait).expect("never poisoned").0;
         }
     });
@@ -298,6 +363,31 @@ mod tests {
         let again = kept(&list, vec![reminder("missed", now - 100)], 0, now);
         assert_eq!(tasks(kept(&again, vec![reminder("missed", now - 100)], 0, now + 10)), ["missed"]);
         assert!(kept(&again, Vec::new(), 0, now + 10).is_empty());
+    }
+
+    #[test]
+    fn a_reminder_comes_again_five_times_at_most_and_only_its_tasks_last() {
+        let mut queue = Queue { every: Some(5), ..Queue::default() };
+        queue.shown(&reminder("a", 100), 0, 1000);
+        queue.shown(&reminder("a", 200), 0, 2000);
+        assert_eq!(queue.again.iter().map(|a| (a.reminder.at, a.at, a.n)).collect::<Vec<_>>(), [(200, 2000 + 300_000, 1)]);
+        for n in 1..5 {
+            queue.shown(&reminder("a", 200), n, 3000);
+        }
+        assert_eq!(queue.again[0].n, 5);
+        queue.shown(&reminder("a", 200), 5, 4000);
+        assert!(queue.again.is_empty());
+    }
+
+    #[test]
+    fn coming_again_goes_on_as_handed_over_but_stops_for_another_interval() {
+        let mut queue = Queue { every: Some(5), ..Queue::default() };
+        queue.shown(&reminder("a", 100), 0, 1000);
+        queue.shown(&reminder("b", 100), 0, 1000);
+        queue.hand(vec![reminder("a", 100)], Some(5), 2000);
+        assert_eq!(queue.again.iter().map(|a| a.reminder.task.as_deref()).collect::<Vec<_>>(), [Some("a")]);
+        queue.hand(vec![reminder("a", 100)], Some(10), 3000);
+        assert!(queue.again.is_empty());
     }
 
     #[test]

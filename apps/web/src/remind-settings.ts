@@ -1,6 +1,7 @@
 // What is done about reminders (docs/design/dates.md#提醒): those a task gets as it is given a due date, which
 // go with the account (`prefs.ts`); and, which each device keeps its own of, as it does the theme,
-// whether reminders show the task's description or hide what they are of, and the daily digest.
+// whether reminders show the task's description or hide what they are of, the daily digest, and
+// how often a reminder left unhandled comes again.
 
 import { useSyncExternalStore } from "react";
 import type { DefaultReminders } from "./api/types/DefaultReminders";
@@ -15,7 +16,7 @@ const NOTES = "nexttodo.remindNotes";
 
 /** Calls `f` each time these settings change; returns how to stop. */
 export const onRemindSettings = (f: () => void) =>
-  onKept((key) => (key === null || key === HIDE || key === NOTES || key === DIGEST) && f());
+  onKept((key) => (key === null || key === HIDE || key === NOTES || key === DIGEST || key === AGAIN) && f());
 
 /** Reads what is kept under `key`, or else `none`: the same object until what is kept changes, here
  * or in another window, as React wants of what it subscribes to. */
@@ -68,6 +69,20 @@ export const dailyDigest = kept<Digest>(DIGEST, '{"on":false,"time":"21:00"}');
 
 export const setDailyDigest = (d: Digest) => keep(DIGEST, JSON.stringify(d));
 
+/** Minutes after which a reminder not handled comes again, as the settings offer them; none for never
+ * (docs/design/dates.md#提醒). */
+export const AGAIN_MINUTES = [5, 10, 30] as const;
+
+const AGAIN = "nexttodo.remindAgain";
+
+export const remindAgain = (): number | null => {
+  const m = Number(localStorage.getItem(AGAIN));
+  return (AGAIN_MINUTES as readonly number[]).includes(m) ? m : null;
+};
+
+export const setRemindAgain = (minutes: number | null) => keep(AGAIN, minutes === null ? null : String(minutes));
+
 export const useHideReminders = () => useSyncExternalStore(onRemindSettings, hideReminders);
 export const useRemindNotes = () => useSyncExternalStore(onRemindSettings, remindNotes);
 export const useDailyDigest = () => useSyncExternalStore(onRemindSettings, dailyDigest);
+export const useRemindAgain = () => useSyncExternalStore(onRemindSettings, remindAgain);

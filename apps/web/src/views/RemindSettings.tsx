@@ -13,8 +13,8 @@ import { ApiError, api, app } from "../api/http";
 import { fetchServerSettings, serverSettings } from "../attach";
 import { DAY_REMINDERS, MAX_REMINDERS, REMINDERS, inOrder, remindLabel, remindersLabel } from "../domain/dates";
 import { zoneHere } from "../prefs";
-import { setDailyDigest, setHideReminders, setRemindNotes, defaultReminders, useDailyDigest, useHideReminders, useRemindNotes } from "../remind-settings";
-import { Action, MultiSelect, Switch } from "../ui/controls";
+import { AGAIN_MINUTES, setDailyDigest, setHideReminders, setRemindAgain, setRemindNotes, defaultReminders, useDailyDigest, useHideReminders, useRemindAgain, useRemindNotes } from "../remind-settings";
+import { Action, MultiSelect, Select, Switch } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
 import { TimeRow } from "./due";
 import { useRemindBefore, useRemindOn } from "./remind";
@@ -79,6 +79,7 @@ export function RemindSettings() {
   const hidden = useHideReminders();
   const notes = useRemindNotes();
   const digest = useDailyDigest();
+  const again = useRemindAgain();
   // As last fetched, then as the server has it.
   const [mails, setMails] = useState(() => serverSettings().mail);
   useEffect(() => {
@@ -121,6 +122,16 @@ export function RemindSettings() {
             />
             {digest.on && <TimeRow value={digest.time} onChange={(time) => setDailyDigest({ ...digest, time })} />}
           </div>
+          <div className="group settings">
+            <Select
+              look="row"
+              label={tr("未处理时再次提醒")}
+              items={[["off", tr("关")], ...AGAIN_MINUTES.map((m): [string, string] => [String(m), tr("每 {{count}} 分钟", { count: m })])]}
+              value={again === null ? "off" : String(again)}
+              onChange={(v) => setRemindAgain(v === "off" ? null : Number(v))}
+            />
+          </div>
+          {again !== null && <p className="group-note">{tr("最多再提醒 5 次。点开通知、完成或稍后提醒后不再提醒。")}</p>}
         </>
       )}
       {mails && <EmailReminders />}

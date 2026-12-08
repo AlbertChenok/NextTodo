@@ -8,7 +8,7 @@ import type { Attachment } from "./api/types/Attachment";
 import type { Language } from "./api/types/Language";
 import { digestText, digests, reminders } from "./domain/reminders";
 import { isLocked, lockNow, onLock, privacyLock } from "./lock";
-import { dailyDigest, onRemindSettings, telling } from "./remind-settings";
+import { dailyDigest, onRemindSettings, remindAgain, telling } from "./remind-settings";
 import type { Store } from "./sync/store";
 import { invoke } from "./native";
 
@@ -20,8 +20,8 @@ const SETTLE_MS = 2000;
 const CATCH_UP_MS = 72 * 3600 * 1000;
 
 /** Hands the reminders to come to the app (`apps/desktop/src-tauri/src/reminders.rs`): the daily
- * digests too, of no task. */
-const hand = (list: { title: string; body: string; at: number; task?: string }[]) => invoke("set_reminders", { reminders: list });
+ * digests too, of no task; and how often one not handled comes again. */
+const hand = (list: { title: string; body: string; at: number; task?: string }[]) => invoke("set_reminders", { reminders: list, again: remindAgain() });
 
 /** Keeps the app's reminders in step with the local copy, also when the window comes back: the time
  * has moved on. Not before the copy is `settled`, caught up with the server or found it can't be for now:
