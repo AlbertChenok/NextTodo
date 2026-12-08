@@ -19,6 +19,10 @@ The questions asked most in the QQ group. Each answer comes first; follow the li
 
 The ones starting with a lowercase `nexttodo-` are the [command line](./agent#cli) for agents, not the app; the `.tar.gz` and `.json` files are for the apps' automatic updates. Most people need neither.
 
+### Edge says the installer "isn't commonly downloaded" and blocks it {#edge-download}
+
+The Windows installer isn't signed, which costs money, and few people download it, so Edge blocks it. In the downloads list, hover over it, click "…" on its right and choose "Keep"; when asked, click "Show more", then "Keep anyway". Windows asks once more as it runs, see [Windows](./install#windows).
+
 ### The app says it's up to date, but GitHub has a newer version? {#app-update}
 
 When connected to a server, the Android, macOS and Windows apps get their updates from that server, so they go no further than the server's version: upgrade the server first. An administrator taps "Upgrade" in "Settings → Server"; without an "Upgrade" button, or when that fails, upgrade with the commands in [Upgrades](./server#升级). Once the server is upgraded, the apps fetch the new version by themselves; to check right away, tap "App version" in "Settings → About".
@@ -31,7 +35,7 @@ Yes, though it isn't on the App Store: install it with SideStore, signed with yo
 
 ### Does it work on Huawei's HarmonyOS? {#harmonyos}
 
-Huawei phones on HarmonyOS 4 and earlier can install the Android installer: follow the [Android](./install#android) steps. HarmonyOS 5 and 6 don't take Android installers directly, and whether NextTodo works in compatibility apps like Zhuoyitong hasn't been tried; you can use the [web version](./install#web) in Huawei's browser, with no server. There's no HarmonyOS version.
+Huawei phones on HarmonyOS 4 and earlier can install the Android installer: follow the [Android](./install#android) steps. HarmonyOS 5 and 6 don't take Android installers directly. A user installed it in Zhuoyitong: the app works, but its home screen widgets don't. You can also use the [web version](./install#web) in Huawei's browser, with no server. There's no HarmonyOS version.
 
 ### The Android app opens blank, or says “The system WebView needs updating”? {#webview}
 
@@ -111,6 +115,18 @@ See [Let other devices connect](./local#lan).
 ### Turning on "Let other devices connect", another program is using the port {#lan-port}
 
 The port is 7878 by default. When another program is using it as you turn this on, the app finds a free one after it and says "Port 7878 is in use; using 7879 instead". Devices connected before keep the old address and need to connect again with the new one. For a port of your choice, change it on the "Port" row.
+
+### On Android, with NextTodo's network access turned off, local mode won't open {#local-network}
+
+Local mode needs network access too. The app runs a server of its own on the phone, and its page reaches it at the phone's own address, `127.0.0.1`; some phones, with an app's network access off, block even that, and the page can't open. The data is still kept on the phone (and on the drive too, with cloud drive sync on). Cloud drive sync, AI and checking for updates need the network anyway.
+
+### Do the phone and the computer need upgrading together? {#versions}
+
+Best together.
+
+- Cloud drive sync: once one is upgraded, what it writes to the drive may be in a newer format; one not upgraded stops as it reads it, saying "Sync blocked: The drive holds data from a newer NextTodo; update the app first", and goes on syncing once upgraded, losing nothing.
+- With a server: with an app newer than the server, accounts that aren't admins see "The server is older than the app, and some changes may not save; ask the admin to upgrade it"; a server too old for the app to read says which version the app needs.
+- A phone connected to local mode on a computer ([Let other devices connect](./local#lan)) and the computer don't check each other's version, so upgrade them together all the more.
 
 ## Next and start times
 
@@ -198,6 +214,13 @@ Long-press a message to copy it, and paste it into the add box. When a passage h
 
 Yes. Put the process's tasks and dependencies in a folder; to use it, tap "…" at the top of the folder page and choose "Copy…" to copy it with its subfolders, attachments and dependencies, then rename the copy; see [Folders](./basics#folders).
 
+### Can I make subtasks? {#subtasks}
+
+There are no separate subtasks; pick what fits:
+
+- A few small steps, ticked off as they're done: write them in the description as a checklist. Lines starting with `- [ ] ` can be ticked right there.
+- Steps that each need their own due date, reminders or assignee: make them tasks and link them in order, and Next shows only the step you can do now, see [Set dependencies](./basics#set-dependencies). Many steps can go in a folder of their own.
+
 ## Servers
 
 ### Can a NAS at home be the server? Do I need a domain? {#nas}
@@ -212,15 +235,35 @@ The command lacks `-it`. Deployed with Portainer or a NAS's container screen, ru
 
 The admin goes to the "Users" group in "Settings → Server", clicks "…" on the right of the person, and chooses "Reset password" or "Delete account". On the server there are commands too; when the admin forgets their own password, use `reset-password`, see [Manage accounts](./server#accounts).
 
+### Is the data on the server encrypted? {#encryption}
+
+No. Tasks, attachments and the history are in the server's database and files, where whoever runs the server can see them; HTTPS protects them only on the way. Keep your data on a server run by someone you trust, host your own, or use [local mode](./local), with the data on your own devices only. With cloud drive sync, the data on the drive isn't encrypted either. The exception is AI's API keys: encrypted on a server with `NEXTTODO_SECRET_KEY` set.
+
+### The server is on my local network. How do I add many tasks from the command line? {#lan-cli}
+
+Create a token in "Settings → Agents" and set two environment variables, and the command line works without signing in. `NEXTTODO_URL` is the server address you sign in to the app with:
+
+```sh
+export NEXTTODO_URL=http://192.168.1.10:8080
+export NEXTTODO_TOKEN=<token>
+nexttodo add "Pay rent" --folder /Home --due 2026-12-20
+```
+
+For many tasks, loop over `nexttodo add` in a script, or hand the list to an agent like Claude Code or Codex to add with the command line. A NextTodo backup exported elsewhere goes in with `nexttodo import <file>`. To install the command line, see [Agents](./agent#cli).
+
 ## Other
 
 ### Can widgets be made transparent or resized? {#widgets}
 
-Yes. On Android, drag a widget's edges to resize it; its background color, opacity and text size are set in the app's "Settings → Widgets". On computers, drag a widget's edges or corners to resize it and its top row to move it; tick "Always on top" in its view menu to keep it above other windows.
+Yes. On Android, long-press a widget and drag its edges to resize it; whether it can be dragged, and how far, is up to the home screen, and some offer only a few fixed sizes. Its background color, opacity and text size are set in the app's "Settings → Widgets". On computers, drag a widget's edges or corners to resize it and its top row to move it; tick "Always on top" in its view menu to keep it above other windows.
 
 ### Can a widget be 2×2? {#widget-size}
 
 Next and Agenda can shrink to 1 cell. A widget is placed at its default size: once it's on the home screen, long-press it and drag its edges to shrink it. Week, Timeline and Month lay out 7 days, so they're at least 4 cells wide and 3 tall.
+
+### On a vivo phone, NextTodo isn't among the "atomic widgets" {#vivo-widgets}
+
+NextTodo's widgets are ordinary Android widgets, not vivo's atomic widgets, so searching those won't find them. Long-press an empty spot on the home screen and look for NextTodo in the list of widgets to add.
 
 ### Can desktop widgets tuck in at the screen's edges? {#widget-dock}
 
