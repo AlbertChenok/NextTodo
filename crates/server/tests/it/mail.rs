@@ -241,3 +241,57 @@ async fn a_reminder_is_written_in_its_users_language() {
     let sent = |title: &str, body: &str| ("alice@example.com".to_owned(), title.to_owned(), format!("{body}\n\n{footer}"));
     assert_eq!(take(&t), [sent("Report", "Due today 20:30 · Work"), sent("Visa", "Due Nov 20")]);
 }
+
+#[tokio::test]
+async fn the_administrator_sets_the_mailbox_and_its_password_stays_on_the_server() {
+    let t = TestApp::with_mail();
+    let alice = t.admin().await;
+    let bob = t.user(&alice, "bob").await;
+    assert_eq!(t.call("GET", "/settings/mail", Some(&alice), None).await.body, Value::Null);
+    // The root's dot at the end too.
+    let mailbox =
+        json!({ "host": "smtp.example.com.", "port": 587, "username": "nt@example.com", "password": "secret", "name": "NextTodo" });
+    for (method, path) in
+        [("GET", "/settings/mail"), ("PUT", "/settings/mail"), ("POST", "/settings/mail/test"), ("DELETE", "/settings/mail")]
+    {
+        let r = t.call(method, path, Some(&bob), Some(mailbox.clone())).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{method} {path}");
+    }
+
+    for host in ["", ".", "smtp..example.com", "smtp://smtp.example.com", "not a host"] {
+        let mut wrong = mailbox.clone();
+        wrong["host"] = json!(host);
+        let r = t.call("PUT", "/settings/mail", Some(&alice), Some(wrong)).await;
+        assert_eq!((r.status, &r.body["details"]["field"]), (StatusCode::BAD_REQUEST, &json!("host")), "{host}");
+    }
+    let r = t.call("PUT", "/settings/mail", Some(&alice), Some(mailbox.clone())).await;
+    assert_eq!((r.status, &r.body["host"], &r.body["password"]), (StatusCode::OK, &json!("smtp.example.com."), &json!("")), "{}", r.body);
+    assert_eq!(t.call("GET", "/settings/mail", Some(&alice), None).await.body["password"], "");
+    // Saved again without the password: the one kept, for the same account only.
+    let mut unchanged = mailbox.clone();
+    unchanged["password"] = json!("");
+    assert_eq!(t.call("PUT", "/settings/mail", Some(&alice), Some(unchanged.clone())).await.status, StatusCode::OK);
+    let mut other = unchanged.clone();
+    other["username"] = json!("other@example.com");
+    let r = t.call("POST", "/settings/mail/test", Some(&alice), Some(other)).await;
+    assert_eq!((r.status, &r.body["details"]["field"]), (StatusCode::BAD_REQUEST, &json!("password")));
+
+    // To the mailbox itself until the administrator has an address, then to that.
+    let r = t.call("POST", "/settings/mail/test", Some(&alice), Some(unchanged.clone())).await;
+    assert_eq!((r.status, &r.body["to"]), (StatusCode::OK, &json!("nt@example.com")), "{}", r.body);
+    assert_eq!(
+        take(&t).into_iter().map(|(to, subject, _)| (to, subject)).collect::<Vec<_>>(),
+        [("nt@example.com".into(), "NextTodo 测试邮件".into())]
+    );
+    verify(&t, &alice, "alice@example.com").await;
+    let r = t.call("POST", "/settings/mail/test", Some(&alice), Some(unchanged)).await;
+    assert_eq!(r.body["to"], "alice@example.com");
+    take(&t);
+
+    let r = t.call("DELETE", "/settings/mail", Some(&alice), None).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert_eq!(t.call("GET", "/settings", Some(&alice), None).await.body["mail"], false);
+    let r = t.call("POST", "/me/email", Some(&bob), Some(json!({ "address": "bob@example.com" }))).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+    assert_eq!(t.call("GET", "/settings/mail", Some(&alice), None).await.body, Value::Null);
+}

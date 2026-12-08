@@ -15,12 +15,6 @@ services:
       NEXTTODO_IMAGE: ${NEXTTODO_IMAGE:-ghcr.io/juniexd/nexttodo:latest}
       # Encrypts the API keys of AI organizing kept on the server; without it they stay on devices.
       NEXTTODO_SECRET_KEY: ${NEXTTODO_SECRET_KEY:-}
-      # The mailbox email reminders come from; without a host, there are none.
-      NEXTTODO_SMTP_HOST: ${NEXTTODO_SMTP_HOST:-}
-      NEXTTODO_SMTP_PORT: ${NEXTTODO_SMTP_PORT:-}
-      NEXTTODO_SMTP_USERNAME: ${NEXTTODO_SMTP_USERNAME:-}
-      NEXTTODO_SMTP_PASSWORD: ${NEXTTODO_SMTP_PASSWORD:-}
-      NEXTTODO_MAIL_FROM: ${NEXTTODO_MAIL_FROM:-}
     stop_grace_period: 10s
     logging:
       driver: json-file

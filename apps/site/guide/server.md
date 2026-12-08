@@ -277,8 +277,7 @@ docker compose exec nexttodo /nexttodo-server delete-user bob
 
 服务器默认只访问公网上 HTTPS 的模型接口，免得有人借它访问你的内网。想让它用同一台机器或局域网里的 [Ollama 这类模型](./ai#ollama)：
 
-1. 在 `compose.yaml` 的 `environment` 下面加一行 `NEXTTODO_AI_PRIVATE_NETWORK: "true"`，和 `RUST_LOG` 对齐。
-2. 运行 `docker compose up -d` 让它生效。
+用管理员账号打开“设置 → 服务器”，在“网络”一组里打开“允许连接内网地址”，马上生效。
 
 打开以后，这台服务器上的每个用户都能让它访问内网里的地址，只在信任所有用户时打开。
 
@@ -293,20 +292,13 @@ NextTodo 在容器里，`127.0.0.1` 指的是容器自己。同一台机器上�
 
 发信邮箱可以用 QQ 邮箱、163 邮箱这类：在网页邮箱的设置里开启 SMTP 服务，记下给的授权码。
 
-1. 在 `nexttodo` 目录的 `.env` 文件（没有就新建）里另起几行写上，换成自己的邮箱和授权码：
+1. 用管理员账号打开“设置 → 服务器”，点“邮件和推送”一组里的“发信邮箱”。
+2. 填上发信服务器（QQ 邮箱是 `smtp.qq.com`，163 邮箱是 `smtp.163.com`）、账号（邮箱地址）和密码（授权码）。加密方式一般用默认的“SSL（465）”；发件地址和账号不同时填上发件地址。
+3. 点“发送测试邮件”，收到了再点“保存”，马上生效。
 
-   ```sh
-   NEXTTODO_SMTP_HOST=smtp.qq.com
-   NEXTTODO_SMTP_USERNAME=12345678@qq.com
-   NEXTTODO_SMTP_PASSWORD=授权码
-   ```
-
-   163 邮箱的发信服务器是 `smtp.163.com`。端口默认是 465，要用 587 的再写一行 `NEXTTODO_SMTP_PORT=587`；发件地址和登录的账号不同时，再写一行 `NEXTTODO_MAIL_FROM=发件地址`。
-2. 打开 `compose.yaml` 看看，`environment` 一段里没有 `NEXTTODO_SMTP_HOST` 的，是加入邮件提醒以前下载的：按[第 1 步](#start)里 `curl -fsSLO` 那一行重新下载一次，覆盖旧的；自己改过它的，照新版补上 `NEXTTODO_SMTP_` 开头的几行和 `NEXTTODO_MAIL_FROM`。
-3. 运行 `docker compose up -d`。
-
-- 写得不对（比如端口不是数字）时 NextTodo 启动不了，`docker compose logs nexttodo` 里写着是哪一项。
-- 地址、授权码填错，或者连不上发信服务器的，要到发验证码、发提醒时才失败：用户会看到验证码发不出去，原因写在日志里。
+- 测试邮件发到你验证过的邮箱，还没验证过的发给发信邮箱自己。发不出去时，弹窗里写着发信服务器回的原因。
+- 以前在 `.env` 里写过 `NEXTTODO_SMTP_` 开头几项的，升级后第一次启动时自动导入，之后在这里改；`.env` 里那几行可以删掉。
+- 没测试就保存的，地址、授权码填错或者连不上发信服务器时，要到发验证码、发提醒时才失败：用户会看到验证码发不出去，原因写在日志里。
 
 配好后自己先在“设置 → 提醒”里验证一次邮箱试试。
 

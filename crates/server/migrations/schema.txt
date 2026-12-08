@@ -880,3 +880,9 @@ table tokens:
         created_at INTEGER NOT NULL,
         last_used_at INTEGER
     , renamed TEXT) STRICT
+-- migration 52
+table server_settings:
+    CREATE TABLE server_settings (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        compress_images INTEGER NOT NULL CHECK (compress_images IN (0, 1))
+    , smtp TEXT, private_network INTEGER NOT NULL DEFAULT 0 CHECK (private_network IN (0, 1)), env_imported INTEGER NOT NULL DEFAULT 0 CHECK (env_imported IN (0, 1))) STRICT

@@ -2,6 +2,8 @@
 
 use std::io::{BufRead, BufReader, ErrorKind};
 use std::net::IpAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use nexttodo_core::tr;
@@ -16,13 +18,14 @@ use super::{
 use crate::rt::Instant;
 
 /// The API at the address the user gives: no redirects, and only so much read back.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct Http {
     /// Public addresses over HTTPS only, on a server: several people use it, and none of them is to
-    /// reach into the network it runs in. Not where its administrator allows that, for a model on
-    /// that network, nor in local mode, where the device's user is the only one, and a proxy there
-    /// may give every name an address of its own (fake-ip, in `198.18.0.0/15`).
-    pub public_only: bool,
+    /// reach into the network it runs in. Not where its administrator allows that in its settings, for
+    /// a model on that network, which change it meanwhile; nor in local mode, where the device's user
+    /// is the only one, and a proxy there may give every name an address of its own (fake-ip, in
+    /// `198.18.0.0/15`).
+    pub public_only: Arc<AtomicBool>,
 }
 
 /// IPv4 blocks not reachable from anywhere, from IANA's special-purpose registry: address and
@@ -156,6 +159,11 @@ fn once_more<T>(timeout: Duration, request: impl Fn(Duration) -> Result<T, ureq:
 }
 
 impl Http {
+    /// One that goes by `public_only` and no setting.
+    pub fn new(public_only: bool) -> Self {
+        Http { public_only: Arc::new(AtomicBool::new(public_only)) }
+    }
+
     fn accepted(res: ureq::http::Response<ureq::Body>) -> Result<ureq::Body, Failure> {
         let status = res.status().as_u16();
         let mut body = res.into_body();
@@ -171,7 +179,7 @@ impl Http {
         let began = Instant::now();
         let (url, body) = (c.endpoint().url(c.format.path()), body(c, p, prompt, json).to_string());
         let res = once_more(timeout, |left| {
-            agent(left, self.public_only)
+            agent(left, self.public_only.load(Ordering::Relaxed))
                 .post(&url)
                 .header("Authorization", format!("Bearer {}", c.api_key))
                 .content_type("application/json")
@@ -186,7 +194,10 @@ impl Http {
 
     fn list(&self, e: Endpoint) -> Result<Vec<String>, Failure> {
         let res = once_more(LIST_TIMEOUT, |left| {
-            agent(left, self.public_only).get(e.url("/models")).header("Authorization", format!("Bearer {}", e.api_key)).call()
+            agent(left, self.public_only.load(Ordering::Relaxed))
+                .get(e.url("/models"))
+                .header("Authorization", format!("Bearer {}", e.api_key))
+                .call()
         })
         .map_err(transport)?;
         listed(&Self::accepted(res)?.with_config().limit(MAX_ERROR * 16).read_to_string().map_err(transport)?)
@@ -195,7 +206,7 @@ impl Http {
 
 impl Api for Http {
     fn chat(&self, c: Config, prompt: Prompt, json: bool, timeout: Duration) -> Calling<'_, Reply> {
-        let http = *self;
+        let http = self.clone();
         Box::pin(async move {
             crate::spawn_blocking(move || http.answer(&c, &prompt, json, timeout).map_err(|f| f.without(&c.api_key)))
                 .await
@@ -204,7 +215,7 @@ impl Api for Http {
     }
 
     fn models(&self, base_url: String, api_key: String) -> Calling<'_, Vec<String>> {
-        let http = *self;
+        let http = self.clone();
         Box::pin(async move {
             crate::spawn_blocking(move || http.list(Endpoint { base_url: &base_url, api_key: &api_key }).map_err(|f| f.without(&api_key)))
                 .await
@@ -257,12 +268,9 @@ mod tests {
             assert!(!public(ip.parse().unwrap()), "{ip}");
         }
         for url in ["https://127.0.0.1:9/v1", "https://localhost:9/v1", "https://[::1]:9/v1"] {
-            assert_eq!(Http { public_only: true }.models(url.into(), "k".into()).await.unwrap_err().message, not_public(), "{url}");
+            assert_eq!(Http::new(true).models(url.into(), "k".into()).await.unwrap_err().message, not_public(), "{url}");
             // In local mode it is called: nothing listens there.
-            assert!(
-                Http { public_only: false }.models(url.into(), "k".into()).await.unwrap_err().message.starts_with("无法连接接口"),
-                "{url}"
-            );
+            assert!(Http::new(false).models(url.into(), "k".into()).await.unwrap_err().message.starts_with("无法连接接口"), "{url}");
         }
     }
 
@@ -271,14 +279,14 @@ mod tests {
     async fn plain_http_only_where_the_network_is_open() {
         let model = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/v1", model.local_addr().unwrap());
-        assert_eq!(Http { public_only: true }.models(url.clone(), "k".into()).await.unwrap_err().message, not_https());
+        assert_eq!(Http::new(true).models(url.clone(), "k".into()).await.unwrap_err().message, not_https());
         std::thread::spawn(move || {
             let (mut s, _) = model.accept().unwrap();
             let _ = s.read(&mut [0; 4096]);
             let body = r#"{"data":[{"id":"llama3"}]}"#;
             write!(s, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}", body.len()).unwrap();
         });
-        assert_eq!(Http { public_only: false }.models(url, "k".into()).await.unwrap(), ["llama3"]);
+        assert_eq!(Http::new(false).models(url, "k".into()).await.unwrap(), ["llama3"]);
     }
 
     /// As a network cutting new connections now and then does: hung up on before any answer.
@@ -297,7 +305,7 @@ mod tests {
                 }
             }
         });
-        let http = Http { public_only: false };
+        let http = Http::new(false);
         assert_eq!(http.models(url.clone(), "k".into()).await.unwrap(), ["deepseek-chat"]);
         assert!(http.models(url, "k".into()).await.unwrap_err().message.starts_with("无法连接接口"));
     }

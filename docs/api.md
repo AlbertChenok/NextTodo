@@ -49,8 +49,12 @@
 | GET | `/files/{id}` | 下载附件的文件 |
 | GET | `/export` | 这个用户自己的数据，打成[备份](local/backup.md#备份)的 tar，`?today=YYYY-MM-DD` 是文件名里的日期；见[导出](local/backup.md#导出)。本机模式没有 |
 | POST | `/import` | 把上传了的备份加进这个账号：`{id, database, files}` → `{tasks, folders, batch}`，加了几个事项、几个文件夹，和批次序号。`id` 是客户端生成的改动 ID，重发不会导入两次，撤销也用它。见[导入](local/backup.md#导入)；只读令牌返回 403，本机模式没有 |
-| GET | `/settings` | 服务器的设置：`{compress_images, mail}`，是否在上传前[压缩图片](design/attachments.md)，能不能发[邮件提醒](design/email.md) |
-| PUT | `/settings` | 管理员改服务器的设置，本机模式下是本机用户：`{compress_images}` → 设置；只能用会话 |
+| GET | `/settings` | 服务器的设置：`{compress_images, private_network, mail}`，是否在上传前[压缩图片](design/attachments.md)，AI 整理能不能连[内网地址](ai.md#保存位置和安全)，能不能发[邮件提醒](design/email.md)（配了发信邮箱） |
+| PUT | `/settings` | 管理员改服务器的设置，本机模式下是本机用户：`{compress_images?, private_network?}`，只改给出的 → 设置；只能用会话 |
+| GET | `/settings/mail` | 管理员：[发信邮箱](design/email.md#发信邮箱) `{host, port, username, password, from?, name}`，`password` 总是空的；没配置时 `null`；只能用会话 |
+| PUT | `/settings/mail` | 管理员：保存发信邮箱，立即生效；`password` 空着且 `username` 没变时沿用存着的。格式不对时 400（`field` 是出错的那项），不连发信服务器；只能用会话 |
+| DELETE | `/settings/mail` | 管理员：删除发信邮箱，不再发邮件 → 204；只能用会话 |
+| POST | `/settings/mail/test` | 管理员：用给的发信邮箱（同 `PUT`，不保存）发一封测试邮件给自己验证过的邮箱，没有就发给发信邮箱自己 → `{to}`；发不出去时 502，写着发信服务器回的原因；只能用会话 |
 | GET | `/calendar/<secret>.ics` | 不用登录，凭路径里的密钥：[日历订阅](design/ical.md)的 iCalendar 文件；密钥不对或已停用时 401 |
 | GET | `/tools` | 工具列表，见 [agent 接入](agent.md#工具接口) |
 | POST | `/tools/{name}` | 调用一个工具 |

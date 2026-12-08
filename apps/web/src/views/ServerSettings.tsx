@@ -1,20 +1,24 @@
-// The server's own settings, its admin's: its version and upgrading it, accounts, invites, and attachments; in
-// local mode the attachments alone, the server being the app's (docs/ui/settings.md).
+// The server's own settings, its admin's: its version and upgrading it, accounts, invites, the mailbox email
+// reminders come from, its network, and attachments; in local mode the attachments alone, the server being
+// the app's (docs/ui/settings.md).
 
 import { Copy, KeyRound, Mail, Trash2 } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ApiError, api, serverUrl } from "../api/http";
 import type { Account } from "../api/types/Account";
 import type { Invite } from "../api/types/Invite";
+import type { MailboxTested } from "../api/types/MailboxTested";
 import type { ServerSettings } from "../api/types/ServerSettings";
 import type { SetPassword } from "../api/types/SetPassword";
+import type { SetServerSettings } from "../api/types/SetServerSettings";
+import type { SmtpSettings } from "../api/types/SmtpSettings";
 import { fetchServerSettings, keepServerSettings, serverSettings } from "../attach";
 import { ago } from "../domain/dates";
 import { inLocalMode } from "../local";
 import { type ServerVersions, checkServer, followUpgrade, upgrade, useServerVersions, useUpgrading } from "../server-update";
 import { useSession } from "../session";
 import { copyText, useCopy } from "../ui/clipboard";
-import { Password, Switch } from "../ui/controls";
+import { Action, Password, Seg, Switch } from "../ui/controls";
 import { Modal, Tip, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { Help } from "../ui/help";
 import { Icon } from "../ui/icons";
@@ -46,6 +50,16 @@ export function ServerPage() {
       <Accounts />
       <h2 className="group-title">{tr("邀请注册")}</h2>
       <Invites />
+      <h2 className="group-title">{tr("邮件和推送")}</h2>
+      <MailSettings />
+      <h2 className="group-title">{tr("网络")}</h2>
+      <div className="group">
+        <ServerSwitch
+          setting="private_network"
+          label={tr("允许连接内网地址")}
+          sub={tr("AI 整理可连接服务器所在内网的地址，也可以用 http://。开启后，所有用户都能经由服务器访问该内网。")}
+        />
+      </div>
       <h2 className="group-title">{tr("附件")}</h2>
       <AttachmentSettings />
     </>
@@ -302,25 +316,163 @@ function Invites() {
 }
 
 /** Whether photos are made smaller before they are uploaded (docs/design/attachments.md), for everyone on the
- * server. As last fetched, then as the server has it. */
+ * server. */
 function AttachmentSettings() {
+  return (
+    <div className="group">
+      <ServerSwitch setting="compress_images" label={tr("压缩图片")} sub={tr("上传前将 JPEG 照片缩小到长边 2560 像素以内，并去除拍摄地点等信息。对所有用户生效。")} />
+    </div>
+  );
+}
+
+/** One of the server's settings that is on or off: as last fetched, then as the server has it. */
+function ServerSwitch({ setting, label, sub }: { setting: keyof SetServerSettings; label: string; sub: string }) {
   const { snack } = useFeedback();
-  const [on, setOn] = useState(() => serverSettings().compress_images);
+  const [on, setOn] = useState(() => serverSettings()[setting]);
   useEffect(() => {
-    void fetchServerSettings().then(() => setOn(serverSettings().compress_images));
-  }, []);
+    void fetchServerSettings().then(() => setOn(serverSettings()[setting]));
+  }, [setting]);
   const change = async (to: boolean) => {
     try {
-      const s = await api<ServerSettings>("PUT", "/settings", { compress_images: to } satisfies Pick<ServerSettings, "compress_images">);
+      const s = await api<ServerSettings>("PUT", "/settings", { [setting]: to } satisfies SetServerSettings);
       keepServerSettings(s);
-      setOn(s.compress_images);
+      setOn(s[setting]);
     } catch (e) {
       snack(forUser(tr("修改设置"), e));
     }
   };
+  return <Switch label={label} sub={sub} on={on} onChange={(to) => void change(to)} />;
+}
+
+/** The mailbox email reminders go out from (docs/design/email.md#发信邮箱): none until it is set. */
+function MailSettings() {
+  const [kept, setKept] = useState<SmtpSettings | null>();
+  const [editing, setEditing] = useState(false);
+  const [error, failed] = useFailure();
+  useEffect(() => {
+    api<SmtpSettings | null>("GET", "/settings/mail").then(setKept, failed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loads once when opened
+  }, []);
+  const changed = (smtp: SmtpSettings | null) => {
+    setKept(smtp);
+    keepServerSettings({ ...serverSettings(), mail: smtp !== null });
+  };
   return (
-    <div className="group">
-      <Switch label={tr("压缩图片")} sub={tr("上传前将 JPEG 照片缩小到长边 2560 像素以内，并去除拍摄地点等信息。对所有用户生效。")} on={on} onChange={(to) => void change(to)} />
-    </div>
+    <>
+      {error && <p className="form-error">{error}</p>}
+      <div className="group">
+        <Action label={tr("发信邮箱")} value={kept === undefined ? "" : (kept?.host ?? tr("未配置"))} onClick={() => setEditing(kept !== undefined)} />
+      </div>
+      <p className="group-note">{tr("配置后，用户可在“提醒”中开启邮件提醒。")}</p>
+      {editing && kept !== undefined && <MailboxEditor kept={kept} onSaved={changed} onClose={() => setEditing(false)} />}
+    </>
+  );
+}
+
+type MailBusy = "test" | "save" | "delete";
+
+/** 465 is encrypted as it connects, any other port with STARTTLS: those two, and another one kept. */
+const ports = (port: number): [string, string][] => [
+  ["465", tr("SSL（465）")],
+  ["587", tr("STARTTLS（587）")],
+  ...(port === 465 || port === 587 ? [] : [[String(port), tr("STARTTLS（{{port}}）", { port })] as [string, string]]),
+];
+
+function MailboxEditor({ kept, onSaved, onClose }: { kept: SmtpSettings | null; onSaved(smtp: SmtpSettings | null): void; onClose(): void }) {
+  const [form, setForm] = useState<SmtpSettings>(() => kept ?? { host: "", port: 465, username: "", password: "", name: "NextTodo" });
+  const [sent, setSent] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState<MailBusy | null>(null);
+  const { confirm, snack } = useFeedback();
+  /** Counts the edits, so that a test's result is not taken for settings changed since. */
+  const edits = useRef(0);
+  const set = (change: Partial<SmtpSettings>) => {
+    edits.current++;
+    setForm({ ...form, ...change });
+    setSent("");
+    setError("");
+  };
+  const typed: SmtpSettings = { ...form, host: form.host.trim(), username: form.username.trim(), from: form.from?.trim() || undefined, name: form.name.trim() };
+  const run = async (what: MailBusy, f: () => Promise<void>) => {
+    setBusy(what);
+    try {
+      await f();
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      setError(e.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  // Longer than the server waits for the mail server.
+  const test = () =>
+    run("test", async () => {
+      const at = edits.current;
+      const { to } = await api<MailboxTested>("POST", "/settings/mail/test", typed, 60_000);
+      if (edits.current === at) setSent(tr("已发送到 {{to}}，请查收", { to }));
+    });
+  const save = () =>
+    run("save", async () => {
+      onSaved(await api<SmtpSettings>("PUT", "/settings/mail", typed));
+      onClose();
+    });
+  const remove = () =>
+    run("delete", async () => {
+      const body = tr("服务器不再发送邮件提醒。用户的邮箱保留，重新配置后照常发送。");
+      if (!(await confirm({ title: tr("删除发信邮箱？"), body, ok: tr("删除"), danger: true }))) return;
+      await api("DELETE", "/settings/mail");
+      onSaved(null);
+      onClose();
+      snack(tr("已删除发信邮箱"));
+    });
+  return (
+    <Modal
+      title={tr("发信邮箱")}
+      onClose={onClose}
+      footer={
+        <>
+          {kept && (
+            <button type="button" className="text-btn danger-text" onClick={remove} disabled={busy !== null}>
+              {tr("删除")}
+            </button>
+          )}
+          <button type="button" className="tonal-btn" onClick={test} disabled={busy !== null}>
+            {busy === "test" ? tr("正在发送…") : tr("发送测试邮件")}
+          </button>
+          <button type="button" className="filled-btn" onClick={save} disabled={busy !== null}>
+            {tr("保存")}
+          </button>
+        </>
+      }
+    >
+      <label className="field">
+        {tr("发信服务器")}
+        <input value={form.host} placeholder="smtp.qq.com" inputMode="url" autoCapitalize="off" spellCheck={false} onChange={(e) => set({ host: e.target.value })} />
+      </label>
+      <div className="field">
+        {tr("加密方式")}
+        <Seg label={tr("加密方式")} items={ports(kept?.port ?? 465)} value={String(form.port)} onChange={(port) => set({ port: Number(port) })} />
+      </div>
+      <label className="field">
+        {tr("账号")}
+        <input value={form.username} autoComplete="off" autoCapitalize="off" spellCheck={false} onChange={(e) => set({ username: e.target.value })} />
+      </label>
+      <label className="field">
+        <span>
+          {tr("密码")} <span className="hint">{kept?.username && form.username.trim() === kept.username ? tr("已保存，不修改请留空") : tr("QQ、163 等邮箱填开启 SMTP 后获得的授权码")}</span>
+        </span>
+        <Password autoComplete="off" value={form.password} onChange={(e) => set({ password: e.target.value })} />
+      </label>
+      <label className="field">
+        {tr("发件地址")}
+        <input value={form.from ?? ""} placeholder={tr("同账号")} autoCapitalize="off" spellCheck={false} onChange={(e) => set({ from: e.target.value })} />
+      </label>
+      <label className="field">
+        {tr("发件人名称")}
+        <input value={form.name} onChange={(e) => set({ name: e.target.value })} />
+      </label>
+      {sent && <p className="form-ok">{sent}</p>}
+      {error && <p className="form-error">{error}</p>}
+    </Modal>
   );
 }

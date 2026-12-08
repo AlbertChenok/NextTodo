@@ -1,4 +1,4 @@
-//! Attachments' files over HTTP, the server's settings, and clearing away files no longer used
+//! Attachments' files over HTTP, and clearing away files no longer used
 //! (docs/api.md#附件, docs/data-model.md).
 
 use std::collections::HashSet;
@@ -11,7 +11,7 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::Response;
 use nexttodo_core::model::{Attachment, AttachmentId, FileSize, Holder, MediaType};
 use nexttodo_core::tr;
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use tower::ServiceExt;
 use ts_rs::TS;
@@ -194,43 +194,6 @@ pub(crate) fn encode(s: &str) -> String {
         }
     }
     out
-}
-
-/// The server's settings, for everyone on it.
-#[derive(Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-#[ts(export)]
-pub struct ServerSettings {
-    /// Whether photos are made smaller before they are uploaded (docs/design/attachments.md).
-    pub compress_images: bool,
-    /// Whether the server can send email reminders, which its environment sets (docs/design/email.md).
-    #[serde(skip_deserializing)]
-    pub mail: bool,
-}
-
-fn settings(c: &Connection, mail: bool) -> rusqlite::Result<ServerSettings> {
-    c.query_row("SELECT compress_images FROM server_settings", [], |r| Ok(ServerSettings { compress_images: r.get(0)?, mail }))
-}
-
-pub async fn get_settings(State(st): State<AppState>, _: Auth) -> Result<Json<ServerSettings>, ApiError> {
-    let mail = st.mails();
-    st.db.call(move |c| Ok(settings(c, mail)?)).await.map(Json)
-}
-
-/// The administrator's, or in local mode the one user's.
-pub async fn put_settings(State(st): State<AppState>, auth: Auth, Json(s): Json<ServerSettings>) -> Result<Json<ServerSettings>, ApiError> {
-    auth.require_device()?;
-    if !auth.is_admin && st.local.is_none() {
-        return Err(ApiError::forbidden(tr!("仅管理员可以改服务器的设置")));
-    }
-    let mail = st.mails();
-    st.db
-        .call(move |c| {
-            c.execute("UPDATE server_settings SET compress_images = ?1", params![s.compress_images])?;
-            Ok(settings(c, mail)?)
-        })
-        .await
-        .map(Json)
 }
 
 /// Files no attachment has used since before this are cleared: undoing can't need them any more.

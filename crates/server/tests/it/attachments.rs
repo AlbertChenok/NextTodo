@@ -328,3 +328,19 @@ async fn a_file_copies_from_an_attachment_one_sees() {
     assert_eq!(t.mutate(&alice, json!([{ "op": "attachment.delete", "id": original }])).await.status, StatusCode::OK);
     assert_eq!(copy_to(&alice, &new).await.0, StatusCode::OK);
 }
+
+#[tokio::test]
+async fn the_server_settings_change_only_as_given_and_by_the_administrator() {
+    let t = TestApp::new();
+    let admin = t.admin().await;
+    let bob = t.user(&admin, "bob").await;
+    let r = t.call("PUT", "/settings", Some(&bob), Some(json!({ "private_network": true }))).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    let r = t.call("PUT", "/settings", Some(&admin), Some(json!({ "private_network": true }))).await;
+    assert_eq!((&r.body["compress_images"], &r.body["private_network"]), (&json!(true), &json!(true)), "{}", r.body);
+    // AI goes by it at once.
+    assert!(!t.state.public_only.load(std::sync::atomic::Ordering::Relaxed));
+    let r = t.call("PUT", "/settings", Some(&admin), Some(json!({ "compress_images": false }))).await;
+    assert_eq!((&r.body["compress_images"], &r.body["private_network"]), (&json!(false), &json!(true)));
+    assert_eq!(t.call("GET", "/settings", Some(&bob), None).await.body, r.body);
+}

@@ -453,7 +453,7 @@ fn chat(config: &Config, prompt: &Prompt) -> (Result<String, String>, f64) {
     loop {
         let start = Instant::now();
         // As in local mode, where any address is called: a proxy here may give every name one of its own.
-        let answer = RUNTIME.block_on(Http { public_only: false }.chat(config.clone(), prompt.clone(), true, TIMEOUT));
+        let answer = RUNTIME.block_on(Http::new(false).chat(config.clone(), prompt.clone(), true, TIMEOUT));
         if let Err(f) = &answer
             && f.status.is_some_and(|s| s == 429 || s >= 500)
             && let Some(wait) = waits.next()

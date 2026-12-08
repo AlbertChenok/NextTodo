@@ -9,6 +9,10 @@ export type ServerSettings = {
  */
 compress_images: boolean, 
 /**
- * Whether the server can send email reminders, which its environment sets (docs/design/email.md).
+ * Whether AI may reach the network the server runs in, a model there such as Ollama (docs/ai.md).
+ */
+private_network: boolean, 
+/**
+ * Whether the server sends email reminders: its mailbox is set (docs/design/email.md#发信邮箱).
  */
 mail: boolean, };

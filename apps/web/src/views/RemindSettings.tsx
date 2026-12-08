@@ -4,6 +4,7 @@
 
 import { useSession, useSetPrefs, useView } from "../session";
 import { type ReactNode, useEffect, useId, useState } from "react";
+import { useLocation } from "wouter";
 import type { EmailAddress } from "../api/types/EmailAddress";
 import type { EmailCode } from "../api/types/EmailCode";
 import type { Profile } from "../api/types/Profile";
@@ -16,7 +17,9 @@ import { zoneHere } from "../prefs";
 import { AGAIN_MINUTES, setDailyDigest, setHideReminders, setRemindAgain, setRemindNotes, defaultReminders, useDailyDigest, useHideReminders, useRemindAgain, useRemindNotes } from "../remind-settings";
 import { Action, MultiSelect, Select, Switch } from "../ui/controls";
 import { Modal, forUser, useFeedback } from "../ui/feedback";
+import { inLocalMode } from "../local";
 import { TimeRow } from "./due";
+import { settingsUrl } from "./nav";
 import { useRemindBefore, useRemindOn } from "./remind";
 import { tr } from "../i18n";
 
@@ -134,13 +137,25 @@ export function RemindSettings() {
           {again !== null && <p className="group-note">{tr("最多再提醒 5 次。点开通知、完成或稍后提醒后不再提醒。")}</p>}
         </>
       )}
-      {mails && <EmailReminders />}
+      {mails ? <EmailReminders /> : <NoMailbox />}
     </>
   );
 }
 
 /** Email reminders (docs/design/email.md#用户的设置): on only with an address verified, which is asked for
  * first; the account's, as the server has it. */
+/** To the administrator, where email reminders can be turned on. */
+function NoMailbox() {
+  const { user } = useSession();
+  const [, navigate] = useLocation();
+  if (!user.is_admin || inLocalMode()) return null;
+  return (
+    <div className="group settings">
+      <Action label={tr("邮件提醒")} value={tr("未配置发信邮箱")} onClick={() => navigate(settingsUrl("server"))} />
+    </div>
+  );
+}
+
 function EmailReminders() {
   const session = useSession();
   const [user, setUser] = useState(session.user);

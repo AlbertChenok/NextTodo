@@ -21,8 +21,8 @@ docker compose logs nexttodo | grep "setup code"
 - 默认跟随最新版本（`latest`）。要固定版本，在 `.env` 里写 `NEXTTODO_IMAGE=ghcr.io/juniexd/nexttodo:<版本号>`，版本号见 [Releases](https://github.com/JunieXD/NextTodo/releases)。
 - Docker Hub 上的 `juniexd/nexttodo` 是同一个镜像，NAS 的 Docker 界面搜得到。连不上 `ghcr.io` 的服务器（中国大陆常见），把 `NEXTTODO_IMAGE` 换成第三方 GHCR 镜像站上的地址，或者 Docker Hub 上的（用得上 Docker Hub 的加速；那里只有开始同步以后的版本），做法见官网的[部署服务器](https://juniexd.github.io/NextTodo/guide/server#start)。
 - [AI 整理](ai.md)的配置要同步到服务器（提交后设备可以离线），在 `.env` 里写 `NEXTTODO_SECRET_KEY=<32 字节的 base64>`，可以用 `openssl rand -base64 32` 生成。服务端用它加密用户的 API 密钥，它不在 `data/` 里，数据库和快照单独泄露时密钥仍然安全。不设置时，配置只能保存在各自的设备上。换掉或丢了它，已保存的 API 密钥就解不开，要在设置里重新填写。
-- 要发[邮件提醒](design/email.md)，在 `.env` 里写发信邮箱：`NEXTTODO_SMTP_HOST`、`NEXTTODO_SMTP_PORT`（465 或 587，默认 465）、`NEXTTODO_SMTP_USERNAME`、`NEXTTODO_SMTP_PASSWORD`，发件地址和账号不同时再写 `NEXTTODO_MAIL_FROM`，见[发信邮箱](design/email.md#发信邮箱)；再 `docker compose up -d`。不写就没有邮件提醒。`compose.yaml` 是加入邮件提醒以前下载的，`environment` 里没有这几项，照新版的 `compose.yaml` 补上。
-- 想让 AI 整理用这台机器或它所在网络里的模型（比如 Ollama），在 `compose.yaml` 的 `environment` 里加上 `NEXTTODO_AI_PRIVATE_NETWORK: "true"`。这样模型的接口地址可以是内网地址，也可以用 `http://`，见 [AI 整理](ai.md#保存位置和安全)。
+- 要发[邮件提醒](design/email.md)，管理员在设置 → 服务器 →“发信邮箱”里配置，见[发信邮箱](design/email.md#发信邮箱)。以前写在 `.env` 里的 `NEXTTODO_SMTP_` 开头的几项和 `NEXTTODO_MAIL_FROM` 在升级后第一次启动时导入，之后可以删掉。
+- 想让 AI 整理用这台机器或它所在网络里的模型（比如 Ollama），在设置 → 服务器 →“网络”里打开“允许连接内网地址”。这样模型的接口地址可以是内网地址，也可以用 `http://`，见 [AI 整理](ai.md#保存位置和安全)。以前在 `compose.yaml` 里写的 `NEXTTODO_AI_PRIVATE_NETWORK` 在升级后第一次启动时导入，之后可以删掉。
   - 默认不行，免得这台服务器上的用户借它访问它所在的内网，所以只在信任所有用户时打开。
   - 服务端在容器里，`127.0.0.1` 是容器自己：同一台机器上的 Ollama，地址要填这台机器的局域网 IP，并让 Ollama 只监听这个地址（`OLLAMA_HOST=<局域网 IP>`）。Ollama 没有密码，不能监听公网地址。
 - 其他人用邀请码注册：管理员在设置“服务器”的“邀请注册”一组里生成邀请码或复制邀请链接。

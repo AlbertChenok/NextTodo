@@ -93,7 +93,17 @@ const TABLES: &[(&str, Kept)] = &[
     ),
     // A new one is given by whoever reads the snapshot.
     ("epoch", Kept::Partly(&[("id", None), ("value", Some("''"))])),
-    ("server_settings", Kept::Partly(&[("id", None), ("compress_images", Some("1"))])),
+    // The mailbox, with its password, is the server's, not shared through a drive.
+    (
+        "server_settings",
+        Kept::Partly(&[
+            ("id", None),
+            ("compress_images", Some("1")),
+            ("smtp", Some("NULL")),
+            ("private_network", Some("0")),
+            ("env_imported", Some("0")),
+        ]),
+    ),
     ("ai_configs", Kept::Shared),
     ("ai_usage", Kept::Own),
     ("deliveries", Kept::Own),

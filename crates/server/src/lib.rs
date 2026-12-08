@@ -22,6 +22,7 @@ pub mod mcp;
 pub mod mutate;
 pub mod pairing;
 pub mod rt;
+pub mod settings;
 pub mod start;
 pub mod store;
 pub mod sync;
@@ -36,6 +37,7 @@ pub mod ws;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use axum::Router;
 #[cfg(not(target_family = "wasm"))]
@@ -109,18 +111,22 @@ pub struct AppState {
     /// Where email reminders come from, should the server send them (docs/design/email.md).
     #[cfg(feature = "mail")]
     pub mail: Option<Arc<mail::Mail>>,
+    /// Whether AI reaches only public addresses over HTTPS, as the server's settings have it, shared with
+    /// the HTTP client of its `ai` (docs/ai.md).
+    pub public_only: Arc<AtomicBool>,
 }
 
 impl AppState {
     /// With API keys kept only on devices, and models called over HTTPS; in the browser, as the page
     /// would call them.
     pub fn new(db: Db, clock: Clock, files: Files) -> Self {
+        let public_only = Arc::new(AtomicBool::new(true));
         AppState {
             db,
             clock,
             hub: Hub::default(),
             #[cfg(not(target_family = "wasm"))]
-            ai: Arc::new(ai::Ai::new(None, Arc::new(ai::llm::Http { public_only: true }))),
+            ai: Arc::new(ai::Ai::new(None, Arc::new(ai::llm::Http { public_only: public_only.clone() }))),
             #[cfg(target_family = "wasm")]
             ai: Arc::new(ai::Ai::new(None, Arc::new(ai::llm::Http))),
             #[cfg(not(target_family = "wasm"))]
@@ -132,11 +138,17 @@ impl AppState {
             pairing: Arc::default(),
             #[cfg(feature = "mail")]
             mail: None,
+            public_only,
         }
     }
 
     pub fn with_ai(self, ai: ai::Ai) -> Self {
         AppState { ai: Arc::new(ai), ..self }
+    }
+
+    /// Changing `public_only`, which the HTTP client of its `ai` goes by, as the settings change.
+    pub fn with_public_only(self, public_only: Arc<AtomicBool>) -> Self {
+        AppState { public_only, ..self }
     }
 
     pub fn with_setup(self, code: String) -> Self {
@@ -151,7 +163,7 @@ impl AppState {
     /// Whether the server sends email reminders.
     pub fn mails(&self) -> bool {
         #[cfg(feature = "mail")]
-        let mails = self.mail.is_some();
+        let mails = self.mail.as_ref().is_some_and(|m| m.sends());
         #[cfg(not(feature = "mail"))]
         let mails = false;
         mails
@@ -211,7 +223,7 @@ pub fn app(state: AppState) -> Router {
         .route("/tools", get(tools::list_tools))
         .route("/calendar/{file}", get(ical::feed))
         .route("/files/{id}", get(attachments::get_file).put(attachments::put_file).layer(page_cors()))
-        .route("/settings", get(attachments::get_settings).put(attachments::put_settings))
+        .route("/settings", get(settings::get_settings).put(settings::put_settings))
         .route("/tools/{name}", post(tools::call_tool).layer(DefaultBodyLimit::max(tools::MAX_BODY)))
         .route("/ai/providers", get(ai::settings::providers))
         .route("/ai/settings", get(ai::settings::get_settings).put(ai::settings::put_settings).delete(ai::settings::delete_settings))
@@ -231,7 +243,11 @@ pub fn app(state: AppState) -> Router {
         .route("/local/sync", get(drive::setup::get).put(drive::setup::put).patch(drive::setup::patch).delete(drive::setup::delete))
         .route("/local/sync/now", post(drive::setup::sync_now));
     #[cfg(feature = "mail")]
-    let api = api.route("/me/email", post(mail::send_code)).route("/me/email/verify", post(mail::verify));
+    let api = api
+        .route("/me/email", post(mail::send_code))
+        .route("/me/email/verify", post(mail::verify))
+        .route("/settings/mail", get(mail::get_mailbox).put(mail::put_mailbox).delete(mail::delete_mailbox))
+        .route("/settings/mail/test", post(mail::test_mailbox));
     let api = api.fallback(|| async { ApiError::not_found(tr!("接口不存在")) });
     // Not the calendar's path, which is its secret (docs/design/ical.md).
     #[cfg(not(target_family = "wasm"))]

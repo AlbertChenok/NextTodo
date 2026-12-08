@@ -58,7 +58,7 @@ impl Local {
             &db,
             dir.join("snapshots"),
             (Ipv4Addr::LOCALHOST, port).into(),
-            Ai::new(None, Arc::new(Http { public_only: false })),
+            Ai::new(None, Arc::new(Http::new(false))),
             Some(dir.to_owned()),
             prepare(crate::drive::setup::configured(dir), crate::Clock::system().now()),
         )

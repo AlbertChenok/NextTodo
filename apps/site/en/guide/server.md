@@ -277,8 +277,7 @@ The server encrypts everyone's API keys with this key. Keep the `.env` file safe
 
 By default the server only reaches model APIs over HTTPS on the internet, so no one can use it to reach your internal network. For it to use [a model like Ollama](./ai#ollama) on the same machine or local network:
 
-1. Add a line `NEXTTODO_AI_PRIVATE_NETWORK: "true"` under `environment` in `compose.yaml`, lined up with `RUST_LOG`.
-2. Run `docker compose up -d` for it to take effect.
+Open "Settings → Server" with an administrator's account and turn on "Allow private network addresses" in the "Network" group. It takes effect at once.
 
 Once on, every user on this server can have it reach internal addresses: turn it on only if you trust all of them.
 
@@ -293,20 +292,13 @@ With a sending mailbox set up, everyone can turn on [email reminders](./basics#e
 
 Mailboxes like QQ Mail and 163 Mail can send: turn on the SMTP service in the webmail's settings and note the authorization code it gives.
 
-1. Add these lines in the `.env` file in the `nexttodo` folder (make one if there's none), with your own address and authorization code:
+1. Open "Settings → Server" with an administrator's account and tap "Sending mailbox" in the "Email and push" group.
+2. Fill in the mail server (`smtp.qq.com` for QQ Mail, `smtp.163.com` for 163 Mail), the account (the email address) and the password (the authorization code). The default encryption, "SSL (465)", usually does; when the sender address differs from the account, fill it in.
+3. Tap "Send test email", and once it arrives, "Save". It takes effect at once.
 
-   ```sh
-   NEXTTODO_SMTP_HOST=smtp.qq.com
-   NEXTTODO_SMTP_USERNAME=12345678@qq.com
-   NEXTTODO_SMTP_PASSWORD=authorization-code
-   ```
-
-   163 Mail's sending server is `smtp.163.com`. The port is 465 by default; to use 587, add a line `NEXTTODO_SMTP_PORT=587`; when the sender address differs from the account signed in with, add a line `NEXTTODO_MAIL_FROM=sender-address`.
-2. Look in `compose.yaml`: if its `environment` section has no `NEXTTODO_SMTP_HOST`, it was downloaded before email reminders came: download it again with the `curl -fsSLO` line in [step 1](#start), replacing the old one; if you changed it yourself, add the lines starting with `NEXTTODO_SMTP_` and `NEXTTODO_MAIL_FROM` as in the new one.
-3. Run `docker compose up -d`.
-
-- If something is written wrong (like a port that isn't a number), NextTodo won't start, and `docker compose logs nexttodo` says which one.
-- A wrong address or authorization code, or a sending server that can't be reached, fails only when sending a verification code or a reminder: users see that the code couldn't be sent, and the reason is in the log.
+- The test email goes to the address you verified, or to the sending mailbox itself if you haven't verified one. If it can't be sent, the dialog shows what the mail server answered.
+- If you set lines starting with `NEXTTODO_SMTP_` in `.env` before, they are imported the first time the new version starts; change them here from then on, and delete those lines from `.env`.
+- Saved without a test, a wrong address or authorization code, or a sending server that can't be reached, fails only when sending a verification code or a reminder: users see that the code couldn't be sent, and the reason is in the log.
 
 Once set up, verify an email address yourself in "Settings → Reminders" to try it.
 

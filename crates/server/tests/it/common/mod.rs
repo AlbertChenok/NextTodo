@@ -69,10 +69,7 @@ impl TestApp {
     /// A server that sends email, into files in `mail_dir()`.
     #[cfg(feature = "mail")]
     pub fn with_mail() -> Self {
-        Self::build(Db::open_in_memory().unwrap(), |s, files| {
-            let dir = files.join("mail").to_str().unwrap().to_owned();
-            s.with_mail(Mail::new(|name| (name == "NEXTTODO_MAIL_DIR").then(|| dir.clone())).unwrap().unwrap())
-        })
+        Self::build(Db::open_in_memory().unwrap(), |s, files| s.with_mail(Mail::new(None, Some(files.join("mail"))).unwrap()))
     }
 
     #[cfg(feature = "mail")]

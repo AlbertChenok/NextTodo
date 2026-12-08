@@ -193,6 +193,9 @@
 |---|---|---|
 | id | INTEGER PK | 固定为 1 |
 | compress_images | INTEGER | 上传前是否[压缩图片](design/attachments.md)，默认 1 |
+| smtp | TEXT，可空 | [发信邮箱](design/email.md#发信邮箱)，JSON `{host, port, username, password, from?, name}`，含密码；没配置时为空。不随[网盘同步](local/drive.md)的快照出去 |
+| private_network | INTEGER | AI 整理能不能连[内网地址](ai.md#保存位置和安全)，默认 0 |
+| env_imported | INTEGER | 环境变量里的发信邮箱和 `NEXTTODO_AI_PRIVATE_NETWORK` 导入过没有，导入过的不再读，默认 0 |
 
 ### ai_jobs
 

@@ -3,6 +3,7 @@ use std::io::{IsTerminal, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use clap::{Parser, Subcommand};
 
@@ -11,7 +12,7 @@ use nexttodo_server::ai::{Ai, llm::Http, secret::SecretKey};
 use nexttodo_server::files::{self, Files};
 use nexttodo_server::mail::{self, Mail};
 use nexttodo_server::upgrade::{self, Upgrade};
-use nexttodo_server::{AppState, Clock, Db, accounts, app, auth, db, start, with_web};
+use nexttodo_server::{AppState, Clock, Db, accounts, app, auth, db, settings, start, with_web};
 use tracing_subscriber::EnvFilter;
 
 /// The release's version, as `deploy/build.sh` builds it; the crate's for a development build.
@@ -41,10 +42,6 @@ enum Command {
         /// Directory with the built web app (`apps/web/dist`)
         #[arg(long, env = "NEXTTODO_WEB")]
         web: Option<PathBuf>,
-        /// Let AI organizing call models on this server's own network, and over plain HTTP: anyone
-        /// with an account can then reach that network through the server
-        #[arg(long, env = "NEXTTODO_AI_PRIVATE_NETWORK")]
-        ai_private_network: bool,
     },
     /// Replace the database with a snapshot, the server stopped; the data replaced is kept beside it
     Restore { snapshot: PathBuf },
@@ -92,10 +89,11 @@ async fn main() -> anyhow::Result<()> {
         upgrade::hand_over(&cli.data, own, matches!(cli.command, Command::Serve { .. }))?;
     }
     match cli.command {
-        Command::Serve { listen, web, ai_private_network } => {
+        Command::Serve { listen, web } => {
             let _lock = lock(&cli.data, false)?;
-            let ai = Ai::new(secret, Arc::new(Http { public_only: !ai_private_network }));
-            let mail = Mail::new(|name| std::env::var(name).ok())?;
+            // As the settings have it, read once the database is open.
+            let public_only = Arc::new(AtomicBool::new(true));
+            let ai = Ai::new(secret, Arc::new(Http { public_only: public_only.clone() }));
             let (started, ()) = start::start(&db, cli.data.join("snapshots"), listen, ai, None, |_| Ok(())).await?;
             let web = match (&installed, own) {
                 // Listening: the switch to it is done.
@@ -115,10 +113,12 @@ async fn main() -> anyhow::Result<()> {
                 Some(u) => started.state.clone().with_upgrade(u.clone()),
                 None => started.state.clone(),
             };
-            let state = match mail {
-                Some(mail) => state.with_mail(mail),
-                None => state,
-            };
+            // What the environment set before the app could, taken once (docs/deploy.md).
+            state.db.call(|c| Ok(settings::import(c, |name| std::env::var(name).ok()))).await??;
+            let (private, smtp) = state.db.call(|c| Ok((settings::private_network(c)?, mail::kept(c)?))).await?;
+            public_only.store(!private, Ordering::Relaxed);
+            let dir = std::env::var_os("NEXTTODO_MAIL_DIR").filter(|d| !d.is_empty()).map(PathBuf::from);
+            let state = state.with_mail(Mail::new(smtp, dir)?).with_public_only(public_only);
             let state = if state.db.call(|c| Ok(auth::no_account(c)?)).await? {
                 let code = auth::setup_code();
                 tracing::info!("no account yet: create the administrator in the web app or the app with setup code {code}");
@@ -127,9 +127,7 @@ async fn main() -> anyhow::Result<()> {
                 state
             };
             let mails = state.mails();
-            if mails {
-                nexttodo_server::spawn(mail::run(state.clone()));
-            }
+            nexttodo_server::spawn(mail::run(state.clone()));
             let router = match &web {
                 Some(dir) => with_web(app(state), dir),
                 None => app(state),
