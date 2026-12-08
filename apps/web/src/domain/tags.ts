@@ -8,7 +8,7 @@ import type { TagGroup } from "../api/types/TagGroup";
 import type { TagStyle } from "../api/types/TagStyle";
 import type { Task } from "../api/types/Task";
 import { cmp, matches } from "./board";
-import { checkTag, endsTag } from "./text";
+import { type Span, checkTag, endsTag, starts, without } from "./text";
 
 /** The most tags a task may have, as `MAX_TAGS` in the core. */
 export const MAX_TAGS = 10;
@@ -24,26 +24,26 @@ const blank = (c: string | undefined) => c !== undefined && /\p{White_Space}/u.t
  * with the blanks before it, or at the start those after it; a `#` after anything but a blank, or
  * before what is no tag, stays. */
 export function takeTags(text: string): [string, Tag[]] {
+  const found = tagsIn(text);
+  return [found.reduceRight(without, text).trim(), [...new Set(found.map((s) => s.tag))]];
+}
+
+/** Where tags are written in `text`, and which: after a blank or at the start, a `#` and up to a blank
+ * or a stop, if that makes a tag. */
+export function tagsIn(text: string): (Span & { tag: Tag })[] {
   const chars = [...text];
-  let rest = "";
-  const tags: Tag[] = [];
-  for (let i = 0; i < chars.length; ) {
-    if (chars[i] === "#" && (i === 0 || blank(chars[i - 1]))) {
-      let end = i + 1;
-      while (end < chars.length && !endsTag(chars[end])) end++;
-      const tag = checkTag(chars.slice(i + 1, end).join(""));
-      if (tag.ok) {
-        rest = rest.trimEnd();
-        if (!tags.includes(tag.value)) tags.push(tag.value);
-        i = end;
-        if (!rest) while (blank(chars[i])) i++;
-        continue;
-      }
-    }
-    rest += chars[i];
-    i++;
+  const at = starts(chars);
+  const found: (Span & { tag: Tag })[] = [];
+  for (let i = 0; i < chars.length; i++) {
+    if (chars[i] !== "#" || (i > 0 && !blank(chars[i - 1]))) continue;
+    let end = i + 1;
+    while (end < chars.length && !endsTag(chars[end])) end++;
+    const tag = checkTag(chars.slice(i + 1, end).join(""));
+    if (!tag.ok) continue;
+    found.push({ from: at[i], to: at[end], tag: tag.value });
+    i = end - 1;
   }
-  return [rest.trim(), tags];
+  return found;
 }
 
 /** The tag being written in `text` where the caret is, at `caret`, to complete: where its `#` is and what

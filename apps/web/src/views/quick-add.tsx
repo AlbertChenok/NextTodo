@@ -1,7 +1,7 @@
 // The quick-add bar: adds tasks to a folder or hands content to AI organizing, with attachments if
 // any. In the calendar, new tasks are due on the day picked, at its time if it has one.
 
-import { ArrowUp, ChevronDown, ChevronUp, Folder as FolderIcon, Paperclip, Sparkles } from "lucide-react";
+import { ArrowUp, CalendarDays, ChevronDown, ChevronUp, Folder as FolderIcon, Paperclip, Sparkles } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
@@ -13,25 +13,32 @@ import type { FolderId } from "../api/types/FolderId";
 import type { MutationId } from "../api/types/MutationId";
 import type { Op } from "../api/types/Op";
 import type { TaskId } from "../api/types/TaskId";
-import { newTaskKeys } from "../domain/apply";
+import { type TaskFields, newTaskKeys } from "../domain/apply";
 import { aiReady, setAiMode, useAiMode, useAiVision } from "../ai";
 import { day, formatDay, localTime } from "../domain/dates";
-import { takeFolder } from "../domain/at-folder";
-import { takeTags } from "../domain/tags";
-import { blank, checkJobText, checkTitle } from "../domain/text";
-import { useCommit, useConnection, useSession, useView } from "../session";
+import { folderIn, takeFolder } from "../domain/at-folder";
+import { tagsIn, takeTags } from "../domain/tags";
+import { type Span, blank, checkJobText, checkTitle, without } from "../domain/text";
+import { findDue } from "../domain/when";
+import { nowOf } from "../domain/board";
+import { useCommit, useConnection, useSession, useView, useWeekStart } from "../session";
 import { type FilterPage, useFilter } from "../next-filter";
 import { dueWithDefaults, jobReminders } from "../remind-settings";
 import { addOps, draggingFiles, filesIn, filesPasted, isPicture, plan, seesAny, unseen } from "../attach";
-import { type Staged, draft, keepDraft, keepStaged, onDrafts, stagedFiles } from "../sync/drafts";
+import { type Setting, type Staged, draft, keepDraft, keepSetting, keepStaged, onDrafts, setting, stagedFiles } from "../sync/drafts";
 import { dropFiles } from "../sync/files";
 import { useBack } from "../ui/back";
 import { RootContext, Tip, useFeedback, useFloor } from "../ui/feedback";
+import { useNow } from "../ui/hooks";
 import { Icon } from "../ui/icons";
 import { composing, isSendKey, useEnterSends } from "../ui/keys";
 import { useLeave } from "../ui/leave";
 import { addedTo, pickAddTo, useAddTo } from "./add-to";
 import { ChooseFiles, StagedFiles, useKeepFiles } from "./attachments";
+import { type AddedDue, DueEditor } from "./due";
+import { useMarking } from "./marks";
+import { assignable } from "./share";
+import { type Chip, NewTaskPage, SetChips } from "./new-task";
 import { settingsUrl } from "./nav";
 import { FolderPicker } from "./pickers";
 import { useCompletion } from "./completion";
@@ -44,6 +51,42 @@ export type Sent = { changes: MutationId[] } & ({ task: TaskId; into: FolderId |
 /** Where the quick add bar keeps its draft and files: one in the calendar, one in each folder, and one
  * for what is next, which adds to a folder picked beside it. */
 export const quickAddPlace = (folder?: FolderId | null, on?: string) => (on !== undefined ? "calendar" : folder === undefined ? "next" : (folder ?? "root"));
+
+/** Task `id`'s row or block, out of sight on the page, above the list's top or `under` the bar floating
+ * over it: scrolled into the middle and flashed. */
+function bringIn(id: TaskId, under: HTMLElement | null, flash: (ids: TaskId[]) => void) {
+  const el = document.querySelector(`[data-task="${id}"]`);
+  if (!el) return;
+  const box = el.getBoundingClientRect();
+  let [top, bottom] = [0, innerHeight];
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(p).overflowY)) continue;
+    const seen = p.getBoundingClientRect();
+    [top, bottom] = [Math.max(top, seen.top), Math.min(bottom, seen.bottom)];
+    break;
+  }
+  if (under) bottom = Math.min(bottom, under.getBoundingClientRect().top);
+  if (box.top >= top && box.bottom <= bottom) return;
+  el.scrollIntoView({ block: "center", behavior: "smooth" });
+  flash([id]);
+}
+
+/** `text` with what is written at `spans` marked, behind the field showing it. */
+function Marked({ text, spans, scroller }: { text: string; spans: Span[]; scroller: React.Ref<HTMLDivElement> }) {
+  const pieces: React.ReactNode[] = [];
+  let at = 0;
+  for (const s of [...spans].sort((a, b) => a.from - b.from)) {
+    if (s.from < at) continue;
+    pieces.push(text.slice(at, s.from), <mark key={s.from}>{text.slice(s.from, s.to)}</mark>);
+    at = s.to;
+  }
+  pieces.push(text.slice(at));
+  return (
+    <div ref={scroller} className="qa-marks" aria-hidden>
+      {pieces}
+    </div>
+  );
+}
 
 /** Files dragged in anywhere on the page but on the details, which take them for their task, for `add`
  * as they are dropped; while they are dragged there, `on`. None while `off`. */
@@ -93,7 +136,8 @@ function useDropAnywhere(add: (files: File[]) => unknown, off: boolean) {
  * defaults for a due date; AI organizing there also receives the day and time if picked. Hidden by
  * `hide`, it keeps what it has, the folder picked and the files still being saved. `onSent` hears of
  * what each add sent. `at` a time picked on the day, it is due then; the field takes the focus each time `writing`
- * counts up while it is shown. */
+ * counts up while it is shown. A task added due on another day than `on` turns the calendar to it, by
+ * `onDay`. */
 export function QuickAdd({
   folder,
   on,
@@ -102,9 +146,11 @@ export function QuickAdd({
   hide = false,
   floats = false,
   onSent,
+  onDay,
 }: {
   folder?: FolderId | null;
   on?: string;
+  onDay?: (date: string) => void;
   /** On a phone's page, over its bottom: the snackbar keeps above it. */
   floats?: boolean;
   at?: string | null;
@@ -122,6 +168,9 @@ export function QuickAdd({
     setTitle(text);
     keepDraft(user.id, place, text);
   };
+  // What is set for the task besides its title (docs/ui.md#其他), kept with the text.
+  const [set, setSet] = useState(() => setting(user.id, place));
+  const keepSet = (s: Setting) => setSet(keepSetting(user.id, place, s));
   const [staged, setStaged] = useState(() => stagedFiles(user.id, place));
   const stage = (files: Staged[]) => {
     setStaged(files);
@@ -133,6 +182,7 @@ export function QuickAdd({
       onDrafts(() => {
         setTitle(draft(user.id, place));
         setStaged(stagedFiles(user.id, place));
+        setSet(setting(user.id, place));
       }),
     [user.id, place],
   );
@@ -166,6 +216,19 @@ export function QuickAdd({
   // The device remembers the mode last used.
   const canOrganize = !inCard || on === undefined;
   const ai = useAiMode() && canOrganize;
+  const now = useNow();
+  const weekStart = useWeekStart();
+  // AI organizing reads the time itself (docs/design/dates.md#写在标题里的时间).
+  const named = ai ? undefined : folderIn(title, board);
+  const taken: Span[] = ai ? [] : [...tagsIn(title), ...(named ? [named] : [])];
+  // Not once the due is set or cleared in its panel, which it then goes by.
+  const written = ai || set.due !== undefined ? null : findDue(title, nowOf(now), weekStart, set.plain, taken);
+  const due = written ? dueWithDefaults(board, written.date, written.time) : (set.due ?? undefined);
+  const marks: Span[] = [...(written ? [written] : []), ...taken];
+  const [dating, setDating] = useState(false);
+  const [full, setFull] = useState(false);
+  const scroller = useRef<HTMLDivElement>(null);
+  const { flash } = useMarking();
   const [enterSends] = useEnterSends();
   const online = useConnection() === "online";
   const vision = useAiVision(user.id, online && ai && staged.some((f) => isPicture(f.type)));
@@ -185,6 +248,8 @@ export function QuickAdd({
   // Until one is picked or fixed, the first folder the page's filter lists, so that a new task shows there.
   const into =
     folder !== undefined ? folder : target !== undefined ? target : (board.folderTree().find((f) => filter.folders.includes(f) && board.editable(f)) ?? null);
+  // Where it goes: the folder written in it, unless that is all there is.
+  const goes = named && !blank(without(title, named)) ? named.folder : into;
   const when = on && `${formatDay(day(on).getTime(), new Date())}${at ? ` ${at}` : ""}`;
   const area = useRef<HTMLTextAreaElement>(null);
   const focus = () => area.current?.focus();
@@ -218,7 +283,7 @@ export function QuickAdd({
   // in use on the tap itself: the buttons coming in would move the field from under the finger, and
   // the tap, landing beside it, send the keyboard down.
   const [active, setActive] = useState(false);
-  const idle = (title === "" || title === prefill) && !staged.length;
+  const idle = (title === "" || title === prefill) && !staged.length && Object.entries(set).every(([k, v]) => k === "plain" || v === null);
   // The quick add card is in use whenever it is up.
   const layered = narrow || inCard;
   const folds = narrow && !inCard;
@@ -326,38 +391,106 @@ export function QuickAdd({
     if (!made) return false;
     edit(prefill);
     stage([]);
+    keepSet({});
     if (folder === undefined) addedTo(board, page, into);
     snack(tr("已交给 AI 添加"));
     onSent?.({ changes: [made.id], job: id });
     return true;
   };
 
+  /** The due and reminders as the panel set them: the due written in the text goes from it. */
+  const fixDue = (s: AddedDue) => {
+    if (written) edit(without(title, written));
+    keepSet({ ...set, due: s.due, start_reminders: s.start_reminders, remind_at: s.remind_at });
+  };
+  /** The reminders as the new task page's row of them sets them: the due written in the text goes from
+   * it too, should they be the due's. */
+  const remind = (f: TaskFields) => {
+    if (f.due !== undefined && written) edit(without(title, written));
+    keepSet({
+      ...set,
+      ...(f.due !== undefined && { due: f.due }),
+      ...(f.start_reminders && { start_reminders: f.start_reminders }),
+      ...(f.remind_at && { remind_at: f.remind_at }),
+    });
+  };
+  const openChip = (c: Chip) => (c === "due" || c === "reminders" ? setDating(true) : setFull(true));
+  const clearChip = (c: Chip) => {
+    if (c === "due") {
+      // Written in the text, it stays there, as words; set in the panel, the task has none.
+      return keepSet(written ? { ...set, plain: [...(set.plain ?? []), title.slice(written.from, written.to)] } : { ...set, due: null });
+    }
+    if (c === "reminders") {
+      if (written) edit(without(title, written));
+      const bare = due && { date: due.date, ...(due.time && { time: due.time }), ...(due.repeat && { repeat: due.repeat }) };
+      return keepSet({ ...set, due: bare ?? set.due, start_reminders: undefined, remind_at: undefined });
+    }
+    keepSet({ ...set, [c]: undefined, ...(c === "start" && { start_time: undefined, start_reminders: undefined }), ...(c === "before" && { made: undefined }) });
+  };
+  // A tap into the time recognized leaves it as words, in this draft.
+  const tapped = (e: React.MouseEvent<HTMLTextAreaElement>) => {
+    const { selectionStart: a, selectionEnd: b } = e.currentTarget;
+    if (written && a === b && a > written.from && a < written.to) keepSet({ ...set, plain: [...(set.plain ?? []), title.slice(written.from, written.to)] });
+  };
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (empty) return;
     if (ai) return void organize();
-    // The folder and the tags written in it, unless it would be left without a title.
-    const [rest, named] = takeFolder(title, board);
+    add();
+  };
+
+  /** Adds the task as written and set. Whether it was. */
+  const add = () => {
+    // The due, the folder and the tags written in it, unless it would be left without a title.
+    const text = written && !blank(without(title, written)) ? without(title, written) : title;
+    const [rest, named] = takeFolder(text, board);
     const taken = rest !== "" && named !== undefined;
     const to = taken ? named : into;
-    const written = taken ? rest : title;
-    const [left, tags] = takeTags(written);
-    const c = checkTitle(left || written);
-    if (!c.ok) return snack([...title.trim()].length > 200 && canOrganize ? tr("{{error}}；长段文字可点 ✦ 交给 AI 添加", { error: c.error }) : c.error);
-    if (!canSend()) return;
+    const unfiled = taken ? rest : text;
+    const [left, tags] = takeTags(unfiled);
+    const c = checkTitle(left || unfiled);
+    if (!c.ok) {
+      snack([...title.trim()].length > 200 && canOrganize ? tr("{{error}}；长段文字可点 ✦ 交给 AI 添加", { error: c.error }) : c.error);
+      return false;
+    }
+    if (!canSend()) return false;
     const id = uuidv7();
+    // None when cleared in the panel; the calendar's day when not set.
+    const given = text === title ? set.due : due;
+    const root = board.sharedRoot(to);
+    const tagged = [...new Set([...(set.tags ?? []), ...(left ? tags : [])])];
+    // In order among the tasks new in its folder: those made on the new task page, then this one.
+    const fresh = [...(set.made ?? []), { id, folder: to }];
+    const key = (n: TaskId, folder: FolderId | null) => {
+      const same = fresh.filter((f) => f.folder === folder);
+      return newTaskKeys(board, folder, same.length)[same.findIndex((f) => f.id === n)];
+    };
+    const made = (set.made ?? []).map((m): Op => ({ op: "task.create", id: m.id, title: m.title, sort_key: key(m.id, m.folder), ...(m.folder && { folder_id: m.folder }) }));
     const op: Op = {
       op: "task.create",
       id,
       title: c.value,
-      sort_key: newTaskKeys(board, to, 1)[0],
+      sort_key: key(id, to),
       ...(to && { folder_id: to }),
-      ...(on && { due: dueWithDefaults(board, on, at ?? undefined) }),
-      ...(left && tags.length > 0 && { tags }),
+      ...(given ? { due: given } : given === undefined && on && { due: dueWithDefaults(board, on, at ?? undefined) }),
+      ...(tagged.length > 0 && { tags: tagged }),
+      ...(set.description && { description: set.description }),
+      ...(set.start && { start: set.start, ...(set.start_time && { start_time: set.start_time }) }),
+      ...(set.start && set.start_reminders?.length && { start_reminders: set.start_reminders }),
+      ...(set.remind_at?.length && { remind_at: set.remind_at }),
+      // As a task moved there: those who can be assigned it there, and after those it can be linked to.
+      ...(root && set.assignees?.length && { assignees: set.assignees.filter((u) => assignable(board, root).includes(u)) }),
     };
-    const made = commit([op]);
-    if (!made) return;
-    const changes = [made.id];
+    // After those still there: one deleted meanwhile, elsewhere say, is not waited for.
+    const after = (set.before ?? []).flatMap((b): Op[] => {
+      const there = board.task(b);
+      const at = there ? there.folder_id : set.made?.find((m) => m.id === b)?.folder;
+      return at !== undefined && board.sharedRoot(at) === root ? [{ op: "dep.add", before: b, after: id }] : [];
+    });
+    const sent = commit([...made, op, ...after]);
+    if (!sent) return false;
+    const changes = [sent.id];
     // Each file in a change of its own: one the server turns down leaves the task and the others.
     for (const f of staged) {
       const added = commit(addOps([f], { task_id: id }));
@@ -365,9 +498,14 @@ export function QuickAdd({
     }
     edit(prefill);
     stage([]);
+    keepSet({});
     if (folder === undefined) addedTo(board, page, into);
     snack(to === into ? tr("已添加“{{value}}”", { value: c.value }) : tr("已添加到“{{folder}}”", { folder: board.folderName(to) }));
     onSent?.({ changes, task: id, into: to });
+    if (on !== undefined && given && given.date !== on) onDay?.(given.date);
+    // Once the page shows it.
+    requestAnimationFrame(() => bringIn(id, floats ? form.current : null, flash));
+    return true;
   };
 
   // A title is one line, so Enter adds it; AI organizing's text has many, sent by the keys set on the
@@ -404,6 +542,21 @@ export function QuickAdd({
       </button>
     </Tip>
   );
+  // Set, it has the fill of a chip.
+  const dated = !ai && (
+    <Tip label={tr("截止时间")}>
+      <button type="button" className={`qa-btn icon${due ? " set" : ""}`} onClick={() => setDating(true)}>
+        <Icon of={CalendarDays} size={16} />
+      </button>
+    </Tip>
+  );
+  const unfold = !ai && (
+    <Tip label={tr("展开")}>
+      <button type="button" className="qa-btn icon" onClick={() => setFull(true)}>
+        <Icon of={ChevronUp} size={18} />
+      </button>
+    </Tip>
+  );
   const expand = ai && tall && (
     <Tip label={tr("展开编辑")}>
       <button type="button" className="qa-btn icon expand" onClick={() => setExpanded(true)}>
@@ -424,11 +577,16 @@ export function QuickAdd({
         {dropping && <div className="drop-cover">{tr("松开添加附件")}</div>}
         <div className="qa-field">
           <StagedFiles files={staged} unseen={hidden} toVision={toVision} onRemove={unstage} />
+          {!ai && <SetChips set={set} due={due} board={board} now={now} onOpen={openChip} onClear={clearChip} />}
           {/* A title pasted on many lines is joined into one. */}
           {completion.around(
-            <textarea
+            <div className="qa-input">
+              {marks.length > 0 && <Marked text={title} spans={marks} scroller={scroller} />}
+              <textarea
               {...completion.props}
               onPaste={files.onPaste}
+              onClick={tapped}
+              onScroll={(e) => scroller.current && (scroller.current.scrollTop = e.currentTarget.scrollTop)}
               ref={area}
               rows={1}
               value={title}
@@ -439,7 +597,8 @@ export function QuickAdd({
               autoComplete="off"
               enterKeyHint={ai ? undefined : "done"}
               aria-label={ai ? tr("交给 AI 添加的内容") : when ? tr("新事项标题，截止{{when}}", { when }) : tr("新事项标题")}
-            />,
+            />
+            </div>,
           )}
         </div>
         {layered ? (
@@ -448,6 +607,8 @@ export function QuickAdd({
               <div className="qa-btns">
                 {clip}
                 {spark}
+                {dated}
+                {unfold}
                 {expand}
               </div>
               <div className="qa-btns">
@@ -462,6 +623,8 @@ export function QuickAdd({
             <div className="qa-btns">
               {clip}
               {spark}
+              {dated}
+              {unfold}
               {pick}
               {send}
             </div>
@@ -485,6 +648,37 @@ export function QuickAdd({
           {pick}
           {send}
         </Editor>
+      )}
+      {full && (
+        <NewTaskPage
+          title={title}
+          onTitle={edit}
+          set={set}
+          onSet={keepSet}
+          due={set.due === null ? undefined : (due ?? (on !== undefined ? dueWithDefaults(board, on, at ?? undefined) : undefined))}
+          onReminders={remind}
+          into={goes}
+          onFolder={folder === undefined ? () => setPicking(true) : undefined}
+          onDue={() => setDating(true)}
+          staged={staged}
+          onUnstage={unstage}
+          clip={clip}
+          canAdd={!blank(title)}
+          onAdd={() => add() && setFull(false)}
+          onClose={() => setFull(false)}
+        />
+      )}
+      {dating && (
+        <DueEditor
+          due={due ?? null}
+          start={set.start ?? null}
+          startTime={set.start_time}
+          endedAs={null}
+          others={0}
+          adding={{ day: on, time: at ?? undefined, start_reminders: set.start_reminders ?? [], remind_at: set.remind_at ?? [] }}
+          onSave={fixDue}
+          onClose={() => setDating(false)}
+        />
       )}
       {picking && <FolderPicker mode="add" current={into} onPick={(f) => pickAddTo(user.id, page, f)} onClose={() => setPicking(false)} />}
     </>

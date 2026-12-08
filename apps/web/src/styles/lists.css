@@ -281,6 +281,19 @@ label.row { cursor: pointer; }
 .screen .quick-add { will-change: transform; }
 .qa-field { flex: 1; min-width: 0; display: flex; flex-direction: column; border-radius: 20px; background: var(--surface-container); }
 .qa-field textarea { min-width: 0; border: 0; background: none; outline: none; resize: none; font-size: 16px; line-height: 22px; padding: 9px 14px; max-height: calc(22px * 5 + 18px); overflow-y: auto; text-overflow: ellipsis; }
+/* What is recognized in the text (a due, tags, a folder) marked on a layer behind it, the same size and
+   wrapping, scrolled with it. */
+.qa-input { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.qa-input textarea { position: relative; }
+.qa-marks { position: absolute; inset: 0; overflow: hidden; padding: 9px 14px; font-size: 16px; line-height: 22px; white-space: pre-wrap; overflow-wrap: break-word; color: transparent; pointer-events: none; }
+.qa-marks mark { color: transparent; background: var(--primary-container); border-radius: 4px; }
+.qa-btn.set { background: var(--primary-container); color: var(--on-primary-container); }
+/* What is set for the task before it is added, above the field; scrolled sideways when it won't fit. */
+.set-chips { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px 0; scrollbar-width: none; }
+.set-chip { flex: none; display: inline-flex; align-items: center; height: 28px; border-radius: 8px; background: var(--primary-container); color: var(--on-primary-container); font-size: 13px; }
+.set-chip-main { display: inline-flex; align-items: center; gap: 4px; height: 100%; padding: 0 2px 0 8px; max-width: 200px; }
+.set-chip-main span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.set-chip-x { display: grid; place-items: center; width: 24px; height: 100%; opacity: .7; }
 /* The placeholder takes one line, cut short with the field's ellipsis. */
 .qa-field ::placeholder { white-space: nowrap; overflow: hidden; text-overflow: inherit; }
 .qa-side { align-self: stretch; display: flex; flex-direction: column; align-items: flex-end; justify-content: flex-end; gap: 4px; padding-bottom: 2px; flex: none; }
@@ -310,6 +323,13 @@ label.row { cursor: pointer; }
 .editor .staged-list { padding-inline: 16px; }
 .editor-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 16px 0; }
 .editor-foot > :first-child { margin-right: auto; }
+/* The new task page: the details' rows on a scroller of their own, the button to add at the foot; the
+   circle to tick as yet faded. */
+.new-task .detail { flex: 1; min-height: 0; overflow-y: auto; }
+.new-task .md-edit { margin: 0 16px; }
+.desk .editor.new-task { height: min(720px, 86vh - var(--safe-top) - var(--safe-bottom)); }
+.new-check { opacity: .4; }
+.new-task .editor-foot > :first-child { margin-right: 0; }
 
 /* AI jobs in lists */
 .job-ic { width: 24px; height: 24px; display: grid; place-items: center; flex: none; color: var(--primary); }

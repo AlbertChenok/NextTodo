@@ -27,6 +27,28 @@ const stops = /[\p{White_Space}\p{Cc}!-,./:-@[-^`{-~\u3000-\u303f\uff01-\uff0f\u
 /** Whether `c`, one character, may not be in a tag, and so ends one written in text. */
 export const endsTag = (c: string) => stops.test(c);
 
+/** Where something is written in a text, from `from` up to `to`, in UTF-16 units as a text field has it. */
+export interface Span {
+  from: number;
+  to: number;
+}
+
+/** Where each of `chars`, the characters of a text, starts in it in UTF-16 units, and last where the
+ * text ends. */
+export function starts(chars: string[]): number[] {
+  const at = [0];
+  for (const c of chars) at.push(at[at.length - 1] + c.length);
+  return at;
+}
+
+/** `text` without what `span` covers, nor the blanks before it, or at the start those after it: as a tag
+ * goes (docs/design/tags.md#加标签). The rest of the text is where it was. */
+export function without(text: string, { from, to }: Span): string {
+  const before = text.slice(0, from).trimEnd();
+  const after = text.slice(to);
+  return before ? before + after : after.trimStart();
+}
+
 /** A tag, as `crates/core/src/model/mod.rs` checks it: given as `#早上`, it is `早上`. */
 export function checkTag(s: string): Checked {
   const given = s.trim();

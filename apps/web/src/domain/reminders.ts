@@ -109,12 +109,15 @@ function remindersOf(board: Board, t: Task, telling: Telling): Reminder[] {
   });
 }
 
+/** What a task's reminders go by, and those reminders: a task, or one being written. */
+export type Timing = Pick<Task, "due" | "due_after" | "start" | "start_time" | "start_reminders" | "remind_at">;
+
 /** When `t` starts, as a due date is: the date, and the time if it has one. */
-const startOf = (t: Task): Due | null => (t.start ? { date: t.start, ...(t.start_time && { time: t.start_time }) } : null);
+const startOf = (t: Timing): Due | null => (t.start ? { date: t.start, ...(t.start_time && { time: t.start_time }) } : null);
 
 /** What each of `t`'s reminders says, `now`, in the order they come; those by a due date still to come
  * after its prerequisites last (docs/ui/dialogs.md). */
-export function reminderLabels(t: Task, now: Date): string[] {
+export function reminderLabels(t: Timing, now: Date): string[] {
   const { due } = t;
   const start = startOf(t);
   const dated: [number, string][] = [

@@ -471,7 +471,7 @@ function Completions({ records, count, now, onClose, onSave }: { records: Comple
 
 /** A property of the task; one without `onClick` is only shown. `side` is a button of its own at the
  * end, beside the part that takes the click. */
-function Prop({
+export function Prop({
   icon,
   label,
   value,
@@ -581,7 +581,7 @@ function useFileDrop(task: TaskId, add: ((files: File[]) => unknown) | null) {
 
 /** A task's prerequisites or the tasks after it, under `title`. `edit`: removing and adding them, unless
  * the task can only be viewed; then the section is there only with some. */
-function Links({
+export function Links({
   title,
   note,
   board,

@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import cases from "../../../../fixtures/tags.json";
-import { arranged, grouped, movedInto, regrouped, tagAt, takeTags } from "./tags";
+import { arranged, grouped, movedInto, regrouped, tagAt, tagsIn, takeTags } from "./tags";
 
 // As crates/core/tests/tags.rs.
 test.each(cases)("tags are taken from text as the fixtures say: $name", (c) => {
@@ -49,4 +49,9 @@ test("those in no group never placed stay so, as far as they are still last by n
   expect(arranged(styles, null, ["电话", "甲", "丙", "乙", "张"]).map((s) => s.name)).toEqual(["生日", "电话", "甲"]);
   expect(movedInto(styles, ["生日", "电话", "甲", "乙"].map(use), "生日", null)).toEqual([{ name: "电话" }, { name: "生日" }]);
   expect(movedInto(styles, ["生日", "电话"].map(use), "电话", "日子")).toEqual([{ name: "生日", group: "日子" }, { name: "电话", group: "日子" }]);
+});
+
+test("a tag after one outside the BMP is where it is written, in UTF-16 units", () => {
+  expect(tagsIn("#😀 #工作 尾巴").map(({ from, to }) => [from, to])).toEqual([[0, 3], [4, 7]]);
+  expect(takeTags("#😀 #工作 尾巴")).toEqual(["尾巴", ["😀", "工作"]]);
 });

@@ -248,7 +248,7 @@ function CalendarPage({ now }: { now: Date }) {
           </div>
         </>
       }
-      add={<QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} />}
+      add={<QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} onDay={pick.pick} />}
       narrow={view !== "time" && !(view === "month" && titled) ? "calendar" : undefined}
     >
       <CalendarBody now={now} view={view} onView={setView} pick={pick} head={head} />

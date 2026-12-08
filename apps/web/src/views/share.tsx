@@ -62,7 +62,7 @@ export const sharers = (board: Board, f: FolderId) => {
 };
 
 /** Those of them who can be assigned a task in it: who can change it (docs/design/sharing.md). */
-const assignable = (board: Board, f: FolderId) => {
+export const assignable = (board: Board, f: FolderId) => {
   const share = board.share(f)!;
   return [share.owner, ...share.members.filter((m) => !share.viewers.includes(m))];
 };

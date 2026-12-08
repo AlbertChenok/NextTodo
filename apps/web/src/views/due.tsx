@@ -7,6 +7,8 @@ import { flushSync } from "react-dom";
 import type { Due } from "../api/types/Due";
 import type { DueAfter } from "../api/types/DueAfter";
 import type { Region } from "../api/types/Region";
+import type { Remind } from "../api/types/Remind";
+import type { RemindAt } from "../api/types/RemindAt";
 import type { Repeat } from "../api/types/Repeat";
 import type { RepeatFrom } from "../api/types/RepeatFrom";
 import type { RepeatUnit } from "../api/types/RepeatUnit";
@@ -23,9 +25,13 @@ import { Icon } from "../ui/icons";
 import { composing } from "../ui/keys";
 import { useSwipeTurn } from "../ui/swipe";
 import { DayNote, daySpoken, useDayShown, useMarkedRegion } from "./daynote";
+import { ReminderRow } from "./remind";
 import { tr } from "../i18n";
 
 /** The units of a repeat every `n` of them. */
+/** What the due date panel sets for a task being added: its due, and its reminders of every kind. */
+export type AddedDue = { due: Due | null; start_reminders: Remind[]; remind_at: RemindAt[] };
+
 const units = (n: number): [RepeatUnit, string][] => [
   ["day", tr("天", { count: n })],
   ["week", tr("周", { count: n })],
@@ -37,7 +43,9 @@ const units = (n: number): [RepeatUnit, string][] => [
  * task's prerequisites are done, `dueAfter`, of which `due` is then the date given once they were
  * (docs/design/dates.md#前置完成后的截止). Its reminders by the due date keep, those so long before going with
  * the time; a task given one now gets this device's defaults, unless with the `others` it has, by the
- * start and at times of their own, that would be too many (docs/design/dates.md#提醒). */
+ * start and at times of their own, that would be too many (docs/design/dates.md#提醒). For a task being
+ * `adding`, from the quick add bar, its reminders of every kind are set here too, and it opens on the
+ * day and time picked in the calendar (docs/ui/dialogs.md). */
 /** Whether two repeats go by the same rule, wherever this time was moved. */
 const sameRule = (a: Repeat, b: Repeat) =>
   a.every === b.every &&
@@ -56,8 +64,8 @@ export function DueEditor({
   startTime,
   endedAs,
   others,
-  onSave,
   onClose,
+  ...saving
 }: {
   due: Due | null;
   dueAfter?: DueAfter;
@@ -65,20 +73,40 @@ export function DueEditor({
   startTime?: string;
   endedAs: string | null;
   others: number;
-  onSave(change: { due: Due | null } | { due_after: DueAfter }): void;
   onClose(): void;
-}) {
+} & (
+  | { adding?: undefined; onSave(change: { due: Due | null } | { due_after: DueAfter }): void }
+  | { adding: { day?: string; time?: string; start_reminders: Remind[]; remind_at: RemindAt[] }; onSave(set: AddedDue): void }
+)) {
+  const { adding } = saving;
   const now = useNow();
   const { choose } = useFeedback();
   const [date, setDate] = useState(() => {
     const today = isoDate(new Date());
-    return due?.date ?? (start && start > today ? start : today);
+    return due?.date ?? adding?.day ?? (start && start > today ? start : today);
   });
   const [after, setAfter] = useState(dueAfter !== undefined);
   const [afterDays, setAfterDays] = useState(dueAfter?.days ?? 7);
   const timing = dueAfter ?? due;
-  const [time, setTime] = useState(timing?.time ?? "");
+  // The calendar's time for one being added only while it has no due: one set without a time keeps none.
+  const [time, setTime] = useState(timing ? (timing.time ?? "") : (adding?.time ?? ""));
   const defaults = defaultReminders(useView().board);
+  const given = (t: string) => {
+    const list: Remind[] = t ? defaults.timed : defaults.dated;
+    return inOrder(list, t || undefined);
+  };
+  // Adding, by the due date this device's defaults for one with a time or without, as the time comes and
+  // goes, until changed by hand: as they were, should they be other than those.
+  const [reminding, setReminding] = useState(() => ({
+    due: due ? (due.reminders ?? []) : given(time),
+    start: adding?.start_reminders ?? [],
+    at: adding?.remind_at ?? [],
+    own: !!due && JSON.stringify(due.reminders ?? []) !== JSON.stringify(given(due.time ?? "")),
+  }));
+  const changeTime = (t: string) => {
+    if (!reminding.own && !t !== !time) setReminding({ ...reminding, due: given(t) });
+    setTime(t);
+  };
   const was = due?.repeat;
   // One of the units, every one of them; a year, every 12 months; or every so many of a unit.
   const [kind, setKind] = useState<RepeatUnit | "year" | "custom" | "off">(
@@ -155,14 +183,23 @@ export function DueEditor({
   };
   const save = async () => {
     if (early || ended || unlisted) return setTried(true);
-    const given = time ? defaults.timed : defaults.dated;
-    const reminders = inOrder(timing ? (timing.reminders ?? []) : given.length + others > MAX_REMINDERS ? [] : given, time || undefined);
+    if (saving.adding) {
+      const reminders = inOrder(reminding.due, time || undefined);
+      saving.onSave({
+        due: { date, ...(time && { time }), ...(reminders.length && { reminders }), ...(repeat && { repeat }) },
+        start_reminders: reminding.start,
+        remind_at: reminding.at,
+      });
+      return onClose();
+    }
+    const fresh = time ? defaults.timed : defaults.dated;
+    const reminders = inOrder(timing ? (timing.reminders ?? []) : fresh.length + others > MAX_REMINDERS ? [] : fresh, time || undefined);
     const timed = { ...(time && { time }), ...(reminders.length && { reminders }) };
-    if (after) onSave({ due_after: { days: afterDays, ...timed } });
+    if (after) saving.onSave({ due_after: { days: afterDays, ...timed } });
     else {
       const saved = repeat ? await moving(repeat) : undefined;
       if (saved === null) return;
-      onSave({ due: { date, ...timed, ...(saved && { repeat: saved }) } });
+      saving.onSave({ due: { date, ...timed, ...(saved && { repeat: saved }) } });
     }
     onClose();
   };
@@ -177,30 +214,40 @@ export function DueEditor({
               {early ? tr("截止不能早于开始") : ended ? tr("重复到不能早于截止") : tr("按农历重复的截止日期应在 1900 年 1 月 31 日到 2101 年 1 月 28 日之间")}
             </p>
           )}
-          {timing && (
-            <button className="text-btn danger-text" onClick={() => (onSave({ due: null }), onClose())}>
-              {tr("清除截止时间")}
+          {saving.adding ? (
+            <button className="text-btn danger-text" onClick={() => (saving.onSave({ due: null, start_reminders: [], remind_at: [] }), onClose())}>
+              {tr("清除")}
             </button>
+          ) : (
+            timing && (
+              <button className="text-btn danger-text" onClick={() => (saving.onSave({ due: null }), onClose())}>
+                {tr("清除截止时间")}
+              </button>
+            )
           )}
           <button className="filled-btn" onClick={save}>
-            {tr("保存")}
+            {adding ? tr("确定") : tr("保存")}
           </button>
         </>
       }
     >
-      <div className="due-mode">
-        <Seg<"date" | "after">
-          label={tr("截止方式")}
-          items={[
-            ["date", tr("按日期")],
-            ["after", tr("前置完成后")],
-          ]}
-          value={after ? "after" : "date"}
-          disabled={repeat ? ["after"] : undefined}
-          onChange={(m) => setAfter(m === "after")}
-        />
-      </div>
-      {repeat && <p className="group-note">{tr("重复的事项按日期算截止")}</p>}
+      {!adding && (
+        <>
+          <div className="due-mode">
+            <Seg<"date" | "after">
+              label={tr("截止方式")}
+              items={[
+                ["date", tr("按日期")],
+                ["after", tr("前置完成后")],
+              ]}
+              value={after ? "after" : "date"}
+              disabled={repeat ? ["after"] : undefined}
+              onChange={(m) => setAfter(m === "after")}
+            />
+          </div>
+          {repeat && <p className="group-note">{tr("重复的事项按日期算截止")}</p>}
+        </>
+      )}
       {after ? (
         <>
           <div className="group settings">
@@ -222,7 +269,22 @@ export function DueEditor({
         <Calendar value={date} min={start ?? undefined} onChange={setDate} />
       )}
       <div className="group settings">
-        <TimeRow value={time} extra={timing?.time} min={(after ? afterDays === 0 : date === start) ? startTime : undefined} onChange={setTime} optional />
+        <TimeRow value={time} extra={timing?.time} min={(after ? afterDays === 0 : date === start) ? startTime : undefined} onChange={changeTime} optional />
+        {adding && (
+          <ReminderRow
+            task={{ due: { date, ...(time && { time }), reminders: reminding.due }, start, start_time: startTime, start_reminders: reminding.start, remind_at: reminding.at }}
+            now={now}
+            bare
+            update={(f) =>
+              setReminding({
+                due: f.due === undefined ? reminding.due : (f.due?.reminders ?? []),
+                start: f.start_reminders ?? reminding.start,
+                at: f.remind_at ?? reminding.at,
+                own: true,
+              })
+            }
+          />
+        )}
         {!after && <Select<typeof menu>
           label={tr("重复")}
           look="row"

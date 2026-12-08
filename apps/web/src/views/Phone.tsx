@@ -204,7 +204,7 @@ function CalendarScreen({ anim, now }: { anim: string; now: Date }) {
   const [titled] = useMonthTitles();
   const pick = useCalendarPick(now, view);
   return (
-    <Screen title={tr("日历")} anim={anim} pinned={view === "time" || (view === "month" && titled)} after={<QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} floats />}>
+    <Screen title={tr("日历")} anim={anim} pinned={view === "time" || (view === "month" && titled)} after={<QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} hide={view === "year"} floats onDay={pick.pick} />}>
       <CalendarBody now={now} view={view} onView={setView} pick={pick} hero />
     </Screen>
   );

@@ -141,7 +141,7 @@ export function Panel() {
       </header>
       <ConnectionNote connection={connection} />
       {!batch.on && (view ? (
-        <QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} />
+        <QuickAdd key="calendar" on={pick.picked} at={pick.at} writing={pick.writing} onDay={pick.pick} />
       ) : (
         board.editable(folder) && <QuickAdd key={path} on={agenda ? board.now.today : undefined} folder={next || agenda ? undefined : folder} />
       ))}

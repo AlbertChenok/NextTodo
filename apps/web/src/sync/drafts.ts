@@ -9,6 +9,10 @@
 // it, in the same write.
 
 import type { MutationId } from "../api/types/MutationId";
+import type { Due } from "../api/types/Due";
+import type { FolderId } from "../api/types/FolderId";
+import type { Op } from "../api/types/Op";
+import type { TaskId } from "../api/types/TaskId";
 
 const PREFIX = "drafts:";
 
@@ -36,21 +40,35 @@ export interface Staged {
   error?: string;
 }
 
+type Create = Extract<Op, { op: "task.create" }>;
+
+/** What is set in an add box for the task to add, besides its title (docs/ui.md#其他): as it is added
+ * with; the tasks to come `before` it, of which those `made` there are added with it; and the times
+ * written in the text to be `plain` words. */
+export type Setting = Partial<Pick<Create, "start" | "start_time" | "start_reminders" | "remind_at" | "tags" | "description" | "assignees">> & {
+  /** None, `null`, once cleared in the due date's panel. */
+  due?: Due | null;
+  before?: TaskId[];
+  made?: { id: TaskId; title: string; folder: FolderId | null }[];
+  plain?: string[];
+};
+
 interface Drafts {
   text: Record<string, string>;
   files: Record<string, Staged[]>;
+  set: Record<string, Setting>;
   /** Changes turned down for a file, until they are out of the outbox and the other tabs. */
   withdrawn: MutationId[];
 }
 
 function read(userId: string): Drafts {
   const raw = JSON.parse(localStorage.getItem(PREFIX + userId) ?? "{}");
-  // Before files, the drafts were just the text by place.
-  return "text" in raw ? raw : { text: raw, files: {}, withdrawn: [] };
+  // Before files, the drafts were just the text by place; before settings, without them.
+  return "text" in raw ? { set: {}, ...raw } : { text: raw, files: {}, set: {}, withdrawn: [] };
 }
 
 function write(userId: string, d: Drafts) {
-  const empty = !Object.keys(d.text).length && !Object.keys(d.files).length && !d.withdrawn.length;
+  const empty = !Object.keys(d.text).length && !Object.keys(d.files).length && !Object.keys(d.set).length && !d.withdrawn.length;
   if (empty) localStorage.removeItem(PREFIX + userId);
   else localStorage.setItem(PREFIX + userId, JSON.stringify(d));
 }
@@ -71,6 +89,18 @@ export function keepStaged(userId: string, place: string, files: Staged[]) {
   if (files.length) d.files[place] = files;
   else delete d.files[place];
   write(userId, d);
+}
+
+export const setting = (userId: string, place: string): Setting => read(userId).set[place] ?? {};
+
+/** Keeps `s` without what is unset or empty in it, and returns that. */
+export function keepSetting(userId: string, place: string, s: Setting): Setting {
+  const d = read(userId);
+  const kept: Setting = Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length) && v !== ""));
+  if (Object.keys(kept).length) d.set[place] = kept;
+  else delete d.set[place];
+  write(userId, d);
+  return kept;
 }
 
 /** The files staged anywhere: their bytes stay on the device. */

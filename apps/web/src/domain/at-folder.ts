@@ -2,7 +2,7 @@
 
 import type { FolderId } from "../api/types/FolderId";
 import type { Board } from "./board";
-import { endsTag } from "./text";
+import { type Span, endsTag, starts, without } from "./text";
 
 const blank = (c: string | undefined) => c !== undefined && /\p{White_Space}/u.test(c);
 
@@ -38,10 +38,17 @@ function written(board: Board): Map<string, FolderId[]> {
  * folders, like none, stays in the text. It goes with the blanks before it, or at the start those after
  * it, as tags do. */
 export function takeFolder(text: string, board: Board): [string, FolderId | undefined] {
+  const f = folderIn(text, board);
+  return f ? [without(text, f).trim(), f.folder] : [text.trim(), undefined];
+}
+
+/** Where the first folder written in `text` is, and which, as `takeFolder` takes it. */
+export function folderIn(text: string, board: Board): (Span & { folder: FolderId }) | undefined {
   const ways = written(board);
   // What is written for a way is no longer than the way: in lower case it may be longer, as `İ` is.
   const most = Math.max(0, ...[...ways.keys()].map((w) => [...w].length));
   const chars = [...text];
+  const at = starts(chars);
   for (let i = 0; i < chars.length; i++) {
     if (chars[i] !== "@" || (i > 0 && !blank(chars[i - 1]))) continue;
     // And one more, to tell whether it ends there.
@@ -53,12 +60,8 @@ export function takeFolder(text: string, board: Board): [string, FolderId | unde
       if (folders) longest = { length, folders };
     }
     if (longest?.folders.length !== 1) continue;
-    const before = chars.slice(0, i).join("").trimEnd();
-    let end = i + 1 + longest.length;
-    if (!before) while (blank(chars[end])) end++;
-    return [(before + chars.slice(end).join("")).trim(), longest.folders[0]];
+    return { from: at[i], to: at[i + 1 + longest.length], folder: longest.folders[0] };
   }
-  return [text.trim(), undefined];
 }
 
 /** The folder being written in `text` where the caret is, at `caret`, to complete: where its `@` is and

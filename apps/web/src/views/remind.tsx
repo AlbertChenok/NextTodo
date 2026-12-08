@@ -8,7 +8,6 @@ import type { Remind } from "../api/types/Remind";
 import type { RemindAt } from "../api/types/RemindAt";
 import type { RemindBefore } from "../api/types/RemindBefore";
 import type { RemindOn } from "../api/types/RemindOn";
-import type { Task } from "../api/types/Task";
 import {
   DAY_REMINDERS,
   MAX_REMIND,
@@ -28,7 +27,7 @@ import {
   timesInOrder,
 } from "../domain/dates";
 import type { TaskFields } from "../domain/apply";
-import { reminderLabels } from "../domain/reminders";
+import { type Timing, reminderLabels } from "../domain/reminders";
 import { MultiSelect, Seg, Stepper } from "../ui/controls";
 import { Modal, useFeedback } from "../ui/feedback";
 import { Calendar, Controls, TimeRow } from "./due";
@@ -50,8 +49,9 @@ const remindKey = (r: Remind) => ("before" in r ? `${r.before}` : `${r.days} ${r
 const atKey = (r: RemindAt) => `at ${r.date} ${r.time}`;
 const without = <T extends { reminders?: Remind[] }>({ reminders: _, ...rest }: T) => rest;
 
-/** The row of a task's reminders, of all kinds, ticked in its menu and saved at once by `update`. */
-export function ReminderRow({ task: t, now, update }: { task: Task; now: Date; update(fields: TaskFields): void }) {
+/** The row of a task's reminders, of all kinds, ticked in its menu and saved at once by `update`; `bare`,
+ * without its icon, among rows that have none. */
+export function ReminderRow({ task: t, now, update, bare = false }: { task: Timing; now: Date; update(fields: TaskFields): void; bare?: boolean }) {
   const { snack } = useFeedback();
   const [adding, setAdding] = useState(false);
   const timing = t.due_after ?? t.due;
@@ -95,7 +95,7 @@ export function ReminderRow({ task: t, now, update }: { task: Task; now: Date; u
     <>
       <MultiSelect
         label={tr("提醒")}
-        icon={Bell}
+        icon={bare ? undefined : Bell}
         text={remindersLabel(reminderLabels(t, now))}
         groups={groups}
         value={[...have.due.map((r) => `due ${remindKey(r)}`), ...have.start.map((r) => `start ${remindKey(r)}`), ...have.at.map(atKey)]}
