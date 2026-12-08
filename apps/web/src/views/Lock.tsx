@@ -4,7 +4,7 @@ import { ChevronRight, Globe, Monitor, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ApiError, api, app, phoneApp } from "../api/http";
 import type { Device } from "../api/types/Device";
-import { UNLOCK_WITHIN_MS, devicesOf, pending, requestOf, thisDevice } from "../devices";
+import { UNLOCK_WITHIN_MS, devicesOf, pending, requestOf, shownName, thisDevice } from "../devices";
 import type { Checked } from "../domain/text";
 import { useCommit, useSession, useView } from "../session";
 import {
@@ -21,6 +21,7 @@ import {
   setCode,
   setIdle,
   setPin,
+  setStart,
   tryPin,
   turnOff,
   turnOn,
@@ -35,8 +36,8 @@ import { MenuButton } from "../ui/menu";
 import { tr } from "../i18n";
 
 /** Takes the place of the app, in every window, while it is locked; `password`, whether the user has
- * one to unlock it with. */
-export function LockScreen({ lock, password }: { lock: PrivacyLock; password: boolean }) {
+ * one to unlock it with. Locked from elsewhere with no PIN set, only that unlocks it. */
+export function LockScreen({ lock, password }: { lock: PrivacyLock | null; password: boolean }) {
   const tries = useWrongTries();
   const [step, setStep] = useState<"pin" | "recover" | "new">("pin");
   // Too many wrong PINs, here or in another tab.
@@ -50,15 +51,53 @@ export function LockScreen({ lock, password }: { lock: PrivacyLock; password: bo
           <h1>{tr("NextTodo 已锁定")}</h1>
           {at === "new" ? <p>{tr("设一个新的 PIN")}</p> : by && <p>{tr("已在 {{device}} 上锁定", { device: by })}</p>}
         </div>
-        {at === "pin" && <PinEntry lock={lock} onPin={(pin) => tryPin(lock, pin)} onForgot={() => setStep("recover")} />}
-        {at === "recover" && <Recover lock={lock} password={password} action={tr("解锁")} onBack={tries < MAX_TRIES ? () => setStep("pin") : undefined} onRecovered={() => setStep("new")} />}
-        {at === "new" && (
+        {!lock && <PasswordUnlock />}
+        {lock && at === "pin" && <PinEntry lock={lock} onPin={(pin) => tryPin(lock, pin)} onForgot={() => setStep("recover")} />}
+        {lock && at === "recover" && <Recover lock={lock} password={password} action={tr("解锁")} onBack={tries < MAX_TRIES ? () => setStep("pin") : undefined} onRecovered={() => setStep("new")} />}
+        {lock && at === "new" && (
           <NewPin onDone={(pin) => setPin(lock, pin).then(unlock)}>
             <button className="filled-btn">{tr("下一步")}</button>
           </NewPin>
         )}
       </div>
     </div>
+  );
+}
+
+/** The account's password, with no PIN to unlock by; or another device unlocks it. */
+function PasswordUnlock() {
+  const [typed, setTyped] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!typed) return setError(tr("请填写{{what}}", { what: tr("账号密码") }));
+    setBusy(true);
+    try {
+      await api("POST", "/auth/verify", { password: typed });
+      unlock();
+    } catch (e) {
+      setError(e instanceof ApiError && e.status === 400 ? tr("密码错误") : forUser(tr("核对密码"), e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form onSubmit={submit}>
+      <label className={`field${error ? " error" : ""}`}>
+        {tr("账号密码")}
+        <Password autoFocus autoComplete="current-password" value={typed} aria-invalid={!!error} onChange={(e) => (setTyped(e.target.value), setError(""))} />
+      </label>
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <button className="filled-btn" disabled={busy}>
+        {tr("解锁")}
+      </button>
+      <p className="login-setup below">{tr("也可在其他设备的“设置 → 隐私锁”中解锁。")}</p>
+    </form>
   );
 }
 
@@ -316,10 +355,13 @@ export function LockPage() {
         <>
           <div className="group">
             <IdleRow lock={lock} />
+            {app === "desktop" && <Switch label={tr("启动时锁定")} sub={tr("每次打开 App 都先锁着，不论闲置了多久")} on={lock.start} onChange={(on) => setStart(lock, on)} />}
             <Entry onClick={() => setOpen("pin")}>{tr("修改 PIN")}</Entry>
             <Entry onClick={() => setOpen("code")}>{tr("换一个恢复码")}</Entry>
           </div>
-          {lock.idle === null && <p className="group-note">{app === "desktop" ? tr("只在立即锁定、远程锁定和 App 启动时锁定") : tr("只在立即锁定和远程锁定时锁定")}</p>}
+          {lock.idle === null && (
+            <p className="group-note">{app === "desktop" && lock.start ? tr("只在立即锁定、远程锁定和 App 启动时锁定") : tr("只在立即锁定和远程锁定时锁定")}</p>
+          )}
           <div className="group">
             <button className="row" onClick={lockNow}>
               <div className="row-inner">{tr("立即锁定")}</div>
@@ -336,8 +378,7 @@ export function LockPage() {
   );
 }
 
-/** The user's other devices with the privacy lock on, to lock and unlock from here
- * (docs/design.md#远程锁定和解锁). */
+/** The user's other web and desktop apps, to lock and unlock from here (docs/design.md#远程锁定和解锁). */
 function OtherDevices() {
   const session = useSession();
   const { board } = useView();
@@ -363,11 +404,11 @@ function OtherDevices() {
     return () => clearTimeout(timer);
   }, [out, session, snack]);
   const ask = async (d: Device) => {
-    const op = await requestOf(d);
+    const op = await requestOf(d, board.snapshot.devices?.find((x) => x.id === me));
     if (commit([op]) && !op.lock) asked.current.add(op.at);
   };
   const remove = async (d: Device) => {
-    if (await confirm({ title: tr("移除“{{device}}”？", { device: d.name }), body: tr("它还开着隐私锁的话，联网后会重新出现。"), ok: tr("移除"), danger: true })) {
+    if (await confirm({ title: tr("移除“{{device}}”？", { device: shownName(d) }), body: tr("它还登录着的话，联网后会重新出现。"), ok: tr("移除"), danger: true })) {
       commit([{ op: "device.remove", id: d.id }]);
     }
   };
@@ -386,11 +427,13 @@ function OtherDevices() {
                     <Icon of={d.desktop ? Monitor : Globe} size={18} />
                   </span>
                   <span className="folder-main">
-                    <span>{d.name}</span>
-                    <span className="folder-sub">{r ? (r.lock ? tr("正在锁定…") : tr("正在解锁…")) : d.locked ? tr("已锁定") : tr("未锁定")}</span>
+                    <span className="full">{shownName(d)}</span>
+                    <span className="folder-sub">
+                      {r ? (r.lock ? tr("正在锁定…") : tr("正在解锁…")) : d.locked ? tr("已锁定") : d.pin === false ? tr("未设隐私锁") : tr("未锁定")}
+                    </span>
                   </span>
                 </MenuButton>
-                <button className="text-btn device-ask" disabled={r !== null} onClick={() => void ask(d)}>
+                <button className="text-btn row-end" disabled={r !== null} onClick={() => void ask(d)}>
                   {d.locked ? tr("解锁") : tr("锁定")}
                 </button>
               </div>
@@ -398,6 +441,7 @@ function OtherDevices() {
           );
         })}
       </div>
+      {others.some((d) => d.pin === false) && <p className="group-note">{tr("未设隐私锁的设备锁定后，可用账号密码解锁，或在其他设备上远程解锁。")}</p>}
     </>
   );
 }

@@ -361,6 +361,34 @@ fn assert_same(devices: &[Device]) {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_device_named_among_those_signed_in_on_one_computer_goes_by_it_on_every_one() {
+    let (store, devices) = devices(2).await;
+    let a = &devices[0];
+    let session = id();
+    a.db().hold(|c| {
+        c.execute(
+            "INSERT INTO tokens (id, user_id, kind, name, scope, secret_hash, created_at) VALUES (?1, ?2, 'session', 'Chrome · macOS', 'write', randomblob(32), 0)",
+            [&session, &a.user],
+        )
+        .unwrap()
+    });
+    let set =
+        json!({ "id": id(), "ops": [{ "op": "device.set", "id": id(), "name": "Chrome · macOS", "desktop": false, "locked": false }] });
+    let maker = Maker { user: a.user.clone(), token_id: session.clone(), via: None };
+    crate::sync::submit(&a.st, maker, serde_json::from_value(set).unwrap()).await.unwrap();
+    let name = serde_json::from_value(json!({ "name": "公司电脑" })).unwrap();
+    let auth = Auth { token_id: session.clone(), ..a.session() };
+    crate::auth::rename_session(State(a.st.clone()), auth, Path(session), Json(name)).await.unwrap();
+    caught_up(&store, &devices).await;
+    for d in &devices {
+        assert_eq!(
+            dump(d.db(), "SELECT name, alias FROM devices"),
+            [[Value::Text("Chrome · macOS".into()), Value::Text("公司电脑".into())]]
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn changes_made_at_once_on_several_devices_all_go_in_and_every_device_ends_the_same() {
     let (store, devices) = devices(3).await;
     let waiting: Vec<_> = (0..5)
@@ -399,7 +427,7 @@ async fn a_completion_date_edit_and_its_undo_sync_between_devices() {
     a.drive().mutate(a.maker(), m, None).await.unwrap();
     let bytes = b.view.get("g/log/2.json").unwrap().unwrap();
     let commit = super::worker::parse(&bytes).unwrap();
-    assert_eq!(commit.format, 18);
+    assert_eq!(commit.format, 19);
     caught_up(&store, &devices).await;
     assert_eq!(dump(b.db(), task_dates), vec![vec![Value::Text("2020-11-21".into()), Value::Text("2020-11-19".into())]]);
     assert_eq!(dump(b.db(), record_dates), vec![vec![Value::Text("2020-11-20".into()), Value::Text("2020-11-19".into())]]);

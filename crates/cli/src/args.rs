@@ -43,9 +43,9 @@ pub enum Command {
     Log(LogArgs),
     #[command(about = tr!("AI 整理的请求：等待、正在整理和失败的"))]
     Jobs,
-    #[command(about = tr!("开了隐私锁的设备：锁着还是开着"))]
+    #[command(about = tr!("能远程锁定的设备：开没开隐私锁、锁着还是开着"))]
     Devices,
-    #[command(about = tr!("远程锁定或解锁一台开了隐私锁的设备"))]
+    #[command(about = tr!("远程锁定或解锁一台设备"))]
     Lock(LockArgs),
     #[command(about = tr!("AI 整理调用模型的用量：合计和每次调用的 token、用时和速度"))]
     Usage(UsageArgs),

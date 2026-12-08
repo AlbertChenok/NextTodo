@@ -21,7 +21,7 @@ pub enum Effect {
     Person(Change<Person>),
     /// The user's settings that go with the account changed, seen by the user alone.
     Prefs(Updated<Box<Prefs>>),
-    /// One of the user's devices with the privacy lock on, seen by the user alone.
+    /// One of the user's web and desktop apps, seen by the user alone.
     Device(Change<Device>),
 }
 

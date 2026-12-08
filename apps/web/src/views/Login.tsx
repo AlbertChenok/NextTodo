@@ -1,7 +1,8 @@
 import { ChevronRight, Cloud, MonitorSmartphone, ScanQrCode } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { NextTodo } from "../mobile";
-import { ApiError, FOREIGN, api, deviceName, keepSession, native, phoneApp, serverUrl, setServer, webLocal } from "../api/http";
+import { ApiError, FOREIGN, api, keepSession, native, phoneApp, serverUrl, setServer, webLocal } from "../api/http";
+import { thisDeviceName } from "../devices";
 import type { Session as SignedIn } from "../api/types/Session";
 import type { SetupNeeded } from "../api/types/SetupNeeded";
 import type { User } from "../api/types/User";
@@ -72,7 +73,7 @@ export function Login({
         const old = tooOld();
         if (old) throw new UserError(tooOldText(old));
       }
-      const account = { username: form.username.trim(), password: form.password, device: deviceName() };
+      const account = { username: form.username.trim(), password: form.password, device: await thisDeviceName() };
       const named = { ...account, display_name: form.display_name.trim() };
       const body = {
         login: account,

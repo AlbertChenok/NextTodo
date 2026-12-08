@@ -129,7 +129,7 @@ tools! {
     Read "log"(LogArgs) => read::log, "最近的改动批次，新的在前，包括其他成员在共享的文件夹里做的。撤销时要用批次号。";
     Read "tags"(NoArgs) => read::tags, "用户的标签：看得到的事项上的和设了颜色、标记、倒数日的，用得多的在前，各有几项待办，颜色、是否在月历上标出和倒数日。加标签前先看有哪些，用已有的写法。";
     Read "prefs"(NoArgs) => read::prefs, "用户跟着账号的设置：新事项默认带的提醒、主题色、日历的时间轴和放假补班、保留最近完成的事项数、快速添加放进的文件夹。";
-    Read "devices"(NoArgs) => read::devices, "用户开了隐私锁的设备（网页和桌面 App）：名称、ID、锁着还是开着，正在锁定或解锁的也注明。";
+    Read "devices"(NoArgs) => read::devices, "用户能远程锁定的设备（网页和桌面 App）：名称、ID、开没开隐私锁、锁着还是开着，正在锁定或解锁的也注明。";
     Read "jobs"(NoArgs) => read::jobs, "用户提交的 AI 整理请求：等待、正在整理和失败的，失败的带原因。整理好的已经变成事项，不在这里。";
     Read "ai_usage"(UsageArgs) => read::ai_usage, "AI 整理调用模型的用量：近几天（默认 30 天）的次数和 token 合计，和每次调用的种类、模型、输入和输出 token、用时和输出速度，新的在前，一次 50 条。用户问 AI 整理花了多少 token、哪个模型快时使用。";
     Read "attachment"(AttachmentArgs) => read::attachment, "读一个附件（ID 见 show）：PNG、JPEG、WebP、GIF 图片（5 MB 以内）返回图片，UTF-8 文本文件（1 MB 以内）返回内容，其他文件只给名称、类型和大小。";

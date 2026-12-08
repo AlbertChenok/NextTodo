@@ -605,13 +605,20 @@ class Applier {
       case "device.set": {
         const was = this.devices().get(op.id);
         const request = was?.request?.at === op.answered ? undefined : was?.request;
-        this.setDevice(was, { id: op.id, name: op.name, desktop: op.desktop, locked: op.locked, ...(request && { request }) });
+        this.setDevice(was, { id: op.id, name: op.name, desktop: op.desktop, pin: op.pin !== false, ...(was?.alias && { alias: was.alias }), locked: op.locked, ...(request && { request }) });
         return;
       }
       case "device.request": {
         const was = this.devices().get(op.id);
         if (!was) throw new Rejected("not_found", tr("这台设备已不在列表里"));
         this.setDevice(was, { ...was, request: { lock: op.lock, by: op.by, at: op.at } });
+        return;
+      }
+      case "device.alias": {
+        const was = this.devices().get(op.id);
+        if (!was) throw new Rejected("not_found", tr("这台设备已不在列表里"));
+        const { alias: _, ...own } = was;
+        this.setDevice(was, op.alias ? { ...own, alias: op.alias } : own);
         return;
       }
       case "device.remove": {

@@ -32,19 +32,38 @@ export function useTokens(kind: TokenInfo["kind"], failed: (e: unknown) => void)
 
 export const used = (t: TokenInfo, now: Date) => (t.last_used_at ? tr("{{v1}}使用", { v1: ago(t.last_used_at, now) }) : tr("未使用"));
 
-export function TokenRow({ icon, title, sub, action }: { icon: typeof KeyRound; title: string; sub: string; action?: [string, () => void] }) {
+/** `onOpen`, for the rest of the row to open what it is: a device signed in, to name it. */
+export function TokenRow({ icon, title, sub, action, onOpen }: { icon: typeof KeyRound; title: string; sub: string; action?: [string, () => void]; onOpen?(): void }) {
+  const parts = (
+    <>
+      <span className="token-ic">
+        <Icon of={icon} size={18} />
+      </span>
+      <span className="folder-main">
+        <span className="full">{title}</span>
+        <span className="folder-sub">{sub}</span>
+      </span>
+    </>
+  );
+  if (onOpen && !action) {
+    return (
+      <button className="row" onClick={onOpen}>
+        <div className="row-inner">{parts}</div>
+      </button>
+    );
+  }
   return (
-    <div className="row">
+    <div className={onOpen ? "row prop-split" : "row"}>
       <div className="row-inner">
-        <span className="token-ic">
-          <Icon of={icon} size={18} />
-        </span>
-        <span className="folder-main">
-          <span>{title}</span>
-          <span className="folder-sub">{sub}</span>
-        </span>
+        {onOpen ? (
+          <button className="prop-main" onClick={onOpen}>
+            {parts}
+          </button>
+        ) : (
+          parts
+        )}
         {action && (
-          <button className="text-btn danger-text" onClick={action[1]}>
+          <button className={onOpen ? "text-btn danger-text row-end" : "text-btn danger-text"} onClick={action[1]}>
             {action[0]}
           </button>
         )}

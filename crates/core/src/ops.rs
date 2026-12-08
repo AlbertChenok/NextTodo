@@ -8,6 +8,7 @@ use crate::model::{
     Accent, AddTo, AiJobId, AiPictures, AttachmentId, Date, DefaultReminders, Description, DeviceId, DeviceName, Due, DueAfter, FileName,
     FileSize, Filters, FolderColor, FolderIcon, FolderId, JobKind, JobText, KeepDone, Language, LocalTime, MediaType, MutationId, Name,
     NewTasks, Occurrence, Remind, RemindAt, Role, SortKey, Tag, TagStyles, TaskId, TidyPrompts, Time, TimeZone, Title, WeekStart, nullable,
+    with_pin,
 };
 use crate::tr;
 
@@ -409,13 +410,17 @@ pub enum Op {
         #[ts(as = "Option<bool>", optional)]
         if_unset: bool,
     },
-    /// This device, with the privacy lock on, as the user's other devices are to see it; the request it
+    /// This device, a web or desktop app, as the user's other devices are to see it; the request it
     /// `answered`, the one asked at that time, goes (docs/design.md#远程锁定和解锁).
     #[serde(rename = "device.set")]
     DeviceSet {
         id: DeviceId,
         name: DeviceName,
         desktop: bool,
+        /// Left out with the privacy lock on, for an older server, which knows no other, to take it.
+        #[serde(default = "with_pin")]
+        #[ts(as = "Option<bool>", optional)]
+        pin: bool,
         locked: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[ts(optional)]
@@ -425,7 +430,11 @@ pub enum Op {
     /// is when that was asked, which a change waiting to be sent keeps.
     #[serde(rename = "device.request")]
     DeviceRequest { id: DeviceId, lock: bool, by: DeviceName, at: i64 },
-    /// Takes a device off the list, should it be there: its privacy lock off, or the device gone.
+    /// Names a device on the list as the user named the session it registers through, or by its own
+    /// name again with none (docs/ui/settings.md).
+    #[serde(rename = "device.alias")]
+    DeviceAlias { id: DeviceId, alias: Option<DeviceName> },
+    /// Takes a device off the list, should it be there: signed out, or the device gone.
     #[serde(rename = "device.remove")]
     DeviceRemove { id: DeviceId },
     #[serde(rename = "undo")]

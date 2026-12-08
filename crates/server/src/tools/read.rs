@@ -649,20 +649,21 @@ pub fn jobs(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     Ok(Output { text: lines.join("\n"), data: data.into() })
 }
 
-/// The user's devices with the privacy lock on (docs/design.md#远程锁定和解锁).
+/// The user's web and desktop apps, to lock and unlock them (docs/design.md#远程锁定和解锁).
 pub fn devices(c: &Connection, cx: &Cx, _: NoArgs) -> Result<Output, ApiError> {
     let devices = store::devices(c, cx.user)?;
     if devices.is_empty() {
-        return Ok(Output { text: tr!("没有开了隐私锁的设备。"), data: json!([]) });
+        return Ok(Output { text: tr!("没有能远程锁定的设备。"), data: json!([]) });
     }
     let lines = devices.iter().map(|d| {
         let state = match &d.request {
             Some(r) if r.lock => tr!("正在锁定，等它联网"),
             Some(r) if cx.now - r.at < UNLOCK_WITHIN_MS => tr!("正在解锁"),
             _ if d.locked => tr!("已锁定"),
+            _ if !d.pin => tr!("未设隐私锁"),
             _ => tr!("未锁定"),
         };
-        format!("{} · {state} · {}", d.name.as_str(), d.id)
+        format!("{} · {state} · {}", d.alias.as_ref().unwrap_or(&d.name).as_str(), d.id)
     });
     Ok(Output { text: lines.collect::<Vec<_>>().join("\n"), data: serde_json::to_value(&devices)? })
 }
@@ -775,10 +776,10 @@ pub fn log(c: &Connection, cx: &Cx, a: LogArgs) -> Result<Output, ApiError> {
         return Err(ApiError::invalid(tr!("条数要在 1 到 100 之间"), Some("limit".into())));
     }
     let mut stmt = c.prepare(
-        "SELECT m.seq, m.owner_id, m.actor, t.kind, t.name, m.ops, coalesce(d.effects, m.effects), m.created_at, m.id
+        "SELECT m.seq, m.owner_id, m.actor, t.kind, coalesce(t.renamed, t.name), m.ops, coalesce(d.effects, m.effects), m.created_at, m.id
          FROM deliveries d JOIN mutations m ON m.seq = d.seq LEFT JOIN tokens t ON t.id = m.token_id
          WHERE d.user_id = ?1 AND m.effects IS NOT NULL AND d.seq < ?3 AND (?5 IS NULL OR d.seq = ?5)
-           AND (json_array_length(m.ops) = 0 OR EXISTS (SELECT 1 FROM json_each(m.ops) o WHERE json_extract(o.value, '$.op') NOT IN ('prefs.set', 'device.set', 'device.request', 'device.remove')))
+           AND (json_array_length(m.ops) = 0 OR EXISTS (SELECT 1 FROM json_each(m.ops) o WHERE json_extract(o.value, '$.op') NOT IN ('prefs.set', 'device.set', 'device.request', 'device.alias', 'device.remove')))
            AND (NOT ?4 OR EXISTS (SELECT 1 FROM json_each(coalesce(d.effects, m.effects)) e
              WHERE json_extract(e.value, '$.kind') IN ('task', 'folder', 'attachment')
                AND json_type(e.value, '$.before') = 'object' AND json_type(e.value, '$.after') = 'null'))

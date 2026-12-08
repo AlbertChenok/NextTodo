@@ -37,6 +37,6 @@ people: Array<Person>,
  */
 prefs: Prefs, 
 /**
- * The user's devices with the privacy lock on.
+ * The user's web and desktop apps, to lock and unlock them from one another.
  */
 devices: Array<Device>, };

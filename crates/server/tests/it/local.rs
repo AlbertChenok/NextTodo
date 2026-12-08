@@ -187,13 +187,38 @@ async fn a_database_not_ours_or_from_a_newer_version_is_left_alone() {
 }
 
 #[tokio::test]
-async fn a_new_session_revokes_the_earlier_ones() {
+async fn a_device_without_the_privacy_lock_is_not_locked_for_the_local_user_who_has_no_password() {
+    let dir = data_dir();
+    let local = Local::start(&dir).await.unwrap();
+    let session = local.session().await.unwrap();
+    let device = uuid::Uuid::now_v7();
+    let set = json!({ "id": uuid::Uuid::now_v7(), "ops": [{ "op": "device.set", "id": device, "name": "主机", "desktop": true, "pin": false, "locked": false }] });
+    assert_eq!(call(&local, "POST", "/mutations", &session, Some(set)).await.0, 200);
+    let (status, said) = call(&local, "POST", "/tools/lock", &session, Some(json!({ "device": device }))).await;
+    assert_eq!((status, said["message"].as_str()), (400, Some("这台设备没开隐私锁，账号又没有密码，锁上后就只能远程解开")));
+    clean([dir]);
+}
+
+#[tokio::test]
+async fn a_new_session_revokes_the_earlier_ones_and_keeps_their_name() {
     let dir = data_dir();
     let local = Local::start(&dir).await.unwrap();
     let first = local.session().await.unwrap();
+    let device = uuid::Uuid::now_v7();
+    let set = json!({ "id": uuid::Uuid::now_v7(), "ops": [{ "op": "device.set", "id": device, "name": "主机", "desktop": true, "locked": false }] });
+    assert_eq!(call(&local, "POST", "/mutations", &first, Some(set)).await.0, 200);
+    let id = call(&local, "GET", "/tokens", &first, None).await.1[0]["id"].as_str().unwrap().to_owned();
+    assert_eq!(call(&local, "PATCH", &format!("/tokens/{id}"), &first, Some(json!({ "name": "书房电脑" }))).await.0, 204);
     let second = local.session().await.unwrap();
     assert_eq!(call(&local, "GET", "/me", &first, None).await.0, 401);
     assert_eq!(call(&local, "GET", "/me", &second, None).await.0, 200);
+    let sessions = call(&local, "GET", "/tokens", &second, None).await.1;
+    assert_eq!((&sessions[0]["name"], &sessions[0]["default_name"]), (&json!("书房电脑"), &json!("主机")));
+    // The device the page registered goes with the new session too.
+    let id = sessions[0]["id"].as_str().unwrap();
+    assert_eq!(call(&local, "PATCH", &format!("/tokens/{id}"), &second, Some(json!({ "name": "客厅电脑" }))).await.0, 204);
+    let devices = call(&local, "POST", "/tools/devices", &second, Some(json!({}))).await.1;
+    assert_eq!((&devices["data"][0]["name"], &devices["data"][0]["alias"]), (&json!("主机"), &json!("客厅电脑")));
     clean([dir]);
 }
 

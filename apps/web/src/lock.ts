@@ -1,7 +1,8 @@
 // The privacy lock (docs/design.md#隐私锁): a PIN that hides the app after a while without input. Kept
 // in this browser's storage, which its tabs and the desktop app's windows share: they lock and unlock
 // together, and stay locked through a reload. It keeps others from looking, no more: what it hides is
-// still on the device.
+// still on the device. Another of the user's devices locks this one also without a PIN, for the account's
+// password to unlock (docs/design.md#远程锁定和解锁).
 
 import { useSyncExternalStore } from "react";
 import { UserError, tr } from "./i18n";
@@ -17,6 +18,8 @@ export interface PrivacyLock {
   length: number;
   /** Minutes without input before it locks; null for never. */
   idle: number | null;
+  /** Whether the desktop app starts locked. */
+  start: boolean;
   salt: string;
   pin: string;
   code: string;
@@ -59,13 +62,13 @@ const changed = () => {
 /** As stored now, also by another tab that has not been heard yet. */
 function stored(): PrivacyLock | null {
   const l = JSON.parse(localStorage.getItem(LOCK) ?? "null");
-  // Set by an earlier version, it has the minutes as a string.
-  return l && { ...l, idle: l.idle === null ? null : Number(l.idle) };
+  // Set by an earlier version, it has the minutes as a string, and starts locked.
+  return l && { ...l, idle: l.idle === null ? null : Number(l.idle), start: l.start ?? true };
 }
 
 export const privacyLock = (): PrivacyLock | null => (lock !== undefined ? lock : (lock = stored()));
 
-export const isLocked = () => privacyLock() !== null && localStorage.getItem(LOCKED) === "1";
+export const isLocked = () => localStorage.getItem(LOCKED) === "1";
 
 export const wrongTries = () => Number(localStorage.getItem(TRIES) ?? 0);
 
@@ -107,7 +110,7 @@ export async function turnOn(pin: string, code: string) {
   localStorage.setItem(ACTIVE, String(Date.now()));
   localStorage.removeItem(LOCKED);
   localStorage.removeItem(TRIES);
-  save({ length: pin.length, idle: 5, salt, pin: p, code: c });
+  save({ length: pin.length, idle: 5, start: true, salt, pin: p, code: c });
 }
 
 export function turnOff() {
@@ -127,6 +130,8 @@ function update(l: PrivacyLock, part: Partial<PrivacyLock>) {
 
 export const setIdle = (l: PrivacyLock, idle: number | null) => update(l, { idle });
 
+export const setStart = (l: PrivacyLock, start: boolean) => update(l, { start });
+
 /** With no wrong tries: those were of the old PIN. */
 export async function setPin(l: PrivacyLock, pin: string) {
   update(l, { length: pin.length, pin: await derive(pin, l.salt) });
@@ -143,7 +148,6 @@ function leaveEdits() {
 }
 
 function lockBy(by: string | null) {
-  if (!privacyLock()) return;
   leaveEdits();
   if (by === null) localStorage.removeItem(BY);
   else localStorage.setItem(BY, by);
@@ -151,13 +155,17 @@ function lockBy(by: string | null) {
   changed();
 }
 
-export const lockNow = () => lockBy(null);
+/** With the PIN set: without it, only another device locks this one. */
+export function lockNow() {
+  if (privacyLock()) lockBy(null);
+}
 
-/** Locks as another of the user's devices asked, `by`, which the lock screen names. */
+/** Locks as another of the user's devices asked, `by`, which the lock screen names; with no PIN set, for
+ * the account's password to unlock. */
 export const lockFrom = (by: string) => lockBy(by);
 
 /** Unlocks every tab and window: the PIN was right, the user signed in, or proved who they are some
- * other way and set a new PIN. */
+ * other way and set a new PIN, or with none set, gave the password. */
 export function unlock() {
   localStorage.removeItem(LOCKED);
   localStorage.removeItem(TRIES);
@@ -200,11 +208,12 @@ export const isCode = async (l: PrivacyLock, code: string) => (await derive(plai
 
 /** Locks the app once it has had no input for the time set, also when it opens: having been closed,
  * or the computer asleep, counts; and with the other tabs and windows. Started before the app shows
- * anything; in the desktop app with its `run`, which starts locked, wherever the idle time is. */
+ * anything; in the desktop app with its `run`, which starts locked unless set not to, wherever the idle
+ * time is. */
 export function startLock(run?: number) {
   if (run !== undefined && localStorage.getItem(RUN) !== String(run)) {
     // Locked first: a window that finds this run noted finds it locked.
-    lockNow();
+    if (privacyLock()?.start) lockNow();
     localStorage.setItem(RUN, String(run));
   }
   const check = () => {

@@ -354,7 +354,7 @@ Others sometimes use your work computer? Turn on the privacy lock in the web and
 2. Enter a PIN of 4 to 6 digits, then again.
 3. Note the recovery code shown (in a password manager, say), and click "I've saved it".
 
-- It locks after 5 minutes idle by default, which can be 1, 15 or 30 minutes, 1 hour or a custom time instead, or "Never". The desktop app starts locked. To lock at once: on computers, click the lock beside your avatar in the left column, or "Lock" in the menu of the computer app's menu bar (tray) icon.
+- It locks after 5 minutes idle by default, which can be 1, 15 or 30 minutes, 1 hour or a custom time instead, or "Never". The desktop app starts locked by default; turn off "Lock when the app starts" if you'd rather it didn't. To lock at once: on computers, click the lock beside your avatar in the left column, or "Lock" in the menu of the computer app's menu bar (tray) icon.
 - While locked, reminders pop up as usual, saying only "Task reminders", not what they're about.
 - Turning off the privacy lock, changing the PIN and getting a new recovery code all need the current PIN first (or the recovery code, or the account password), so no one can turn it off or switch it to their own while it's unlocked.
 - Forgot the PIN: tap "Forgot the PIN?" on the lock screen and enter the recovery code; when the account has a password, you can also tap "Unlock with the account password" and enter it (in local mode, and on devices paired to a computer, there is none: only the recovery code works). Then set a new PIN.
@@ -366,12 +366,13 @@ Others sometimes use your work computer? Turn on the privacy lock in the web and
 
 Forgot to lock your computer, or want to leave it open for someone to look at? A tap on your phone does it.
 
-- The web and desktop apps with the privacy lock on show up on the account's other devices, in "Settings → Privacy lock" under "Other devices", saying whether they're locked; tap "Lock" or "Unlock". The phone apps have no privacy lock: their settings show "Privacy lock" only when there are such devices, with just this group in it.
+- The web and desktop apps show up on the account's other devices, in "Settings → Privacy lock" under "Other devices", saying whether they're locked, or "No privacy lock" for those without one; tap "Lock" or "Unlock". The phone apps have no privacy lock: their settings show "Privacy lock" only when there are such devices, with just this group in it.
+- One without the privacy lock can be locked too: its lock screen has no PIN; unlock it with the account password, or tap "Unlock" on another device. Local mode has no account password, so there devices without the privacy lock are not listed.
 - **Lock**: a device that is offline locks once it is back online. Its lock screen reads "Locked from iPhone" (the name of the device that locked it).
 - **Unlock**: the device unlocks at once, with no PIN, then says "Unlocked from iPhone". An unlock that hasn't reached it within 2 minutes of the tap is void, so that a device coming online much later doesn't unlock with no one there.
 - Connected to a server, it takes a second or two; syncing through a cloud drive, it waits until that device next reads the drive, usually within half a minute.
 - Agents can do it too (with a read-write token): `nexttodo devices` lists these devices, `nexttodo lock <name or ID>` locks one, and `--unlock` unlocks it.
-- Turning the privacy lock off or signing out takes the device off the list; one left behind after clearing the browser's data or uninstalling the app can be removed: tap it and choose "Remove from the list".
+- Signing out takes the device off the list; one left behind after clearing the browser's data or uninstalling the app can be removed: tap it and choose "Remove from the list".
 
 With neither the recovery code nor the account password, clear the data of NextTodo's web part on this device, and the lock is gone. Data already synced to the server, and tasks kept by the computer version used as "Use on this device", aren't affected; what goes with it: this device's settings like the theme, changes not yet synced to the server (made offline, say), and text and attachments in quick add not yet added. So go online first and let the changes sync before clearing. Connected to a server, you need to sign in again afterwards.
 

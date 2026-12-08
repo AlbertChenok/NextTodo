@@ -6,9 +6,9 @@ use std::collections::{HashMap, HashSet};
 use nexttodo_core::board::Snapshot;
 use nexttodo_core::holidays::Region;
 use nexttodo_core::model::{
-    AiJob, AiJobId, Attachment, AttachmentId, Completion, Completions, Date, Dependency, Device, DeviceId, Due, Every, FileSize, Folder,
-    FolderId, Holder, Language, MediaType, Monthdays, NoteText, Period, Person, Prefs, Remind, Repeat, RepeatFrom, RepeatUnit, Role, Share,
-    SortKey, Tag, Task, TaskId, Time, Weekdays,
+    AiJob, AiJobId, Attachment, AttachmentId, Completion, Completions, Date, Dependency, Device, DeviceId, DeviceName, Due, Every,
+    FileSize, Folder, FolderId, Holder, Language, MediaType, Monthdays, NoteText, Period, Person, Prefs, Remind, Repeat, RepeatFrom,
+    RepeatUnit, Role, Share, SortKey, Tag, Task, TaskId, Time, Weekdays,
 };
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 
@@ -658,19 +658,21 @@ pub fn delete_job(c: &Connection, id: AiJobId) -> rusqlite::Result<()> {
     Ok(())
 }
 
-const DEVICE_COLUMNS: &str = "id, name, desktop, locked, request";
+const DEVICE_COLUMNS: &str = "id, name, desktop, pin, alias, locked, request";
 
 fn device_row(r: &Row) -> rusqlite::Result<Device> {
-    let request: Option<String> = r.get(4)?;
+    let request: Option<String> = r.get(6)?;
     Ok(Device {
         id: r.get(0)?,
         name: r.get(1)?,
         desktop: r.get(2)?,
-        locked: r.get(3)?,
+        pin: r.get(3)?,
+        alias: r.get(4)?,
+        locked: r.get(5)?,
         request: request
             .map(|j| serde_json::from_str(&j))
             .transpose()
-            .map_err(|e| rusqlite::Error::FromSqlConversionFailure(4, rusqlite::types::Type::Text, Box::new(e)))?,
+            .map_err(|e| rusqlite::Error::FromSqlConversionFailure(6, rusqlite::types::Type::Text, Box::new(e)))?,
     })
 }
 
@@ -689,12 +691,58 @@ pub fn device_id_taken(c: &Connection, id: DeviceId) -> rusqlite::Result<bool> {
 pub fn put_device(c: &Connection, owner: &str, d: &Device) -> rusqlite::Result<()> {
     c.execute(
         &format!(
-            "INSERT INTO devices (owner_id, {DEVICE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-             ON CONFLICT (id) DO UPDATE SET name = ?3, desktop = ?4, locked = ?5, request = ?6"
+            "INSERT INTO devices (owner_id, {DEVICE_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT (id) DO UPDATE SET name = ?3, desktop = ?4, pin = ?5, alias = ?6, locked = ?7, request = ?8"
         ),
-        params![owner, d.id, d.name, d.desktop, d.locked, d.request.as_ref().map(|r| serde_json::to_string(r).expect("plain data"))],
+        params![
+            owner,
+            d.id,
+            d.name,
+            d.desktop,
+            d.pin,
+            d.alias,
+            d.locked,
+            d.request.as_ref().map(|r| serde_json::to_string(r).expect("plain data"))
+        ],
     )?;
     Ok(())
+}
+
+/// Notes that device `id` is registered through `token`, when that is a session: the name given it
+/// goes to the device. Kept on this computer only, as its sessions are, not in a drive.
+pub fn link_device(c: &Connection, id: DeviceId, token: &str) -> rusqlite::Result<()> {
+    c.execute(
+        "UPDATE devices SET session_id = ?2 WHERE id = ?1 AND EXISTS (SELECT 1 FROM tokens WHERE id = ?2 AND kind = 'session')",
+        params![id, token],
+    )?;
+    Ok(())
+}
+
+/// The session device `id` was registered through, if any is.
+pub fn device_session(c: &Connection, id: DeviceId) -> rusqlite::Result<Option<String>> {
+    Ok(c.query_row("SELECT session_id FROM devices WHERE id = ?1", [id], |r| r.get(0)).optional()?.flatten())
+}
+
+/// The devices registered through session `session`.
+pub fn session_devices(c: &Connection, session: &str) -> rusqlite::Result<Vec<Device>> {
+    all(c, &format!("SELECT {DEVICE_COLUMNS} FROM devices WHERE session_id = ?1 ORDER BY id"), [session], device_row)
+}
+
+/// Whether user `user` signs in with a password: a local user has none.
+pub fn has_password(c: &Connection, user: &str) -> rusqlite::Result<bool> {
+    c.query_row("SELECT password_hash != '' FROM users WHERE id = ?1", [user], |r| r.get(0))
+}
+
+/// What the user named session `id`, if it is one.
+pub fn session_name(c: &Connection, id: &str) -> rusqlite::Result<Option<DeviceName>> {
+    Ok(c.query_row("SELECT renamed FROM tokens WHERE id = ?1 AND kind = 'session'", [id], |r| r.get(0)).optional()?.flatten())
+}
+
+/// Names session `id` as `name`, or as its device again with none; what it was named before.
+pub fn rename_session(c: &Connection, id: &str, name: Option<&DeviceName>) -> rusqlite::Result<Option<DeviceName>> {
+    let was = session_name(c, id)?;
+    c.execute("UPDATE tokens SET renamed = ?2 WHERE id = ?1", params![id, name])?;
+    Ok(was)
 }
 
 pub fn delete_device(c: &Connection, id: DeviceId) -> rusqlite::Result<()> {

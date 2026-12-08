@@ -255,7 +255,7 @@ function Pages({ path }: { path: string }) {
 }
 
 /** Locked (docs/design.md#隐私锁): unlocked here as in the main window, closed as the panel is. */
-export function PanelLocked({ lock, password }: { lock: PrivacyLock; password: boolean }) {
+export function PanelLocked({ lock, password }: { lock: PrivacyLock | null; password: boolean }) {
   useEscape(close);
   return <LockScreen lock={lock} password={password} />;
 }

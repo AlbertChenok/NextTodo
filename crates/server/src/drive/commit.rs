@@ -28,7 +28,8 @@ use crate::ai::settings::Synced;
 /// 16: and which folders are not in “接下来”.
 /// 17: a tag's style may count down to its tasks' due dates.
 /// 18: a tag's style may put it in a group.
-pub(crate) const FORMAT: i64 = 18;
+/// 19: a device may be on the list without the privacy lock on.
+pub(crate) const FORMAT: i64 = 19;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Commit {

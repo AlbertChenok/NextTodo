@@ -200,8 +200,8 @@
 .note-above { margin: 0 16px 12px; max-height: 160px; overflow: auto; font-size: 13px; line-height: 1.5; color: var(--outline); }
 .note-above p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note-above b { margin-right: 6px; font-weight: 600; }
-/* Unless it says what to do, to be read in full: why updates failed, say. */
-.folder-main > .folder-sub.full { white-space: normal; }
+/* Unless it is to be read in full: why updates failed, say, or a device's name. */
+.folder-main > .full { white-space: normal; overflow-wrap: anywhere; }
 .log-more { margin: 4px 8px; }
 /* The calls to the AI models: what each took on the right; opened, all of it under the row. */
 .usage-filter { margin: 0 16px 12px; }

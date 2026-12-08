@@ -12,9 +12,9 @@ use ts_rs::TS;
 
 use crate::AppState;
 use crate::auth::Auth;
-use crate::drive::{self, Route};
+use crate::drive::{self, Maker, Route};
 use crate::error::{ApiError, Json};
-use crate::mutate::{self, Actor, Applied};
+use crate::mutate::{self, Applied};
 use crate::store;
 
 #[derive(Serialize, TS)]
@@ -104,19 +104,22 @@ pub fn changes_since(c: &Connection, user: &str, since: i64) -> Result<Changes, 
 
 pub async fn mutate(State(st): State<AppState>, auth: Auth, Json(m): Json<Mutation>) -> Result<Json<Applied>, ApiError> {
     auth.require_write()?;
+    Ok(Json(submit(&st, auth.into(), m).await?))
+}
+
+/// Makes change `m` as `maker`, through the drive the data syncs through, if it does.
+pub(crate) async fn submit(st: &AppState, maker: Maker, m: Mutation) -> Result<Applied, ApiError> {
     let _direct = match st.drive.route().await {
-        Route::Drive(d) => return Ok(Json(d.mutate(auth.into(), m, Some(Instant::now() + drive::WAIT)).await?)),
+        Route::Drive(d) => return d.mutate(maker, m, Some(Instant::now() + drive::WAIT)).await,
         Route::Direct(held) => held,
     };
     let now = st.clock.now();
     let hub = st.hub.clone();
-    let applied = st
-        .db
+    st.db
         .call(move |c| {
-            let (applied, to) = mutate::apply(c, &Actor { user: &auth.user_id, token_id: &auth.token_id, via: auth.via() }, &m, now)?;
+            let (applied, to) = mutate::apply(c, &maker.actor(), &m, now)?;
             hub.notify(&to);
             Ok(applied)
         })
-        .await?;
-    Ok(Json(applied))
+        .await
 }

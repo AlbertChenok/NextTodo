@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { app, webLocal } from "./api/http";
+import { app, phoneApp, webLocal } from "./api/http";
 import { watchDevices } from "./devices";
 import * as local from "./local";
 import { Session } from "./session";
@@ -72,7 +72,8 @@ export function App() {
   const locked = useLocked();
   const old = useTooOld();
   const session = state.kind === "in" ? state.session : null;
-  useEffect(() => (session && !inPanel && !inCard ? watchDevices(session) : undefined), [session]);
+  // Not the phone apps': phones have a lock screen of their own.
+  useEffect(() => (session && !phoneApp && !inPanel && !inCard ? watchDevices(session) : undefined), [session]);
   // Only the main window asks GitHub.
   useEffect(
     () => (session && (session.user.is_admin || app) && !session.user.local ? watchServer(session.user.is_admin && !inPanel && !inCard) : undefined),
@@ -127,7 +128,7 @@ export function App() {
   if (state.kind === "old") {
     return (
       <Root className="app">
-        {lock && locked ? (
+        {locked ? (
           <LockScreen lock={lock} password />
         ) : (
           <OldServerPage
@@ -177,7 +178,7 @@ export function App() {
   }
   const { session: open } = state;
   // The session goes on underneath, syncing and handing over reminders. The local user has no password.
-  if (lock && locked) {
+  if (locked) {
     const password = !open.user.local;
     return (
       <Root className={inPanel ? "app phone panel" : "app"}>

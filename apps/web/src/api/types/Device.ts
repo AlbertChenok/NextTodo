@@ -4,14 +4,24 @@ import type { DeviceName } from "./DeviceName";
 import type { LockRequest } from "./LockRequest";
 
 /**
- * A device with the privacy lock on, as the user's other devices see it. Nothing of it is in the
- * history, nor undone.
+ * A web or desktop app, as the user's other devices see it, to lock and unlock it: one without the
+ * privacy lock on is unlocked with the account's password. Nothing of it is in the history, nor undone.
  */
 export type Device = { id: DeviceId, name: DeviceName, 
 /**
  * The desktop app, not a browser.
  */
-desktop: boolean, locked: boolean, 
+desktop: boolean, 
+/**
+ * With the privacy lock on, a PIN of its own; as all were before others were on the list, and
+ * are on an older server, which leaves it out.
+ */
+pin?: boolean, 
+/**
+ * The name the user gave it among the devices signed in, shown in place of `name`, which is the
+ * device's own; apart, for a device that says its own again not to find itself renamed.
+ */
+alias?: DeviceName, locked: boolean, 
 /**
  * Asked of it from another device, until it has done that or let it go.
  */

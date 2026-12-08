@@ -37,6 +37,12 @@ pub(crate) fn mutation(
     for effect in &effects {
         write(c, actor.user, id, at, effect)?;
     }
+    // Made here, by a session here: the trial that linked them was rolled back.
+    for op in ops {
+        if let Op::DeviceSet { id, .. } = op {
+            store::link_device(c, *id, actor.token_id)?;
+        }
+    }
     mutate::record(c, actor, id, ops, &Done::replayed(effects, actor.user), at)
 }
 

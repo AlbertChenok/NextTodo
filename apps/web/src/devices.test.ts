@@ -24,7 +24,7 @@ afterEach(() => {
 
 /** The user's session in a tab, with `devices` as the server has them, and what it is asked to change,
  * which goes in as the store has it: a request answered goes. */
-function session(devices: Device[]) {
+function session(devices: Device[], local = false) {
   const listeners = new Set<() => void>();
   const made: Op[] = [];
   const arrive = async (now: Device[]) => {
@@ -38,12 +38,12 @@ function session(devices: Device[]) {
     commit(ops: Op[]) {
       made.push(...ops);
       for (const op of ops) {
-        if (op.op === "device.set") void arrive([{ id: op.id, name: op.name, desktop: op.desktop, locked: op.locked }]);
+        if (op.op === "device.set") void arrive([{ id: op.id, name: op.name, desktop: op.desktop, pin: op.pin, locked: op.locked }]);
         if (op.op === "device.remove") void arrive([]);
       }
     },
   };
-  const tab = { user: { id: "u" }, store, leaving: false };
+  const tab = { user: { id: "u", local }, store, leaving: false };
   const watch = async () => {
     stops.push(watchDevices(tab as unknown as Session));
     // Its name, and what each change brings back.
@@ -52,20 +52,46 @@ function session(devices: Device[]) {
   return { made, watch, arrive, tab };
 }
 
-const me = (fields: Partial<Device> = {}): Device => ({ id: thisDevice("u"), name: "Chrome · macOS", desktop: false, locked: false, ...fields });
+const me = (fields: Partial<Device> = {}): Device => ({ id: thisDevice("u"), name: "Chrome · macOS", desktop: false, pin: true, locked: false, ...fields });
 
 beforeEach(async () => {
   turnOff();
   await turnOn("2580", "7KQ2-M9XD-4TPW-H3RC");
 });
 
-test("with the privacy lock on the device goes on the list, and off it as the lock is turned off", async () => {
+test("the device is on the list with whether it has the privacy lock on", async () => {
   const s = session([]);
   await s.watch();
   expect(s.made).toMatchObject([{ op: "device.set", id: thisDevice("u"), locked: false }]);
+  expect(s.made[0]).not.toHaveProperty("pin");
+  turnOff();
+  await settled();
+  expect(s.made.at(-1)).toMatchObject({ op: "device.set", pin: false, locked: false });
+});
+
+test("the local user's device goes off the list as the lock is turned off: no password would unlock it", async () => {
+  const s = session([], true);
+  await s.watch();
   turnOff();
   await settled();
   expect(s.made.at(-1)).toEqual({ op: "device.remove", id: thisDevice("u") });
+});
+
+test("without a PIN it locks only as asked from another device, for the password to unlock", async () => {
+  turnOff();
+  lockNow();
+  expect(isLocked()).toBe(false);
+  const s = session([me({ pin: false, request: { lock: true, by: "iPhone", at: 2 } })]);
+  await s.watch();
+  expect([isLocked(), lockedBy()]).toEqual([true, "iPhone"]);
+  expect(s.made).toMatchObject([{ op: "device.set", pin: false, locked: true, answered: 2 }]);
+});
+
+test("named otherwise among the devices signed in, it does not give its own name again", async () => {
+  const s = session([]);
+  await s.watch();
+  await s.arrive([me({ name: "公司电脑" })]);
+  expect(s.made).toHaveLength(1);
 });
 
 test("asked from another device it locks, names that one, and answers", async () => {

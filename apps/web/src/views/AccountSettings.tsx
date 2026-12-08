@@ -6,9 +6,11 @@ import { useId, useRef, useState } from "react";
 import { v7 as uuidv7 } from "uuid";
 import { ApiError, OFFLINE, api, fetchExport } from "../api/http";
 import type { ImportBackup } from "../api/types/ImportBackup";
+import type { SessionName } from "../api/types/SessionName";
+import type { TokenInfo } from "../api/types/TokenInfo";
 import type { User } from "../api/types/User";
 import { isoDate } from "../domain/dates";
-import { checkDisplayName } from "../domain/text";
+import { checkDeviceName, checkDisplayName } from "../domain/text";
 import { useSession, useUndo } from "../session";
 import { Modal, forUser, useFailure, useFeedback } from "../ui/feedback";
 import { Icon } from "../ui/icons";
@@ -22,7 +24,7 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
   const session = useSession();
   const [user, setUser] = useState(session.user);
   const [error, failed] = useFailure();
-  const { tokens: sessions, revoke } = useTokens("session", failed);
+  const { tokens: sessions, load, revoke } = useTokens("session", failed);
   const [password, setPassword] = useState(false);
   const { prompt } = useFeedback();
   const rename = async () => {
@@ -35,6 +37,22 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
     } catch (e) {
       failed(e);
     }
+  };
+  // Its name as the user's other devices see it too, in the changes made on it and the privacy lock's list.
+  const nameDevice = async (t: TokenInfo) => {
+    const own = t.default_name ?? t.name;
+    const typed = await prompt({
+      title: tr("设备名称"),
+      label: tr("名称"),
+      value: t.name,
+      placeholder: own,
+      hint: tr("留空则用默认名称：{{name}}", { name: own }),
+      ok: tr("保存"),
+      check: checkDeviceName,
+    });
+    if (typed === null || typed === t.name) return;
+    const body: SessionName = { name: typed && typed !== own ? typed : null };
+    await api("PATCH", `/tokens/${t.id}`, body).then(load, failed);
   };
   const now = new Date();
   const identity = (
@@ -81,9 +99,17 @@ export function Account({ onSignOut }: { onSignOut(): void }) {
       <h2 className="group-title">{tr("已登录的设备")}</h2>
       <div className="group">
         {sessions?.map((t) => (
-          <TokenRow key={t.id} icon={Monitor} title={t.name} sub={t.current ? tr("本机") : used(t, now)} action={t.current ? undefined : [tr("退出"), () => revoke(t)]} />
+          <TokenRow
+            key={t.id}
+            icon={Monitor}
+            title={t.name}
+            sub={t.current ? tr("本机") : used(t, now)}
+            action={t.current ? undefined : [tr("退出"), () => revoke(t)]}
+            onOpen={() => void nameDevice(t)}
+          />
         ))}
       </div>
+      {!!sessions?.length && <p className="group-note">{tr("点设备可修改其名称。")}</p>}
       {!user.local && <Backups />}
       <div className="group danger" style={{ marginTop: 24 }}>
         <button className="row" onClick={onSignOut}>

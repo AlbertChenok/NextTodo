@@ -200,7 +200,7 @@ pub fn app(state: AppState) -> Router {
         .route("/auth/verify", post(auth::verify))
         .route("/tokens", get(auth::list_tokens).post(auth::create_token))
         .route("/tokens/calendar", post(auth::create_calendar_token))
-        .route("/tokens/{id}", delete(auth::delete_token))
+        .route("/tokens/{id}", delete(auth::delete_token).patch(auth::rename_session))
         .route("/invites", get(auth::list_invites).post(auth::create_invite))
         .route("/admin/users", get(accounts::list))
         .route("/admin/users/{id}", delete(accounts::remove))

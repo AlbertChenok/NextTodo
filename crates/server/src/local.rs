@@ -75,15 +75,24 @@ fn prepare(syncing: bool, now: i64) -> impl FnOnce(&mut Connection) -> Result<(S
     }
 }
 
-/// Signs this device's page in as `user`: a new session, its earlier ones revoked with it; those of
-/// the devices that connect to it stay (docs/local/lan.md#已连接的设备).
+/// Signs this device's page in as `user`: a new session, its earlier ones revoked with it, by the name
+/// the user gave them and with the devices registered through them; those of the devices that connect
+/// to it stay (docs/local/lan.md#已连接的设备).
 async fn sign_in(st: &AppState, user: String) -> Result<String, ApiError> {
     let (now, hub) = (st.clock.now(), st.hub.clone());
     st.db
         .call(move |c| {
             let tx = c.transaction()?;
-            tx.execute("DELETE FROM tokens WHERE user_id = ?1 AND kind = ?2 AND name = ?3", params![user, TokenKind::Session, SESSION])?;
             let secret = auth::create_session(&tx, &user, SESSION, now)?;
+            let new: String = tx.query_row("SELECT id FROM tokens WHERE secret_hash = ?1", [auth::secret_hash(&secret)], |r| r.get(0))?;
+            let earlier = "SELECT id FROM tokens WHERE user_id = ?1 AND kind = ?2 AND name = ?3 AND id != ?4";
+            let ours = params![user, TokenKind::Session, SESSION, new];
+            tx.execute(
+                &format!("UPDATE tokens SET renamed = (SELECT max(renamed) FROM tokens WHERE id IN ({earlier})) WHERE id = ?4"),
+                ours,
+            )?;
+            tx.execute(&format!("UPDATE devices SET session_id = ?4 WHERE session_id IN ({earlier})"), ours)?;
+            tx.execute(&format!("DELETE FROM tokens WHERE id IN ({earlier})"), ours)?;
             tx.commit()?;
             // Sync connections of the earlier sessions check their token again, and close.
             hub.changed(&user);

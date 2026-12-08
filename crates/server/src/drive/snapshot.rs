@@ -62,7 +62,21 @@ const TABLES: &[(&str, Kept)] = &[
     ("files", Kept::Shared),
     ("attachments", Kept::Shared),
     ("ai_notes", Kept::Shared),
-    ("devices", Kept::Shared),
+    // Which session registered it is this computer's, whose sessions are its own.
+    (
+        "devices",
+        Kept::Partly(&[
+            ("id", None),
+            ("owner_id", None),
+            ("name", None),
+            ("desktop", None),
+            ("locked", None),
+            ("request", None),
+            ("pin", None),
+            ("alias", None),
+            ("session_id", Some("NULL")),
+        ]),
+    ),
     (
         "mutations",
         Kept::Partly(&[
@@ -141,6 +155,11 @@ fn replace(c: &mut Connection, number: i64) -> rusqlite::Result<()> {
     }
     tx.execute_batch(
         "UPDATE main.users SET next_task_number = (SELECT next_task_number FROM s.users), prefs = (SELECT prefs FROM s.users);
+         DELETE FROM main.devices WHERE id NOT IN (SELECT id FROM s.devices);
+         INSERT INTO main.devices (id, owner_id, name, desktop, locked, request, pin, alias)
+           SELECT id, owner_id, name, desktop, locked, request, pin, alias FROM s.devices WHERE true
+           ON CONFLICT (id) DO UPDATE SET owner_id = excluded.owner_id, name = excluded.name, desktop = excluded.desktop,
+             locked = excluded.locked, request = excluded.request, pin = excluded.pin, alias = excluded.alias;
          DELETE FROM main.mutations WHERE id NOT IN (SELECT id FROM s.mutations);
          -- Those here keep their numbers, which the replies of tools name; the others are numbered on.
          INSERT INTO main.mutations (id, owner_id, token_id, actor, ops, effects, reply, created_at)
@@ -283,6 +302,29 @@ mod tests {
         crate::backup::convert(&snapshot, None).unwrap();
         assert_eq!(mark(&c), "2026-11-25");
         drop((c, db));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_snapshot_read_in_keeps_which_session_here_registered_each_device() {
+        let (db, dir) = (Db::open_in_memory().unwrap(), std::env::temp_dir().join(format!("nexttodo-snapshot-{}", uuid::Uuid::now_v7())));
+        let device = |name: &str| (Some("s".to_owned()), name.to_owned());
+        db.hold(|c| {
+            let user = crate::local::local_user(c, 1).unwrap();
+            c.execute_batch(&format!(
+                "INSERT INTO tokens (id, user_id, kind, name, scope, secret_hash, created_at) VALUES ('s', '{user}', 'session', 'Chrome', 'write', x'00', 1);
+                 INSERT INTO devices (id, owner_id, name, desktop, locked, session_id) VALUES ('019a4b2c-0000-7000-8000-000000000002', '{user}', 'Chrome', 0, 0, 's');"
+            ))
+            .unwrap();
+        });
+        let snapshot = super::take(&db, &dir).unwrap();
+        // Read in as another device wrote it, with the device named since.
+        let path = dir.join("read.db");
+        super::unpack(&snapshot, &path).unwrap();
+        Connection::open(&path).unwrap().execute("UPDATE devices SET name = 'Edge'", []).unwrap();
+        db.hold(|c| super::swap(c, &path, 1)).unwrap();
+        let row = db.hold(|c| c.query_row("SELECT session_id, name FROM devices", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap());
+        assert_eq!(row, device("Edge"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

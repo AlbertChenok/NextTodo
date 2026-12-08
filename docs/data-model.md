@@ -44,6 +44,7 @@
 | user_id | TEXT → users | |
 | kind | TEXT | `session`（登录设备）、`api`（给 agent 和命令行）或 `calendar`（日历订阅的链接，只能取日历） |
 | name | TEXT | 设备名、令牌名或链接的名字；令牌名用作改动来源的显示名 |
+| renamed | TEXT，可空 | 会话：用户在[已登录的设备](ui/settings.md)里改的名字，有就用它代替 `name` |
 | scope | TEXT | `read` 或 `write`；会话总是 `write`，日历订阅总是 `read` |
 | secret_hash | BLOB UNIQUE | 令牌明文的 SHA-256 |
 | created_at / last_used_at | INTEGER | |
@@ -266,14 +267,17 @@ AI 整理的[说明](ai.md#说明)，每个用户每个文件夹（含根目录�
 
 ### devices
 
-开了[隐私锁](design.md#远程锁定和解锁)的设备，同一账号的其他设备锁定、解锁它。
+网页和桌面 App，同一账号的其他设备[锁定、解锁](design.md#远程锁定和解锁)它。
 
 | 列 | 类型 | 说明 |
 |---|---|---|
 | id | TEXT PK | 设备生成的 ID，一个账号一个 |
 | owner_id | TEXT → users | |
-| name | TEXT | 1–100 字，如“Chrome · macOS”，桌面 App 后面加电脑名 |
+| name | TEXT | 设备自己报的名称，1–100 字，如“Chrome · macOS”，桌面 App 后面加电脑名 |
 | desktop | INTEGER | 是不是桌面 App |
+| pin | INTEGER | 开没开隐私锁 |
+| alias | TEXT，可空 | 用户在[已登录的设备](ui/settings.md)里给它的会话起的名字，显示时用它代替 `name`；分开存，设备再报自己的名字时不会以为被改了。设备换了会话登记（新登记、从列表里去掉后再登记、退出后重新登录）时取那个会话的名字，同一个会话再登记时不变 |
+| session_id | TEXT → tokens，可空 | 它登记时用的会话，会话改了名时据此改 `alias`。会话是每台电脑自己的，所以网盘的快照里不带，读入快照时保留本机的 |
 | locked | INTEGER | 现在锁着没有 |
 | request | TEXT（JSON），可空 | 别的设备的请求，还没回应：`{lock, by, at}`，锁定还是解锁、请求方的名称、点的时间（毫秒） |
 

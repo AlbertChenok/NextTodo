@@ -2,4 +2,12 @@
 import type { Scope } from "./Scope";
 import type { TokenKind } from "./TokenKind";
 
-export type TokenInfo = { id: string, kind: TokenKind, name: string, scope: Scope, created_at: number, last_used_at: number | null, current: boolean, };
+export type TokenInfo = { id: string, kind: TokenKind, 
+/**
+ * A session's: as the user named it, else as its device did.
+ */
+name: string, 
+/**
+ * A session's name as its device gave it, for one named otherwise to go back to.
+ */
+default_name?: string, scope: Scope, created_at: number, last_used_at: number | null, current: boolean, };

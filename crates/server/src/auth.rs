@@ -10,7 +10,8 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use nexttodo_core::i18n;
-use nexttodo_core::model::{Language, line};
+use nexttodo_core::model::{DeviceName as Named, Language, MutationId, line};
+use nexttodo_core::ops::{Mutation, Op};
 use nexttodo_core::tr;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, ValueRef};
 use rusqlite::{Connection, OptionalExtension, ToSql, params};
@@ -24,6 +25,7 @@ use crate::AppState;
 use crate::error::{ApiError, Json};
 use crate::mutate::{self, Actor};
 use crate::store;
+use crate::sync;
 
 const COOKIE: &str = "nt_session";
 const BASE62: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
@@ -52,7 +54,7 @@ fn new_secret() -> String {
     format!("nt_{}", random_string(43))
 }
 
-fn secret_hash(secret: &str) -> Vec<u8> {
+pub(crate) fn secret_hash(secret: &str) -> Vec<u8> {
     Sha256::digest(secret.as_bytes()).to_vec()
 }
 
@@ -713,7 +715,12 @@ pub async fn change_password(State(st): State<AppState>, auth: Auth, Json(req): 
 pub struct TokenInfo {
     id: String,
     kind: TokenKind,
+    /// A session's: as the user named it, else as its device did.
     name: String,
+    /// A session's name as its device gave it, for one named otherwise to go back to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    default_name: Option<String>,
     scope: Scope,
     created_at: i64,
     last_used_at: Option<i64>,
@@ -726,16 +733,24 @@ pub async fn list_tokens(State(st): State<AppState>, auth: Auth) -> Result<Json<
     st.db
         .call(move |c| {
             let mut stmt = c.prepare(
-                "SELECT id, kind, name, scope, created_at, last_used_at FROM tokens WHERE user_id = ?1 ORDER BY created_at DESC",
+                "SELECT id, kind, name, scope, created_at, last_used_at, renamed FROM tokens WHERE user_id = ?1 ORDER BY created_at DESC",
             )?;
             let tokens = stmt.query_map([&auth.user_id], |r| {
-                let (id, kind): (String, TokenKind) = (r.get(0)?, r.get(1)?);
-                let name = r.get(2)?;
+                let (id, kind, name): (String, TokenKind, String) = (r.get(0)?, r.get(1)?, r.get(2)?);
+                let renamed: Option<String> = r.get(6)?;
+                let (name, default_name) = match kind {
+                    TokenKind::Session => {
+                        let own = crate::local::device(local_mode, name);
+                        (renamed.unwrap_or_else(|| own.clone()), Some(own))
+                    }
+                    _ => (name, None),
+                };
                 Ok(TokenInfo {
                     current: id == auth.token_id,
                     id,
                     kind,
-                    name: if kind == TokenKind::Session { crate::local::device(local_mode, name) } else { name },
+                    name,
+                    default_name,
                     scope: r.get(3)?,
                     created_at: r.get(4)?,
                     last_used_at: r.get(5)?,
@@ -792,11 +807,66 @@ async fn new_token(st: AppState, auth: Auth, kind: TokenKind, name: String, scop
                 "INSERT INTO tokens (id, user_id, kind, name, scope, secret_hash, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![id, auth.user_id, kind, name, scope, secret_hash(&secret), now],
             )?;
-            let token = TokenInfo { id, kind, name, scope, created_at: now, last_used_at: None, current: false };
+            let token = TokenInfo { id, kind, name, default_name: None, scope, created_at: now, last_used_at: None, current: false };
             Ok(CreatedToken { token, secret })
         })
         .await
         .map(Json)
+}
+
+#[derive(Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct SessionName {
+    /// None, or blank, for the name its device gave it.
+    #[ts(type = "string | null")]
+    name: Option<String>,
+}
+
+/// Names one of the user's sessions, and the devices registered through it with it, as if they said
+/// so themselves, so through a drive too (docs/ui/settings.md).
+pub async fn rename_session(
+    State(st): State<AppState>,
+    auth: Auth,
+    Path(id): Path<String>,
+    Json(req): Json<SessionName>,
+) -> Result<StatusCode, ApiError> {
+    auth.require_session()?;
+    let name = req
+        .name
+        .map(|n| n.trim().to_owned())
+        .filter(|n| !n.is_empty())
+        .map(Named::try_from)
+        .transpose()
+        .map_err(|e| ApiError::invalid(e, Some("name".into())))?;
+    let (session, user, renamed) = (id.clone(), auth.user_id.clone(), name.clone());
+    let (was, devices) = st
+        .db
+        .call(move |c| {
+            let kind: Option<TokenKind> =
+                c.query_row("SELECT kind FROM tokens WHERE id = ?1 AND user_id = ?2", params![session, user], |r| r.get(0)).optional()?;
+            match kind {
+                None => Err(ApiError::not_found(tr!("令牌不存在"))),
+                Some(TokenKind::Session) => {
+                    Ok((store::rename_session(c, &session, renamed.as_ref())?, store::session_devices(c, &session)?))
+                }
+                Some(_) => Err(ApiError::invalid(tr!("只能给已登录的设备改名"), None)),
+            }
+        })
+        .await?;
+    // Its devices then, as any other change, through a drive too. Not made, the session is named back;
+    // maybe made, it stays as it is once the change goes in, as the drive sees to.
+    if !devices.is_empty() {
+        let ops = devices.into_iter().map(|d| Op::DeviceAlias { id: d.id, alias: name.clone() }).collect();
+        let m = Mutation { id: MutationId(Uuid::now_v7()), ops, today: None, time: None };
+        if let Err(e) = sync::submit(&st, auth.into(), m).await {
+            if e.code() != "outcome_unknown" {
+                st.db.call(move |c| Ok(store::rename_session(c, &id, was.as_ref())?)).await?;
+            }
+            return Err(e);
+        }
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn delete_token(State(st): State<AppState>, auth: Auth, Path(id): Path<String>) -> Result<StatusCode, ApiError> {

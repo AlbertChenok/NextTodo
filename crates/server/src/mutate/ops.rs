@@ -545,13 +545,30 @@ impl Cx<'_> {
                 set(&mut p.system_language, system_language, *if_unset);
                 self.set_prefs(before, p)
             }
-            Op::DeviceSet { id, name, desktop, locked, answered } => {
+            Op::DeviceSet { id, name, desktop, pin, locked, answered } => {
                 let before = self.device(*id)?;
                 let request = before.as_ref().and_then(|d| d.request.clone()).filter(|r| Some(r.at) != *answered);
-                self.set_device(before, Device { id: *id, name: name.clone(), desktop: *desktop, locked: *locked, request })
+                // As named by the user, which the device does not know: as the session it registers through
+                // is named, kept while that is the session it was registered through.
+                let alias = match &before {
+                    Some(d) if store::device_session(self.c, *id)?.as_deref() == Some(self.token) => d.alias.clone(),
+                    _ => store::session_name(self.c, self.token)?,
+                };
+                self.set_device(
+                    before,
+                    Device { id: *id, name: name.clone(), desktop: *desktop, pin: *pin, alias, locked: *locked, request },
+                )?;
+                Ok(store::link_device(self.c, *id, self.token)?)
+            }
+            Op::DeviceAlias { id, alias } => {
+                let before = self.device(*id)?.ok_or_else(|| ApiError::not_found(tr!("这台设备已不在列表里")))?;
+                self.set_device(Some(before.clone()), Device { alias: alias.clone(), ..before })
             }
             Op::DeviceRequest { id, lock, by, at } => {
                 let before = self.device(*id)?.ok_or_else(|| ApiError::not_found(tr!("这台设备已不在列表里")))?;
+                if *lock && !before.pin && !store::has_password(self.c, self.user)? {
+                    return Err(ApiError::invalid(tr!("这台设备没开隐私锁，账号又没有密码，锁上后就只能远程解开"), None));
+                }
                 let request = LockRequest { lock: *lock, by: by.clone(), at: *at };
                 self.set_device(Some(before.clone()), Device { request: Some(request), ..before })
             }

@@ -468,6 +468,8 @@ impl Space {
 struct Cx<'a> {
     c: &'a Connection,
     user: &'a str,
+    /// The token the change came with.
+    token: &'a str,
     via: Option<String>,
     now: i64,
     done: Done,
@@ -488,6 +490,7 @@ impl<'a> Cx<'a> {
         Cx {
             c,
             user: actor.user,
+            token: actor.token_id,
             via: actor.via.map(str::to_owned),
             now,
             done: Done::default(),

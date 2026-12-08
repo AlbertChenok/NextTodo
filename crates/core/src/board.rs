@@ -36,7 +36,7 @@ pub struct Snapshot {
     /// The user's settings that go with the account.
     #[serde(default)]
     pub prefs: Prefs,
-    /// The user's devices with the privacy lock on.
+    /// The user's web and desktop apps, to lock and unlock them from one another.
     #[serde(default)]
     pub devices: Vec<Device>,
 }

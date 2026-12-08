@@ -148,4 +148,8 @@ role?: Role, } | { "op": "share.remove", folder_id: FolderId, user_id: string, }
  * Only those not set yet: a device's own settings going into the account
  * (docs/ui/settings.md#跟着账号的设置).
  */
-if_unset?: boolean, } | { "op": "device.set", id: DeviceId, name: DeviceName, desktop: boolean, locked: boolean, answered?: number, } | { "op": "device.request", id: DeviceId, lock: boolean, by: DeviceName, at: number, } | { "op": "device.remove", id: DeviceId, } | { "op": "undo", mutation: MutationId, };
+if_unset?: boolean, } | { "op": "device.set", id: DeviceId, name: DeviceName, desktop: boolean, 
+/**
+ * Left out with the privacy lock on, for an older server, which knows no other, to take it.
+ */
+pin?: boolean, locked: boolean, answered?: number, } | { "op": "device.request", id: DeviceId, lock: boolean, by: DeviceName, at: number, } | { "op": "device.alias", id: DeviceId, alias: DeviceName | null, } | { "op": "device.remove", id: DeviceId, } | { "op": "undo", mutation: MutationId, };

@@ -1357,10 +1357,11 @@ pub fn unshare(w: &WriteCx, a: UnshareArgs) -> Result<Write, ApiError> {
 /// command line with the user's own sign-in, as in local mode.
 pub fn lock(w: &WriteCx, a: LockArgs) -> Result<Write, ApiError> {
     let devices = store::devices(w.c, w.user)?;
-    let named: Vec<_> = devices.iter().filter(|d| d.id.to_string() == a.device || d.name.as_str() == a.device).collect();
+    let named: Vec<_> =
+        devices.iter().filter(|d| d.id.to_string() == a.device || d.alias.as_ref().unwrap_or(&d.name).as_str() == a.device).collect();
     let id = match named.as_slice() {
         [d] => d.id,
-        [] => return Err(ApiError::not_found(tr!("没有开了隐私锁的设备叫“{{device}}”，见 devices", device = a.device))),
+        [] => return Err(ApiError::not_found(tr!("没有设备叫“{{device}}”，见 devices", device = a.device))),
         _ => {
             return Err(ApiError::invalid(
                 tr!("有几台设备都叫“{{device}}”，请用 ID，见 devices", device = a.device),

@@ -859,3 +859,24 @@ table devices:
 -- migration 48
 -- migration 49
 -- migration 50
+-- migration 51
+table devices:
+    CREATE TABLE devices (
+        id TEXT PRIMARY KEY,
+        owner_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        desktop INTEGER NOT NULL CHECK (desktop IN (0, 1)),
+        locked INTEGER NOT NULL CHECK (locked IN (0, 1)),
+        request TEXT CHECK (request IS NULL OR json_valid(request))
+    , pin INTEGER NOT NULL DEFAULT 1 CHECK (pin IN (0, 1)), alias TEXT, session_id TEXT REFERENCES tokens (id) ON DELETE SET NULL) STRICT
+table tokens:
+    CREATE TABLE "tokens" (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('session', 'api', 'calendar')),
+        name TEXT NOT NULL,
+        scope TEXT NOT NULL CHECK (scope IN ('read', 'write')),
+        secret_hash BLOB NOT NULL UNIQUE,
+        created_at INTEGER NOT NULL,
+        last_used_at INTEGER
+    , renamed TEXT) STRICT
